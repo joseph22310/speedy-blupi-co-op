@@ -199,11 +199,11 @@
     <None Include="resource\IDC_MAP.cur" />
     <None Include="resource\IDC_POINTER.cur" />
     <None Include="resource\IDC_WAIT.cur" />
+    <None Include="src\screen.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\blupi.cpp" />
     <ClCompile Include="src\button.cpp" />
-    <ClCompile Include="src\ddutil.cpp" />
     <ClCompile Include="src\decblock.cpp" />
     <ClCompile Include="src\decblupi.cpp" />
     <ClCompile Include="src\decdesign.cpp" />
@@ -220,15 +220,16 @@
     <ClCompile Include="src\network.cpp" />
     <ClCompile Include="src\obstacle.cpp" />
     <ClCompile Include="src\pixmap.cpp" />
+    <ClCompile Include="src\screen.cpp" />
     <ClCompile Include="src\sound_bass.cpp" />
     <ClCompile Include="src\sound_dx.cpp" />
+    <ClCompile Include="src\surface.cpp" />
     <ClCompile Include="src\text.cpp" />
     <ClCompile Include="src\wave.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resource\resource.h" />
     <ClInclude Include="src\button.h" />
-    <ClInclude Include="src\ddutil.h" />
     <ClInclude Include="src\decor.h" />
     <ClInclude Include="src\dectables.h" />
     <ClInclude Include="src\def.h" />
@@ -242,6 +243,10 @@
     <ClInclude Include="src\pixmap.h" />
     <ClInclude Include="src\pixtables.h" />
     <ClInclude Include="src\resource.h" />
+    <ClInclude Include="src\screen.h" />
+    <ClInclude Include="src\screen_ps.h" />
+    <ClInclude Include="src\screen_vs.h" />
+    <ClInclude Include="src\surface.h" />
     <ClInclude Include="src\sound.h" />
     <ClInclude Include="src\text.h" />
     <ClInclude Include="src\texttables.h" />

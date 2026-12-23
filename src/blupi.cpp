@@ -13,8 +13,8 @@
 #include <sys/timeb.h>
 #include "def.h"
 #include "resource.h"
-#include "ddutil.h"
 #include "pixmap.h"
+#include "screen.h"
 #include "sound.h"
 #include "decor.h"
 #include "movie.h"
@@ -440,11 +440,106 @@ static void FinishObjects(void)
 	}
 }
 
+// Not in the original: goes to or from the full screen (Alt+Enter).
+
+void ToggleFullScreen(HWND hWnd)
+{
+	g_bFullScreen = !g_bFullScreen;
+	g_pEvent->SetFullScreen(g_bFullScreen);
+	g_pPixmap->SetFullScreen(g_bFullScreen);
+	SetWindowFullScreen(hWnd, g_bFullScreen);
+}
+
+// Not in the original: messages about the window, which can now have any size.
+// Returns TRUE if the message must not be handled further.
+
+BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT* pResult)
+{
+	PAINTSTRUCT		ps;
+	MINMAXINFO*		pInfo;
+	RECT			rect;
+	POINT			pos;
+
+	*pResult = 0;
+
+	switch (message)
+	{
+	case WM_GETMINMAXINFO:
+		pInfo = (MINMAXINFO*)*pParam;
+		SetRect(&rect, 0, 0, LXIMAGE / 2, LYIMAGE / 2);
+		AdjustWindowRect(&rect, GetWindowLong(hWnd, GWL_STYLE), FALSE);
+		pInfo->ptMinTrackSize.x = rect.right - rect.left;
+		pInfo->ptMinTrackSize.y = rect.bottom - rect.top;
+		return TRUE;
+	}
+
+	if (g_pEvent == NULL) return FALSE;
+
+	switch (message)
+	{
+	case WM_SYSKEYDOWN:
+		if (wParam != VK_RETURN) break;
+		if (!(*pParam & 0x40000000) && !g_pEvent->IsMouseRelease()) ToggleFullScreen(hWnd);
+		return TRUE;
+
+	case WM_SYSCHAR:
+		return wParam == VK_RETURN; // no beep
+
+	case WM_DISPLAYCHANGE:
+		if (g_bFullScreen) SetWindowFullScreen(hWnd, TRUE); // takes the new size of the screen
+		break;
+
+	case WM_SIZE:
+		if (wParam == SIZE_MINIMIZED) break;
+		if (g_pEvent->IsMovie()) g_pMovie->Resize(hWnd);
+		else g_pPixmap->Redisplay();
+		break;
+
+	case WM_ERASEBKGND:
+		if (g_pEvent->IsMovie()) break;
+		*pResult = 1; // the picture and the black bars cover everything
+		return TRUE;
+
+	case WM_PAINT:
+		if (g_pEvent->IsMovie()) break;
+		BeginPaint(hWnd, &ps);
+		EndPaint(hWnd, &ps);
+		g_pPixmap->Redisplay();
+		return TRUE;
+
+	case WM_SETCURSOR:
+		// The arrows around the window are those of Windows.
+		if (LOWORD(*pParam) != HTCLIENT || g_pEvent->IsMouseRelease())
+		{
+			*pResult = DefWindowProc(hWnd, message, wParam, *pParam);
+			return TRUE;
+		}
+		if (g_mouseType == MOUSETYPEGRA) SetCursor(NULL); // the game draws its own pointer
+		break;
+
+	case WM_LBUTTONDOWN:
+	case WM_RBUTTONDOWN:
+	case WM_LBUTTONUP:
+	case WM_RBUTTONUP:
+	case WM_LBUTTONDBLCLK:
+	case WM_RBUTTONDBLCLK:
+	case WM_MOUSEMOVE:
+		pos.x = (short)LOWORD(*pParam);
+		pos.y = (short)HIWORD(*pParam);
+		if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN) && !IsInPicture(pos)) return TRUE;
+		pos = ClientToPicture(pos);
+		*pParam = MAKELPARAM(pos.x, pos.y);
+		break;
+	}
+	return FALSE;
+}
+
 LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 	WPARAM wParam, LPARAM lParam)
 {
 	static HINSTANCE   hInstance;
 	POINT 			   mousePos, totalDim, iconDim;
+	LRESULT			   result;
 
 #if 0
 	if (message != WM_TIMER)
@@ -465,6 +560,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 	{
 		message = WM_KEYUP;
 	}
+
+	if (TreatWindow(hWnd, message, wParam, &lParam, &result)) return result;
 
 	if (g_pEvent != NULL &&
 		g_pEvent->TreatEvent(message, wParam, lParam)) return 0;
@@ -711,58 +808,9 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	RegisterClass(&wc);
 
 	// Create a window.
-	if (g_bFullScreen)
-	{
-		g_hWnd = CreateWindowEx
-		(
-			WS_EX_TOPMOST,
-			NAME,
-			TITLE,
-			WS_POPUP,
-			0, 0,
-			GetSystemMetrics(SM_CXSCREEN),
-			GetSystemMetrics(SM_CYSCREEN),
-			NULL,
-			NULL,
-			hInstance,
-			NULL
-		);
-	}
-	else
-	{
-		int 		sx, sy;
-		RECT 		WindowRect;
-
-		sx = GetSystemMetrics(SM_CXSCREEN);
-		sy = GetSystemMetrics(SM_CYSCREEN);
-
-		SetRect(&WindowRect, (sx - LXIMAGE * SCALE_FACTOR) / 2, (sy - LYIMAGE * SCALE_FACTOR) / 2,
-			(sx + LXIMAGE * SCALE_FACTOR) / 2, (sy + LYIMAGE * SCALE_FACTOR) / 2);
-
-#if LEGACY_CODE
-		// Old behavior is semantically incorrect.
-		// The game window becomes too short on modern versions of Windows.
-		AdjustWindowRect(&WindowRect, WS_POPUPWINDOW | WS_CAPTION, TRUE);
-		WindowRect.top += GetSystemMetrics(SM_CYCAPTION);
-#else
-		AdjustWindowRect(&WindowRect, WS_POPUPWINDOW | WS_CAPTION, FALSE);
-#endif
-
-		g_hWnd = CreateWindow
-		(
-			NAME,
-			TITLE,
-			WS_POPUPWINDOW | WS_CAPTION | WS_VISIBLE,
-			(sx - LXIMAGE * SCALE_FACTOR) / 2, (sy - LYIMAGE * SCALE_FACTOR) / 2,
-			WindowRect.right - WindowRect.left,
-			WindowRect.bottom - WindowRect.top,
-			HWND_DESKTOP,
-			NULL,
-			hInstance,
-			NULL
-		);
-	}
+	g_hWnd = CreateGameWindow(hInstance, NAME, TITLE);
 	if (!g_hWnd) return FALSE;
+	if (g_bFullScreen) SetWindowFullScreen(g_hWnd, TRUE);
 
 	ShowWindow(g_hWnd, nCmdShow);
 	UpdateWindow(g_hWnd);
@@ -880,6 +928,7 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 	LPTIMECALLBACK timeStep;
 
 	SetGameDirectory();
+	InitWindowDpi();
 
 	if ( !DoInit(hInstance, lpCmdLine, nCmdShow) )
 	{
@@ -916,7 +965,9 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		else
 		{
 			// make sure we go to sleep if we have nothing else to do
-			if ( !g_bActive ) WaitMessage();
+			// (the original only does it when the game is not active)
+			DWORD wait = (g_pPixmap != NULL) ? g_pPixmap->DisplayMouse() : INFINITE;
+			MsgWaitForMultipleObjectsEx(0, NULL, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 		}
 	}
 

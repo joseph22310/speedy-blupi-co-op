@@ -1,0 +1,203 @@
+// Surface.cpp
+//
+
+#include <windows.h>
+#include <emmintrin.h>
+#include <stdlib.h>
+#include <string.h>
+#include "surface.h"
+
+/////////////////////////////////////////////////////////////////////////////
+
+// Constructor. The picture is black.
+
+CSurface::CSurface(int dx, int dy)
+{
+	m_dx = dx;
+	m_dy = dy;
+	m_colorKey = 0xFFFFFF;
+	m_pPixels = (DWORD*)calloc(dx * dy, sizeof(DWORD));
+	if ( m_pPixels == NULL )  m_dx = m_dy = 0;
+}
+
+// Destructor.
+
+CSurface::~CSurface()
+{
+	free(m_pPixels);
+}
+
+// Loads a bitmap file. Returns NULL if there is an error.
+
+CSurface* CSurface::Load(const char* pFilename)
+{
+	HBITMAP		hbm, hbmDst;
+	HGDIOBJ		oldSrc, oldDst;
+	HDC			hdcSrc, hdcDst;
+	BITMAP		bm;
+	BITMAPINFO	bi;
+	DWORD*		pBits;
+	CSurface*	pSurface = NULL;
+
+	hbm = (HBITMAP)LoadImageA(NULL, pFilename, IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE|LR_CREATEDIBSECTION);
+	if ( hbm == NULL )  return NULL;
+	GetObject(hbm, sizeof(bm), &bm);
+
+	ZeroMemory(&bi, sizeof(bi));
+	bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
+	bi.bmiHeader.biWidth       = bm.bmWidth;
+	bi.bmiHeader.biHeight      = -bm.bmHeight;  // first row at the top
+	bi.bmiHeader.biPlanes      = 1;
+	bi.bmiHeader.biBitCount    = 32;
+	bi.bmiHeader.biCompression = BI_RGB;
+
+	hdcSrc = CreateCompatibleDC(NULL);
+	hdcDst = CreateCompatibleDC(NULL);
+	hbmDst = CreateDIBSection(NULL, &bi, DIB_RGB_COLORS, (void**)&pBits, NULL, 0);
+
+	if ( hdcSrc != NULL && hdcDst != NULL && hbmDst != NULL )
+	{
+		// Windows converts the colors.
+		oldSrc = SelectObject(hdcSrc, hbm);
+		oldDst = SelectObject(hdcDst, hbmDst);
+		if ( BitBlt(hdcDst, 0, 0, bm.bmWidth, bm.bmHeight, hdcSrc, 0, 0, SRCCOPY) )
+		{
+			GdiFlush();
+			pSurface = new CSurface(bm.bmWidth, bm.bmHeight);
+			if ( pSurface->m_pPixels == NULL )
+			{
+				delete pSurface;
+				pSurface = NULL;
+			}
+			else
+			{
+				for ( int i=0 ; i<bm.bmWidth*bm.bmHeight ; i++ )
+				{
+					pSurface->m_pPixels[i] = pBits[i] & 0xFFFFFF;
+				}
+				pSurface->SnapBlue();
+			}
+		}
+		SelectObject(hdcSrc, oldSrc);
+		SelectObject(hdcDst, oldDst);
+	}
+
+	if ( hbmDst != NULL )  DeleteObject(hbmDst);
+	if ( hdcDst != NULL )  DeleteDC(hdcDst);
+	if ( hdcSrc != NULL )  DeleteDC(hdcSrc);
+	DeleteObject(hbm);
+	return pSurface;
+}
+
+// The images are made for a 16-bit screen: some have pixels like RGB(0,0,254), which become the
+// transparent blue RGB(0,0,255) once stored in 5-6-5. With 32 bits they stay different and appear
+// as blue dots around the icons. Give them the exact blue here, as the 16-bit surface did.
+
+void CSurface::SnapBlue()
+{
+	int		i, r, g, b;
+
+	for ( i=0 ; i<m_dx*m_dy ; i++ )
+	{
+		r = (m_pPixels[i] >> 16) & 0xFF;
+		g = (m_pPixels[i] >>  8) & 0xFF;
+		b =  m_pPixels[i]        & 0xFF;
+
+		// The second test is for the few darker pixels, RGB(0,0,240) and up, left around some icons.
+		if ( (b >= 0xF8 && g < 0x04 && r < 0x08) ||
+			 (b >= 0xF0 && g == 0   && r == 0  ) )
+		{
+			m_pPixels[i] = 0x0000FF;
+		}
+	}
+}
+
+// Chooses the transparent color.
+
+void CSurface::SetColorKey(COLORREF color)
+{
+	m_colorKey = (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color);
+}
+
+// Tests if a rectangle is not empty and entirely in the picture.
+
+BOOL CSurface::IsInside(const RECT& rect)
+{
+	return rect.left >= 0 && rect.left < rect.right  && rect.right  <= m_dx &&
+		   rect.top  >= 0 && rect.top  < rect.bottom && rect.bottom <= m_dy;
+}
+
+// Copies a part of another picture. Like IDirectDrawSurface::BltFast, nothing at all is drawn
+// if a part of the source or of the destination is outside.
+
+BOOL CSurface::BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent)
+{
+	RECT	dest;
+	DWORD	*d, *s, key;
+	int		i, j, dx, dy;
+
+	if ( pSrc == NULL || !pSrc->IsInside(rect) )  return FALSE;
+
+	dx = rect.right - rect.left;
+	dy = rect.bottom - rect.top;
+	dest.left   = x;
+	dest.top    = y;
+	dest.right  = x + dx;
+	dest.bottom = y + dy;
+	if ( !IsInside(dest) )  return FALSE;
+
+	key = pSrc->m_colorKey;
+	for ( j=0 ; j<dy ; j++ )
+	{
+		d = GetRow(y + j) + x;
+		s = pSrc->GetRow(rect.top + j) + rect.left;
+
+		if ( !bTransparent )
+		{
+			memmove(d, s, dx * sizeof(DWORD));
+			continue;
+		}
+
+		i = 0;
+		__m128i keys = _mm_set1_epi32(key);
+		for ( ; i+4<=dx ; i+=4 )
+		{
+			__m128i src  = _mm_loadu_si128((__m128i*)(s + i));
+			__m128i mask = _mm_cmpeq_epi32(src, keys);  // the transparent pixels
+			__m128i dst  = _mm_loadu_si128((__m128i*)(d + i));
+			_mm_storeu_si128((__m128i*)(d + i), _mm_or_si128(_mm_and_si128(mask, dst), _mm_andnot_si128(mask, src)));
+		}
+		for ( ; i<dx ; i++ )
+		{
+			if ( s[i] != key )  d[i] = s[i];
+		}
+	}
+	return TRUE;
+}
+
+// Copies a part of another picture with another size, without smoothing. The pixels are chosen
+// like IDirectDrawSurface::Blt does (measured on Windows 11).
+
+BOOL CSurface::Shrink(const RECT& dest, CSurface* pSrc, const RECT& src)
+{
+	int		x, y, sx, sy, dx, dy;
+	DWORD	*d, *s;
+
+	if ( pSrc == NULL || !pSrc->IsInside(src) || !IsInside(dest) )  return FALSE;
+
+	sx = src.right - src.left;
+	sy = src.bottom - src.top;
+	dx = dest.right - dest.left;
+	dy = dest.bottom - dest.top;
+
+	for ( y=0 ; y<dy ; y++ )
+	{
+		d = GetRow(dest.top + y) + dest.left;
+		s = pSrc->GetRow(src.top + min((2*y*sy + dy) / (2*dy) + 1, sy-1)) + src.left;
+		for ( x=0 ; x<dx ; x++ )
+		{
+			d[x] = s[min((2*x*sx + dx) / (2*dx) + 1, sx-1)];
+		}
+	}
+	return TRUE;
+}

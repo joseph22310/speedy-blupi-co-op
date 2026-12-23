@@ -14,6 +14,7 @@ public:
 	BOOL    IsExist(char *pFilename);
 	BOOL    Play(HWND hWnd, RECT rect, char *pFilename);
 	void    Stop(HWND hWnd);
+	void    Resize(HWND hWnd);
 
 protected:
 	void    playMovie(HWND hWnd, int nDirection);
@@ -27,6 +28,7 @@ protected:
 	BOOL        m_bEnable;
 	MCIDEVICEID m_wMCIDeviceID;
 	HWND        m_hwndMovie;
+	RECT        m_rect;
 	BOOL        m_fPlaying;
 	BOOL        m_fMovieOpen;
 };

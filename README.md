@@ -61,10 +61,17 @@ to different machine code.
 | 96 levels played twice with random key presses, compared the same way | No differences in about 66,000 frames |
 | 433 functions compared one at a time | 409 identical in every trial; the others differ in known ways that are harmless or intended |
 | Multiplayer between two PCs | **Not tested** |
-| Films | **Not tested**, the game disc doesn't contain any |
+| Films | Only tested with a homemade film, the game disc doesn't contain any |
+| The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 169,889 pictures (demos, levels, menus, editor) |
 
 These comparisons ran the original's machine code in a small simulator written for the purpose, which is not
 included here. The tools in [`util/verify`](util/verify) cover the function matching.
+
+### This branch
+
+`widescreen` is work in progress towards a wide view that shows more of the level. So far the display code has been
+replaced and the camera of the rules has been separated from the visible part of the level. The wide view itself is
+not there yet.
 
 ### Intended differences from the original
 
@@ -74,7 +81,11 @@ included here. The tools in [`util/verify`](util/verify) cover the function matc
   and put it back, or if you open a menu while the game is paused.
 - The game CD is not needed, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
-- Fullscreen, Alt+Tab and colour handling were adapted to current versions of Windows.
+- The picture is drawn with Direct3D 11 instead of DirectDraw. It is still the original 640x480 picture, enlarged to
+  fit the window with sharp pixels.
+- The window can be resized and maximised, and Alt+Enter switches to fullscreen and back. Fullscreen covers the
+  desktop without changing the screen's resolution.
+- The game sleeps between two pictures instead of keeping a processor core busy.
 - The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
   unofficial rebuild, not the original game.
 

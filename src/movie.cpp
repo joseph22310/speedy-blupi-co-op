@@ -13,6 +13,7 @@
 // #include <mciapi.h>
 #include "def.h"
 #include "movie.h"
+#include "screen.h"
 #include "misc.h"
 
 //----------------------------------------------------------------------------
@@ -64,10 +65,25 @@ void CMovie::termAVI()
 
 void CMovie::positionMovie(HWND hWnd, RECT rect)
 {
+	RECT	full = GetPictureRect();
+	int		dx = full.right - full.left;
+	int		dy = full.bottom - full.top;
+
+	m_rect = rect;
+
 	// reposition the playback (child) window
 	MoveWindow(m_hwndMovie,
-			   rect.left, rect.top,
-			   rect.right, rect.bottom, TRUE);
+			   full.left + rect.left * dx / LXIMAGE,
+			   full.top + rect.top * dy / LYIMAGE,
+			   rect.right * dx / LXIMAGE,
+			   rect.bottom * dy / LYIMAGE, TRUE);
+}
+
+// Not in the original: the window has another size.
+
+void CMovie::Resize(HWND hWnd)
+{
+	if ( m_fMovieOpen )  positionMovie(hWnd, m_rect);
 }
 
 // Close the movie and anything associated with it.					|

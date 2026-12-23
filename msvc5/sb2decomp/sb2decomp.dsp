@@ -100,14 +100,6 @@ SOURCE=..\..\src\button.h
 # End Source File
 # Begin Source File
 
-SOURCE=..\..\src\ddutil.cpp
-# End Source File
-# Begin Source File
-
-SOURCE=..\..\src\ddutil.h
-# End Source File
-# Begin Source File
-
 SOURCE=..\..\src\decblock.cpp
 # End Source File
 # Begin Source File
@@ -224,7 +216,23 @@ SOURCE=..\..\src\sound_bass.cpp
 # End Source File
 # Begin Source File
 
+SOURCE=..\..\src\screen.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\screen.h
+# End Source File
+# Begin Source File
+
 SOURCE=..\..\src\sound_dx.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\surface.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\surface.h
 # End Source File
 # Begin Source File
 

@@ -13,6 +13,7 @@
 //#include "sound.h"
 #include "decor.h"
 #include "movie.h"
+#include "screen.h"
 //#include "button.h"
 //#include "menu.h"
 //#include "jauge.h"
@@ -1863,7 +1864,7 @@ POINT CEvent::GetMousePos()
 	GetCursorPos(&pos);
 	ScreenToClient(m_hWnd, &pos);
 
-	return pos;
+	return ClientToPicture(pos);
 }
 
 void CEvent::SetFullScreen(BOOL bFullScreen)
@@ -3716,7 +3717,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			(pos.x != m_oldMousePos.x ||
 				pos.y != m_oldMousePos.y))
 		{
-			m_oldMousePos = pos;
+			m_oldMousePos = PictureToClient(pos);
 			ClientToScreen(m_hWnd, &m_oldMousePos);
 			SetCursorPos(m_oldMousePos.x, m_oldMousePos.y);  // (*)
 		}

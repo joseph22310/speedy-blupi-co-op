@@ -23,7 +23,6 @@
 #define DREAM_IN_SB2	FALSE	// if TRUE, keep Dream blocks when a level is loaded (the original replaces them: 0x41b2e2)
 #define USE_BASS			TRUE	// if TRUE, use BASS audio library instead of DirectSound and WinMM (wip, so far only music)
 #define ALLOW_JOYSTICK_DIAGONALS TRUE // if TRUE, amend the old joystick handling to allow diagonal inputs
-#define SCALE_FACTOR 1 // window scale factor. default = 1. decimals ok. looks bad; for dev convenience only.
 
 #define MAXGAMER		8 // maximum save files
 #define MAXNETPLAYER	4 // maximum players connected to a network session

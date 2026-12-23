@@ -80,7 +80,16 @@
     <ClInclude Include="src\def.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="src\ddutil.h">
+    <ClInclude Include="src\screen.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\screen_ps.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\screen_vs.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\surface.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\event.h">
@@ -146,7 +155,10 @@
     <ClCompile Include="src\button.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\ddutil.cpp">
+    <ClCompile Include="src\screen.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\surface.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\decblock.cpp">
