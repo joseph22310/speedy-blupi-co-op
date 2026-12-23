@@ -32,16 +32,19 @@ CNetwork::~CNetwork()
 	if (m_pDP) m_pDP->Release();
 }
 
-static BOOL EnumProvidersCallback(LPGUID lpguidSP, LPSTR lpSPName,
-	DWORD dwMajorVersion, DWORD dwMinorVersion, NamedGUIDList* lpContext)
+// original: 0x427b3d ends with "ret 0x14": DirectPlay calls it as __stdcall (CALLBACK)
+
+static BOOL CALLBACK EnumProvidersCallback(LPGUID lpguidSP, LPSTR lpSPName,
+	DWORD dwMajorVersion, DWORD dwMinorVersion, LPVOID lpContext)
 {
+	NamedGUIDList* pProviders = (NamedGUIDList*)lpContext;
 	NamedGUID* lpGuid;
-	if (lpContext->nb < MAXSESSION)
+	if (pProviders->nb < MAXSESSION)
 	{
-		lpGuid = &(*lpContext->pList)[lpContext->nb];
+		lpGuid = &(*pProviders->pList)[pProviders->nb];
 		lpGuid->guid = *lpguidSP;
 		strcpy(lpGuid->name, lpSPName);
-		lpContext->nb++;
+		pProviders->nb++;
 	}
 	return TRUE;
 }
@@ -53,11 +56,8 @@ BOOL CNetwork::EnumProviders()
 	m_providers.pList = (NamedGUID(*)[MAXSESSION]) malloc(MAXSESSION * sizeof(NamedGUID));
 
 	if (m_providers.pList == NULL) return FALSE;
-#ifdef _UNICODE
-	if (DirectPlayEnumerate((LPDPENUMDPCALLBACK)EnumProvidersCallback, &m_providers) != DP_OK)
-#else
-	if (DirectPlayEnumerate((LPDPENUMDPCALLBACKA)EnumProvidersCallback, &m_providers) != DP_OK)
-#endif
+	// no cast: the compiler checks the calling convention
+	if (DirectPlayEnumerateA(EnumProvidersCallback, &m_providers) != DP_OK)
 	{
 		FreeProviderList();
 		return FALSE;
@@ -104,18 +104,21 @@ void CNetwork::FreeProviderList()
 }
 
 
-static BOOL EnumSessionsCallback(LPDPSESSIONDESC2 lpThisSD,
-	LPDWORD lpdwTimeOut, DWORD dwFlags, NamedGUIDList* lpContext)
+// original: 0x427c79 ends with "ret 0x10": DirectPlay calls it as __stdcall (CALLBACK)
+
+static BOOL CALLBACK EnumSessionsCallback(LPCDPSESSIONDESC2 lpThisSD,
+	LPDWORD lpdwTimeOut, DWORD dwFlags, LPVOID lpContext)
 {
+	NamedGUIDList* pSessions = (NamedGUIDList*)lpContext;
 	NamedGUID* lpGuid;
 	if (dwFlags & DPESC_TIMEDOUT) return FALSE;
 
-	if (lpContext->nb < MAXSESSION)
+	if (pSessions->nb < MAXSESSION)
 	{
-		lpGuid = &(*lpContext->pList)[lpContext->nb];
+		lpGuid = &(*pSessions->pList)[pSessions->nb];
 		lpGuid->guid = lpThisSD->guidInstance;
 		strcpy(lpGuid->name, lpThisSD->lpszSessionNameA);
-		lpContext->nb++;
+		pSessions->nb++;
 	}
 	return TRUE;
 }
@@ -135,7 +138,7 @@ BOOL CNetwork::EnumSessions()
 	desc.guidApplication = APP_GUID;
 	desc.dwSize = sizeof(desc);
 
-	if (m_pDP->EnumSessions(&desc, 0, (LPDPENUMSESSIONSCALLBACK2)EnumSessionsCallback, &m_sessions, DPENUMSESSIONS_AVAILABLE) != DP_OK)
+	if (m_pDP->EnumSessions(&desc, 0, EnumSessionsCallback, &m_sessions, DPENUMSESSIONS_AVAILABLE) != DP_OK)
 	{
 		FreeSessionList();
 		return FALSE;
@@ -161,12 +164,12 @@ BOOL CNetwork::JoinSession(int index, char* pPlayerName)
 	DPSESSIONDESC2 desc;
 	HRESULT hr;
 
-	if (index > m_sessions.nb) return FALSE;
+	if (index >= m_sessions.nb) return FALSE;  // original: 0x427ddb
 
 	ZeroMemory(&desc, sizeof(desc));
 
 	desc.dwSize = sizeof(desc);
-	desc.guidInstance = m_sessions.pList[index]->guid;
+	desc.guidInstance = (*m_sessions.pList)[index].guid;  // original: 0x427e03 (index * 0x74)
 
 	hr = m_pDP->Open(&desc, DPOPEN_OPENSESSION);
 	if (hr != DP_OK)
@@ -275,7 +278,7 @@ BOOL CNetwork::Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer)
 	*lpdwPlayer = -1;
 	for (int i = 0; i < MAXNETPLAYER; i++)
 	{
-		if (m_players[i].bIsPresent && from == i)
+		if (m_players[i].bIsPresent && from == m_players[i].dpid)  // original: 0x4280ce
 		{
 			*lpdwPlayer = i;
 			break;
@@ -321,12 +324,14 @@ void TraceErrorDP(HRESULT hErr)
 	case DPERR_CANTCREATEPLAYER: sprintf(dperr, "DPERR_CANTCREATEPLAYER"); break;
 	case DPERR_CANTCREATEGROUP: sprintf(dperr, "DPERR_CANTCREATEGROUP"); break;
 	case DPERR_CANTCREATESESSION: sprintf(dperr, "DPERR_CANTCREATESESSION"); break;
-	case DPERR_CAPSNOTAVAILABLEYET: sprintf(dperr, "DPERR_CAPTSNOTAVAILABLEYET"); break;
+	case DPERR_BUFFERTOOSMALL: sprintf(dperr, "DPERR_BUFFERTOOSMALL"); break;  // original: 0x4276e0
+	case DPERR_CAPSNOTAVAILABLEYET: sprintf(dperr, "DPERR_CAPSNOTAVAILABLEYET"); break;
 	case DPERR_ALREADYINITIALIZED: sprintf(dperr, "DPERR_ALREADYINITIALIZED"); break;
 	case DPERR_INVALIDFLAGS: sprintf(dperr, "DPERR_INVALIDFLAGS"); break;
 	case DPERR_EXCEPTION: sprintf(dperr, "DPERR_EXCEPTION"); break;
 	case DPERR_INVALIDPLAYER: sprintf(dperr, "DPERR_INVALIDPLAYER"); break;
 	case DPERR_INVALIDOBJECT: sprintf(dperr, "DPERR_INVALIDOBJECT"); break;
+	case DPERR_NOCAPS: sprintf(dperr, "DPERR_NOCAPS"); break;  // original: 0x4276e0
 	case DPERR_NOCONNECTION: sprintf(dperr, "DPERR_NOCONNECTION"); break;
 	case DPERR_NONAMESERVERFOUND: sprintf(dperr, "DPERR_NONAMESERVERFOUND"); break;
 	case DPERR_NOMESSAGES: sprintf(dperr, "DPERR_NOMESSAGES"); break;

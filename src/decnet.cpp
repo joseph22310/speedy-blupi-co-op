@@ -46,19 +46,12 @@ void CDecor::NetDataFlush()
 {
 	for (int i = 0; i < MAXNETPLAYER; i++)
 	{
-		m_netBlupiPos[i].x = 0;
-		m_netBlupiPos[i].y = 0;
+		// original: 0x415599, only these fields are reset for each player
 		m_netBlupiIcon[i] = -1;
-		m_netBlupiSec[i] = 0;
-		m_netBlupiTransport[i] = 0;
-		m_netTransports[i] = 0;
 		m_netTimes[i] = 0;
 		m_netPrevTimes[i] = 0;
-		m_netTimeSincePacket[i] = 0;
 		m_netVitesses[i].x = 0;
 		m_netVitesses[i].y = 0;
-		m_netBlupiPrevPos[i].x = 0;
-		m_netBlupiPrevPos[i].y = 0;
 	}
 	m_netPacketsSent = 0;
 	m_netPacketsSent2 = 0;
@@ -172,7 +165,7 @@ void CDecor::TreatNetData()
 			m_netPacketsReceived++;
 			if (pack.flag) m_netPacketsReceived2++;
 
-			if (player < MAXNETPLAYER)
+			if (player >= 0 && player < MAXNETPLAYER) // original: 0x41588f
 			{
 				if (pack.time > m_netTimes[player])
 				{
@@ -183,7 +176,9 @@ void CDecor::TreatNetData()
 					m_netBlupiPos[player].y = pack.blupiPosY;
 					m_netBlupiIcon[player] = pack.blupiIcon;
 					m_netBlupiSec[player] = pack.blupiSec;
-					m_netBlupiTransport[player] = pack.blupiTransport;
+					// original: 0x415919, the channel goes to 0xd498 and the transport to 0xd4a8
+					m_netBlupiTransport[player] = pack.blupiChannel;
+					m_netTransports[player] = pack.blupiTransport;
 					dt = pack.time - m_netPrevTimes[player];
 					if (dt <= 0)
 					{
@@ -293,7 +288,8 @@ void CDecor::NetAdjustToLift()
 {
 	for (int i = 0; i < MAXNETPLAYER; i++)
 	{
-		if (m_netBlupiPos[i].x != -1 && m_netTransports[i] >= 0 && m_netTransports[i] < MAXMOVEOBJECT)
+		// original: 0x415d50 tests the icon (0xd478), not the position
+		if (m_netBlupiIcon[i] != -1 && m_netTransports[i] >= 0 && m_netTransports[i] < MAXMOVEOBJECT)
 		{
 			m_netBlupiPos[i].y = m_moveObject[m_netTransports[i]].posCurrent.y - (DIMBLUPIY - 2);
 		}
@@ -317,7 +313,10 @@ void CDecor::NetAscenseurSynchro(int index, short step)
 		otherMob = &m_moveObject[i];
 		if (i != index && otherMob->type == mob->type)
 		{
-			if (otherMob->stepAdvance == mob->stepAdvance &&
+			// original: 0x415da0, the travel distance must be the same too
+			if (abs(otherMob->posEnd.x - otherMob->posStart.x) == delta.x &&
+				abs(otherMob->posEnd.y - otherMob->posStart.y) == delta.y &&
+				otherMob->stepAdvance == mob->stepAdvance &&
 				otherMob->stepRecede == mob->stepRecede &&
 				otherMob->timeStopStart == mob->timeStopStart &&
 				otherMob->timeStopEnd == mob->timeStopEnd)
@@ -346,16 +345,22 @@ void CDecor::NetPlayerCollide(POINT pos, int* out)
 	{
 		if (m_netBlupiIcon[i] != -1)
 		{
-			if (m_netBlupiSec[i] != SEC_HIDE)
+			// original: 0x415f01
+			rect1.left = m_netBlupiPos[i].x + 16;
+			rect1.top = m_netBlupiPos[i].y + 11;
+			rect1.right = m_netBlupiPos[i].x + DIMBLUPIX - 16;
+			rect1.bottom = m_netBlupiPos[i].y + DIMBLUPIY - 2;
+			if (m_netBlupiSec[i] == SEC_CLOUD)
 			{
-				rect1.left = m_netBlupiPos[i].x + 16;
-				rect1.top = m_netBlupiPos[i].y + 11;
-				rect1.right = m_netBlupiPos[i].x + DIMBLUPIX - 16;
-				rect1.bottom = m_netBlupiPos[i].y + DIMBLUPIY - 2;
+				rect1.left -= 40;
+				rect1.top -= 40;
+				rect1.right += 40;
+				rect1.bottom += 40;
 			}
 			if (IntersectRect(&rect3, &rect1, &rect2))
 			{
 				*out = i;
+				return;
 			}
 		}
 	}
@@ -416,12 +421,12 @@ void CDecor::NotifFlush()
 
 void CDecor::NotifPop()
 {
-	for (int i = MAXNOTIF; i > 0; --i)
+	for (int i = 0; i < MAXNOTIF - 1; i++)
 	{
-		//strcpy()
-			m_notifText[MAXNOTIF - 1][0] = '\0';
-		m_notifTime = NOTIFDELAY; // idk
+		strcpy(m_notifText[i], m_notifText[i + 1]);
 	}
+	m_notifText[MAXNOTIF - 1][0] = '\0';
+	m_notifTime = NOTIFDELAY;
 }
 
 void CDecor::NotifPush(char *str)
@@ -429,7 +434,7 @@ void CDecor::NotifPush(char *str)
 	int i;
 	for (i = 0; i < MAXNOTIF; i++)
 	{
-		if (m_notifText[i][0] != '\0') break;
+		if (m_notifText[i][0] == '\0') break;
 	}
 	if (i >= MAXNOTIF)
 	{
