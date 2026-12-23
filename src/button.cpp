@@ -132,7 +132,7 @@ void CButton::Draw()
 	if (m_nbMenu == 0) return;
 
 	pos = m_pos;
-	if (m_nbMenu > 0)
+	if (m_nbMenu > 0 && (m_bEnable || m_bDemo)) // original: 0x402670, no pictogram on a disabled button
 	{
 		m_pPixmap->DrawIcon(-1, CHBUTTON + m_type,
 			m_iconMenu[m_selMenu] + 6, pos);
@@ -283,7 +283,7 @@ int CButton::GetToolTips(POINT pos)
 	int		 width = m_dim.x;
 	int		 rank;
 
-	if (m_bHide || !m_bEnable) return -1;
+	if (m_bHide || (!m_bEnable && !m_bDemo)) return -1;  // original: 0x40294a
 
 	if (m_nbMenu > 1 && m_bMousePress) // Drop-down submenu?
 	{
@@ -295,9 +295,17 @@ int CButton::GetToolTips(POINT pos)
 		pos.y < m_pos.y ||
 		pos.y > m_pos.y + m_dim.y)  return -1;
 
-	rank = (pos.x = -(m_pos.x + 2 + 1)) / (m_dim.x - 1);
+	rank = (pos.x - (m_pos.x + 2 + 1)) / (m_dim.x - 1);  // original: 0x4029b2
 	if (rank < 0)	  rank = 0;
-	if (rank > m_nbToolTips)  return -1;
+	// original: 0x4029c1
+	if (m_nbMenu > 1 && m_bMousePress)
+	{
+		if (rank > m_nbToolTips)  return -1;
+	}
+	else
+	{
+		if (rank >= m_nbToolTips)  return -1;
+	}
 
 	if (m_nbMenu > 1)
 	{
@@ -311,6 +319,8 @@ int CButton::GetToolTips(POINT pos)
 		}
 	}
 
+	// original: 0x402a0c, a "demo" (greyed) button returns the negated tooltip number
+	if (m_bDemo) return -m_toolTips[rank];
 	return m_toolTips[rank];
 }
 
