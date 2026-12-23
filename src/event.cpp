@@ -4862,7 +4862,7 @@ BOOL CEvent::IsMulti()
 
 int CEvent::GetWorldGroup()
 {
-	if (m_mission % 10 != 0 && m_mission != 99)
+	if (m_mission % 10 != 0 && m_mission != GetLastWorld()) // original: 99, the last level of the first game
 	{
 		m_mission = (m_mission / 10) * 10;
 		return -(m_mission >> 31);
@@ -5058,7 +5058,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			if (m_mission == 1)
 				return ChangePhase(WM_PHASE_GAMER);
-			else if (m_mission == 99 || m_mission % 10 == 0)
+			else if (m_mission == GetLastWorld() || m_mission % 10 == 0) // original: 99, see GetWorldGroup
 				SetMission(1);
 			else
 				SetMission(10 * (m_mission / 10));

@@ -16,6 +16,7 @@
 #include "dectables.h"
 #include "jauge.h"
 #include "view.h"
+#include "game.h"
 //#include "network.h"
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -2240,6 +2241,9 @@ void CDecor::DoorsLost()
 {
 	int mission = m_mission / 10;
 	m_nbVies = 3;
+	// Not in the original: the last level is in no world. The original closes m_doors[190..199] here,
+	// and those are the golden doors of the worlds 10, 11 and 12.
+	if (m_mission == GetLastWorld()) return;
 	int index = mission * 10;
 	if (mission < mission + 10) // underflow check? should these variables be unsigned?
 	{

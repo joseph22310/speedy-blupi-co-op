@@ -120,6 +120,9 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   music code, set `USE_BASS` to `FALSE` in [`src/def.h`](src/def.h).
 - Music always comes back when you return to a level. In the original it stays off if you change the music volume
   and put it back, or if you open a menu while the game is paused.
+- Leaving or losing the last level (199) leads back to the first one, and the golden doors stay open. The original
+  asks for the CD, because it looks for a level 190 that does not exist, and it closes the golden doors of the worlds
+  10 to 12 when the level is lost.
 - The game CD is not needed, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
 - The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
