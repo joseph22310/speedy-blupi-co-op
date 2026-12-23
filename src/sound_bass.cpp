@@ -316,6 +316,227 @@ static BOOL GetMusicNameMCI(char *pName)
 	sprintf(pName + len, "blupi%lu.mid", GetCurrentProcessId());
 	return TRUE;
 }
+
+// The soundfont "GM.DLS.sf2" has the instruments of Windows, but it lost the links between the drums
+// which silence each other: with Windows, a closed hi-hat stops an open one. Without the links the
+// open hi-hats ring much too long. These are the links of the drum kits in Windows' own DRIVERS\GM.DLS.
+
+#define FONTNAME		"data\\GM.DLS.sf2"
+#define FONTMAXSIZE		(32*1024*1024)	// much bigger: not this soundfont
+#define FONTMAXKIT		40				// the kits after this one (orchestra, effects) have other links
+
+#define GEN_INSTRUMENT	41
+#define GEN_KEYRANGE	43
+#define GEN_SAMPLEID	53		// always the last one of its zone
+#define GEN_EXCLUSIVE	57
+
+static const BYTE drumLinks[][2] =	// key, group
+{
+	{ 29, 7 }, { 30, 7 },				// scratches
+	{ 42, 1 }, { 44, 1 }, { 46, 1 },	// hi-hats: closed, pedal, open
+	{ 71, 2 }, { 72, 2 },				// whistles
+	{ 73, 3 }, { 74, 3 },				// guiros
+	{ 78, 4 }, { 79, 4 },				// cuicas
+	{ 80, 5 }, { 81, 5 },				// triangles
+	{ 86, 6 }, { 87, 6 },				// surdos
+};
+
+struct FontFile
+{
+	BYTE*	pData;
+	DWORD	size;
+	DWORD	pos;
+};
+
+static FontFile g_fontFile;
+
+static void CALLBACK FontClose(void *user)
+{
+	free(g_fontFile.pData);
+	g_fontFile.pData = NULL;
+}
+
+static QWORD CALLBACK FontLength(void *user)
+{
+	return g_fontFile.size;
+}
+
+static DWORD CALLBACK FontRead(void *buffer, DWORD length, void *user)
+{
+	if (length > g_fontFile.size - g_fontFile.pos)  length = g_fontFile.size - g_fontFile.pos;
+	memcpy(buffer, g_fontFile.pData + g_fontFile.pos, length);
+	g_fontFile.pos += length;
+	return length;
+}
+
+static BOOL CALLBACK FontSeek(QWORD offset, void *user)
+{
+	if (offset > g_fontFile.size)  return FALSE;
+	g_fontFile.pos = (DWORD)offset;
+	return TRUE;
+}
+
+static WORD FontWord(DWORD pos)
+{
+	return *(WORD*)(g_fontFile.pData + pos);
+}
+
+// Finds a chunk between two positions. Returns the position of its content, or 0.
+
+static DWORD FontChunk(DWORD pos, DWORD end, const char *pName, const char *pType, DWORD &size)
+{
+	BYTE*	pData = g_fontFile.pData;
+
+	while (pos + 8 <= end)
+	{
+		size = *(DWORD*)(pData + pos + 4);
+		if (size > end - pos - 8)  return 0;
+		if (memcmp(pData + pos, pName, 4) == 0 &&
+			(pType == NULL || (size >= 4 && memcmp(pData + pos + 8, pType, 4) == 0)))  return pos + 8;
+		pos += 8 + size + (size & 1);
+	}
+	return 0;
+}
+
+// Adds the links to the soundfont in memory. Returns FALSE, with nothing changed,
+// if this is not possible or if the soundfont has links already.
+
+static BOOL FontLinkDrums()
+{
+	BYTE*	pData = g_fontFile.pData;
+	DWORD	list, listSize, end, phdr, pbag, pgen, inst, ibag, igen;
+	DWORD	nPhdr, nPbag, nPgen, nInst, nIbag, nIgen;
+	DWORD	p, b, g, i, z, k, nb, size;
+
+	if (g_fontFile.size < 12 || memcmp(pData, "RIFF", 4) != 0 || memcmp(pData + 8, "sfbk", 4) != 0)  return FALSE;
+	list = FontChunk(12, g_fontFile.size, "LIST", "pdta", listSize);
+	if (list == 0)  return FALSE;
+	end = list + listSize;
+	if ((phdr = FontChunk(list + 4, end, "phdr", NULL, nPhdr)) == 0)  return FALSE;
+	if ((pbag = FontChunk(list + 4, end, "pbag", NULL, nPbag)) == 0)  return FALSE;
+	if ((pgen = FontChunk(list + 4, end, "pgen", NULL, nPgen)) == 0)  return FALSE;
+	if ((inst = FontChunk(list + 4, end, "inst", NULL, nInst)) == 0)  return FALSE;
+	if ((ibag = FontChunk(list + 4, end, "ibag", NULL, nIbag)) == 0)  return FALSE;
+	if ((igen = FontChunk(list + 4, end, "igen", NULL, nIgen)) == 0)  return FALSE;
+	nPhdr /= 38;  nPbag /= 4;  nPgen /= 4;  nInst /= 22;  nIbag /= 4;  nIgen /= 4;
+
+	for (g = 0; g < nIgen; g++)
+	{
+		if (FontWord(igen + g * 4) == GEN_EXCLUSIVE)  return FALSE;
+	}
+	for (z = 0; z < nIbag; z++)
+	{
+		if (FontWord(ibag + z * 4) > nIgen || (z > 0 && FontWord(ibag + z * 4) < FontWord(ibag + z * 4 - 4)))  return FALSE;
+	}
+
+	BYTE*	pLink = (BYTE*)calloc(nIbag + 1, 1);	// group for each zone
+	if (pLink == NULL)  return FALSE;
+	nb = 0;
+
+	for (p = 0; p + 1 < nPhdr; p++)
+	{
+		DWORD	preset = phdr + p * 38;
+		if (FontWord(preset + 22) != 128 || FontWord(preset + 20) > FONTMAXKIT)  continue;
+
+		for (b = FontWord(preset + 24); b < FontWord(preset + 38 + 24) && b + 1 < nPbag; b++)
+		{
+			for (g = FontWord(pbag + b * 4); g < FontWord(pbag + b * 4 + 4) && g < nPgen; g++)
+			{
+				if (FontWord(pgen + g * 4) != GEN_INSTRUMENT)  continue;
+				i = FontWord(pgen + g * 4 + 2);
+				if (i + 1 >= nInst)  continue;
+
+				for (z = FontWord(inst + i * 22 + 20); z < FontWord(inst + i * 22 + 22 + 20) && z + 1 < nIbag; z++)
+				{
+					DWORD	first = FontWord(ibag + z * 4), last = FontWord(ibag + z * 4 + 4);
+					int		key = -1;
+
+					if (first == last || FontWord(igen + last * 4 - 4) != GEN_SAMPLEID)  continue;
+					for (k = first; k < last; k++)
+					{
+						if (FontWord(igen + k * 4) == GEN_KEYRANGE)  key = FontWord(igen + k * 4 + 2) & 0xFF;
+					}
+					for (k = 0; k < sizeof(drumLinks) / sizeof(drumLinks[0]); k++)
+					{
+						if (drumLinks[k][0] == key && pLink[z] == 0)  { pLink[z] = drumLinks[k][1];  nb++; }
+					}
+				}
+			}
+		}
+	}
+
+	size = g_fontFile.size + nb * 4;
+	BYTE*	pNew = (nb == 0 || nIgen + nb > 0xFFFF) ? NULL : (BYTE*)malloc(size);
+	if (pNew == NULL)
+	{
+		free(pLink);
+		return FALSE;
+	}
+
+	// Copies everything, with one more generator before the last one of each zone to link.
+	memcpy(pNew, pData, igen);
+	BYTE*	pOut = pNew + igen;
+	for (z = 0, g = 0; g < nIgen; g++)
+	{
+		while (z + 1 < nIbag && FontWord(ibag + z * 4 + 4) <= g)  z++;
+		if (z + 1 < nIbag && pLink[z] != 0 && g + 1 == FontWord(ibag + z * 4 + 4))
+		{
+			*(WORD*)pOut = GEN_EXCLUSIVE;
+			*(WORD*)(pOut + 2) = pLink[z];
+			pOut += 4;
+		}
+		memcpy(pOut, pData + igen + g * 4, 4);
+		pOut += 4;
+	}
+	memcpy(pOut, pData + igen + nIgen * 4, g_fontFile.size - igen - nIgen * 4);
+	for (z = 0, k = 0; z < nIbag; z++)
+	{
+		*(WORD*)(pNew + ibag + z * 4) = (WORD)(FontWord(ibag + z * 4) + k);
+		if (pLink[z] != 0)  k++;
+	}
+	*(DWORD*)(pNew + igen - 4) += nb * 4;
+	*(DWORD*)(pNew + list - 4) += nb * 4;
+	*(DWORD*)(pNew + 4) += nb * 4;
+
+	free(pLink);
+	free(pData);
+	g_fontFile.pData = pNew;
+	g_fontFile.size = size;
+	return TRUE;
+}
+
+// Uses the soundfont with the links added, for all the music. The file itself is not changed.
+
+static BOOL UseLinkedFont()
+{
+	BASS_FILEPROCS	procs = { FontClose, FontLength, FontRead, FontSeek };
+	BASS_MIDI_FONT	font = { 0, -1, 0 };
+	BOOL			bOK = FALSE;
+	long			size;
+
+	FILE*	file = fopen(FONTNAME, "rb");
+	if (file == NULL)  return FALSE;
+	fseek(file, 0, SEEK_END);
+	size = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	if (size > 0 && size <= FONTMAXSIZE && (g_fontFile.pData = (BYTE*)malloc(size)) != NULL)
+	{
+		g_fontFile.size = size;
+		g_fontFile.pos = 0;
+		bOK = (fread(g_fontFile.pData, 1, size, file) == (size_t)size && FontLinkDrums());
+	}
+	fclose(file);
+
+	if (bOK)
+	{
+		font.font = BASS_MIDI_FontInitUser(&procs, NULL, 0);
+		bOK = (font.font != 0 && BASS_MIDI_StreamSetFonts(0, &font, 1));
+		if (!bOK && font.font != 0)  BASS_MIDI_FontFree(font.font);
+	}
+	if (!bOK)  FontClose(NULL);
+	return bOK;
+}
+
 // Constructeur.
 
 CSound::CSound()
@@ -333,12 +554,12 @@ CSound::CSound()
 	m_nbSuspendSkip = 0;
 	BASS_Init(-1, 22050, BASS_DEVICE_FREQ, m_hWnd, NULL);
 	// BASS has no instruments of its own: without this file every music is silent.
-	HSOUNDFONT font = BASS_MIDI_FontInit("data\\GM.DLS.sf2", 0);
+	HSOUNDFONT font = BASS_MIDI_FontInit(FONTNAME, 0);
 	m_bSoundFont = (font != 0);
 	if (m_bSoundFont)
 	{
 		BASS_MIDI_FontFree(font);
-		BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, "data\\GM.DLS.sf2");
+		if (!UseLinkedFont())  BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, FONTNAME);
 	}
 
 	m_lpDS = NULL;
