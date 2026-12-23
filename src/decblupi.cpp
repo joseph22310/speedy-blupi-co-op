@@ -3,6 +3,7 @@
 
 #include "misc.h"
 #include "decor.h"
+#include "game.h"
 #include "text.h" // debug
 //#include "resource.h"
 #include "obstacle.h"
@@ -4103,9 +4104,9 @@ void CDecor::BlupiStep()
 		}
 		else if (m_mission == 1)
 		{
-			m_term = 199;
+			m_term = GetLastWorld(); // original: 199
 		}
-		else if (m_mission == 199)
+		else if (m_mission == GetLastWorld())
 		{
 			m_term = -2;
 		}

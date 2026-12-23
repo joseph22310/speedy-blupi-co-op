@@ -466,6 +466,8 @@ public:
 
 	// DecIO.cpp
 	void	GetMissionPath(char *out, int gamer, int mission, BOOL bUser);
+	void	GetMissionReadPath(char* str, int user, int mission, BOOL bUser);	// not in the original
+	int		GetSavedGame(int gamer, int mission);								// not in the original
 	BOOL	Write(int gamer, int mission, BOOL bUser);
 	BOOL	Read(int gamer, int mission, BOOL bUser);
 

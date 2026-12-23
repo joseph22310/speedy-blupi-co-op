@@ -92,7 +92,11 @@ enum {
 	CHBLUPI2,
 	CHBLUPI3,
 	CHTEMP,
-	CHMAX = CHTEMP
+	CHMAX = CHTEMP,
+	CHOBJECTFIRST,	// not in the original: the pictures of the first game
+	CHELEMENTFIRST,
+	CHTITLE1,		// the title pictures of both games, for WM_PHASE_GAME
+	CHTITLE2
 };
 
 enum {
@@ -612,7 +616,14 @@ enum {
 
 	WM_PREV = WM_USER + 600,
 	WM_NEXT,
-	WM_MOVIE
+	WM_MOVIE,
+
+	// not in the original
+	WM_PHASE_GAME,			// first or second game?
+	WM_GAME1,
+	WM_GAME2,
+	WM_PHASE_REGIONFIRST,	// backgrounds of the first game
+	WM_REGIONGAME			// from the backgrounds of one game to those of the other
 };
 
 // Types de gestion de la souris.

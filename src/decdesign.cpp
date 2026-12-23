@@ -239,6 +239,9 @@ void CDecor::PlaceDecor4(POINT cel, int index, int fwKeys, BOOL bMix)
 	// Invisible block
 	if (index == 9) *pIcon = 0xd6;
 
+	// Dream (not in the original, it only is in the editor of the first game)
+	if (index == 10) PlaceDecor(pIcon, table_dream, &m_lastDecorIndexes[39], fwKeys, bMix, TRUE);
+
 	AdaptBorder(cel);
 }
 

@@ -145,6 +145,12 @@ protected:
 
 	BOOL	WriteInfo(int gamer);
 	BOOL	ReadInfo(int gamer);
+
+	// not in the original
+	void	ChooseGame(int game);
+	int		GetNbMissions();
+	void	DrawGame(int channel, const char* pFilename, int x, int text, const BYTE* doors);
+	const char*	GetMovieFolder();
 	BOOL	LoadState(BOOL save);
 	void	PutTextInputBox(POINT pos);
 	

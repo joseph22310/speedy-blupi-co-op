@@ -175,6 +175,39 @@ BOOL CSurface::BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTra
 	return TRUE;
 }
 
+// Fills the picture with another one that is bigger. Each pixel is the average of those that it
+// stands for.
+
+void CSurface::Reduce(CSurface* pSrc)
+{
+	int		x, y, sx, sy, x1, x2, y1, y2, r, g, b, nb;
+	DWORD	color;
+
+	for ( y=0 ; y<m_dy ; y++ )
+	{
+		y1 = y * pSrc->m_dy / m_dy;
+		y2 = max((y + 1) * pSrc->m_dy / m_dy, y1 + 1);
+		for ( x=0 ; x<m_dx ; x++ )
+		{
+			x1 = x * pSrc->m_dx / m_dx;
+			x2 = max((x + 1) * pSrc->m_dx / m_dx, x1 + 1);
+			r = g = b = nb = 0;
+			for ( sy=y1 ; sy<y2 ; sy++ )
+			{
+				for ( sx=x1 ; sx<x2 ; sx++ )
+				{
+					color = pSrc->GetRow(sy)[sx];
+					r += (color >> 16) & 0xFF;
+					g += (color >>  8) & 0xFF;
+					b +=  color        & 0xFF;
+					nb ++;
+				}
+			}
+			GetRow(y)[x] = ((r / nb) << 16) | ((g / nb) << 8) | (b / nb);
+		}
+	}
+}
+
 // Makes the whole picture transparent.
 
 void CSurface::Clear()

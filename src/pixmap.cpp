@@ -12,6 +12,7 @@
 #include "surface.h"
 #include "screen.h"
 #include "view.h"
+#include "game.h"
 #include "pixtables.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -241,6 +242,108 @@ BOOL CPixmap::Restore()
 	return TRUE;
 }
 
+// Not in the original: the icons that are different in the first game (Speedy Blupi), as x, y,
+// offset x, offset y, width and height in its own pictures. They come from pixtables.h of
+// missingno7/blupi_recon, the decompilation of that game. The Dream blocks are not in the pictures
+// of the second game, so they are always taken from there. The others are for the levels that have a
+// background of the first game.
+
+static int table_first_dream[] = // CHOBJECT, 48..67
+{
+	320, 603, 0, 0, 64, 64,
+	384, 603, 0, 0, 64, 64,
+	448, 603, 0, 0, 64, 64,
+	512, 603, 0, 0, 64, 64,
+	576, 603, 0, 0, 64, 64,
+	640, 603, 0, 0, 64, 64,
+	704, 603, 0, 0, 64, 64,
+	768, 603, 0, 0, 64, 64,
+	832, 603, 0, 0, 64, 64,
+	0, 667, 0, 0, 64, 64,
+	64, 667, 0, 0, 64, 64,
+	128, 667, 0, 0, 64, 64,
+	192, 667, 0, 0, 64, 64,
+	256, 667, 0, 0, 64, 64,
+	320, 667, 0, 0, 64, 64,
+	384, 667, 0, 0, 64, 64,
+	448, 667, 0, 0, 64, 64,
+	512, 667, 0, 0, 64, 64,
+	576, 667, 0, 0, 64, 64,
+	640, 667, 0, 0, 64, 64,
+};
+static int table_first_lava[] = // CHOBJECT, 68..72
+{
+	149, 0, 0, 33, 64, 31,
+	341, 0, 0, 29, 64, 35,
+	405, 0, 0, 29, 64, 35,
+	213, 0, 0, 30, 64, 34,
+	469, 0, 0, 29, 64, 35,
+};
+static int table_first_world[] = // CHOBJECT, 158..173
+{
+	612, 100, 12, 4, 40, 60,
+	652, 100, 12, 4, 40, 60,
+	692, 100, 12, 4, 40, 60,
+	732, 100, 12, 4, 40, 60,
+	772, 100, 12, 4, 40, 60,
+	812, 100, 12, 4, 40, 60,
+	852, 100, 12, 4, 40, 60,
+	0, 160, 12, 4, 40, 60,
+	777, 0, 12, 16, 40, 48,
+	817, 0, 12, 16, 40, 48,
+	0, 48, 12, 16, 40, 48,
+	40, 48, 12, 16, 40, 48,
+	80, 48, 12, 16, 40, 48,
+	120, 48, 12, 16, 40, 48,
+	160, 48, 12, 16, 40, 48,
+	200, 48, 12, 16, 40, 48,
+};
+static int table_first_shield[] = // CHELEMENT, 144..151
+{
+	0, 0, 24, 23, 13, 14,
+	44, 0, 21, 21, 19, 19,
+	306, 24, 18, 18, 25, 25,
+	445, 51, 15, 15, 31, 31,
+	535, 82, 12, 12, 37, 37,
+	249, 121, 10, 10, 41, 41,
+	180, 373, 7, 7, 47, 47,
+	40, 474, 4, 4, 53, 53,
+};
+
+static BOOL g_bFirstLook = FALSE;	// TRUE -> the level has a background of the first game
+
+// Finds an icon in the pictures of the first game. Returns FALSE when it is the one of the second.
+
+BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
+{
+	int*	pTable = NULL;
+	int		channel, first;
+
+	if ( *pChannel == CHOBJECT )
+	{
+		channel = CHOBJECTFIRST;
+		if ( rank >= 48 && rank <= 67 )                    pTable = table_first_dream, first = 48;
+		if ( rank >= 68 && rank <= 72 && g_bFirstLook )    pTable = table_first_lava, first = 68;
+		if ( rank >= 158 && rank <= 173 && g_bFirstLook )  pTable = table_first_world, first = 158;
+	}
+	else if ( *pChannel == CHELEMENT )
+	{
+		channel = CHELEMENTFIRST;
+		if ( rank >= 144 && rank <= 151 && g_bFirstLook )  pTable = table_first_shield, first = 144;
+	}
+	if ( pTable == NULL || m_pSurface[channel] == NULL )  return FALSE;
+
+	pTable += (rank - first) * 6;
+	pRect->left   = pTable[0];
+	pRect->top    = pTable[1];
+	pRect->right  = pRect->left + pTable[4];
+	pRect->bottom = pRect->top + pTable[5];
+	pPos->x += pTable[2];
+	pPos->y += pTable[3];
+	*pChannel = channel;
+	return TRUE;
+}
+
 void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 {
 	int num;
@@ -248,7 +351,11 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 
 	if ((unsigned)channel > CHMAX) return;
 
-	if (channel == CHOBJECT)
+	if (FirstGameIcon(&channel, rank, &rect, &pos))
+	{
+		// not in the original
+	}
+	else if (channel == CHOBJECT)
 	{
 		if (table_icon_object[0] <= rank) return;
 		rect.left = table_icon_object[rank * 6 + 0 + 1];
@@ -500,6 +607,14 @@ BOOL CPixmap::BackgroundCache(int channel, const char* pFilename, POINT totalDim
 {	
 	BOOL decor;
 	char file[100];
+	const char* folder = "";
+
+	// not in the original
+	if (strncmp(pFilename, PICTURE_FIRST, strlen(PICTURE_FIRST)) == 0)
+	{
+		folder = PICTURE_FIRST;
+		pFilename += strlen(PICTURE_FIRST);
+	}
 
 	decor = strstr(pFilename, "blupi") != pFilename &&
 		strstr(pFilename, "element") != pFilename &&
@@ -509,16 +624,52 @@ BOOL CPixmap::BackgroundCache(int channel, const char* pFilename, POINT totalDim
 	// every other image on m_bTrueColorBack
 	if (!bUsePalette && (decor ? m_bTrueColorBack : m_bTrueColorDecor))
 	{
-		strcpy(file, "image16\\");
+		strcpy(file, folder);
+		strcat(file, "image16\\");
 		strcat(file, pFilename);
 		if (Cache(channel, file, totalDim, iconDim, FALSE))
 		{
 			return TRUE;
 		}
 	}
-	strcpy(file, "image08\\");
+	strcpy(file, folder);
+	strcat(file, "image08\\");
 	strcat(file, pFilename);
 	return Cache(channel, file, totalDim, iconDim, bUsePalette);
+}
+
+// Not in the original: loads the background of a level. See game.h for those of the first game.
+
+BOOL CPixmap::CacheDecor(int region)
+{
+	POINT totalDim = { LXIMAGE, LYIMAGE };
+	POINT iconDim = { 0, 0 };
+	char filename[52];
+
+	g_bFirstLook = region >= REGION_FIRST;
+	if (region >= REGION_FIRST)
+	{
+		region -= REGION_FIRST;
+		sprintf(filename, PICTURE_FIRST "decor%.3d.blp", region);
+		if (HasFirstGame() && BackgroundCache(CHDECOR, filename, totalDim, iconDim, FALSE)) return TRUE;
+	}
+	sprintf(filename, "decor%.3d.blp", region);
+	return BackgroundCache(CHDECOR, filename, totalDim, iconDim, FALSE);
+}
+
+// Not in the original: loads a picture with another size, to draw it with DrawIcon.
+
+BOOL CPixmap::CacheSmall(int channel, const char* pFilename, POINT dim)
+{
+	CSurface* pSmall;
+
+	if (!BackgroundCache(channel, pFilename, dim, dim, FALSE)) return FALSE;
+
+	pSmall = new CSurface(dim.x, dim.y);
+	pSmall->Reduce(m_pSurface[channel]);
+	delete m_pSurface[channel];
+	m_pSurface[channel] = pSmall;
+	return TRUE;
 }
 
 BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor, BOOL bTrueColorDecor, int mouseType, const char* pFilename, int region)
@@ -664,12 +815,18 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 		return FALSE;
 	}
 	SetTransparent(CHEXPLO, RGB(0, 0, 255));
-	sprintf(filename, "decor%.3d.blp", region);
-	totalDim.x = LXIMAGE;
-	totalDim.y = LYIMAGE;
-	iconDim.x = 0;
-	iconDim.y = 0;
-	if (BackgroundCache(CHDECOR, filename, totalDim, iconDim, FALSE) == FALSE)
+	if (HasFirstGame()) // not in the original
+	{
+		totalDim.x = 960;
+		totalDim.y = 1280;
+		iconDim.x = 64;
+		iconDim.y = 64;
+		BackgroundCache(CHOBJECTFIRST, PICTURE_FIRST "object.blp", totalDim, iconDim, FALSE);
+		BackgroundCache(CHELEMENTFIRST, PICTURE_FIRST "element.blp", totalDim, iconDim, FALSE);
+		SetTransparent(CHOBJECTFIRST, RGB(0, 0, 255));
+		SetTransparent(CHELEMENTFIRST, RGB(0, 0, 255));
+	}
+	if (CacheDecor(region) == FALSE)
 	{
 		return FALSE;
 	}
@@ -829,7 +986,11 @@ BOOL CPixmap::DrawIcon(int chDst, int channel, int rank, POINT pos,
 	RECT		rect;
 	BOOL		bOK;
 	COLORREF	oldColor1, oldColor2;
-	if (channel == CHOBJECT)
+	if (FirstGameIcon(&channel, rank, &rect, &pos))
+	{
+		// not in the original
+	}
+	else if (channel == CHOBJECT)
 	{
 		if (table_icon_object[0] <= rank) return FALSE;
 		rect.left = table_icon_object[rank * 6 + 0 + 1];

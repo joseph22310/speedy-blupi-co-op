@@ -3,6 +3,8 @@
 
 #include "def.h"
 #include "decor.h"
+#include "game.h"
+#include "resource.h"
 #include "misc.h"
 
 void CDecor::GetMissionPath(char* str, int user, int mission, BOOL bUser)
@@ -14,9 +16,18 @@ void CDecor::GetMissionPath(char* str, int user, int mission, BOOL bUser)
 	}
 	else
 	{
-		sprintf(str, "data\\world%.3d.blp", mission);
+		GetWorldCopyPath(str, mission); // original: data\world%.3d.blp, the level of the game
 		AddUserPath(str);
 	}
+}
+
+// Not in the original: the same for a level that is only read. It is the level of the game as long as
+// it has not been changed.
+
+void CDecor::GetMissionReadPath(char* str, int user, int mission, BOOL bUser)
+{
+	GetMissionPath(str, user, mission, bUser);
+	if (!bUser && !IsFile(str)) GetWorldPath(str, mission);
 }
 
 BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
@@ -87,6 +98,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	short majRev, minRev;
 	int nb;
 	int i = 4;
+	BOOL bGame, bFirstGame;
+	char world[MAX_PATH];
 
 	char debug[100];
 	sprintf(debug, "CDecor::Read(%d, %d, %d) start\n", gamer, mission, bUser);
@@ -94,7 +107,12 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 
 	pBuffer = 0;
 	InitDecor();
-	GetMissionPath(filename, gamer, mission, bUser);
+	GetMissionReadPath(filename, gamer, mission, bUser);
+
+	// not in the original: is it a level as it comes with one of the games?
+	GetWorldPath(world, mission);
+	bGame = !bUser && strcmp(filename, world) == 0;
+	bFirstGame = bGame && GetWorldGame(mission) == GAME_FIRST;
 	
 	file = fopen(filename, "rb");
 	if (file == NULL) goto error;
@@ -111,6 +129,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	m_dimDecor = pBuffer->dimDecor;
 	m_music = pBuffer->music;
 	m_region = pBuffer->region;
+	if (bFirstGame) m_region += REGION_FIRST; // not in the original, see game.h
 	if (majRev >= 1 && minRev >= 3)
 	{
 		strcpy(m_missionTitle, pBuffer->name);
@@ -126,7 +145,9 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	if (nb < MAXCELX * MAXCELY) goto error;
 	
 #if !DREAM_IN_SB2
-	for (int x = 0; x < MAXCELX; x++)
+	// not like the original: when there are pictures for them, the Dream blocks are only converted in
+	// the levels that come with the second game
+	for (int x = 0; x < MAXCELX && (!HasFirstGame() || (bGame && !bFirstGame)); x++)
 	{
 		for (int y = 0; y < MAXCELY; y++)
 		{
@@ -199,7 +220,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	pBuffer->lg = sizeof(DescGameFile);
 	pBuffer->majRev = 1;
 	pBuffer->minRev = 4;
-	pBuffer->reseve1[0] = 0;
+	pBuffer->reseve1[0] = (GetGame() == GAME_FIRST) ? GAME_FIRST : 0; // original: always 0
 	memcpy(pBuffer->decor, m_decor, sizeof(pBuffer->decor));
 	memcpy(pBuffer->bigDecor, m_bigDecor, sizeof(pBuffer->bigDecor));
 	memcpy(pBuffer->balleTraj, m_balleTraj, sizeof(pBuffer->balleTraj));
@@ -316,6 +337,34 @@ error:
 	if (file != NULL) fclose(file);
 	return FALSE;
 
+}
+
+// Not in the original: in which of the two games a game has been saved.
+
+int CDecor::GetSavedGame(int gamer, int mission)
+{
+	char filename[MAX_PATH];
+	FILE* file;
+	DescGameFile* pBuffer;
+	int game = GAME_SECOND;
+
+	sprintf(filename, "data\\s%.3d-%.3d.blp", gamer, mission);
+	AddUserPath(filename);
+
+	file = fopen(filename, "rb");
+	if (file == NULL) return game;
+
+	pBuffer = (DescGameFile*)malloc(sizeof(DescGameFile));
+	if (pBuffer != NULL)
+	{
+		if (fread(pBuffer, sizeof(DescGameFile), 1, file) == 1 && pBuffer->reseve1[0] == GAME_FIRST)
+		{
+			game = GAME_FIRST;
+		}
+		free(pBuffer);
+	}
+	fclose(file);
+	return game;
 }
 
 BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
@@ -518,6 +567,16 @@ BOOL CDecor::FileExist(int gamer, int rank, char* name)
 			LoadString(mission / 10 + 274, temp, 100);
 			sprintf(name, temp, pBuffer->mission % 10, open, pBuffer->nbVies, pBuffer->nbTresor, pBuffer->totalTresor);
 		}
+	}
+
+	// not in the original
+	if (HasFirstGame() && !pBuffer->bPrivate)
+	{
+		char text[256];
+		strcpy(text, name);
+		LoadString(TX_SAVEDGAME, temp, 100);
+		sprintf(name, temp, (pBuffer->reseve1[0] == GAME_FIRST) ? GAME_FIRST : GAME_SECOND);
+		strcat(name, text);
 	}
 
 	free(pBuffer);

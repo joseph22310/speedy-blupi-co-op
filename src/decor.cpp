@@ -85,16 +85,10 @@ void CDecor::Create(HWND hWnd, CSound* pSound, CPixmap* pPixmap, CNetwork* pNetw
 
 BOOL CDecor::LoadImages()
 {
-	POINT totalDim = { LXIMAGE, LYIMAGE };
-	POINT iconDim = { 0, 0 };
-	char filename[52];
-
 	if (m_lastRegion == m_region) return TRUE;
 	m_lastRegion = m_region;
 
-	sprintf(filename, "decor%.3d.blp", m_region);
-
-	return m_pPixmap->BackgroundCache(CHDECOR, filename, totalDim, iconDim, FALSE);
+	return m_pPixmap->CacheDecor(m_region);
 }
 
 void CDecor::InitGamer()

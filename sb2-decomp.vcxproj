@@ -226,6 +226,7 @@
     <ClCompile Include="src\surface.cpp" />
     <ClCompile Include="src\view.cpp" />
     <ClCompile Include="src\settings.cpp" />
+    <ClCompile Include="src\game.cpp" />
     <ClCompile Include="src\text.cpp" />
     <ClCompile Include="src\wave.cpp" />
   </ItemGroup>

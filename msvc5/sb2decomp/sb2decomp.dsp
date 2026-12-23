@@ -252,6 +252,14 @@ SOURCE=..\..\src\settings.h
 # End Source File
 # Begin Source File
 
+SOURCE=..\..\src\game.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\game.h
+# End Source File
+# Begin Source File
+
 SOURCE=..\..\src\text.cpp
 # End Source File
 # Begin Source File

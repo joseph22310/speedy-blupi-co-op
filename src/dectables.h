@@ -109,6 +109,7 @@ extern int table_36520[];
 extern int table_36530[];
 extern int table_36538[];
 extern int table_36548[];
+extern int table_dream[];
 extern int table_36550[];
 extern int table_36570[];
 extern int table_365a8[];

@@ -15,6 +15,7 @@
 #include "movie.h"
 #include "screen.h"
 #include "view.h"
+#include "game.h"
 #include "settings.h"
 
 extern void ToggleFullScreen(HWND hWnd);
@@ -49,6 +50,19 @@ typedef struct
 	BYTE doors[200];
 }
 DescInfo;
+
+// Not in the original: how far a player is in the game that is not played now. For the other one,
+// it is in m_mission, m_nbVies and the doors of CDecor. See CEvent::ChooseGame.
+
+typedef struct
+{
+	int mission;
+	int nbVies;
+	BYTE doors[200];
+}
+Progress;
+
+static Progress g_otherGame;
 
 
 
@@ -1266,9 +1280,9 @@ static Phase table[] =
 			},
 			{
 				WM_DECOR5,
-				0,{ 10, 137, 138, 65, 66, 112, 58, 23, 80, 81, 79 },
+				0,{ 11, 137, 138, 65, 66, 112, 58, 23, 80, 81, 79, IC_BT_DREAM }, // original: not the last one
 				11, 179,
-				{ 10, 1079, 1080, 1039, 1040, 1065, 1031, 1015, 1047, 1048, 1022 }
+				{ 11, 1079, 1080, 1039, 1040, 1065, 1031, 1015, 1047, 1048, 1022, 1017 }
 			},
 			{
 				WM_DECOR6,
@@ -1630,6 +1644,12 @@ static Phase table[] =
 				540, 411,
 				{ 1, 174 }
 			},
+			{
+				WM_REGIONGAME, // not in the original
+				0,{ 1, IC_BT_ARROWRIGHT },
+				521, 325,
+				{ 1, TX_REGIONFIRST }
+			},
 			{ 0 }
 		},
 	},
@@ -1833,6 +1853,222 @@ static Phase table[] =
 				0,{ 1, 40 },
 				16, 424,
 				{ 1, 106 }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_GAME, // not in the original
+		"music.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_GAME1,
+				0,{ 1, IC_BT_PLAY },
+				220, 300,
+				{ 1, TX_PLAYFIRST }
+			},
+			{
+				WM_GAME2,
+				0,{ 1, IC_BT_PLAY },
+				380, 300,
+				{ 1, TX_PLAYSECOND }
+			},
+			{
+				WM_PHASE_GAMER,
+				0,{ 1, 40 },
+				540, 411,
+				{ 1, TX_CHOOSEPLAYER }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_REGIONFIRST, // not in the original
+		PICTURE_FIRST "region.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON3,
+				0,{ 0 },
+				68, 58,
+				{ 1, 217 }
+			},
+			{
+				WM_BUTTON1,
+				0,{ 0 },
+				68, 98,
+				{ 1, 215 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 0 },
+				68, 138,
+				{ 1, 229 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 0 },
+				68, 178,
+				{ 1, 228 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 0 },
+				68, 218,
+				{ 1, 216 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 0 },
+				68, 258,
+				{ 1, TX_REGIONFIRST_4 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 0 },
+				68, 298,
+				{ 1, 220 }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 0 },
+				68, 338,
+				{ 1, TX_REGIONFIRST_6 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 0 },
+				188, 58,
+				{ 1, TX_REGIONFIRST_10 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 0 },
+				188, 98,
+				{ 1, 226 }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 0 },
+				188, 138,
+				{ 1, 230 }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 0 },
+				188, 178,
+				{ 1, 231 }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 0 },
+				188, 218,
+				{ 1, 232 }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 0 },
+				188, 258,
+				{ 1, 222 }
+			},
+			{
+				WM_BUTTON23,
+				0,{ 0 },
+				188, 298,
+				{ 1, 237 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 0 },
+				188, 338,
+				{ 1, 227 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 0 },
+				308, 58,
+				{ 1, 218 }
+			},
+			{
+				WM_BUTTON24,
+				0,{ 0 },
+				308, 98,
+				{ 1, TX_REGIONFIRST_23 }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 0 },
+				308, 138,
+				{ 1, TX_REGIONFIRST_18 }
+			},
+			{
+				WM_BUTTON20,
+				0,{ 0 },
+				308, 178,
+				{ 1, 234 }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 0 },
+				308, 218,
+				{ 1, 235 }
+			},
+			{
+				WM_BUTTON22,
+				0,{ 0 },
+				308, 258,
+				{ 1, TX_REGIONFIRST_21 }
+			},
+			{
+				WM_BUTTON9,
+				0,{ 0 },
+				308, 298,
+				{ 1, 223 }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 0 },
+				308, 338,
+				{ 1, TX_REGIONFIRST_9 }
+			},
+			{
+				WM_DIMS1,
+				0,{ 1, 15 },
+				521, 135,
+				{ 1, 121 }
+			},
+			{
+				WM_DIMS2,
+				0,{ 1, 13 },
+				521, 175,
+				{ 1, 122 }
+			},
+			{
+				WM_DIMS3,
+				0,{ 1, 14 },
+				521, 215,
+				{ 1, 123 }
+			},
+			{
+				WM_DIMS4,
+				0,{ 1, 61 },
+				521, 255,
+				{ 1, 126 }
+			},
+			{
+				WM_PHASE_INFO,
+				0,{ 1, 18 },
+				540, 411,
+				{ 1, 174 }
+			},
+			{
+				WM_REGIONGAME,
+				0,{ 1, IC_BT_ARROWLEFT },
+				521, 325,
+				{ 1, TX_REGIONSECOND }
 			},
 			{ 0 }
 		},
@@ -2126,11 +2362,57 @@ BOOL CEvent::CreateButtons()
 		{
 			nbMenu -= 6;  // original: 0x41d246 (sub ecx, 6 on the menu count)
 		}
+		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR5 && !HasFirstGame())
+		{
+			nbMenu--;  // not in the original: the Dream blocks need the pictures of the first game
+		}
 
 		m_buttons[i].SetIconMenu(&table[m_index].buttons[i].iconMenu[1], nbMenu);
 		m_buttons[i].SetToolTips(&table[m_index].buttons[i].toolTips[1], table[m_index].buttons[i].toolTips[0]);
 	}
 	return TRUE;
+}
+
+// Not in the original: the title pictures of WM_PHASE_GAME.
+
+#define DXGAME	144
+#define DYGAME	108
+#define XGAME1	168
+#define XGAME2	328
+#define YGAME	122
+
+static int CountDoors(const BYTE* doors)
+{
+	int nb = 0;
+
+	for (int i = 0; i < 200; i++)
+	{
+		if (doors[i] == 0) nb++;
+	}
+	return nb;
+}
+
+// Draws one of the two games to choose from: its title picture, its name and how many doors the
+// player has opened.
+
+void CEvent::DrawGame(int channel, const char* pFilename, int x, int text, const BYTE* doors)
+{
+	char res[100], str[100];
+	int nb = CountDoors(doors);
+
+	m_pPixmap->Fill(RECT( x - 2, YGAME - 2, x + DXGAME + 2, YGAME + DYGAME + 2 ), RGB(0, 0, 0));
+	m_pPixmap->DrawIcon(-1, channel, 0, POINT( x, YGAME ), 1);
+
+	x += DXGAME / 2;
+	LoadString(text, res, 100);
+	DrawTextLeft(m_pPixmap, POINT( x - GetTextWidth(res) / 2, YGAME + DYGAME + 14 ), res, FONTWHITE);
+	if (nb > 0)
+	{
+		LoadString(nb == 1 ? TX_NUMDOOROPEN : TX_NUMDOORSOPEN, res, 100);
+		sprintf(str, res, nb);
+		strcpy(res, str + strspn(str, " "));
+		DrawTextLeft(m_pPixmap, POINT( x - GetTextWidth(res) / 2, YGAME + DYGAME + 36 ), res, FONTWHITE);
+	}
 }
 
 BOOL CEvent::LoadImageFromDisc()
@@ -2814,7 +3096,17 @@ BOOL CEvent::DrawButtons()
 		pos.y = 84;
 		DrawTextLeft(m_pPixmap, pos, res, FONTGOLD);
 	}
-	if (m_phase == WM_PHASE_REGION)
+	if (m_phase == WM_PHASE_GAME) // not in the original
+	{
+		BYTE doors[200];
+		m_pDecor->GetDoors(doors); // the second game is chosen until a button is pressed
+
+		LoadString(TX_CHOOSEGAME, res, 100);
+		DrawTextLeft(m_pPixmap, POINT( LXIMAGE / 2 - GetTextWidth(res) / 2, 84 ), res, FONTGOLD);
+		DrawGame(CHTITLE1, PICTURE_FIRST "init.blp", XGAME1, TX_GAMEFIRST, g_otherGame.doors);
+		DrawGame(CHTITLE2, "init.blp", XGAME2, TX_GAMESECOND, doors);
+	}
+	if (m_phase == WM_PHASE_REGION || m_phase == WM_PHASE_REGIONFIRST)
 	{
 		LoadString(TX_REGION, res, 100);
 		lg = GetTextWidth(res);
@@ -3636,6 +3928,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_GAMEREAD:
 				case WM_PHASE_INFO:
 				case WM_PHASE_LOSTMULTI:
+				case WM_PHASE_GAME: // not in the original
 					ChangePhase(WM_PHASE_GAMER);
 					return TRUE;
 				case WM_PHASE_SETUPp:
@@ -3650,6 +3943,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_LOSTDESIGN:
 				case WM_PHASE_BUILD:
 				case WM_PHASE_REGION:
+				case WM_PHASE_REGIONFIRST: // not in the original
 				case WM_PHASE_NAMEDESIGN:
 				case WM_PHASE_MUSIC:
 				case WM_PHASE_READDESIGN:
@@ -3902,6 +4196,18 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_RBUTTONUP:
 		m_bMousePress = FALSE;
 		if (EventButtons(message, wParam, lParam))  return TRUE;
+		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
+		{
+			i = 0;
+			if (pos.x >= XGAME1 && pos.x < XGAME1 + DXGAME) i = WM_GAME1;
+			if (pos.x >= XGAME2 && pos.x < XGAME2 + DXGAME) i = WM_GAME2;
+			if (i != 0)
+			{
+				m_pSound->PlayImage(SOUND_CLICK, pos);
+				PostMessage(m_hWnd, i, 0, 0);
+				return TRUE;
+			}
+		}
 		if (m_phase == WM_PHASE_BUILD)
 		{
 			if (BuildUp(pos, fwKeys))  return TRUE;
@@ -3941,6 +4247,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_WINMOVIE:
 	case WM_PHASE_SETUPp:
 	case WM_PHASE_REGION:
+	case WM_PHASE_REGIONFIRST: // not in the original
 	case WM_PHASE_GAMER:
 	case WM_PHASE_WINMOVIEDESIGN:
 	case WM_PHASE_WINMOVIEMULTI:
@@ -3974,6 +4281,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		break;
 	case WM_PHASE_DOPLAY:
 		m_bPrivate = FALSE;
+		if (HasFirstGame()) return ChangePhase(WM_PHASE_GAME); // not in the original
 		m_mission = 1;
 		if (CheckWorld1())
 		{
@@ -3986,8 +4294,22 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			return ChangePhase(WM_PHASE_INSERT);
 		}
 		break;
+	case WM_GAME1: // not in the original
+	case WM_GAME2:
+		ChooseGame(message == WM_GAME1 ? GAME_FIRST : GAME_SECOND);
+		if (m_bPrivate)
+		{
+			m_private = min(m_private, GetNbMissions());
+			return ChangePhase(WM_PHASE_INFO);
+		}
+		m_mission = 1;
+		return ChangePhase(WM_PHASE_PLAY);
+	case WM_REGIONGAME:
+		return ChangePhase(m_phase == WM_PHASE_REGION ? WM_PHASE_REGIONFIRST : WM_PHASE_REGION);
 	case WM_PHASE_PRIVATE:
 		m_bPrivate = true;
+		// not in the original: the levels of which game?
+		if (m_bBuildOfficialMissions && HasFirstGame()) return ChangePhase(WM_PHASE_GAME);
 		return ChangePhase(WM_PHASE_INFO);
 		break;
 	case WM_PHASE_DEMO:
@@ -4050,7 +4372,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 		{
 			// original: 0x4259dd (m_bBuildOfficialMissions only chooses the limit)
-			int nbMax = m_bBuildOfficialMissions ? 320 : 20;
+			int nbMax = GetNbMissions();
 
 			if (m_bPrivate)
 			{
@@ -4342,8 +4664,13 @@ BOOL CEvent::LoadState(BOOL save)
 
 	saveNum = save;
 
+	// not in the original
+	int game = GetGame();
+	ChooseGame(m_pDecor->GetSavedGame(m_gamer, save));
+
 	if (m_pDecor->CurrentRead(m_gamer, save, (BOOL*)&pEvent, &save) == FALSE)
 	{
+		ChooseGame(game);
 		return FALSE;
 	}
 	m_bPrivate = save;
@@ -4638,6 +4965,10 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
 
+	// Not in the original: the backgrounds of both games are on two screens.
+	if (phase == WM_PHASE_REGION && m_phase == WM_PHASE_INFO &&
+		m_pDecor->GetRegion() >= REGION_FIRST && HasFirstGame()) phase = WM_PHASE_REGIONFIRST;
+
 #if BYE_SCREEN
 	if (phase == WM_PHASE_DOQUIT)
 #else
@@ -4818,6 +5149,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	int oldPhase = m_phase;
 	if ((oldPhase == WM_PHASE_BUILD && phase == WM_PHASE_INFO) ||
 		oldPhase == WM_PHASE_REGION ||
+		oldPhase == WM_PHASE_REGIONFIRST ||
 		oldPhase == WM_PHASE_NAMEDESIGN ||
 		oldPhase == WM_PHASE_MUSIC)
 	{
@@ -4989,7 +5321,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			bEnable = FALSE;
 		}
-		if (m_bBuildOfficialMissions && GetWorld() >= 320)
+		if (m_bBuildOfficialMissions && GetWorld() >= GetNbMissions()) // original: 320
 		{
 			bEnable = FALSE;
 		}
@@ -5000,6 +5332,15 @@ BOOL CEvent::ChangePhase(UINT phase)
 #endif
 		SetEnable(WM_PHASE_CLEARDESIGN, m_bDrawMap);
 		SetEnable(WM_PHASE_PLAYMOVIE, m_bDrawMap);
+
+		// not in the original: a level that comes with the game stays, only a changed one can be
+		// cleared or replaced
+		if (m_bBuildOfficialMissions)
+		{
+			m_pDecor->GetMissionPath(str, m_gamer, GetWorld(), FALSE);
+			SetEnable(WM_PHASE_READDESIGN, !IsFile(str));
+			SetEnable(WM_PHASE_CLEARDESIGN, IsFile(str));
+		}
 	}
 	if (m_phase == WM_PHASE_GAMER)
 	{
@@ -5024,7 +5365,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 				strcpy(m_names[i], m_name);
 			
 				m_pDecor->GetDoors(door);
-				int num = 0;
+				int num = CountDoors(g_otherGame.doors); // original: 0, there is only one game
 				for (j = 0; j < 200; j++)
 				{
 					if (door[j] == 0)
@@ -5076,9 +5417,16 @@ BOOL CEvent::ChangePhase(UINT phase)
 			SetState(WM_BUTTON1 + i, i == music);
 		}
 	}
-	if (m_phase == WM_PHASE_REGION)
+	if (m_phase == WM_PHASE_GAME) // not in the original
+	{
+		m_pPixmap->CacheSmall(CHTITLE1, PICTURE_FIRST "init.blp", POINT( DXGAME, DYGAME ));
+		m_pPixmap->CacheSmall(CHTITLE2, "init.blp", POINT( DXGAME, DYGAME ));
+	}
+	if (m_phase == WM_PHASE_REGION || m_phase == WM_PHASE_REGIONFIRST)
 	{
 		int region = m_pDecor->GetRegion();
+		if (m_phase == WM_PHASE_REGIONFIRST) region -= REGION_FIRST;
+		SetHide(WM_REGIONGAME, !HasFirstGame());
 		for (int i = 0; i < 32; i++)
 		{
 			SetState(WM_BUTTON1 + i, i == region);
@@ -5340,25 +5688,25 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	if (m_phase == WM_PHASE_PLAYMOVIE)
 	{
-		sprintf(m_movieToStart, "movie\\play%.3d.avi", GetWorld());
+		sprintf(m_movieToStart, "%s\\play%.3d.avi", GetMovieFolder(), GetWorld());
 		AddCDPath(m_movieToStart);
 		m_phaseAfterMovie = WM_PHASE_PLAY;
 	}
 	if (m_phase == WM_PHASE_WINMOVIE)
 	{
-		sprintf(m_movieToStart, "movie\\win%.3d.avi", GetWorld());
+		sprintf(m_movieToStart, "%s\\win%.3d.avi", GetMovieFolder(), GetWorld());
 		AddCDPath(m_movieToStart);
 		m_phaseAfterMovie = WM_PHASE_WIN;
 	}
 	if (m_phase == WM_PHASE_WINMOVIEDESIGN)
 	{
-		sprintf(m_movieToStart, "movie\\win%.3d.avi", GetWorld());
+		sprintf(m_movieToStart, "%s\\win%.3d.avi", GetMovieFolder(), GetWorld());
 		AddCDPath(m_movieToStart);
 		m_phaseAfterMovie = WM_PHASE_WINDESIGN;
 	}
 	if (m_phase == WM_PHASE_WINMOVIEMULTI)
 	{
-		sprintf(m_movieToStart, "movie\\win%.3d.avi", GetWorld());
+		sprintf(m_movieToStart, "%s\\win%.3d.avi", GetMovieFolder(), GetWorld());
 		AddCDPath(m_movieToStart);
 		m_phaseAfterMovie = WM_PHASE_WINMULTI;
 	}
@@ -5803,6 +6151,43 @@ void CEvent::DemoRecEvent()
 	}
 }
 
+// Not in the original: chooses the game that is played. The player has a progress in each of them.
+
+void CEvent::ChooseGame(int game)
+{
+	Progress old;
+
+	if (game == GAME_FIRST && !HasFirstGame()) game = GAME_SECOND;
+	if (game == GetGame()) return;
+
+	old.mission = m_mission;
+	old.nbVies = m_nbVies;
+	m_pDecor->GetDoors(old.doors);
+
+	m_mission = g_otherGame.mission;
+	m_nbVies = g_otherGame.nbVies;
+	m_pDecor->SetDoors(g_otherGame.doors);
+
+	g_otherGame = old;
+	SetGame(game);
+}
+
+// Not in the original: the last level for WM_NEXT. The first game has fewer of them.
+
+int CEvent::GetNbMissions()
+{
+	if (!m_bBuildOfficialMissions) return 20;
+	return (GetGame() == GAME_FIRST) ? 99 : 320;
+}
+
+// Not in the original: the CD of the first game can have its own movies.
+
+const char* CEvent::GetMovieFolder()
+{
+	if (GetGame() == GAME_FIRST && !m_bMulti && (!m_bPrivate || m_bBuildOfficialMissions)) return "game1\\movie";
+	return "movie";
+}
+
 BOOL CEvent::WriteInfo(int gamer)
 {
 	char		filename[MAX_PATH];
@@ -5836,10 +6221,30 @@ BOOL CEvent::WriteInfo(int gamer)
 
 	m_pDecor->GetDoors(info.doors);
 
+	// not in the original: this file is for the second game, there is another one for the first
+	DescInfo first;
+	first = info;
+	DescInfo* pOther;
+	pOther = (GetGame() == GAME_FIRST) ? &info : &first;
+	pOther->mission = g_otherGame.mission;
+	pOther->nbVies = g_otherGame.nbVies;
+	memcpy(pOther->doors, g_otherGame.doors, sizeof(pOther->doors));
+
 	nb = fwrite(&info, sizeof(DescInfo), 1, file);
 	if (nb < 1) goto error;
 
 	fclose(file);
+
+	GetProgressPath(filename, gamer);
+	AddUserPath(filename);
+	if (HasFirstGame() && (GetGame() == GAME_FIRST || IsFile(filename)))
+	{
+		file = fopen(filename, "wb");
+		if (file == NULL) goto error;
+		nb = fwrite(&first, sizeof(DescInfo), 1, file);
+		if (nb < 1) goto error;
+		fclose(file);
+	}
 	return TRUE;
 
 error:
@@ -5900,6 +6305,13 @@ BOOL CEvent::ReadInfo(int gamer)
 	char	 str[100];
 
 	m_6d30 = 1;
+
+	// not in the original
+	SetGame(GAME_SECOND);
+	g_otherGame.mission = 1;
+	g_otherGame.nbVies = 3;
+	memset(g_otherGame.doors, 1, sizeof(g_otherGame.doors));
+
 	m_pDecor->InitGamer();
 	m_nbVies = 3;
 	m_mission = 1;
@@ -5936,6 +6348,21 @@ BOOL CEvent::ReadInfo(int gamer)
 	if (GetSetting(SET_MUSIC) == NOSETTING) m_pSound->SetMidiVolume(info.midiVolume);
 	m_pDecor->SetDoors(info.doors);
 	fclose(file);
+
+	// not in the original
+	GetProgressPath(filename, gamer);
+	AddUserPath(filename);
+	file = HasFirstGame() ? fopen(filename, "rb") : NULL;
+	if (file != NULL)
+	{
+		if (fread(&info, sizeof(DescInfo), 1, file) == 1)
+		{
+			g_otherGame.mission = info.mission;
+			g_otherGame.nbVies = info.nbVies;
+			memcpy(g_otherGame.doors, info.doors, sizeof(g_otherGame.doors));
+		}
+		fclose(file);
+	}
 	return TRUE;
 
 error:
@@ -6004,11 +6431,11 @@ void CEvent::ChangeButtons(int message)
 		m_pDecor->SetMusic(message - WM_BUTTON1);
 		ChangePhase(m_phase);
 	}
-	if (m_phase == WM_PHASE_REGION)
+	if (m_phase == WM_PHASE_REGION || m_phase == WM_PHASE_REGIONFIRST)
 	{
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON32)
 		{
-			m_pDecor->SetRegion(message - WM_BUTTON1);
+			m_pDecor->SetRegion(message - WM_BUTTON1 + (m_phase == WM_PHASE_REGIONFIRST ? REGION_FIRST : 0));
 			ChangePhase(m_phase);
 		}
 		if (message >= WM_DIMS1 && message <= WM_DIMS4)
@@ -6188,7 +6615,18 @@ void CEvent::ChangeButtons(int message)
 			char filename[256];
 			AddUserExportPath(str, m_textInput);
 			m_pDecor->GetMissionPath(filename, m_gamer, GetWorld(), !m_bBuildOfficialMissions);
-			CopyMission(filename, str);
+			if (m_bBuildOfficialMissions && !IsFile(filename))
+			{
+				// not in the original: the level has not been changed, so there is no file of it that
+				// also tells which game its background comes from
+				m_pDecor->Write(m_gamer, GetWorld(), FALSE);
+				CopyMission(filename, str);
+				m_pDecor->DeleteMission(m_gamer, GetWorld(), FALSE);
+			}
+			else
+			{
+				CopyMission(filename, str);
+			}
 			ChangePhase(WM_PHASE_INFO);
 		}
 		SetHide(WM_BUTTON10, m_filePageOffset == 0);
@@ -6314,6 +6752,9 @@ BOOL CEvent::ClearGamer(int gamer)
 
 	m_6d30 = 0;
 	sprintf(filename, "data\\info%.3d.blp", gamer);
+	AddUserPath(filename);
+	remove(filename);
+	GetProgressPath(filename, gamer); // not in the original
 	AddUserPath(filename);
 	remove(filename);
 	return TRUE;
@@ -6455,6 +6896,10 @@ BOOL CEvent::CurrentRead(int rank)
 	int mission;
 	BOOL bPrivate;
 	
+	// not in the original
+	int game = GetGame();
+	ChooseGame(m_pDecor->GetSavedGame(m_gamer, rank));
+
 	if (m_pDecor->CurrentRead(m_gamer, rank, &mission, &bPrivate))
 	{
 		m_bPrivate = bPrivate;
@@ -6462,6 +6907,7 @@ BOOL CEvent::CurrentRead(int rank)
 		m_saveIndex = rank;
 		return TRUE;
 	}
+	ChooseGame(game);
 	return FALSE;
 }
 
