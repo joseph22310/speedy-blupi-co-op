@@ -70,18 +70,19 @@ void CJauge::Draw()
 	}
 	int num = m_level * 114 / 100;
 
-	*(char*)num2 = (124) / 64;
-	rect.bottom = 22;
-	rect.left = LOWORD(num2);
-	rect.top = HIWORD(num2);
-	rect.right = HIWORD(num2);
-	m_pPixmap->DrawPart(-1, 5, m_pos, rect, 0, FALSE);
+	// original: 0x425f61, source rectangle {0, 0, 124, 22}
+	rect.left = 0;
+	rect.top = 0;
+	rect.right = DIMJAUGEX;
+	rect.bottom = DIMJAUGEY;
+	m_pPixmap->DrawPart(-1, CHJAUGE, m_pos, rect, 0, FALSE);
 	if (num > 0)
 	{
-		rect.bottom = num + 6;
-		rect.left = m_type * 22;
-		rect.top = (m_type + 1) * 22;
-		rect.right = 0;
+		// original: 0x425fbb, source rectangle {0, m_type*22, num+6, (m_type+1)*22}
+		rect.left = 0;
+		rect.top = m_type * DIMJAUGEY;
+		rect.right = num + 6;
+		rect.bottom = (m_type + 1) * DIMJAUGEY;
 		m_pPixmap->DrawPart(-1, 5, m_pos, rect, 0, FALSE);
 	}
 

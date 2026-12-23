@@ -150,7 +150,7 @@ void CDecor::MoveObjectPlouf(POINT pos)
 	}
 	pos.y -= 45;
 	PlaySound(SOUND_PLOUF, pos);
-	ObjectStart(pos, TYPE_PLOUF, 0);
+	ObjectStart(pos, TYPE_PLOUF, 0, TRUE); // original: 0x413ec0, sent to the other players
 }
 
 void CDecor::MoveObjectTiplouf(POINT pos)
@@ -169,7 +169,7 @@ void CDecor::MoveObjectTiplouf(POINT pos)
 	}
 	pos.y -= 45;
 	PlaySound(SOUND_TIPLOUF, pos);
-	ObjectStart(pos, TYPE_TIPLOUF, 0);
+	ObjectStart(pos, TYPE_TIPLOUF, 0, TRUE); // original: 0x413f10, sent to the other players
 }
 
 void CDecor::MoveObjectBlup(POINT pos)
@@ -230,10 +230,8 @@ void CDecor::SetBalleTraj(POINT cel)
 BOOL CDecor::IsBalleTraj(POINT pos)
 {
 	POINT cel;
-	pos.x = (pos.x + DIMOBJX / 2) / DIMOBJX;
-	pos.y = (pos.y + DIMOBJY / 2) / DIMOBJY;
-	cel.x = pos.x / DIMOBJX;
-	cel.y = pos.y / DIMOBJY;
+	cel.x = (pos.x + DIMOBJX / 2) / DIMOBJX; // original: 0x414cf0, divided only once
+	cel.y = (pos.y + DIMOBJY / 2) / DIMOBJY;
 	if (!IsValidCel(cel)) return FALSE;
 	int num = cel.y * TRAJBYTEX;
 	num += cel.x / 8;
@@ -259,10 +257,8 @@ void CDecor::SetMoveTraj(POINT cel)
 BOOL CDecor::IsMoveTraj(POINT pos)
 {
 	POINT cel;
-	pos.x = (pos.x + DIMOBJX / 2) / DIMOBJX;
-	pos.y = (pos.y + DIMOBJY / 2) / DIMOBJY;
-	cel.x = pos.x / DIMOBJX;
-	cel.y = pos.y / DIMOBJY;
+	cel.x = (pos.x + DIMOBJX / 2) / DIMOBJX; // original: 0x414dd0, divided only once
+	cel.y = (pos.y + DIMOBJY / 2) / DIMOBJY;
 	if (!IsValidCel(cel)) return FALSE;
 	int num = cel.y * TRAJBYTEX;
 	num += cel.x / 8;
@@ -311,25 +307,25 @@ void CDecor::StartSploutchGlu(POINT pos)
 	POINT pos2;
 	pos2.x = pos.x;
 	pos2.y = pos.y;
-	ObjectStart(pos2, TYPE_SPLOUTCH1, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH1, 0, TRUE); // original: 0x415160, all seven are sent to the other players
 	pos2.x = pos.x + 15;
 	pos2.y = pos.y + 20;
-	ObjectStart(pos2, TYPE_SPLOUTCH2, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH2, 0, TRUE);
 	pos2.x = pos.x - 20;
 	pos2.y = pos.y + 18;
-	ObjectStart(pos2, TYPE_SPLOUTCH2, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH2, 0, TRUE);
 	pos2.x = pos.x + 23;
 	pos2.y = pos.y - 18;
-	ObjectStart(pos2, TYPE_SPLOUTCH2, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH2, 0, TRUE);
 	pos2.x = pos.x - 15;
 	pos2.y = pos.y - 18;
-	ObjectStart(pos2, TYPE_SPLOUTCH2, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH2, 0, TRUE);
 	pos2.x = pos.x + 32;
 	pos2.y = pos.y + 10;
-	ObjectStart(pos2, TYPE_SPLOUTCH3, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH3, 0, TRUE);
 	pos2.x = pos.x - 28;
 	pos2.y = pos.y + 15;
-	ObjectStart(pos2, TYPE_SPLOUTCH3, 0);
+	ObjectStart(pos2, TYPE_SPLOUTCH3, 0, TRUE);
 	StopVehicleSound();
 	PlaySound(SOUND_GLU, pos);
 }
@@ -473,7 +469,7 @@ void CDecor::MoveObjectStep()
 					posCurrent.x += 2;
 					posCurrent.y += BLUPIOFFY;
 					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
-					ObjectStart(posCurrent, TYPE_CLEAR, 0);
+					ObjectStart(posCurrent, TYPE_CLEAR, 0, TRUE);
 					ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 				}
 				if (BlupiElectro(m_moveObject[i].posCurrent))
@@ -482,8 +478,27 @@ void CDecor::MoveObjectStep()
 					posCurrent.x += 2;
 					posCurrent.y += BLUPIOFFY;
 					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
-					ObjectStart(posCurrent, TYPE_ELECTRO, 55);
+					ObjectStart(posCurrent, TYPE_ELECTRO, 55, TRUE);
 					PlaySound(SOUND_ELECTRO, posCurrent);
+				}
+			}
+			// original: 0x4161c0 - glue ball hitting an enemy
+			if (m_moveObject[i].type == TYPE_BALLE)
+			{
+				int num = MoveBalleDetect(m_moveObject[i].posCurrent);
+				if (num != -1)
+				{
+					StartSploutchGlu(m_moveObject[i].posCurrent);
+					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
+					int type = m_moveObject[num].type;
+					POINT pos = m_moveObject[num].posCurrent;
+					ObjectDelete(pos, type);
+					if (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK)
+					{
+						pos.x += 2;
+						pos.y += BLUPIOFFY;
+						ObjectStart(pos, TYPE_GLU, 55, TRUE);
+					}
 				}
 			}
 		}
@@ -496,9 +511,9 @@ void CDecor::MoveObjectStepLine(int i)
 	POINT tinyPoint;
 	BOOL flag = FALSE;
 	RECT tinyRect = { 0, 0, 0, 0 };
-	if (m_moveObject[i].type == TYPE_ASCENSEUR ||
+	if ((m_moveObject[i].type == TYPE_ASCENSEUR ||
 		m_moveObject[i].type == TYPE_ASCENSEURs ||
-		m_moveObject[i].type == TYPE_ASCENSEURsi &&
+		m_moveObject[i].type == TYPE_ASCENSEURsi) &&
 		!m_blupiSuspend)
 	{
 		RECT src;
@@ -549,7 +564,7 @@ void CDecor::MoveObjectStepLine(int i)
 			ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
 			posCurrent.x -= DIMOBJX / 2 + 2;
 			posCurrent.y -= DIMOBJY / 2 + 2;
-			ObjectStart(posCurrent, TYPE_EXPLO2, 0);
+			ObjectStart(posCurrent, TYPE_EXPLO2, 0, TRUE);
 			PlaySound(SOUND_BOUM, posCurrent);
 			m_decorAction = 1;
 			m_decorPhase = 0;
@@ -559,6 +574,15 @@ void CDecor::MoveObjectStepLine(int i)
 	{
 		if (m_moveObject[i].step == STEP_STOPSTART)
 		{
+			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
+			{
+				NetMessage msg;
+				msg.type = PK_ASCENSEURSTART;
+				msg.data2 = 0;
+				msg.data3 = 0;
+				msg.ascenseurRank = i;
+				NetMessagePush(&msg);
+			}
 			if (m_moveObject[i].time < m_moveObject[i].timeStopStart)
 			{
 				m_moveObject[i].time ++;
@@ -599,6 +623,15 @@ void CDecor::MoveObjectStepLine(int i)
 		}
 		else if (m_moveObject[i].step == STEP_STOPEND)
 		{
+			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
+			{
+				NetMessage msg;
+				msg.type = PK_ASCENSEUREND;
+				msg.data2 = 0;
+				msg.data3 = 0;
+				msg.ascenseurRank = i;
+				NetMessagePush(&msg);
+			}
 			if (m_moveObject[i].time < m_moveObject[i].timeStopEnd)
 			{
 				m_moveObject[i].time ++;
@@ -724,43 +757,44 @@ void CDecor::MoveObjectStepIcon(int i)
 	{
 		m_moveObject[i].icon = table_dynamitef[m_moveObject[i].phase / 1 % 100];
 		m_moveObject[i].channel = CHELEMENT;
-		if (m_moveObject[i].phase == 50)
+		// original: 0x416bc2..0x416c85, the explosions run at phases 60..79 (not 50..69)
+		if (m_moveObject[i].phase == 60)
 		{
 			DynamiteStart(i, 0, 0);
 		}
-		if (m_moveObject[i].phase == 53)
+		if (m_moveObject[i].phase == 63)
 		{
 			DynamiteStart(i, -100, 8);
 		}
-		if (m_moveObject[i].phase == 55)
+		if (m_moveObject[i].phase == 65)
 		{
 			DynamiteStart(i, 80, 10);
 		}
-		if (m_moveObject[i].phase == 56)
+		if (m_moveObject[i].phase == 66)
 		{
 			DynamiteStart(i, -15, -100);
 		}
-		if (m_moveObject[i].phase == 59)
+		if (m_moveObject[i].phase == 69)
 		{
 			DynamiteStart(i, 20, 70);
 		}
-		if (m_moveObject[i].phase == 62)
+		if (m_moveObject[i].phase == 72)
 		{
 			DynamiteStart(i, 30, -50);
 		}
-		if (m_moveObject[i].phase == 64)
+		if (m_moveObject[i].phase == 74)
 		{
 			DynamiteStart(i, -40, 30);
 		}
-		if (m_moveObject[i].phase == 67)
+		if (m_moveObject[i].phase == 77)
 		{
 			DynamiteStart(i, -180, 10);
 		}
-		if (m_moveObject[i].phase == 69)
+		if (m_moveObject[i].phase == 79)
 		{
 			DynamiteStart(i, 200, -10);
 		}
-		if (m_moveObject[i].phase >= 70)
+		if (m_moveObject[i].phase >= 80) // original: 0x416c85 (phase > 0x4f)
 		{
 			m_moveObject[i].type = 0;
 		}
@@ -871,7 +905,8 @@ void CDecor::MoveObjectStepIcon(int i)
 		}
 		else
 		{
-			m_moveObject[i].icon = table_explo1[m_moveObject[i].phase];
+			// original: 0x416960, 12-entry table at 0x43dc80 indexed by phase / 3 % 12
+			m_moveObject[i].icon = table_explo1[m_moveObject[i].phase / 3 % 12];
 			m_moveObject[i].channel = CHEXPLO;
 		}
 	}
@@ -1063,6 +1098,18 @@ void CDecor::MoveObjectStepIcon(int i)
 		else
 		{
 			m_moveObject[i].icon = table_invertstop[m_moveObject[i].phase / 2 % 8];
+			m_moveObject[i].channel = CHELEMENT;
+		}
+	}
+	if (m_moveObject[i].type == TYPE_INVERTSPIN) // original: 0x417506
+	{
+		if (m_moveObject[i].phase >= 50)
+		{
+			m_moveObject[i].type = 0;
+		}
+		else
+		{
+			m_moveObject[i].icon = table_invertpanel[m_moveObject[i].phase / 1 % 8];
 			m_moveObject[i].channel = CHELEMENT;
 		}
 	}
@@ -1345,11 +1392,12 @@ void CDecor::MoveObjectStepIcon(int i)
 				m_moveObject[i].icon = table_blupih_left[m_moveObject[i].time % 8];
 			}
 		}
-		if ((m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 21)
+		// original: 0x417ee7, no shot in the editor; ObjectStart is called with bMulti = 1 and tested as BOOL
+		if (m_phase != WM_PHASE_BUILD && (m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 21)
 		{
 			pos.x = m_moveObject[i].posCurrent.x;
 			pos.y = m_moveObject[i].posCurrent.y + 40;
-			if (ObjectStart(pos, TYPE_BALLE, 55) != -1)
+			if (ObjectStart(pos, TYPE_BALLE, 55, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
 			}
@@ -1395,7 +1443,8 @@ void CDecor::MoveObjectStepIcon(int i)
 				m_moveObject[i].icon = table_blupit_left[m_moveObject[i].time % 8];
 			}
 		}
-		if ((m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 3)
+		// original: 0x4180bf, no shot in the editor; ObjectStart is called with bMulti = 1 and tested as BOOL
+		if (m_phase != WM_PHASE_BUILD && (m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 3)
 		{
 			int speed;
 			if ((m_moveObject[i].posStart.x < m_moveObject[i].posEnd.x && m_moveObject[i].step == STEP_STOPSTART) || (m_moveObject[i].posStart.x > m_moveObject[i].posEnd.x && m_moveObject[i].step == STEP_STOPEND))
@@ -1410,12 +1459,13 @@ void CDecor::MoveObjectStepIcon(int i)
 				pos.y = m_moveObject[i].posCurrent.y + BLUPIOFFY;
 				speed = 5;
 			}
-			if (ObjectStart(pos, TYPE_BALLE, speed) != -1)
+			if (ObjectStart(pos, TYPE_BALLE, speed, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
 			}
 		}
-		if ((m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 21)
+		// original: 0x41815c, no shot in the editor; ObjectStart is called with bMulti = 1 and tested as BOOL
+		if (m_phase != WM_PHASE_BUILD && (m_moveObject[i].step == STEP_STOPSTART || m_moveObject[i].step == STEP_STOPEND) && m_moveObject[i].time == 21)
 		{
 			int speed;
 			if ((m_moveObject[i].posStart.x < m_moveObject[i].posEnd.x && m_moveObject[i].step == STEP_STOPSTART) || (m_moveObject[i].posStart.x > m_moveObject[i].posEnd.x && m_moveObject[i].step == STEP_STOPEND))
@@ -1430,7 +1480,7 @@ void CDecor::MoveObjectStepIcon(int i)
 				pos.y = m_moveObject[i].posCurrent.y + BLUPIOFFY;
 				speed = -5;
 			}
-			if (ObjectStart(pos, TYPE_BALLE, speed) != -1)
+			if (ObjectStart(pos, TYPE_BALLE, speed, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
 			}
@@ -1521,7 +1571,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 	posStart.y -= 34;
 	posStart.x += dx;
 	posStart.y -= dy;
-	ObjectStart(posStart, TYPE_EXPLO1, 0);
+	ObjectStart(posStart, TYPE_EXPLO1, 0, TRUE); // original: 0x4183f7 pushes bMulti = 1
 	if (dx == 0 && dy == 0)
 	{
 		PlaySound(SOUND_BOUM, posStart);
@@ -1592,7 +1642,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			src2.left = m_moveObject[i].posCurrent.x;
 			src2.right = m_moveObject[i].posCurrent.x + 60;
 			src2.top = m_moveObject[i].posCurrent.y;
-			src2.bottom = m_moveObject[i].posCurrent.y + 20;
+			src2.bottom = m_moveObject[i].posCurrent.y + 60; // original: 0x41861d (+0x3c)
 			RECT tinyRect = { 0, 0, 0, 0 };
 			if (IntersectRect(&tinyRect, &src2, &src))
 			{
@@ -1616,7 +1666,8 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			}
 		}
 	}
-	if (m_blupiFocus && !m_blupiShield && !m_blupiHide && !m_bSuperBlupi && m_blupiPos.x > posStart.x - 30 && m_blupiPos.x < posStart.x + 30 + DIMOBJX && m_blupiPos.y > posStart.y - 30 && m_blupiPos.y < posStart.y + 30 + DIMOBJY)
+	// original: 0x4186bd..0x4186d3 tests m_blupiFocus, m_blupiShield and m_bSuperBlupi only (not m_blupiHide)
+	if (m_blupiFocus && !m_blupiShield && !m_bSuperBlupi && m_blupiPos.x > posStart.x - 30 && m_blupiPos.x < posStart.x + 30 + DIMOBJX && m_blupiPos.y > posStart.y - 30 && m_blupiPos.y < posStart.y + 30 + DIMOBJY)
 	{
 		BlupiDead(ACTION_CLEAR1, -1);
 		m_blupiAir = TRUE;
@@ -1665,7 +1716,7 @@ int CDecor::AscenseurDetect(RECT rect, POINT oldpos, POINT newpos)
 						return i;
 					}
 					src2.top += dirY * (DIMBLUPIY / 2);
-					src2.bottom += dy;
+					src2.bottom += dirY * (DIMBLUPIY / 2); // original: 0x418730, top and bottom both step by +/-30
 				}
 			}
 
@@ -1914,13 +1965,18 @@ int CDecor::MockeryDetect(POINT pos)
 		POINT tinyPoint;
 		tinyPoint.x = pos.x + 30;
 		tinyPoint.y = pos.y + 30 + DIMOBJY;
-		if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*MAXCELX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*MAXCELY)
+		// original: 0x418ed0 tests two cells below Blupi (y + 94 and y + 158)
+		for (int j = 0; j < 2; j++)
 		{
-			int icon = m_decor[tinyPoint.x / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
-			if (icon == 68 || icon == 317)
+			if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*MAXCELX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*MAXCELY)
 			{
-				return ACTION_MOCKERYi;
+				int icon = m_decor[tinyPoint.x / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
+				if (icon == 68 || icon == 317)
+				{
+					return ACTION_MOCKERYi;
+				}
 			}
+			tinyPoint.y += DIMOBJY;
 		}
 	}
 	RECT src;
@@ -2054,9 +2110,25 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			m_moveObject[i].type != TYPE_GLU &&
 			m_moveObject[i].type != TYPE_CLEAR &&
 			m_moveObject[i].type != TYPE_ELECTRO &&
-			(m_blupiAction != ACTION_PUSH && m_blupiAction != ACTION_POP) ||
-			m_moveObject[i].type != TYPE_HELICO)
+			((m_blupiAction != ACTION_PUSH && m_blupiAction != ACTION_POP) ||
+			m_moveObject[i].type != TYPE_CAISSE)) // original: 0x41934c..0x419360 (type 12, inside the && chain)
 		{
+			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
+			if ((m_moveObject[i].type == TYPE_HELICO ||
+				m_moveObject[i].type == TYPE_OVER ||
+				m_moveObject[i].type == TYPE_JEEP ||
+				m_moveObject[i].type == TYPE_SKATE ||
+				m_moveObject[i].type == TYPE_TANK ||
+				m_moveObject[i].type == TYPE_BOMBEUP ||
+				m_moveObject[i].type == TYPE_BOMBEFOLLOW1 ||
+				m_moveObject[i].type == TYPE_BOMBEFOLLOW2 ||
+				m_moveObject[i].type == TYPE_BOMBEMOVE) &&
+				m_moveObject[i].posCurrent.x == m_blupiPosHelico.x &&
+				m_moveObject[i].posCurrent.y <= m_blupiPosHelico.y &&
+				m_moveObject[i].posCurrent.y >= m_blupiPosHelico.y - 2)
+			{
+				continue;
+			}
 			RECT src3;
 			src3.left = m_moveObject[i].posCurrent.x + 16;
 			src3.right = m_moveObject[i].posCurrent.x + DIMBLUPIX - 16;
@@ -2069,7 +2141,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 					continue;
 				}
 				src3.top = m_moveObject[i].posCurrent.y;
-				src3.bottom = m_moveObject[i].posCurrent.y + 69 - 36;
+				src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY - 36; // original: 0x4193f2 (+0x18)
 			}
 			if (m_moveObject[i].type == TYPE_CAISSE)
 			{
@@ -2097,7 +2169,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			if (m_moveObject[i].type == TYPE_BALLE)
 			{
 				src3.left = m_moveObject[i].posCurrent.x + 24;
-				src3.right = m_moveObject[i].posCurrent.x + DIMBLUPIX - 24;
+				src3.right = m_moveObject[i].posCurrent.x + 40; // original: 0x419462 (+0x28)
 				src3.top = m_moveObject[i].posCurrent.y + 10;
 				src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY - 32;
 			}
@@ -2187,8 +2259,8 @@ int CDecor::MovePersoDetect(POINT pos)
 		if (m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4)
 		{
 			RECT src2;
-			src2.left = m_moveObject[i].posCurrent.x - 16;
-			src2.right = m_moveObject[i].posCurrent.x + DIMBLUPIX + 16;
+			src2.left = m_moveObject[i].posCurrent.x + 16;
+			src2.right = m_moveObject[i].posCurrent.x + DIMBLUPIX - 16;
 			src2.top = m_moveObject[i].posCurrent.y + 36;
 			src2.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY;
 			RECT tinyRect = { 0, 0, 0, 0 };
@@ -2212,19 +2284,19 @@ int CDecor::MoveBalleDetect(POINT pos)
 	rcSrc2.left = pos.x + 20;
 	rcSrc2.top = pos.y + 10;
 	rcSrc2.bottom = pos.y + 28;
-	for (i = 0; i < MAXMOVEOBJECT - 1; i++)
+	for (i = 0; i < MAXMOVEOBJECT; i++)
 	{
-		if (m_moveObject->type == TYPE_BULLDOZER ||
-			m_moveObject->type == TYPE_POISSON ||
-			m_moveObject->type == TYPE_OISEAU ||
-			m_moveObject->type == TYPE_GUEPE ||
-			m_moveObject->type == TYPE_BLUPIHELICO ||
-			m_moveObject->type == TYPE_BLUPITANK)
+		if (m_moveObject[i].type == TYPE_BULLDOZER ||
+			m_moveObject[i].type == TYPE_POISSON ||
+			m_moveObject[i].type == TYPE_OISEAU ||
+			m_moveObject[i].type == TYPE_GUEPE ||
+			m_moveObject[i].type == TYPE_BLUPIHELICO ||
+			m_moveObject[i].type == TYPE_BLUPITANK)
 		{
-			rcSrc1.right = m_moveObject->posCurrent.x + DIMBLUPIX - 16;
-			rcSrc1.left = m_moveObject->posCurrent.x + 16;
-			rcSrc1.bottom = m_moveObject->posCurrent.y + DIMBLUPIY - 10;
-			rcSrc1.top = m_moveObject->posCurrent.y + 16;
+			rcSrc1.right = m_moveObject[i].posCurrent.x + DIMBLUPIX - 16;
+			rcSrc1.left = m_moveObject[i].posCurrent.x + 16;
+			rcSrc1.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY - 10;
+			rcSrc1.top = m_moveObject[i].posCurrent.y + 16;
 			rcDst = RECT( 0, 0, 0, 0 );
 			if (IntersectRect(&rcDst, &rcSrc1, &rcSrc2))
 				return i;
@@ -2320,20 +2392,20 @@ void CDecor::MoveObjectSort()
 			}
 		}
 	} while (flag);
-	UpdateCaisse();
-	m_nbLinkCaisse = 0;
+	// original: 0x4199f2 returns here (no UpdateCaisse call, m_nbLinkCaisse not reset)
 }
 
 void CDecor::MoveObjectPriority(int rank)
 {
 	MoveObject tempMob;
 	int i;
-	if (rank)
+	if (rank != 0 && m_moveObject[rank].type == TYPE_BALLE) // original: 0x419a00, bullets go before the first other object
 	{
 		for (i = 0; i < MAXMOVEOBJECT; i++)
 		{
-			if (m_moveObject[i].type == TYPE_BALLE) return;
+			if (m_moveObject[i].type != TYPE_BALLE) break;
 		}
+		if (i == MAXMOVEOBJECT) return;
 		if (i <= rank)
 		{
 			MoveObjectCopy(&tempMob, &m_moveObject[rank]);

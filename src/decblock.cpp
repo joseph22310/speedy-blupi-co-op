@@ -25,7 +25,7 @@ BOOL CDecor::BlitzActif(POINT cel)
 
 		for (int i = 0; table_blitz[i] != -1; i++)
 		{
-			if (m_time % 100 == i) return TRUE;
+			if (m_time % 100 == table_blitz[i]) return TRUE; // original: 0x403f6b
 		}
 	}
 
@@ -198,7 +198,7 @@ int CDecor::GetTypeBarre(POINT pos)
 		return 1;
 	}
 	icon = m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY + 1].icon;
-	if (IsPassIcon(icon))
+	if (!IsPassIcon(icon)) // original: 0x414306
 	{
 		return 2;
 	}
@@ -252,11 +252,12 @@ BOOL CDecor::IsScie(POINT pos)
 
 BOOL CDecor::IsSwitch(POINT pos, POINT *outCelSwitch)
 {
-	pos.x += DIMBLUPIX / 2;
-	if (pos.x % DIMOBJX < 4 || pos.x % DIMOBJX > DIMOBJX - 4)
+	// original: 0x414580
+	if (pos.x % DIMOBJX > 6)
 	{
 		return FALSE;
 	}
+	pos.x += DIMBLUPIX / 2;
 	if (pos.x < 0 || pos.x >= DIMOBJX * MAXCELX || pos.y < 0 || pos.y >= DIMOBJY * MAXCELY)
 	{
 		return FALSE;
@@ -447,7 +448,7 @@ BOOL CDecor::IsBlocIcon(int icon)
 	}
 	if (icon == 324 && m_time / 4 % 20 < 18)
 	{
-		return FALSE;
+		return TRUE; // original: 0x414c47
 	}
 	for (int i = 0; i < 16; i++)
 	{
@@ -540,6 +541,7 @@ void CDecor::ModifDecor(POINT pos, int icon, BOOL bMulti)
 	if (bMulti)
 	{
 		message.type = PK_MODIFDECOR;
+		message.data1 = 0; // original: 0x4154dc
 		message.posX = pos.x;
 		message.posY = pos.y;
 		message.decorIcon = icon;
@@ -560,8 +562,7 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 	{
 		switch (icon)
 		{
-		case 245:
-		case 400:
+		case 400: // original: 0x41a1a0 (no case 245)
 			break;
 		case 250:
 		case 251:
@@ -780,7 +781,7 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 	icon = m_decor[x][y].icon;
 	if ((icon < 386 || icon > 397) && icon != 400)
 	{
-		return icon == 245;
+		return FALSE; // original: 0x41a1a0
 	}
 	return TRUE;
 }
@@ -811,7 +812,7 @@ void CDecor::AdaptMidBorder(POINT cel)
 	{
 		num &= ~1;
 	}
-	if (!IsRightBorder(cel.x, cel.y + 1, 0, 1 ))
+	if (!IsRightBorder(cel.x, cel.y - 1, 0, 1 )) // original: 0x41a715
 	{
 		num &= ~2;
 	}

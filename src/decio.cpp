@@ -19,15 +19,6 @@ void CDecor::GetMissionPath(char* str, int user, int mission, BOOL bUser)
 	}
 }
 
-BOOL CDecor::DeleteMission(int user, int mission, BOOL bUser)
-{
-	char filename[FILENAME_MAX];
-
-	GetMissionPath(filename, user, mission, bUser);
-	remove(filename);
-	return TRUE;
-}
-
 BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 {
 	char filename[FILENAME_MAX];
@@ -148,22 +139,22 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	}
 #endif
 
-	if (majRev == 1 && minRev >= 1)
+	if (majRev != 1 || minRev != 0)
 	{
 		nb = fread(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file);
 		if (nb < MAXCELX * MAXCELY) goto error;
 	}
 
-	memset(m_moveObject, 0, sizeof(MoveObject) * MAXMOVEOBJECT);
-	if (majRev == 1 && minRev >= 2)
+	if (majRev == 1 && minRev <= 1)
 	{
-		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file);
-		if (nb < MAXMOVEOBJECT) goto error;
+		memset(m_moveObject, 0, sizeof(MoveObject) * MAXMOVEOBJECT);
+		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT / 2, file);
+		if (nb < MAXMOVEOBJECT / 2) goto error;
 	}
 	else
 	{
-		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT / 2, file);
-		if (nb < MAXMOVEOBJECT / 2) goto error;
+		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file);
+		if (nb < MAXMOVEOBJECT) goto error;
 	}
 
 	free(pBuffer);
@@ -178,9 +169,13 @@ error:
 	return FALSE;
 }
 
-BOOL CDecor::SomethingMissionPath(int gamer, int mission, BOOL bUser)
+BOOL CDecor::DeleteMission(int user, int mission, BOOL bUser)
 {
-	return FALSE; 
+	char filename[MAX_PATH];
+
+	GetMissionPath(filename, user, mission, bUser);
+	remove(filename);
+	return TRUE; 
 }
 
 BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
@@ -377,6 +372,7 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	memcpy(m_missionTitle, pBuffer->missionTitle, sizeof(m_missionTitle));
 	m_nbRankCaisse = pBuffer->nbRankCaisse;
 	memcpy(m_rankCaisse, pBuffer->rankCaisse, sizeof(m_rankCaisse));
+	m_nbLinkCaisse = pBuffer->nbLinkCaisse;
 	memcpy(m_linkCaisse, pBuffer->linkCaisse, sizeof(m_linkCaisse));
 	m_blupiPos = pBuffer->blupiPos;
 	m_blupiValidPos = pBuffer->blupiValidPos;
@@ -445,6 +441,10 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	m_bJoystick = pBuffer->bJoystick;
 	m_mission = pBuffer->mission;
 	memcpy(m_doors, pBuffer->doors, sizeof(m_doors));
+	m_nbVies = pBuffer->nbVies;
+	m_nbTresor = pBuffer->nbTresor;
+	m_totalTresor = pBuffer->totalTresor;
+	m_goalPhase = pBuffer->goalPhase;
 	m_scrollFollow = pBuffer->scrollFollow;
 	m_scrollPoint = pBuffer->scrollPoint;
 	m_scrollAdd = pBuffer->scrollAdd;
@@ -506,7 +506,7 @@ BOOL CDecor::FileExist(int gamer, int rank, char* name)
 		if (mission == 99)
 		{
 			LoadString(0x11c, temp, 100);
-			sprintf(name, temp, pBuffer->nbVies, pBuffer->nbTresor, pBuffer->totalTresor);
+			sprintf(name, temp, open, pBuffer->nbVies, pBuffer->nbTresor, pBuffer->totalTresor); // original: 0x41c2cb
 		}
 		else if (mission >= 99)
 		{

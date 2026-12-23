@@ -460,7 +460,7 @@ public:
 	void	GetMissionPath(char *out, int gamer, int mission, BOOL bUser);
 	BOOL	Write(int gamer, int mission, BOOL bUser);
 	BOOL	Read(int gamer, int mission, BOOL bUser);
-	BOOL	SomethingMissionPath(int gamer, int mission, BOOL bUser);
+
 	BOOL	CurrentWrite(int gamer, int mission, BOOL bUser=FALSE);
 	BOOL	CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate);
 	BOOL	FileExist(int gamer, int mission, char* param3);
@@ -477,7 +477,7 @@ public:
 	BOOL DeleteMission(int user, int mission, BOOL bUser);
 
 	inline BOOL IsValidCel(POINT cel);
-	inline void MoveObjectCopy(MoveObject *src, MoveObject *dest);
+	inline void MoveObjectCopy(MoveObject *dest, MoveObject *src);
 	inline void StopVehicleSound();
 	inline BOOL IsDeadAction(int action);
 	inline void StopBlupi(BOOL bFocus = FALSE);
@@ -492,8 +492,8 @@ protected:
 	CNetwork*	m_pNetwork;
 	Cellule		m_decor[MAXCELX][MAXCELY];
 	Cellule		m_bigDecor[MAXCELX][MAXCELY];
-	byte		m_balleTraj[MAXCELX * MAXCELY / 8 + 1];
-	byte		m_moveTraj[MAXCELX * MAXCELY / 8 + 1];
+	byte		m_balleTraj[TRAJBYTEX * MAXCELY];
+	byte		m_moveTraj[TRAJBYTEX * MAXCELY];
 	MoveObject  m_moveObject[MAXMOVEOBJECT];
 	int         m_keyPress;
 	int         m_lastKeyPress;
@@ -640,7 +640,7 @@ inline BOOL CDecor::IsValidCel(POINT cel)
 
 inline void CDecor::MoveObjectCopy(MoveObject *dest, MoveObject *src)
 {
-	memcpy(dest, src, sizeof(dest));
+	memcpy(dest, src, sizeof(MoveObject)); // original: 0x419933 copies the whole 0x30-byte object (sizeof(dest) was the pointer size)
 }
 
 inline void CDecor::StopVehicleSound()
