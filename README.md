@@ -79,6 +79,7 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
   remains of the window is black. Some zooms are then the same, so only those that are different get a number.
 - All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter).
+  The title screen has a settings button too.
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
   also full screen, the volumes, the colors and the input device. The settings are the same for all players. The first
   time, the game starts in a window (`FullScreen` in `data\config.def` is ignored).

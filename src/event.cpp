@@ -121,14 +121,20 @@ static Phase table[] =
 			{
 				WM_PHASE_GAMER,
 				0,{ 1, 48 },
-				86, 410,
+				65, 410,		// original: 86, without the settings button
 				{ 1, 109 }
 			},
 			{
 				WM_PHASE_DEMO,
 				0,{ 1, 84 },
-				128, 410,
+				107, 410,		// original: 128
 				{ 1, 212 }
+			},
+			{
+				WM_PHASE_SETUP,		// not in the original
+				0,{ 1, 47 },
+				149, 410,
+				{ 1, 128 }
 			},
 			{
 				WM_PHASE_BYE,
@@ -4624,6 +4630,14 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	sprintf(str, "CEvent::ChangePhase [Begin] --- %d\r\n", phase - WM_USER);
 	OutputNetDebug(str);
+
+	// Not in the original: the title screen has the settings too. They go back to the screen they
+	// were opened from.
+	static BOOL bSetupFromTitle = FALSE;
+	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_INIT) bSetupFromTitle = TRUE;
+	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
+	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
+
 #if BYE_SCREEN
 	if (phase == WM_PHASE_DOQUIT)
 #else
