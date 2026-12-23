@@ -31,7 +31,7 @@
 #define MAXNETMESSAGE	20
 #define MAXSESSION		100 // maximum multiplayer sessions
 #define MAXMOVEOBJECT	200
-#define MAXNOTIF		5 // maximum text notifications
+#define MAXNOTIF		4 // maximum text notifications
 #define MAXFIFOPOS		10
 #define MAXCHAT			6
 #define MAXSAVE			6 // maximum quicksaves
@@ -75,7 +75,7 @@
 #define DIMDECORX		640
 #define DIMDECORY		480
 
-#define TRAJBYTEX		(MAXCELX - 1) / 8 + 1 // bytes to store one row of trajectory data
+#define TRAJBYTEX		((MAXCELX - 1) / 8 + 1) // bytes to store one row of trajectory data
 
 enum {
 	CHBACK = 0,
@@ -1251,84 +1251,84 @@ inline POINT MAKE_POINT(int x, int y)
 
 // helpers for POINT
 
-POINT operator+(POINT p, const POINT& a)
+inline POINT operator+(POINT p, const POINT& a)
 {
 	return POINT(a.x + p.x, a.y + p.y);
 }
 
-POINT operator-(POINT p, const POINT& a)
+inline POINT operator-(POINT p, const POINT& a)
 {
 	return POINT(p.x - a.x, p.y - a.y);
 }
 
-POINT operator*(POINT p, const POINT& a)
+inline POINT operator*(POINT p, const POINT& a)
 {
 	return POINT(a.x * p.x, a.y * p.y);
 }
 
-POINT operator/(POINT p, const POINT& a)
+inline POINT operator/(POINT p, const POINT& a)
 {
 	return POINT(p.x / a.x, p.y / a.y);
 }
 
-POINT operator*(POINT p, const int& a)
+inline POINT operator*(POINT p, const int& a)
 {
 	return POINT(p.x * a, p.y * a);
 }
 
-POINT operator/(POINT p, const int& a)
+inline POINT operator/(POINT p, const int& a)
 {
 	return POINT(p.x / a, p.y / a);
 }
 
-POINT& operator+=(POINT& p, const POINT& a)
+inline POINT& operator+=(POINT& p, const POINT& a)
 {
 	p.x += a.x;
 	p.y += a.y;
 	return p;
 }
 
-POINT& operator-=(POINT& p, const POINT& a)
+inline POINT& operator-=(POINT& p, const POINT& a)
 {
 	p.x -= a.x;
 	p.y -= a.y;
 	return p;
 }
 
-POINT& operator*=(POINT& p, const POINT& a)
+inline POINT& operator*=(POINT& p, const POINT& a)
 {
 	p.x *= a.x;
 	p.y *= a.y;
 	return p;
 }
 
-POINT& operator/=(POINT& p, const POINT& a)
+inline POINT& operator/=(POINT& p, const POINT& a)
 {
 	p.x /= a.x;
 	p.y /= a.y;
 	return p;
 }
 
-POINT& operator*=(POINT& p, const int& a)
+inline POINT& operator*=(POINT& p, const int& a)
 {
 	p.x *= a;
 	p.y *= a;
 	return p;
 }
 
-POINT& operator/=(POINT& p, const int& a)
+inline POINT& operator/=(POINT& p, const int& a)
 {
 	p.x /= a;
 	p.y /= a;
 	return p;
 }
 
-bool operator!=(POINT a, const POINT& b)
+inline bool operator!=(POINT a, const POINT& b)
 {
 	return a.x != b.x || a.y != b.y;
 }
 
-bool operator==(POINT a, const POINT& b)
+inline bool operator==(POINT a, const POINT& b)
 {
 	return a.x == b.x && a.y == b.y;
 }

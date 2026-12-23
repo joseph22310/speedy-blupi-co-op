@@ -205,6 +205,14 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 		ddrval = m_lpDD->SetDisplayMode(dim.x, dim.y, colorMode);
 		if ( ddrval != DD_OK )
 		{
+			// Not in the original: Windows 8 and later only have 32-bit modes. 8 and 16 bits are
+			// emulated (DWM8And16BitMitigation), but not when the program already has another
+			// compatibility setting: SetDisplayMode then returns DDERR_UNSUPPORTED.
+			OutputDebug("SetDisplayMode: trying 32 bits\n");
+			ddrval = m_lpDD->SetDisplayMode(dim.x, dim.y, 32);
+		}
+		if ( ddrval != DD_OK )
+		{
 			OutputDebug("Fatal error: SetDisplayMode\n");
 			return FALSE;
 		}
@@ -247,8 +255,8 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 	ddsd.dwFlags        = DDSD_CAPS|DDSD_HEIGHT|DDSD_WIDTH;
 //?	ddsd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN;
 	ddsd.ddsCaps.dwCaps = DDSCAPS_SYSTEMMEMORY;
-	ddsd.dwWidth        = DIMBLUPIX;
-	ddsd.dwHeight       = DIMBLUPIY;
+	ddsd.dwWidth        = DIMOBJX;   // original: 0x428b65, 0x40 x 0x40 (not DIMBLUPIX/DIMBLUPIY)
+	ddsd.dwHeight       = DIMOBJY;
 
 	ddrval = m_lpDD->CreateSurface(&ddsd, &m_lpDDSMouse, NULL);
 	if ( ddrval != DD_OK )
@@ -632,17 +640,22 @@ BOOL CPixmap::DrawMap(int channel, RECT src, RECT dest)
 {
 	HRESULT hErr;
 
-	if ((channel < 0) || (channel > MAXIMAGE))
+	if ((channel < 0) || (channel >= MAXIMAGE))  // original: 0x428f6c
 	{
 		return FALSE;
 	}
 
+	// original: 0x428f71
 	while (1)
 	{
 		hErr = m_lpDDSurface[channel]->Blt(&dest, m_lpDDSBack, &src, DDBLT_WAIT, NULL);
 		if (hErr == DD_OK) break;
-		if (hErr == DDERR_SURFACELOST) hErr = RestoreAll(); if (hErr != DD_OK) break;;
-		if (hErr == DDERR_WASSTILLDRAWING) break;
+		if (hErr == DDERR_SURFACELOST)
+		{
+			hErr = RestoreAll();
+			if (hErr != DD_OK) break;
+		}
+		if (hErr != DDERR_WASSTILLDRAWING) break;
 	}
 	return (hErr == DD_OK);
 }
@@ -830,24 +843,26 @@ BOOL CPixmap::Cache(int channel, char* pFilename, POINT totalDim, POINT iconDim,
 
 	if ( bUsePalette )
 	{
-		if ( m_bDebug ) OutputDebug("Use Palette\n");
+		if ( m_bDebug ) OutputDebug("Use palette\n");
 		if (m_lpDDPal != NULL)
 		{
 			if ( m_bDebug ) OutputDebug("Release palette\n");
 			m_lpDDPal->Release();
 			m_lpDDPal = NULL;
 		}
-	}
-	m_lpDDPal = DDLoadPalette(m_lpDD, pFilename);
+
+		// original: 0x429268, the palette is loaded and set only when bUsePalette
+		m_lpDDPal = DDLoadPalette(m_lpDD, pFilename);
 	
-	if ( m_lpDDPal )
-	{
-		if ( m_bDebug ) OutputDebug("Set palette\n");
-		m_lpDDSPrimary->SetPalette(NULL);
-		hErr = (m_lpDDSPrimary->SetPalette(m_lpDDPal));
-		if (hErr != DD_OK)
+		if ( m_lpDDPal )
 		{
-			TraceErrorDD(hErr, pFilename, 1);
+			if ( m_bDebug ) OutputDebug("Set palette\n");
+			m_lpDDSPrimary->SetPalette(NULL);
+			hErr = (m_lpDDSPrimary->SetPalette(m_lpDDPal));
+			if (hErr != DD_OK)
+			{
+				TraceErrorDD(hErr, pFilename, 1);
+			}
 		}
 	}
 	m_lpDDSurface[channel] = DDLoadBitmap(m_lpDD, pFilename, 0, 0);
@@ -910,7 +925,9 @@ BOOL CPixmap::BackgroundCache(int channel, const char* pFilename, POINT totalDim
 		strstr(pFilename, "element") != pFilename &&
 		strstr(pFilename, "explo") != pFilename &&
 		strstr(pFilename, "object") != pFilename;
-	if (!bUsePalette && (!decor || m_bTrueColorBack))
+	// original: 0x42909d, sprite sheets (blupi/element/explo/object) depend on m_bTrueColorDecor,
+	// every other image on m_bTrueColorBack
+	if (!bUsePalette && (decor ? m_bTrueColorBack : m_bTrueColorDecor))
 	{
 		strcpy(file, "image16\\");
 		strcat(file, pFilename);
@@ -926,7 +943,6 @@ BOOL CPixmap::BackgroundCache(int channel, const char* pFilename, POINT totalDim
 
 BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor, BOOL bTrueColorDecor, int mouseType, const char* pFilename, int region)
 {
-	SetDebug(TRUE);
 	char filename[100];
 	char image[12];
 	POINT totalDim;
@@ -945,7 +961,7 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 
 	if (cache == FALSE)
 	{
-		delete this;
+		this->~CPixmap();  // original: 0x4282b1 calls 0x428200, which only releases the DirectDraw objects (no operator delete)
 		hWnd = m_hWnd;
 		bFullScreen = m_bFullScreen;
 		bTrueColor = m_bTrueColorBack;
@@ -968,6 +984,7 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 	SavePalette();
 	OutputDebug("InitSysPalette\n");
 	InitSysPalette();
+	SetDebug(FALSE);  // original: 0x428377
 
 	if (cache == FALSE)
 	{
@@ -978,12 +995,12 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 	}
 	else
 	{
-		*(char*)image = (LXIMAGE) << 64;
+		// original: 0x42838c, DrawImage(-1, CHBACK, {0, 0, 640, 480}, 1)
+		rect.left = 0;
+		rect.top = 0;
+		rect.right = LXIMAGE;
 		rect.bottom = LYIMAGE;
-		rect.left = LOWORD(image);
-		rect.top = HIWORD(image);
-		rect.right = HIWORD(image);
-		DrawImage(0, 0, rect, 1);
+		DrawImage(-1, CHBACK, rect, 1);
 		Display();
 	}
 	totalDim.x = 1024;
@@ -1292,7 +1309,7 @@ BOOL CPixmap::DrawIcon(int chDst, int channel, int rank, POINT pos,
 
 	oldColor1 = m_colorSurface[2*channel+0];
 	oldColor2 = m_colorSurface[2*channel+1];
-	if ( bMask )  SetTransparent(channel, RGB(255,255,255));  // blanc
+	if ( bMask )  SetTransparent(channel, RGB(255,0,0));  // original: 0x429a0b pushes 0x0000FF
 	ddrval = BltFast(chDst, channel, pos, rect, mode);
 	if ( bMask )  SetTransparent2(channel, oldColor1, oldColor2);
 
@@ -1401,7 +1418,7 @@ BOOL CPixmap::DrawPart(int chDst, int channel, POINT dest, RECT rect,
 
 	oldColor1 = m_colorSurface[2*channel+0];
 	oldColor2 = m_colorSurface[2*channel+1];
-	if ( bMask )  SetTransparent(channel, RGB(255,255,255));  // blanc
+	if ( bMask )  SetTransparent(channel, RGB(255,0,0));  // original: 0x429ac1 pushes 0x0000FF
 	ddrval = BltFast(chDst, channel, dest, rect, mode);
 	if ( bMask )  SetTransparent2(channel, oldColor1, oldColor2);
 
@@ -1497,15 +1514,21 @@ BOOL CPixmap::Display()
 
 	m_bBackDisplayed = TRUE;
 
-	// Get screen coordinates of client window for blit
-	GetClientRect(m_hWnd, &DestRect);
-	ClientToScreen(m_hWnd, (LPPOINT)&DestRect);
-	ClientToScreen(m_hWnd, (LPPOINT)&DestRect+1);
-	
 	MapRect.left   = 0;
 	MapRect.top    = 0;
 	MapRect.right  = m_dim.x;
 	MapRect.bottom = m_dim.y;
+
+	// Get screen coordinates of client window for blit
+	GetClientRect(m_hWnd, &DestRect);
+	ClientToScreen(m_hWnd, (LPPOINT)&DestRect);
+	ClientToScreen(m_hWnd, (LPPOINT)&DestRect+1);
+	if ( m_bFullScreen && !IsIconic(m_hWnd) )
+	{
+		// Not in the original: after Alt+Tab, Windows gives the window back with the size of
+		// the desktop, larger than the 640x480 screen. Blt then fails with DDERR_INVALIDRECT.
+		DestRect = MapRect;
+	}
 
 	// do the blit from back surface
 	ddrval = m_lpDDSPrimary->Blt
@@ -1810,9 +1833,9 @@ void CPixmap::MouseBackRestore()
 		rcRect.top -= dst.y;
 		dst.y = 0;
 	}
-	if ( dst.y+ rcRect.top - rcRect.bottom > LYIMAGE )
+	if ( dst.y+DIMBLUPIY > LYIMAGE )  // original: 0x42a1b1
 	{
-		rcRect.bottom -= (dst.y+ rcRect.top - rcRect.bottom)-LYIMAGE;
+		rcRect.bottom = LYIMAGE-dst.y;
 	}
 
 	while( TRUE )

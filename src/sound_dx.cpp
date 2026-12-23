@@ -282,10 +282,11 @@ CSound::CSound()
 
 	m_bEnable = FALSE;
 	m_bState = FALSE;
+	m_bCDAudio = TRUE;
 	m_MidiDeviceID = 0;
 	m_music = 0;
 	m_audioVolume = 20;
-	m_midiVolume = 15;
+	m_midiVolume = 10;	// original: 0x42a660
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
 
@@ -439,7 +440,8 @@ void CSound::Flush(int channel)
 // Le panoramique est compris entre -10000 (gauche), 0 (centre)
 // et +10000 (droite).
 
-BOOL CSound::Play(int channel, int volume, int pan)
+// original: 0x42a860, the last argument selects DSBPLAY_LOOPING (vehicle motors)
+BOOL CSound::Play(int channel, int volume, int pan, BOOL bLoop)
 {
 	if (!m_bEnable)  return TRUE;
 	if (!m_bState || m_audioVolume == 0)  return TRUE;
@@ -454,32 +456,51 @@ BOOL CSound::Play(int channel, int volume, int pan)
 
 	m_lpDSB[channel]->SetVolume(volume);
 	m_lpDSB[channel]->SetPan(pan);
-	m_lpDSB[channel]->Play(0, 0, 0);
+	m_lpDSB[channel]->Play(0, 0, bLoop ? DSBPLAY_LOOPING : 0);
 
 	return TRUE;
 }
 
+// Changes the volume and the pan of a sound without (re)starting it.
+// original: 0x42a920
+
+BOOL CSound::SetVolumePan(int channel, int volume, int pan)
+{
+	if (!m_bEnable)  return TRUE;
+	if (!m_bState || m_audioVolume == 0)  return TRUE;
+
+	volume -= (MAXVOLUME - m_audioVolume) * ((10000 / 4) / MAXVOLUME);
+
+	if (volume <= -10000 / 4)  return TRUE;
+
+	if (channel < 0 || channel >= MAXSOUND)  return FALSE;
+	if (m_lpDSB[channel] == NULL)            return FALSE;
+
+	m_lpDSB[channel]->SetVolume(volume);
+	m_lpDSB[channel]->SetPan(pan);
+
+	return TRUE;
+}
+
+// original: 0x42a9b0
 BOOL CSound::StopSound(int channel)
 {
-	if (m_bEnable) return FALSE;
-	if (m_bState || m_audioVolume == 0) return FALSE;
+	if (!m_bEnable)  return TRUE;
+	if (!m_bState || m_audioVolume == 0)  return TRUE;
 
-	if (0 < channel || channel < MAXSOUND)
-	{
-		if (m_lpDSB[channel] == NULL)
-			return (BOOL)m_lpDSB[channel];
-		m_lpDSB[channel]->Stop();
-		m_lpDSB[channel]->SetCurrentPosition(0);
-		return TRUE;
-	}
-	return FALSE;
+	if (channel < 0 || channel >= MAXSOUND)  return FALSE;
+	if (m_lpDSB[channel] == NULL)            return FALSE;
+
+	m_lpDSB[channel]->Stop();
+	m_lpDSB[channel]->SetCurrentPosition(0);
+	return TRUE;
 }
 
 // Fait entendre un son dans une image.
 // Si rank != -1, il indique le rang du blupi dont il faudra
 // éventuellement stopper le dernier son en cours !
 
-BOOL CSound::PlayImage(int channel, POINT pos, int rank)
+BOOL CSound::PlayImage(int channel, POINT pos, int rank, BOOL bLoop)
 {
 	int		stopCh, volumex, volumey, volume, pan;
 
@@ -526,7 +547,47 @@ BOOL CSound::PlayImage(int channel, POINT pos, int rank)
 	if (volumex < volumey)  volume = volumex;
 	else                      volume = volumey;
 
-	return Play(channel, volume, pan);
+	return Play(channel, volume, pan, bLoop);
+}
+
+// Adapts the volume and the pan of a sound that is already playing
+// to a new position in the image (moving vehicles).
+// original: 0x42ab80
+
+BOOL CSound::PosImage(int channel, POINT pos)
+{
+	int		volumex, volumey, volume, pan;
+
+	pan = (int)(((long)pos.x * 5000L) / LXIMAGE) - 2500L;
+
+	volumex = 0;  // volume maximum
+	if (pos.x < 0)
+	{
+		volumex = (pos.x * 2500) / LXIMAGE;
+	}
+	if (pos.x > LXIMAGE)
+	{
+		pos.x -= LXIMAGE;
+		volumex = (-pos.x * 2500) / LXIMAGE;
+	}
+	if (volumex < -10000)  volumex = -10000;
+
+	volumey = 0;  // volume maximum
+	if (pos.y < 0)
+	{
+		volumey = (pos.y * 2500) / LYIMAGE;
+	}
+	if (pos.y > LYIMAGE)
+	{
+		pos.y -= LYIMAGE;
+		volumey = (-pos.y * 2500) / LYIMAGE;
+	}
+	if (volumey < -10000)  volumey = -10000;
+
+	if (volumex < volumey)  volume = volumex;
+	else                      volume = volumey;
+
+	return SetVolumePan(channel, volume, pan);
 }
 
 
@@ -560,11 +621,11 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	// MCI will attempt to choose the MIDI mapper as the output port.
 	mciOpenParms.dwCallback = 0;
 	mciOpenParms.wDeviceID = 0;
-	mciOpenParms.lpstrDeviceType = "sequencer";
+	mciOpenParms.lpstrDeviceType = (LPCSTR)MCI_DEVTYPE_SEQUENCER;	// original: 0x42aca0
 	mciOpenParms.lpstrElementName = string;
 	dwReturn = mciSendCommand(NULL,
 		MCI_OPEN,
-		MCI_OPEN_TYPE | MCI_OPEN_ELEMENT,
+		MCI_OPEN_TYPE | MCI_OPEN_TYPE_ID | MCI_OPEN_ELEMENT,
 		(DWORD)(LPVOID)&mciOpenParms);
 	if (dwReturn != 0)
 	{
@@ -626,6 +687,10 @@ void CSound::SuspendMusic()
 
 	if (m_MidiDeviceID && m_midiVolume != 0)
 	{
+		// original: 0x42b0a5
+		MCI_GENERIC_PARMS mciStopParms;
+		mciStopParms.dwCallback = 0;
+		mciSendCommand(m_MidiDeviceID, MCI_STOP, 0, (DWORD)(LPVOID)&mciStopParms);
 		mciSendCommand(m_MidiDeviceID, MCI_CLOSE, 0, NULL);
 	}
 	m_MidiDeviceID = 0;
@@ -685,7 +750,7 @@ BOOL CSound::PlayCDAudio(HWND hWnd, int track)
 	mciOpenParms.dwCallback = 0;
 	mciOpenParms.wDeviceID = 0;
 	mciOpenParms.lpstrAlias = NULL;
-	mciOpenParms.lpstrDeviceType = "cdaudio";
+	mciOpenParms.lpstrDeviceType = (LPCSTR)MCI_DEVTYPE_CD_AUDIO;	// original: 0x42aec5
 	dwReturn = mciSendCommand(0,
 		MCI_OPEN,
 		MCI_OPEN_TYPE_ID | MCI_OPEN_TYPE,
@@ -721,11 +786,11 @@ BOOL CSound::PlayCDAudio(HWND hWnd, int track)
 	}
 
 	mciPlayParms.dwCallback = (DWORD)(LPVOID)hWnd;
-	mciPlayParms.dwFrom = track;
-	mciPlayParms.dwTo = track + 1;
+	mciPlayParms.dwFrom = MCI_MAKE_TMSF(track, 0, 0, 0);	// original: 0x42af89
+	mciPlayParms.dwTo = MCI_MAKE_TMSF(track + 1, 0, 0, 0);
 	dwReturn = mciSendCommand(m_MidiDeviceID,
 		MCI_PLAY,
-		MCI_TRACK | MCI_NOTIFY | MCI_WAIT,
+		MCI_NOTIFY | MCI_FROM | MCI_TO,	// original: 0x42afa5
 		(DWORD)(LPVOID)&mciPlayParms);
 
 	if (dwReturn != 0)

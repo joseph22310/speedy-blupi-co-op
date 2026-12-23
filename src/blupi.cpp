@@ -315,7 +315,7 @@ void UpdateFrame(void)
 			{
 				if (term == -1)
 				{
-					g_pEvent->ChangePhase(WM_PHASE_WINMULTI);
+					g_pEvent->ChangePhase(WM_PHASE_LOSTMULTI);  // original: 0x401507 (push 0x60d)
 					return;
 				}
 				if (term != 0)
@@ -551,17 +551,19 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		}
 		else
 		{
-			// music over, play it again
-			g_pSound->SuspendMusic();
 			// if music finished, play it again. Otherwise assume that
 			// it was aborted by the user or otherwise
 			if (wParam == MCI_NOTIFY_SUCCESSFUL)
 			{
 				OutputDebug("Event MCI_NOTIFY_SUCCESSFUL\n");
+				g_pSound->SuspendMusic();
 				g_pSound->RestartMusic();
 			}
 			else
 			{
+				// The original calls SuspendMusic here too. But closing a music posts this message,
+				// and it is only read once the next music has started: suspending now stops that one.
+				g_pSound->SetSuspendSkip(0);
 				char s[50];
 				sprintf(s, "wParam=%d\n", wParam);
 				OutputDebug(s);
@@ -674,7 +676,7 @@ int Benchmark()
 	GlobalMemoryStatus(&mem);
 	FILE* file = NULL;
 	char        string[100];
-	sprintf(string, "CheckTime = %d Memory = %d\r\n", time, mem.dwTotalPhys);
+	sprintf(string, "CheckTime = %d\r\nMemory = %d", time, mem.dwTotalPhys);  // original: 0x4351e0
 	file = fopen("data\\time.blp", "wb");
 	if (file == NULL)  return time;
 	fwrite(string, strlen(string), 1, file);
@@ -777,23 +779,12 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	g_pPixmap = new CPixmap;
 	if (g_pPixmap == NULL) return InitFail("New pixmap", TRUE);
 
-	totalDim.x = LXIMAGE;
-	totalDim.y = LYIMAGE;
-	if (!g_pPixmap->Create(g_hWnd, totalDim, g_bFullScreen, g_mouseType, g_bTrueColorBack, g_bTrueColorDecor))
-		return InitFail("Create pixmap", TRUE);
-
-	OutputDebug("Image: init\n");
-	totalDim.x = LXIMAGE;
-	totalDim.y = LYIMAGE;
-	iconDim.x = 0;
-	iconDim.y = 0;
+	// original: 0x40222a, DoInit never calls CPixmap::Create itself (CacheAll does), and the
+	// palette is saved inside CacheAll
+	g_pPixmap->SetBenchmarkSuccess(g_bBenchmarkSuccess);
 
 	if (!g_pPixmap->CacheAll(TRUE, g_hWnd, g_bFullScreen, g_bTrueColorBack, g_bTrueColorDecor, g_mouseType, "init.blp", 0))
-		return FALSE;
-	OutputDebug("SavePalette\n");
-	g_pPixmap->SavePalette();
-	OutputDebug("InitSysPalette\n");
-	g_pPixmap->InitSysPalette();
+		return InitFail("CacheAll", TRUE);
 
 	g_pSound = new CSound;
 	if (g_pSound == NULL) return InitFail("New sound", TRUE);
@@ -806,7 +797,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	g_pNetwork = new CNetwork;
 	if (g_pNetwork == NULL) return InitFail("New network", TRUE);
 
-	g_pNetwork->CreateProvider(0);
+	// original: 0x40233c..0x402375 has no CreateProvider call here (CEvent::NetCreate does it)
 
 	g_pMovie = new CMovie;
 	if (g_pMovie == NULL) return InitFail("New movie", FALSE);
@@ -862,11 +853,33 @@ static void ThreadDisplay(char* MyID)
 }
 #endif
 
+// Not in the original: the game opens data\, image08\, image16\ and sound\ relative to the
+// current directory. When it is started from somewhere else, use the folder of the program.
+
+static void SetGameDirectory()
+{
+	char	path[MAX_PATH];
+	char*	pName;
+	DWORD	lg;
+
+	if ( GetFileAttributes("data\\config.def") != INVALID_FILE_ATTRIBUTES )  return;
+
+	lg = GetModuleFileName(NULL, path, MAX_PATH);
+	if ( lg == 0 || lg >= MAX_PATH )  return;
+
+	pName = strrchr(path, '\\');
+	if ( pName == NULL )  return;
+	pName[1] = 0;
+	SetCurrentDirectory(path);
+}
+
 int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 					LPSTR lpCmdLine, int nCmdShow)
 {
 	MSG		msg;
 	LPTIMECALLBACK timeStep;
+
+	SetGameDirectory();
 
 	if ( !DoInit(hInstance, lpCmdLine, nCmdShow) )
 	{

@@ -39,9 +39,11 @@ public:
 	BOOL Cache(int channel, char *pFilename);
 	void Flush(int channel);
 
-	BOOL Play(int channel, int volume = 0, int pan = 0);
+	BOOL Play(int channel, int volume = 0, int pan = 0, BOOL bLoop = FALSE);
+	BOOL SetVolumePan(int channel, int volume, int pan);
 	BOOL StopSound(int channel);
-	BOOL PlayImage(int channel, POINT pos, int rank = -1);
+	BOOL PlayImage(int channel, POINT pos, int rank = -1, BOOL bLoop = FALSE);
+	BOOL PosImage(int channel, POINT pos);
 	BOOL PlayMusic(HWND hWnd, int music);
 	BOOL RestartMusic();
 	void SuspendMusic();
@@ -69,9 +71,11 @@ protected:
 	short                   m_channelBlupi[MAXBLUPI];
 #if USE_BASS && !LEGACY_CODE
 	HSTREAM					m_hBassStream;
-#else
-	UINT                    m_MidiDeviceID;
+	BOOL					m_bSoundFont;	// FALSE: no soundfont for BASS, music is played by Windows (MCI)
+	BOOL PlayMusicMCI(HWND hWnd, int music);
+	void CloseMusicMCI();
 #endif
+	UINT                    m_MidiDeviceID;
 	int						m_music;
 	int                     m_audioVolume;
 	int                     m_midiVolume;

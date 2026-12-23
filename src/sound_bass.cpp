@@ -5,6 +5,7 @@
 
 #if USE_BASS && !LEGACY_CODE
 #include <dsound.h>
+#include <math.h>
 #include <stdio.h>
 #include "sound.h"
 #include "misc.h"
@@ -250,10 +251,71 @@ void InitMidiVolume(int volume)
 	// :)
 }
 
+// Writes a copy of a music file that starts with a "master volume" message.
+// The original calls midiOutSetVolume (0x42a5b0), but since Windows Vista this changes
+// the volume of the whole program: turning the music down would also turn down the sounds.
+// The copy also avoids long paths, MCI refuses those of more than about 128 characters.
 
-/////////////////////////////////////////////////////////////////////////////
+static BOOL WriteMusicMCI(const char *pSrc, const char *pDst, int volume)
+{
+	FILE*			file;
+	BYTE*			pData;
+	BYTE*			pTrack;
+	long			size, len;
+	BOOL			bOK = FALSE;
+	BYTE			message[10] = { 0x00, 0xF0, 0x07, 0x7F, 0x7F, 0x04, 0x01, 0x00, 0x00, 0xF7 };
 
+	if (volume < 0)  volume = 0;
+	if (volume > MAXVOLUME)  volume = MAXVOLUME;
+	message[8] = (BYTE)(127.0 * sqrt((double)table[volume]) + 0.5);  // the synthesizer squares it
 
+	file = fopen(pSrc, "rb");
+	if (file == NULL)  return FALSE;
+	fseek(file, 0, SEEK_END);
+	size = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	pData = (size >= 22) ? (BYTE*)malloc(size) : NULL;
+	if (pData != NULL && fread(pData, 1, size, file) != (size_t)size)
+	{
+		free(pData);
+		pData = NULL;
+	}
+	fclose(file);
+	if (pData == NULL)  return FALSE;
+
+	pTrack = pData + 14;  // the first track follows the 14 bytes of the header
+	if (memcmp(pData, "MThd", 4) == 0 && memcmp(pTrack, "MTrk", 4) == 0)
+	{
+		len = ((long)pTrack[4] << 24) | ((long)pTrack[5] << 16) | ((long)pTrack[6] << 8) | pTrack[7];
+		len += sizeof(message);
+		pTrack[4] = (BYTE)(len >> 24);
+		pTrack[5] = (BYTE)(len >> 16);
+		pTrack[6] = (BYTE)(len >> 8);
+		pTrack[7] = (BYTE)len;
+
+		file = fopen(pDst, "wb");
+		if (file != NULL)
+		{
+			bOK = (fwrite(pData, 1, 22, file) == 22 &&
+				   fwrite(message, 1, sizeof(message), file) == sizeof(message) &&
+				   fwrite(pData + 22, 1, size - 22, file) == (size_t)(size - 22));
+			if (fclose(file) != 0)  bOK = FALSE;
+		}
+	}
+	free(pData);
+	return bOK;
+}
+
+// Name of the copy, one for each running game.
+
+static BOOL GetMusicNameMCI(char *pName)
+{
+	DWORD	len = GetTempPathA(MAX_PATH, pName);
+
+	if (len == 0 || len > MAX_PATH - 30)  return FALSE;
+	sprintf(pName + len, "blupi%lu.mid", GetCurrentProcessId());
+	return TRUE;
+}
 // Constructeur.
 
 CSound::CSound()
@@ -263,13 +325,21 @@ CSound::CSound()
 	m_bEnable = FALSE;
 	m_bState = FALSE;
 	m_hBassStream = NULL;
+	m_MidiDeviceID = 0;
 	m_music = 0;
 	m_audioVolume = 20;
-	m_midiVolume = 15;
+	m_midiVolume = 10;	// original: 0x42a660
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
 	BASS_Init(-1, 22050, BASS_DEVICE_FREQ, m_hWnd, NULL);
-	BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, "data\\GM.DLS.sf2");
+	// BASS has no instruments of its own: without this file every music is silent.
+	HSOUNDFONT font = BASS_MIDI_FontInit("data\\GM.DLS.sf2", 0);
+	m_bSoundFont = (font != 0);
+	if (m_bSoundFont)
+	{
+		BASS_MIDI_FontFree(font);
+		BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, "data\\GM.DLS.sf2");
+	}
 
 	m_lpDS = NULL;
 
@@ -294,6 +364,7 @@ CSound::~CSound()
 	{
 		InitMidiVolume(15);  // remet un volume moyen !
 	}
+	CloseMusicMCI();
 
 	for (i = 0; i < MAXSOUND; i++)
 	{
@@ -421,7 +492,8 @@ void CSound::Flush(int channel)
 // Le panoramique est compris entre -10000 (gauche), 0 (centre)
 // et +10000 (droite).
 
-BOOL CSound::Play(int channel, int volume, int pan)
+// original: 0x42a860, the last argument selects DSBPLAY_LOOPING (vehicle motors)
+BOOL CSound::Play(int channel, int volume, int pan, BOOL bLoop)
 {
 	if (!m_bEnable)  return TRUE;
 	if (!m_bState || m_audioVolume == 0)  return TRUE;
@@ -436,32 +508,51 @@ BOOL CSound::Play(int channel, int volume, int pan)
 
 	m_lpDSB[channel]->SetVolume(volume);
 	m_lpDSB[channel]->SetPan(pan);
-	m_lpDSB[channel]->Play(0, 0, 0);
+	m_lpDSB[channel]->Play(0, 0, bLoop ? DSBPLAY_LOOPING : 0);
 
 	return TRUE;
 }
 
+// Changes the volume and the pan of a sound without (re)starting it.
+// original: 0x42a920
+
+BOOL CSound::SetVolumePan(int channel, int volume, int pan)
+{
+	if (!m_bEnable)  return TRUE;
+	if (!m_bState || m_audioVolume == 0)  return TRUE;
+
+	volume -= (MAXVOLUME - m_audioVolume) * ((10000 / 4) / MAXVOLUME);
+
+	if (volume <= -10000 / 4)  return TRUE;
+
+	if (channel < 0 || channel >= MAXSOUND)  return FALSE;
+	if (m_lpDSB[channel] == NULL)            return FALSE;
+
+	m_lpDSB[channel]->SetVolume(volume);
+	m_lpDSB[channel]->SetPan(pan);
+
+	return TRUE;
+}
+
+// original: 0x42a9b0
 BOOL CSound::StopSound(int channel)
 {
-	if (m_bEnable) return FALSE;
-	if (m_bState || m_audioVolume == 0) return FALSE;
+	if (!m_bEnable)  return TRUE;
+	if (!m_bState || m_audioVolume == 0)  return TRUE;
 
-	if (0 < channel || channel < MAXSOUND)
-	{
-		if (m_lpDSB[channel] == NULL)
-			return (BOOL)m_lpDSB[channel];
-		m_lpDSB[channel]->Stop();
-		m_lpDSB[channel]->SetCurrentPosition(0);
-		return TRUE;
-	}
-	return FALSE;
+	if (channel < 0 || channel >= MAXSOUND)  return FALSE;
+	if (m_lpDSB[channel] == NULL)            return FALSE;
+
+	m_lpDSB[channel]->Stop();
+	m_lpDSB[channel]->SetCurrentPosition(0);
+	return TRUE;
 }
 
 // Fait entendre un son dans une image.
 // Si rank != -1, il indique le rang du blupi dont il faudra
 // éventuellement stopper le dernier son en cours !
 
-BOOL CSound::PlayImage(int channel, POINT pos, int rank)
+BOOL CSound::PlayImage(int channel, POINT pos, int rank, BOOL bLoop)
 {
 	int		stopCh, volumex, volumey, volume, pan;
 
@@ -508,7 +599,47 @@ BOOL CSound::PlayImage(int channel, POINT pos, int rank)
 	if (volumex < volumey)  volume = volumex;
 	else                      volume = volumey;
 
-	return Play(channel, volume, pan);
+	return Play(channel, volume, pan, bLoop);
+}
+
+// Adapts the volume and the pan of a sound that is already playing
+// to a new position in the image (moving vehicles).
+// original: 0x42ab80
+
+BOOL CSound::PosImage(int channel, POINT pos)
+{
+	int		volumex, volumey, volume, pan;
+
+	pan = (int)(((long)pos.x * 5000L) / LXIMAGE) - 2500L;
+
+	volumex = 0;  // volume maximum
+	if (pos.x < 0)
+	{
+		volumex = (pos.x * 2500) / LXIMAGE;
+	}
+	if (pos.x > LXIMAGE)
+	{
+		pos.x -= LXIMAGE;
+		volumex = (-pos.x * 2500) / LXIMAGE;
+	}
+	if (volumex < -10000)  volumex = -10000;
+
+	volumey = 0;  // volume maximum
+	if (pos.y < 0)
+	{
+		volumey = (pos.y * 2500) / LYIMAGE;
+	}
+	if (pos.y > LYIMAGE)
+	{
+		pos.y -= LYIMAGE;
+		volumey = (-pos.y * 2500) / LYIMAGE;
+	}
+	if (volumey < -10000)  volumey = -10000;
+
+	if (volumex < volumey)  volume = volumex;
+	else                      volume = volumey;
+
+	return SetVolumePan(channel, volume, pan);
 }
 
 
@@ -531,6 +662,8 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 
 	if (!m_bEnable)  return TRUE;
 	if (m_midiVolume == 0)  return TRUE;
+
+	if (!m_bSoundFont)  return PlayMusicMCI(hWnd, music);
 
 	if (music != m_music || !m_hBassStream)
 	{
@@ -557,6 +690,81 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	return TRUE;
 }
 
+// Plays the music with the MIDI synthesizer of Windows, like the original game.
+// The window procedure is notified when playback is complete.
+// original: 0x42aca0
+
+BOOL CSound::PlayMusicMCI(HWND hWnd, int music)
+{
+	MCI_OPEN_PARMS	mciOpenParms;
+	MCI_PLAY_PARMS	mciPlayParms;
+	DWORD			dwReturn;
+	char			string[MAX_PATH];
+	char			temp[MAX_PATH];
+	char			buf[100];
+
+	CloseMusicMCI();
+	m_lastMidiVolume = m_midiVolume;
+
+	GetCurrentDir(string, MAX_PATH - 30);
+	sprintf(buf, "sound\\music%.3d.blp", music - 1);
+	strcat(string, buf);
+
+	ZeroMemory(&mciOpenParms, sizeof(mciOpenParms));
+	mciOpenParms.lpstrDeviceType = "sequencer";
+	mciOpenParms.lpstrElementName = string;
+	if (GetMusicNameMCI(temp) && WriteMusicMCI(string, temp, m_midiVolume))
+	{
+		mciOpenParms.lpstrElementName = temp;
+	}
+	dwReturn = mciSendCommand(NULL,
+		MCI_OPEN,
+		MCI_OPEN_TYPE | MCI_OPEN_ELEMENT,
+		(DWORD)(LPVOID)&mciOpenParms);
+	if (dwReturn != 0)
+	{
+		OutputDebug("PlayMusic-1\n");
+		mciGetErrorStringA(dwReturn, string, 128);
+		OutputDebug(string);
+		return FALSE;
+	}
+	m_MidiDeviceID = mciOpenParms.wDeviceID;
+
+	ZeroMemory(&mciPlayParms, sizeof(mciPlayParms));
+	mciPlayParms.dwCallback = (DWORD)hWnd;
+	dwReturn = mciSendCommand(m_MidiDeviceID,
+		MCI_PLAY,
+		MCI_NOTIFY,
+		(DWORD)(LPVOID)&mciPlayParms);
+	if (dwReturn != 0)
+	{
+		OutputDebug("PlayMusic-2\n");
+		mciGetErrorStringA(dwReturn, string, 128);
+		OutputDebug(string);
+		CloseMusicMCI();
+		m_music = 0;
+		return FALSE;
+	}
+
+	m_music = music;
+
+	return TRUE;
+}
+
+// original: 0x42b0a8, stop then close
+
+void CSound::CloseMusicMCI()
+{
+	char	temp[MAX_PATH];
+
+	if (m_MidiDeviceID == 0)  return;
+
+	mciSendCommand(m_MidiDeviceID, MCI_STOP, 0, NULL);
+	mciSendCommand(m_MidiDeviceID, MCI_CLOSE, 0, NULL);
+	m_MidiDeviceID = 0;
+	if (GetMusicNameMCI(temp))  remove(temp);
+}
+
 // Restart the MIDI player.
 
 BOOL CSound::RestartMusic()
@@ -580,6 +788,8 @@ void CSound::SuspendMusic()
 		m_nbSuspendSkip--;
 		return;
 	}
+
+	CloseMusicMCI();
 
 	if (m_hBassStream && m_midiVolume != 0)
 	{

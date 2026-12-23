@@ -11,44 +11,24 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-// Retourne l'offset pour un caractère donné.
-
-int GetOffset(char c)
-{
-	int		i;
-
-	static unsigned char table_accents[15] =
-	{
-		0xFC, 0xE0, 0xE2, 0xE9, 0xE8, 0xEB, 0xEA, 0xEF,
-		0xEE, 0xF4, 0xF9, 0xFB, 0xE4, 0xF6, 0xE7
-	};
-
-	for (i = 0; i < 15; i++)
-	{
-		if ( (unsigned char)c == table_accents[i] )
-		{
-			return 15+i;
-		}
-	}
-	if ( c<0 || c>128 )  return 1;  // carré
-
-	return c;
-}
-
 // Retourne la longueur d'un caractère.
+
+// original: 0x42b170 (the width is that of the picture used for the letter)
 
 int GetCharWidth(char c, int font)
 {
+	int		rank = table_char[(unsigned char)c * 6];
+
 	static unsigned char table_width[128] =
 	{
 		9,10,10,10,10,10,10,10,10,10,10,10,10,10,10,8,
 		9,9,8,8,8,8,5,5,8,8,8,9,8,8,10,10,
 		5,6,9,13,11,12,12,6,6,6,12,12,5,9,6,9,
-		8,8,9,9,8,9,8,8,9,9,6,6,8,9,10,11,
+		8,8,9,9,8,9,8,8,9,9,6,6,8,9,8,11,
 		12,8,9,9,9,8,8,8,9,4,8,9,8,10,9,9,
 		8,9,8,9,10,8,9,11,9,8,10,7,10,7,13,13,
 		9,9,8,8,8,8,6,8,8,4,6,8,4,12,8,8,
-		8,8,7,6,7,8,8,10,8,8,7,6,6,6,10,0,
+		8,8,7,6,7,8,8,10,8,8,7,6,2,6,10,0,
 	};
 
 	static unsigned char table_width_little[128] =
@@ -65,11 +45,11 @@ int GetCharWidth(char c, int font)
 
 	if ( font == FONTLITTLE )
 	{
-		return table_width_little[GetOffset(c)];
+		return table_width_little[rank];
 	}
 	else
 	{
-		return table_width[GetOffset(c)]-1;
+		return table_width[rank]-1;
 	}
 }
 
@@ -97,14 +77,14 @@ void DrawChar(CPixmap* pPixmap, POINT* pos, char c, int font)
 	POINT pos1;
 	unsigned index;
 
-	index = c;
+	index = (unsigned char)c; // original: 0x42b210
 	pos0.y = table_char[index * 6 + 2] + pos->y;
 	pos0.x = table_char[index * 6 + 1] + pos->x;
 	DrawCharSingle(pPixmap, pos0, table_char[index * 6], font);
 	if (table_char[index * 6 + 3] != -1)
 	{
-		pos1.y = table_char[index * 6 + 4] + pos->y;
-		pos1.x = table_char[index * 6 + 5] + pos->x;
+		pos1.x = table_char[index * 6 + 4] + pos->x;
+		pos1.y = table_char[index * 6 + 5] + pos->y;
 		DrawCharSingle(pPixmap, pos1, table_char[index * 6 + 3], font);
 	}
 	pos->x += GetCharWidth(c, font);
