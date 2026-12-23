@@ -72,6 +72,7 @@ protected:
 extern POINT	ClientToPicture(POINT pos);
 extern POINT	PictureToClient(POINT pos);
 extern RECT		GetPictureRect();
+extern POINT	GetWindowDim();
 extern void		SetPictureRect(POINT dimWindow, RECT rect, RECT rectHud);
 extern BOOL		IsInPicture(POINT pos);
 

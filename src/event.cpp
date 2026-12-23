@@ -15,6 +15,8 @@
 #include "movie.h"
 #include "screen.h"
 #include "view.h"
+
+extern void ToggleFullScreen(HWND hWnd);
 //#include "button.h"
 //#include "menu.h"
 //#include "jauge.h"
@@ -958,20 +960,38 @@ static Phase table[] =
 			{
 				WM_BUTTON15,
 				0,{ 1, 50 },
-				125, 411,
+				105, 396,
 				{ 1, TX_BUTTON_ZOOMOUT }
 			},
 			{
 				WM_BUTTON16,
 				0,{ 1, 51 },
-				165, 411,
+				145, 396,
 				{ 1, TX_BUTTON_ZOOMIN }
 			},
 			{
 				WM_BUTTON17,
 				0,{ 1, 79 },
-				270, 411,
+				215, 396,
 				{ 1, TX_BUTTON_ORIGINALVIEW }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, 13 },
+				60, 436,
+				{ 1, TX_BUTTON_FIXEDRATIO }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 1, 38 },
+				215, 436,
+				{ 1, TX_BUTTON_INTEGERSCALE }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 1, 15 },
+				355, 396,
+				{ 1, TX_BUTTON_FULLSCREEN }
 			},
 			{
 				WM_PHASE_GAMER,
@@ -1075,20 +1095,38 @@ static Phase table[] =
 			{
 				WM_BUTTON15,
 				0,{ 1, 50 },
-				125, 411,
+				105, 396,
 				{ 1, TX_BUTTON_ZOOMOUT }
 			},
 			{
 				WM_BUTTON16,
 				0,{ 1, 51 },
-				165, 411,
+				145, 396,
 				{ 1, TX_BUTTON_ZOOMIN }
 			},
 			{
 				WM_BUTTON17,
 				0,{ 1, 79 },
-				270, 411,
+				215, 396,
 				{ 1, TX_BUTTON_ORIGINALVIEW }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, 13 },
+				60, 436,
+				{ 1, TX_BUTTON_FIXEDRATIO }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 1, 38 },
+				215, 436,
+				{ 1, TX_BUTTON_INTEGERSCALE }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 1, 15 },
+				355, 396,
+				{ 1, TX_BUTTON_FULLSCREEN }
 			},
 			{
 				WM_PHASE_PLAY,
@@ -2673,6 +2711,10 @@ BOOL CEvent::DrawButtons()
 		SetEnable(WM_BUTTON15, !GetOriginalView() && GetZoom() > ZOOM_FAR);
 		SetEnable(WM_BUTTON16, !GetOriginalView() && GetZoom() < ZOOM_NEAR);
 		SetState(WM_BUTTON17, GetOriginalView());
+		SetEnable(WM_BUTTON18, !GetOriginalView());
+		SetState(WM_BUTTON18, GetFixedRatio());
+		SetState(WM_BUTTON19, GetIntegerScale());
+		SetState(WM_BUTTON21, m_bFullScreen);
 	}
 
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
@@ -2864,12 +2906,27 @@ BOOL CEvent::DrawButtons()
 		}
 
 		// not in the original
-		LoadString(TX_ZOOM, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 70, 423 ), text, FONTWHITE);
+		static const struct { int text, key, x, y; } option[] =
+		{
+			{ TX_ZOOM,         TX_KEY_ZOOM,         60, 396 },
+			{ TX_ORIGINALVIEW, TX_KEY_ORIGINALVIEW, 260, 396 },
+			{ TX_FULLSCREEN,   TX_KEY_FULLSCREEN,   400, 396 },
+			{ TX_FIXEDRATIO,   0,                   105, 436 },
+			{ TX_INTEGERSCALE, 0,                   260, 436 },
+		};
+		for (int i = 0; i < sizeof(option) / sizeof(option[0]); i++)
+		{
+			pos.x = option[i].x;
+			pos.y = option[i].y + (option[i].key != 0 ? 4 : 12);
+			LoadString(option[i].text, text, 100);
+			DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
+			if (option[i].key == 0) continue;
+			pos.y += 16;
+			LoadString(option[i].key, text, 100);
+			DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
+		}
 		sprintf(text, "%d", GetZoom());
-		DrawTextLeft(m_pPixmap, POINT( 215, 423 ), text, FONTWHITE);
-		LoadString(TX_ORIGINALVIEW, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 320, 423 ), text, FONTWHITE);
+		DrawTextLeft(m_pPixmap, POINT( 192, 408 ), text, FONTWHITE);
 	}
 	if (m_phase == WM_PHASE_SERVICE)
 	{
@@ -6193,6 +6250,9 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON15) SetZoom(GetZoom() - 1);
 		if (message == WM_BUTTON16) SetZoom(GetZoom() + 1);
 		if (message == WM_BUTTON17) SetOriginalView(!GetOriginalView());
+		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
+		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
+		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
 	}
 }
 

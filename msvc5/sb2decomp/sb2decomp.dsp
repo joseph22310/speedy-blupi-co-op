@@ -236,6 +236,14 @@ SOURCE=..\..\src\surface.h
 # End Source File
 # Begin Source File
 
+SOURCE=..\..\src\view.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\view.h
+# End Source File
+# Begin Source File
+
 SOURCE=..\..\src\text.cpp
 # End Source File
 # Begin Source File

@@ -172,12 +172,7 @@ BOOL ReadConfig(LPSTR lpCmdLine)
 		if (g_timerInterval > 1000)  g_timerInterval = 1000;
 	}
 
-	pText = strstr(buffer, "FullScreen=");
-	if (pText != NULL)
-	{
-		g_bFullScreen = GetNum(pText + 11);
-		if (g_bFullScreen != 0)  g_bFullScreen = 1;
-	}
+	// Not like the original: "FullScreen=" is ignored, the game always starts in a window.
 
 	pText = strstr(buffer, "MouseType=");
 	if (pText != NULL)
@@ -362,8 +357,11 @@ void UpdateView()
 {
 	VIEW view;
 	POINT dim = g_pPixmap->GetDim();
+	POINT dimHud = GetHudDim();
 	POINT dimWindow = { 0, 0 };
 	RECT client, rect;
+	BOOL bChange;
+	static RECT last = { 0, 0, 0, 0 };	// where the picture was the last time
 
 	ZeroMemory(&view, sizeof(view));
 	view.dim = POINT(LXIMAGE, LYIMAGE);
@@ -375,17 +373,16 @@ void UpdateView()
 		GetView(dimWindow, g_pDecor->GetDim(), &view);
 	}
 
-	client = GetPictureRect();
-	if (dim.x == view.dim.x && dim.y == view.dim.y && IsHud() == (view.dimHud.x != 0))
-	{
-		SetPictureRect(dimWindow, view.rect, view.rectHud);
-		rect = GetPictureRect();
-		if (EqualRect(&client, &rect)) return; // nothing has changed
-	}
-	if (!g_pPixmap->SetDim(view.dim, view.dimHud)) return; // not enough memory
+	bChange = (dim.x != view.dim.x || dim.y != view.dim.y || dimHud.x != view.dimHud.x || dimHud.y != view.dimHud.y);
+	if (bChange && !g_pPixmap->SetDim(view.dim, view.dimHud)) return; // not enough memory
 	SetPictureRect(dimWindow, view.rect, view.rectHud);
 	SetView(&view);
 	g_viewDim = view.dim;
+
+	rect = GetPictureRect();
+	if (IsRectEmpty(&last)) last = rect;
+	if (!bChange && EqualRect(&rect, &last)) return; // nothing has changed for the mouse
+	last = rect;
 	g_pEvent->AdaptView();
 }
 
@@ -508,7 +505,7 @@ static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
 		}
 		else if (!GetOriginalView())
 		{
-			SetZoom(GetZoom() + ((key == VK_ADD || key == VK_OEM_PLUS) ? 1 : -1));
+			StepZoom((key == VK_ADD || key == VK_OEM_PLUS) ? 1 : -1);
 		}
 		ShowViewText();
 	}
@@ -881,7 +878,6 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	// Create a window.
 	g_hWnd = CreateGameWindow(hInstance, NAME, TITLE);
 	if (!g_hWnd) return FALSE;
-	if (g_bFullScreen) SetWindowFullScreen(g_hWnd, TRUE);
 
 	ShowWindow(g_hWnd, nCmdShow);
 	UpdateWindow(g_hWnd);

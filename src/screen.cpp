@@ -7,6 +7,7 @@
 #include "surface.h"
 #include "screen.h"
 #include "misc.h"
+#include "view.h"
 
 #include "screen_vs.h"
 #include "screen_ps.h"
@@ -24,12 +25,13 @@ static RECT		g_rectHud;				// place of the counters in this window
 
 /////////////////////////////////////////////////////////////////////////////
 
-// Returns where the picture is in the client area: as large as possible, in the middle.
+// Returns where the picture is in the client area: as large as possible, in the middle. With the
+// integer scale, all its pixels have the same size, unless the window is smaller than the picture.
 
 static RECT FitPicture(POINT dim)
 {
 	RECT	rect;
-	int		dx, dy;
+	int		dx, dy, scale;
 
 	if ( g_dimFill.x == dim.x && g_dimFill.y == dim.y )  return g_rectFill;
 
@@ -39,6 +41,12 @@ static RECT FitPicture(POINT dim)
 	{
 		dy = dim.y;
 		dx = MulDiv(dy, g_dimPicture.x, g_dimPicture.y);
+	}
+	scale = min(dim.x / g_dimPicture.x, dim.y / g_dimPicture.y);
+	if ( GetIntegerScale() && scale >= 1 )
+	{
+		dx = g_dimPicture.x * scale;
+		dy = g_dimPicture.y * scale;
 	}
 	if ( dx < 1 )  dx = 1;
 	if ( dy < 1 )  dy = 1;
@@ -68,14 +76,20 @@ static RECT FitHud(RECT picture)
 {
 	int		dx = picture.right - picture.left;
 	int		dy = picture.bottom - picture.top;
+	int		oldDx = max(g_rectFill.right - g_rectFill.left, 1);
+	int		oldDy = max(g_rectFill.bottom - g_rectFill.top, 1);
 
-	SetRect(&picture, picture.left, picture.top,
-			picture.left + MulDiv(g_rectHud.right, dx, max(g_rectFill.right, 1)),
-			picture.top + MulDiv(g_rectHud.bottom, dy, max(g_rectFill.bottom, 1)));
+	SetRect(&picture,
+			picture.left + MulDiv(g_rectHud.left   - g_rectFill.left, dx, oldDx),
+			picture.top  + MulDiv(g_rectHud.top    - g_rectFill.top , dy, oldDy),
+			picture.left + MulDiv(g_rectHud.right  - g_rectFill.left, dx, oldDx),
+			picture.top  + MulDiv(g_rectHud.bottom - g_rectFill.top , dy, oldDy));
 	return picture;
 }
 
-RECT GetPictureRect()
+// Returns the size of the client area.
+
+POINT GetWindowDim()
 {
 	RECT	rect;
 	POINT	dim = g_dimPicture;
@@ -85,7 +99,12 @@ RECT GetPictureRect()
 		dim.x = rect.right;
 		dim.y = rect.bottom;
 	}
-	return FitPicture(dim);
+	return dim;
+}
+
+RECT GetPictureRect()
+{
+	return FitPicture(GetWindowDim());
 }
 
 BOOL IsInPicture(POINT pos)
@@ -533,6 +552,14 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 	return SUCCEEDED(m_pSwapChain->Present(0, 0));
 }
 
+// Returns the pixel of a picture with the size dim that is shown at pos, or -1 beside it.
+
+static int GetSource(int pos, int start, int end, int dim)
+{
+	if ( pos < start || pos >= end )  return -1;
+	return (2*(pos-start)+1) * dim / (2*(end-start));
+}
+
 // Returns a picture of the whole window with both layers, or NULL.
 
 CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
@@ -541,6 +568,7 @@ CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 	RECT		dest = FitPicture(dim);
 	RECT		hud = FitHud(dest);
 	DWORD		*d, *s, *h, color;
+	int			*sx, *hx;
 	int			x, y;
 
 	if ( pMix->GetDx() == 0 )
@@ -548,18 +576,30 @@ CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 		delete pMix;
 		return NULL;
 	}
-	for ( y=dest.top ; y<min(dest.bottom, dim.y) ; y++ )
+
+	// The column of both pictures for each column of the window.
+	sx = new int[2*dim.x];
+	hx = sx + dim.x;
+	for ( x=0 ; x<dim.x ; x++ )
+	{
+		sx[x] = GetSource(x, dest.left, dest.right, pPicture->GetDx());
+		hx[x] = GetSource(x, hud.left, hud.right, pHud->GetDx());
+	}
+	for ( y=0 ; y<dim.y ; y++ )
 	{
 		d = pMix->GetRow(y);
-		s = pPicture->GetRow((2*(y-dest.top)+1) * pPicture->GetDy() / (2*(dest.bottom-dest.top)));
-		h = pHud->GetRow(min((2*(y-hud.top)+1) * pHud->GetDy() / (2*(hud.bottom-hud.top)), pHud->GetDy()-1));
-		for ( x=dest.left ; x<min(dest.right, dim.x) ; x++ )
+		x = GetSource(y, dest.top, dest.bottom, pPicture->GetDy());
+		s = (x < 0) ? NULL : pPicture->GetRow(x);
+		x = GetSource(y, hud.top, hud.bottom, pHud->GetDy());
+		h = (x < 0) ? NULL : pHud->GetRow(x);
+		for ( x=0 ; x<dim.x ; x++ )
 		{
-			color = h[min((2*(x-hud.left)+1) * pHud->GetDx() / (2*(hud.right-hud.left)), pHud->GetDx()-1)];
-			if ( color == NOPIXEL )  color = s[(2*(x-dest.left)+1) * pPicture->GetDx() / (2*(dest.right-dest.left))];
+			color = (h == NULL || hx[x] < 0) ? NOPIXEL : h[hx[x]];
+			if ( color == NOPIXEL )  color = (s == NULL || sx[x] < 0) ? 0 : s[sx[x]];
 			d[x] = color;
 		}
 	}
+	delete [] sx;
 	return pMix;
 }
 

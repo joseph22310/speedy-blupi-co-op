@@ -74,8 +74,13 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 
 - The level fills the window. How much of it you see depends on the zoom, from 1 (1080 lines) to 5 (480 lines, as high
   as the original view). The default is 3 (720 lines). Fewer lines are shown in a window that has fewer.
-- `+` and `-` change the zoom while you play, and F9 switches to the original view and back. Both are also in the
-  settings screens. They are kept in `data\view.def`, apart from the saves.
+- `+` and `-` change the zoom while you play, and F9 switches to the original view and back.
+- "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
+- "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
+  remains of the window is black, and some zooms become the same.
+- All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter). They
+  are kept in `data\view.def`, apart from the saves. Full screen is not kept: the game always starts in a window, and
+  `FullScreen` in `data\config.def` is ignored.
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.
@@ -124,7 +129,7 @@ This repository contains no game files. Download the Speedy Blupi 2 disc image f
 - the `SOUND` folder from the disc's `english` folder
 - `sb2-decomp.exe`, and `bass.dll` and `bassmidi.dll` from this repository's `bass` folder
 
-Then start `sb2-decomp.exe`. To play in a window, set `FullScreen=0` in `Data\config.def`.
+Then start `sb2-decomp.exe`. Alt+Enter, or the button in the settings, switches to full screen.
 
 BASS needs a General MIDI SoundFont to play the music. Save one as `Data\GM.DLS.sf2`. Without it, the game uses
 Windows' own MIDI player, which can pause briefly when music starts.

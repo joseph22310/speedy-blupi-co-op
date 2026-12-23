@@ -139,6 +139,15 @@
 #define TX_BUTTON_ZOOMIN                309
 #define TX_ORIGINALVIEW                 310
 #define TX_BUTTON_ORIGINALVIEW          311
+#define TX_FIXEDRATIO                   312
+#define TX_BUTTON_FIXEDRATIO            313
+#define TX_INTEGERSCALE                 314
+#define TX_BUTTON_INTEGERSCALE          315
+#define TX_FULLSCREEN                   316
+#define TX_BUTTON_FULLSCREEN            317
+#define TX_KEY_ZOOM                     318
+#define TX_KEY_ORIGINALVIEW             319
+#define TX_KEY_FULLSCREEN               320
 #define TX_REPEAT_CULTIVE               500
 #define TX_REPEAT_FLEUR                 501
 #define TX_REPEAT_FLEURQ                502
