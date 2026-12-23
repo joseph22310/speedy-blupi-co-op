@@ -33,3 +33,4 @@ debug.txt
 *.xch
 /Thumbs.db:encryptable
 /debug.txt
+__pycache__/
