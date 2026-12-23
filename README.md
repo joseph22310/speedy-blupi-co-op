@@ -70,6 +70,8 @@ included here. The tools in [`util/verify`](util/verify) cover the function matc
 
 - Music is played with BASS, which avoids the pause the original has when music starts. To get the original Windows
   music code, set `USE_BASS` to `FALSE` in [`src/def.h`](src/def.h).
+- Music always comes back when you return to a level. In the original it stays off if you change the music volume
+  and put it back, or if you open a menu while the game is paused.
 - The game CD is not needed, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
 - Fullscreen, Alt+Tab and colour handling were adapted to current versions of Windows.

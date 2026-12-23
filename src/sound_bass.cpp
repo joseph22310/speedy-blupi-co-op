@@ -816,7 +816,14 @@ BOOL CSound::IsPlayingMusic()
 
 void CSound::AdaptVolumeMusic()
 {
-	if (m_midiVolume != m_lastMidiVolume)
+	BOOL	bPlaying;
+
+	if (m_bSoundFont)  bPlaying = (BASS_ChannelIsActive(m_hBassStream) == BASS_ACTIVE_PLAYING);
+	else               bPlaying = (m_MidiDeviceID != 0);
+
+	// The volume buttons and the pause key stop the music. The original only restarts it here if
+	// the volume has changed (0x42b12f), so it stayed off when the volume was put back.
+	if (m_midiVolume != m_lastMidiVolume || !bPlaying)
 	{
 		InitMidiVolume(m_midiVolume);
 		m_lastMidiVolume = m_midiVolume;
