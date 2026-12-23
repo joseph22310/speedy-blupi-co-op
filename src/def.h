@@ -20,7 +20,7 @@
 #define REQUIRE_CD				FALSE	// if TRUE, require the game CD
 #define BYE_SCREEN			!_EGAMES // if TRUE, show exit image (like _INTRO)
 #define LEGACY_CODE			FALSE	// if TRUE, keep broken/quirky legacy code
-#define DREAM_IN_SB2	TRUE	// if TRUE, allow Dream blocks in Speedy Blupi 2
+#define DREAM_IN_SB2	FALSE	// if TRUE, keep Dream blocks when a level is loaded (the original replaces them: 0x41b2e2)
 #define USE_BASS			TRUE	// if TRUE, use BASS audio library instead of DirectSound and WinMM (wip, so far only music)
 #define ALLOW_JOYSTICK_DIAGONALS TRUE // if TRUE, amend the old joystick handling to allow diagonal inputs
 #define SCALE_FACTOR 1 // window scale factor. default = 1. decimals ok. looks bad; for dev convenience only.

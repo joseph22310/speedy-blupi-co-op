@@ -133,7 +133,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 			if (m_decor[x][y].icon >= Object::Dream_1 &&
 				m_decor[x][y].icon <= Object::Dream_20)
 			{
-				m_decor[x][y].icon = Object::KidsSquare_10;
+				m_decor[x][y].icon = Object::KidsSquare_1; // original: 0x41b2f1 (215)
 			}
 		}
 	}
