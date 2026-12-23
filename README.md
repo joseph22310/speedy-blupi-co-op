@@ -1,32 +1,119 @@
-# sb2-decomp
- ![Decompilation gameplay screenshot from October 29, 2024](screenshot.png)
+# sb2-decomp (AI-assisted fork)
 
- Currently, no source code has been publicly released for Speedy Blupi.  We are using the disassemblers Ghidra and IDA to inspect the game binaries, and comparing with the [official Planet Blupi source code](https://github.com/blupi-games/planetblupi/tree/v1.7.0).
- 
- Some demangled symbol names are taken from the 2013 Windows Phone version of Speedy Blupi, which we inspected using ILSpy.  Big thanks to Ч.У.Ш on the 4PDA forum for archiving this obscure version of the game!
- 
- Gameplay is functional, but defective and missing many features.
+A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platform game for Windows.
 
- For personal convenience, this code uses the BASS and BASSMIDI audio library. The original behavior using Windows MCI can be restored in `def.h` by changing `#define USE_BASS` to `FALSE`.
- 
- These files currently need the **most attention**, in order of priority:
- - event.cpp
- - decblupi.cpp
- - decio.cpp
- - decdesign.cpp
- - decblock.cpp
- - decmove.cpp
- - decnet.cpp
- - decor.cpp
+> [!IMPORTANT]
+> **AI was used to finish this project.** Every code change in this fork was written by
+> [Claude](https://claude.com/claude-code), an AI model made by Anthropic. The decompilation itself was
+> started and largely written by **HMVocaloid** and **jummy**. They were not involved in this fork and have
+> not endorsed it, so please don't blame them for its mistakes. [Details below.](#how-ai-was-used)
 
- These files are tentatively **complete**, but require further testing:
- - blupi.cpp
- - button.cpp
- - jauge.cpp
- - menu.cpp
- - misc.cpp
- - movie.cpp
- - network.cpp
- - pixmap.cpp
- - sound.cpp
- - wave.cpp
+![Gameplay screenshot of the original decompilation, October 29, 2024](screenshot.png)
+
+## Credits
+
+**This project exists because of the people who did the original decompilation:**
+
+- **[HMVocaloid](https://github.com/HMVocaloid)** started it in May 2024 with
+  [Speedy-Eggbert-2-Source-Code-Decomp](https://github.com/HMVocaloid/Speedy-Eggbert-2-Source-Code-Decomp)
+  and wrote the first version of much of the engine.
+- **[jummy](https://github.com/jummy0)** worked on it from the same month, got it compiling and playable, added
+  the text, multiplayer menus, BASS music and table extraction tools, and maintains
+  [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
+
+This fork starts from the 166 commits in their repository, and about 93% of the source lines here are unchanged
+from it.
+
+Thanks also to:
+
+- **Ч.У.Ш** on the 4PDA forum, who archived the 2013 Windows Phone version of Speedy Blupi. Some function and
+  variable names come from it.
+- **Daniel Roux and Epsitec SA**, who made the Blupi games and keep them available at
+  [blupi.org](https://www.blupi.org/), and the
+  [official Planet Blupi source code](https://github.com/blupi-games/planetblupi/tree/v1.7.0), which the original
+  authors compared the game with.
+- **Un4seen Developments**, for the [BASS and BASSMIDI](https://www.un4seen.com/) audio libraries.
+
+## How AI was used
+
+- **What the AI wrote:** all changes after upstream commit
+  [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
+  (August 4, 2026). That is about 2,200 added and 1,000 removed lines in 23 source files, the tools in
+  [`util/verify`](util/verify), and this README. The changes were made in December 2026.
+- **What a person did:** chose what to work on, played the game, and reported bugs.
+- **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
+  differed. Code rewritten this way is marked with `// original: 0x...`, the address it was checked against.
+- **What that means for you:** the code has been tested a lot, but the original authors have not reviewed it. Check
+  it before you rely on it.
+
+Some projects don't accept AI-written code. In particular,
+[free-eggbert](https://github.com/openeggbert/free-eggbert), another fork of the same decompilation, has a policy
+against AI contributions, so please don't submit code from this fork there.
+
+## Status
+
+Single player and the level editor work, with no known gameplay bugs left. It behaves like the original but is **not** a byte-for-byte match, and most functions compile
+to different machine code.
+
+| Check | Result |
+| --- | --- |
+| The game's 10 recorded demos, compared with the original after every frame | No differences in 5,271 frames |
+| 96 levels played twice with random key presses, compared the same way | No differences in about 66,000 frames |
+| 433 functions compared one at a time | 409 identical in every trial; the others differ in known ways that are harmless or intended |
+| Multiplayer between two PCs | **Not tested** |
+| Films | **Not tested**, the game disc doesn't contain any |
+
+These comparisons ran the original's machine code in a small simulator written for the purpose, which is not
+included here. The tools in [`util/verify`](util/verify) cover the function matching.
+
+### Intended differences from the original
+
+- Music is played with BASS, which avoids the pause the original has when music starts. To get the original Windows
+  music code, set `USE_BASS` to `FALSE` in [`src/def.h`](src/def.h).
+- The game CD is not needed, and saves are kept in the game's own `data` folder.
+- Joysticks can move diagonally.
+- Fullscreen, Alt+Tab and colour handling were adapted to current versions of Windows.
+- The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
+  unofficial rebuild, not the original game.
+
+## Building
+
+You need Visual Studio with the C++ desktop tools. The project file is set to the `v145` toolset; the builds tested
+here used `v143` (Visual Studio 2022).
+
+```
+git clone --recurse-submodules <address of this repository>
+```
+
+Open `sb2-decomp.sln` and build **Release | x86**, or run this in a Developer Command Prompt:
+
+```
+msbuild sb2-decomp.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143
+```
+
+The result is `Release\sb2-decomp.exe`.
+
+## Running
+
+This repository contains no game files. Download the Speedy Blupi 2 disc image from
+[blupi.org](https://www.blupi.org/), extract it, and put these together in one folder:
+
+- `Data`, `Image08` and `Image16` from the disc
+- the `SOUND` folder from the disc's `english` folder
+- `sb2-decomp.exe`, and `bass.dll` and `bassmidi.dll` from this repository's `bass` folder
+
+Then start `sb2-decomp.exe`. To play in a window, set `FullScreen=0` in `Data\config.def`.
+
+BASS needs a General MIDI SoundFont to play the music. Save one as `Data\GM.DLS.sf2`. Without it, the game uses
+Windows' own MIDI player, which can pause briefly when music starts.
+
+If Windows says `VCRUNTIME140.dll` is missing, install the x86 Visual C++ Redistributable from Microsoft.
+
+## Licence
+
+The source code is licensed under the [GNU General Public License v3.0](LICENSE), like the project it is forked from.
+This is a modified version.
+
+BASS and BASSMIDI are not covered by that licence. They belong to Un4seen Developments and are free for
+non-commercial use only; see [`bass/bass.txt`](bass/bass.txt). The Blupi games and names belong to Epsitec SA. This
+project is not affiliated with or endorsed by Epsitec, Anthropic or the original decompilation's authors.
