@@ -389,6 +389,8 @@ public:
 	void	BlupiDead(int action, int action2);
 	POINT	GetPosDecor(POINT pos);
 	POINT	GetPosView();
+	POINT	GetPosView(POINT pos);
+	void	VoyageDrawView(int phase);
 	void	ScrollView(int x, int y);
 	POINT	GetPosSound(POINT pos);
 	void	BlupiAddFifo(POINT pos);

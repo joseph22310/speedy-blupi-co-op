@@ -69,9 +69,18 @@ included here. The tools in [`util/verify`](util/verify) cover the function matc
 
 ### This branch
 
-`widescreen` is work in progress towards a wide view that shows more of the level. So far the display code has been
-replaced and the camera of the rules has been separated from the visible part of the level. The wide view itself is
-not there yet.
+`widescreen` shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
+at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
+
+- The level fills the window. How much of it you see depends on the zoom, from 1 (1080 lines) to 5 (480 lines, as high
+  as the original view). The default is 3 (720 lines). Fewer lines are shown in a window that has fewer.
+- `+` and `-` change the zoom while you play, and F9 switches to the original view and back. Both are also in the
+  settings screens. They are kept in `data\view.def`, apart from the saves.
+- The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
+- The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
+  and levels that only scroll sideways are wider but not higher.
+- Menus and films keep the original 640x480 picture in the middle of the window.
+- With the original view, levels are drawn exactly like before.
 
 ### Intended differences from the original
 
@@ -81,8 +90,8 @@ not there yet.
   and put it back, or if you open a menu while the game is paused.
 - The game CD is not needed, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
-- The picture is drawn with Direct3D 11 instead of DirectDraw. It is still the original 640x480 picture, enlarged to
-  fit the window with sharp pixels.
+- The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
+  are still the original 640x480 picture, enlarged to fit the window with sharp pixels.
 - The window can be resized and maximised, and Alt+Enter switches to fullscreen and back. Fullscreen covers the
   desktop without changing the screen's resolution.
 - The game sleeps between two pictures instead of keeping a processor core busy.

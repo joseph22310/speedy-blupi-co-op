@@ -134,6 +134,11 @@
 #define TX_MISSIONFREE                  272
 #define TX_GAMESAVED                    288
 #define TX_NOTINDEMO                    289
+#define TX_ZOOM                         307
+#define TX_BUTTON_ZOOMOUT               308
+#define TX_BUTTON_ZOOMIN                309
+#define TX_ORIGINALVIEW                 310
+#define TX_BUTTON_ORIGINALVIEW          311
 #define TX_REPEAT_CULTIVE               500
 #define TX_REPEAT_FLEUR                 501
 #define TX_REPEAT_FLEURQ                502

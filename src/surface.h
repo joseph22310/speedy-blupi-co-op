@@ -5,6 +5,9 @@
 
 #include <windows.h>
 
+// A pixel where nothing is drawn, in a picture that is shown above another one.
+#define NOPIXEL		0xFF000000
+
 // Not in the original: a picture in memory, with 32 bits per pixel (0x00RRGGBB). It takes the
 // place of the DirectDraw surfaces and draws exactly the same pixels.
 
@@ -23,6 +26,8 @@ public:
 	void	SetColorKey(COLORREF color);
 	BOOL	BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent);
 	BOOL	Shrink(const RECT& dest, CSurface* pSrc, const RECT& src);
+	void	Clear();
+	void	DrawZoom(int x, int y, CSurface* pSrc, double zoom);
 
 protected:
 	BOOL	IsInside(const RECT& rect);

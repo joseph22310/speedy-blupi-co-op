@@ -18,6 +18,9 @@
 
 static HWND		g_hWndPicture = NULL;
 static POINT	g_dimPicture = { LXIMAGE, LYIMAGE };
+static POINT	g_dimFill = { 0, 0 };	// size of the window that the picture fills
+static RECT		g_rectFill;
+static RECT		g_rectHud;				// place of the counters in this window
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +30,8 @@ static RECT FitPicture(POINT dim)
 {
 	RECT	rect;
 	int		dx, dy;
+
+	if ( g_dimFill.x == dim.x && g_dimFill.y == dim.y )  return g_rectFill;
 
 	dx = dim.x;
 	dy = MulDiv(dx, g_dimPicture.y, g_dimPicture.x);
@@ -43,6 +48,31 @@ static RECT FitPicture(POINT dim)
 	rect.right  = rect.left + dx;
 	rect.bottom = rect.top + dy;
 	return rect;
+}
+
+// Gives the position of a picture that fills a window with the size dimWindow. When the window
+// gets another size, the picture is in the middle again until there is a new one.
+// An empty rectangle is for a picture that is always in the middle.
+
+void SetPictureRect(POINT dimWindow, RECT rect, RECT rectHud)
+{
+	if ( IsRectEmpty(&rect) )  dimWindow.x = dimWindow.y = 0;
+	g_dimFill  = dimWindow;
+	g_rectFill = rect;
+	g_rectHud  = rectHud;
+}
+
+// Returns where the counters are, for a picture shown in the rectangle picture.
+
+static RECT FitHud(RECT picture)
+{
+	int		dx = picture.right - picture.left;
+	int		dy = picture.bottom - picture.top;
+
+	SetRect(&picture, picture.left, picture.top,
+			picture.left + MulDiv(g_rectHud.right, dx, max(g_rectFill.right, 1)),
+			picture.top + MulDiv(g_rectHud.bottom, dy, max(g_rectFill.bottom, 1)));
+	return picture;
 }
 
 RECT GetPictureRect()
@@ -187,6 +217,10 @@ CScreen::CScreen()
 	m_pTarget = NULL;
 	m_pTexture = NULL;
 	m_pTextureView = NULL;
+	m_pTextureHud = NULL;
+	m_pTextureHudView = NULL;
+	m_dimHud.x = m_dimHud.y = 0;
+	m_pBlend = NULL;
 	m_pVertexShader = NULL;
 	m_pPixelShader = NULL;
 	m_pSampler = NULL;
@@ -218,6 +252,18 @@ void CScreen::Create(HWND hWnd, POINT dim)
 	}
 }
 
+// Changes the size of the picture.
+
+void CScreen::SetDim(POINT dim)
+{
+	if ( m_dim.x == dim.x && m_dim.y == dim.y )  return;
+
+	m_dim = g_dimPicture = dim;
+	if ( m_pDevice == NULL )  return;
+	if ( !CreateTexture(m_dim, FALSE, &m_pTexture, &m_pTextureView) )  ReleaseDevice();
+	m_bUpdateAll = TRUE;
+}
+
 // Creates everything that belongs to Direct3D.
 
 BOOL CScreen::CreateDevice()
@@ -226,9 +272,9 @@ BOOL CScreen::CreateDevice()
 	static const D3D_DRIVER_TYPE drivers[] = { D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_WARP };
 	PFN_D3D11_CREATE_DEVICE_AND_SWAP_CHAIN	pCreate;
 	DXGI_SWAP_CHAIN_DESC	desc;
-	D3D11_TEXTURE2D_DESC	texture;
 	D3D11_SAMPLER_DESC		sampler;
 	D3D11_BUFFER_DESC		buffer;
+	D3D11_BLEND_DESC		blend;
 	IDXGIFactory*			pFactory;
 	RECT					rect;
 	int						i;
@@ -268,17 +314,8 @@ BOOL CScreen::CreateDevice()
 		pFactory->Release();
 	}
 
-	ZeroMemory(&texture, sizeof(texture));
-	texture.Width            = m_dim.x;
-	texture.Height           = m_dim.y;
-	texture.MipLevels        = 1;
-	texture.ArraySize        = 1;
-	texture.Format           = DXGI_FORMAT_B8G8R8X8_UNORM;
-	texture.SampleDesc.Count = 1;
-	texture.Usage            = D3D11_USAGE_DEFAULT;
-	texture.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
-	if ( FAILED(m_pDevice->CreateTexture2D(&texture, NULL, &m_pTexture)) )  return FALSE;
-	if ( FAILED(m_pDevice->CreateShaderResourceView(m_pTexture, NULL, &m_pTextureView)) )  return FALSE;
+	if ( !CreateTexture(m_dim, FALSE, &m_pTexture, &m_pTextureView) )  return FALSE;
+	m_bUpdateAll = TRUE;
 
 	ZeroMemory(&sampler, sizeof(sampler));
 	sampler.Filter   = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
@@ -294,17 +331,54 @@ BOOL CScreen::CreateDevice()
 	buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
 	if ( FAILED(m_pDevice->CreateBuffer(&buffer, NULL, &m_pConstants)) )  return FALSE;
 
+	// The counters replace the picture where their alpha is 1.
+	ZeroMemory(&blend, sizeof(blend));
+	blend.RenderTarget[0].BlendEnable    = TRUE;
+	blend.RenderTarget[0].SrcBlend       = D3D11_BLEND_ONE;
+	blend.RenderTarget[0].DestBlend      = D3D11_BLEND_INV_SRC_ALPHA;
+	blend.RenderTarget[0].BlendOp        = D3D11_BLEND_OP_ADD;
+	blend.RenderTarget[0].SrcBlendAlpha  = D3D11_BLEND_ONE;
+	blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+	blend.RenderTarget[0].BlendOpAlpha   = D3D11_BLEND_OP_ADD;
+	blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+	if ( FAILED(m_pDevice->CreateBlendState(&blend, &m_pBlend)) )  return FALSE;
+
 	if ( FAILED(m_pDevice->CreateVertexShader(g_screenVS, sizeof(g_screenVS), NULL, &m_pVertexShader)) )  return FALSE;
 	if ( FAILED(m_pDevice->CreatePixelShader(g_screenPS, sizeof(g_screenPS), NULL, &m_pPixelShader)) )  return FALSE;
 
-	m_bUpdateAll = TRUE;
 	return CreateTarget(m_dimTarget);
+}
+
+// Creates a texture that contains a picture, with transparent pixels if bAlpha.
+
+BOOL CScreen::CreateTexture(POINT dim, BOOL bAlpha, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView)
+{
+	D3D11_TEXTURE2D_DESC	texture;
+
+	RELEASE(*ppView);
+	RELEASE(*ppTexture);
+
+	ZeroMemory(&texture, sizeof(texture));
+	texture.Width            = dim.x;
+	texture.Height           = dim.y;
+	texture.MipLevels        = 1;
+	texture.ArraySize        = 1;
+	texture.Format           = bAlpha ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_B8G8R8X8_UNORM;
+	texture.SampleDesc.Count = 1;
+	texture.Usage            = D3D11_USAGE_DEFAULT;
+	texture.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
+	if ( FAILED(m_pDevice->CreateTexture2D(&texture, NULL, ppTexture)) )  return FALSE;
+	if ( FAILED(m_pDevice->CreateShaderResourceView(*ppTexture, NULL, ppView)) )  return FALSE;
+	return TRUE;
 }
 
 void CScreen::ReleaseDevice()
 {
 	if ( m_pContext != NULL )  m_pContext->ClearState();
 
+	RELEASE(m_pTextureHudView);
+	RELEASE(m_pTextureHud);
+	RELEASE(m_pBlend);
 	RELEASE(m_pConstants);
 	RELEASE(m_pSampler);
 	RELEASE(m_pPixelShader);
@@ -338,8 +412,9 @@ BOOL CScreen::CreateTarget(POINT dim)
 }
 
 // Shows the picture in the window. Only the pixels in rect have changed since the last time.
+// pHud is the layer of the counters, or NULL. It only changes with the whole picture.
 
-BOOL CScreen::Display(CSurface* pPicture, RECT rect)
+BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 {
 	RECT	client;
 	POINT	dim;
@@ -352,29 +427,78 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect)
 
 	if ( m_pDevice != NULL )
 	{
-		if ( DisplayDirect3D(pPicture, rect, dim) )  return TRUE;
+		if ( DisplayDirect3D(pPicture, rect, pHud, dim) )  return TRUE;
 
 		// The graphics card was reset, or its driver was changed: starts again.
 		OutputDebug("Direct3D 11 device lost\n");
 		ReleaseDevice();
-		if ( CreateDevice() && DisplayDirect3D(pPicture, rect, dim) )  return TRUE;
+		if ( CreateDevice() && DisplayDirect3D(pPicture, rect, pHud, dim) )  return TRUE;
 		ReleaseDevice();
 	}
-	return DisplayGDI(pPicture, dim);
+	return DisplayGDI(pPicture, pHud, dim);
 }
 
-BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, POINT dim)
+// Copies the layer of the counters to its texture.
+
+BOOL CScreen::UpdateHud(CSurface* pHud)
+{
+	POINT		dim = { pHud->GetDx(), pHud->GetDy() };
+	CSurface	alpha(dim.x, dim.y);
+	DWORD		*d, *s;
+	int			i;
+
+	if ( alpha.GetDx() == 0 )  return FALSE;
+	if ( m_pTextureHudView == NULL || dim.x != m_dimHud.x || dim.y != m_dimHud.y )
+	{
+		if ( !CreateTexture(dim, TRUE, &m_pTextureHud, &m_pTextureHudView) )  return FALSE;
+		m_dimHud = dim;
+	}
+
+	d = alpha.GetRow(0);
+	s = pHud->GetRow(0);
+	for ( i=0 ; i<dim.x*dim.y ; i++ )  d[i] = (s[i] == NOPIXEL) ? 0 : (s[i] | 0xFF000000);
+
+	m_pContext->UpdateSubresource(m_pTextureHud, 0, NULL, d, dim.x * sizeof(DWORD), 0);
+	return TRUE;
+}
+
+// Draws a texture in a part of the window.
+
+void CScreen::DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest)
+{
+	D3D11_VIEWPORT		view;
+	float				constants[4];
+
+	view.TopLeftX = (float)dest.left;
+	view.TopLeftY = (float)dest.top;
+	view.Width    = (float)(dest.right - dest.left);
+	view.Height   = (float)(dest.bottom - dest.top);
+	view.MinDepth = 0;
+	view.MaxDepth = 1;
+
+	constants[0] = (float)dim.x;
+	constants[1] = (float)dim.y;
+	constants[2] = max(view.Width / dim.x, 1.0f);
+	constants[3] = max(view.Height / dim.y, 1.0f);
+	m_pContext->UpdateSubresource(m_pConstants, 0, NULL, constants, 0, 0);
+
+	m_pContext->RSSetViewports(1, &view);
+	m_pContext->PSSetShaderResources(0, 1, &pView);
+	m_pContext->Draw(3, 0);
+}
+
+BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POINT dim)
 {
 	static const float	black[4] = { 0, 0, 0, 1 };
 	RECT				all, dest;
 	D3D11_BOX			box;
-	D3D11_VIEWPORT		view;
-	float				constants[4];
 
+	if ( m_pTexture == NULL )  return FALSE;
 	if ( (m_pTarget == NULL || dim.x != m_dimTarget.x || dim.y != m_dimTarget.y) && !CreateTarget(dim) )  return FALSE;
 
 	SetRect(&all, 0, 0, m_dim.x, m_dim.y);
 	if ( m_bUpdateAll )  rect = all;
+	if ( pHud != NULL && (EqualRect(&rect, &all) || m_pTextureHudView == NULL) && !UpdateHud(pHud) )  return FALSE;
 	if ( IntersectRect(&rect, &rect, &all) )
 	{
 		box.left   = rect.left;
@@ -388,44 +512,74 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, POINT dim)
 		m_bUpdateAll = FALSE;
 	}
 
-	dest = FitPicture(dim);
-	view.TopLeftX = (float)dest.left;
-	view.TopLeftY = (float)dest.top;
-	view.Width    = (float)(dest.right - dest.left);
-	view.Height   = (float)(dest.bottom - dest.top);
-	view.MinDepth = 0;
-	view.MaxDepth = 1;
-
-	constants[0] = (float)m_dim.x;
-	constants[1] = (float)m_dim.y;
-	constants[2] = max(view.Width / m_dim.x, 1.0f);
-	constants[3] = max(view.Height / m_dim.y, 1.0f);
-	m_pContext->UpdateSubresource(m_pConstants, 0, NULL, constants, 0, 0);
-
 	m_pContext->OMSetRenderTargets(1, &m_pTarget, NULL);
 	m_pContext->ClearRenderTargetView(m_pTarget, black);
-	m_pContext->RSSetViewports(1, &view);
 	m_pContext->IASetInputLayout(NULL);
 	m_pContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 	m_pContext->VSSetShader(m_pVertexShader, NULL, 0);
 	m_pContext->PSSetShader(m_pPixelShader, NULL, 0);
-	m_pContext->PSSetShaderResources(0, 1, &m_pTextureView);
 	m_pContext->PSSetSamplers(0, 1, &m_pSampler);
 	m_pContext->PSSetConstantBuffers(0, 1, &m_pConstants);
-	m_pContext->Draw(3, 0);
+
+	dest = FitPicture(dim);
+	m_pContext->OMSetBlendState(NULL, NULL, 0xFFFFFFFF);
+	DrawTexture(m_pTextureView, m_dim, dest);
+	if ( pHud != NULL )
+	{
+		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
+		DrawTexture(m_pTextureHudView, m_dimHud, FitHud(dest));
+	}
 
 	return SUCCEEDED(m_pSwapChain->Present(0, 0));
 }
 
-BOOL CScreen::DisplayGDI(CSurface* pPicture, POINT dim)
+// Returns a picture of the whole window with both layers, or NULL.
+
+CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
+{
+	CSurface*	pMix = new CSurface(dim.x, dim.y);
+	RECT		dest = FitPicture(dim);
+	RECT		hud = FitHud(dest);
+	DWORD		*d, *s, *h, color;
+	int			x, y;
+
+	if ( pMix->GetDx() == 0 )
+	{
+		delete pMix;
+		return NULL;
+	}
+	for ( y=dest.top ; y<min(dest.bottom, dim.y) ; y++ )
+	{
+		d = pMix->GetRow(y);
+		s = pPicture->GetRow((2*(y-dest.top)+1) * pPicture->GetDy() / (2*(dest.bottom-dest.top)));
+		h = pHud->GetRow(min((2*(y-hud.top)+1) * pHud->GetDy() / (2*(hud.bottom-hud.top)), pHud->GetDy()-1));
+		for ( x=dest.left ; x<min(dest.right, dim.x) ; x++ )
+		{
+			color = h[min((2*(x-hud.left)+1) * pHud->GetDx() / (2*(hud.right-hud.left)), pHud->GetDx()-1)];
+			if ( color == NOPIXEL )  color = s[(2*(x-dest.left)+1) * pPicture->GetDx() / (2*(dest.right-dest.left))];
+			d[x] = color;
+		}
+	}
+	return pMix;
+}
+
+BOOL CScreen::DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim)
 {
 	BITMAPINFO	bi;
 	RECT		dest;
+	CSurface*	pMix = NULL;
 	HDC			hdc;
 	int			lines;
 
 	hdc = GetDC(m_hWnd);
 	if ( hdc == NULL )  return FALSE;
+
+	dest = FitPicture(dim);
+	if ( pHud != NULL && (pMix = Mix(pPicture, pHud, dim)) != NULL )
+	{
+		pPicture = pMix;
+		SetRect(&dest, 0, 0, dim.x, dim.y);
+	}
 
 	ZeroMemory(&bi, sizeof(bi));
 	bi.bmiHeader.biSize        = sizeof(bi.bmiHeader);
@@ -435,17 +589,17 @@ BOOL CScreen::DisplayGDI(CSurface* pPicture, POINT dim)
 	bi.bmiHeader.biBitCount    = 32;
 	bi.bmiHeader.biCompression = BI_RGB;
 
-	dest = FitPicture(dim);
 	SetStretchBltMode(hdc, COLORONCOLOR);
 	lines = StretchDIBits(hdc, dest.left, dest.top, dest.right-dest.left, dest.bottom-dest.top,
 						  0, 0, pPicture->GetDx(), pPicture->GetDy(), pPicture->GetRow(0), &bi, DIB_RGB_COLORS, SRCCOPY);
 
 	// The black bars.
 	PatBlt(hdc, 0, 0, dest.left, dim.y, BLACKNESS);
-	PatBlt(hdc, dest.right, 0, dim.x-dest.right, dim.y, BLACKNESS);
+	PatBlt(hdc, dest.right, 0, max(dim.x-dest.right, 0), dim.y, BLACKNESS);
 	PatBlt(hdc, 0, 0, dim.x, dest.top, BLACKNESS);
-	PatBlt(hdc, 0, dest.bottom, dim.x, dim.y-dest.bottom, BLACKNESS);
+	PatBlt(hdc, 0, dest.bottom, dim.x, max(dim.y-dest.bottom, 0), BLACKNESS);
 
 	ReleaseDC(m_hWnd, hdc);
+	delete pMix;
 	return lines != 0;
 }

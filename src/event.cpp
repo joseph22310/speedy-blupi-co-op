@@ -14,6 +14,7 @@
 #include "decor.h"
 #include "movie.h"
 #include "screen.h"
+#include "view.h"
 //#include "button.h"
 //#include "menu.h"
 //#include "jauge.h"
@@ -955,6 +956,24 @@ static Phase table[] =
 				{ 1, 157 }
 			},
 			{
+				WM_BUTTON15,
+				0,{ 1, 50 },
+				125, 411,
+				{ 1, TX_BUTTON_ZOOMOUT }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, 51 },
+				165, 411,
+				{ 1, TX_BUTTON_ZOOMIN }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, 79 },
+				270, 411,
+				{ 1, TX_BUTTON_ORIGINALVIEW }
+			},
+			{
 				WM_PHASE_GAMER,
 				0,{ 1, 18 },
 				541, 411,
@@ -1052,6 +1071,24 @@ static Phase table[] =
 				0,{ 0 },
 				370, 310,
 				{ 1, 157 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, 50 },
+				125, 411,
+				{ 1, TX_BUTTON_ZOOMOUT }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, 51 },
+				165, 411,
+				{ 1, TX_BUTTON_ZOOMIN }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, 79 },
+				270, 411,
+				{ 1, TX_BUTTON_ORIGINALVIEW }
 			},
 			{
 				WM_PHASE_PLAY,
@@ -1993,6 +2030,33 @@ void CEvent::FlushInput()
 	m_pDecor->KeyChange(0);
 }
 
+POINT CEvent::GetButtonPos(int i)
+{
+	POINT pos = { table[m_index].buttons[i].x, table[m_index].buttons[i].y };
+
+	// not in the original: with a wide view, the last buttons of the editor stay in the corner
+	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2)
+	{
+		pos.x += g_viewDim.x - LXIMAGE;
+		pos.y += g_viewDim.y - LYIMAGE;
+	}
+	return pos;
+}
+
+// Not in the original: the size of the picture has changed.
+
+void CEvent::AdaptView()
+{
+	for (int i = 0; table[m_index].buttons[i].message != 0; i++)
+	{
+		m_buttons[i].SetPos(GetButtonPos(i));
+	}
+	m_textToolTips[0] = 0;
+	m_posToolTips.x = -1;
+	m_oldMousePos = GetMousePos();
+	MouseSprite(m_oldMousePos);
+}
+
 BOOL CEvent::CreateButtons()
 {
 	int		message;
@@ -2004,8 +2068,7 @@ BOOL CEvent::CreateButtons()
 	
 	for (int i = 0; table[m_index].buttons[i].message != 0; i++)
 	{
-		pos.x = table[m_index].buttons[i].x;
-		pos.y = table[m_index].buttons[i].y;
+		pos = GetButtonPos(i);
 		message = table[m_index].buttons[i].message;
 
 		m_buttons[i].Create(m_hWnd, m_pPixmap, m_pSound, pos,
@@ -2418,7 +2481,9 @@ BOOL CEvent::DrawButtons()
 		{
 			m_pPixmap->DrawPart(-1, CHBACK, POINT(2, 2), RECT(2, 2, 302, 14), 1, FALSE); // dessine le fond
 		}
-		DrawTextLeft(m_pPixmap, POINT(2, 2), text, FONTLITTLE);
+		m_pPixmap->HudBegin();
+		DrawTextLeft(m_pPixmap, HudPos(2, 2), text, FONTLITTLE);
+		m_pPixmap->HudEnd();
 	}
 
 	if (m_phase == WM_PHASE_INIT)
@@ -2604,6 +2669,10 @@ BOOL CEvent::DrawButtons()
 		for (i = 0; i < 6; ++i) {
 			SetState(WM_BUTTON7 + i, m_joyIndex == i);
 		}
+
+		SetEnable(WM_BUTTON15, !GetOriginalView() && GetZoom() > ZOOM_FAR);
+		SetEnable(WM_BUTTON16, !GetOriginalView() && GetZoom() < ZOOM_NEAR);
+		SetState(WM_BUTTON17, GetOriginalView());
 	}
 
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
@@ -2611,13 +2680,15 @@ BOOL CEvent::DrawButtons()
 		m_buttons[i].Draw();
 	}
 	
+	m_pPixmap->HudBegin(); // not in the original (and HudPos), it changes nothing with the original view
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
 	{
 		if (m_pDecor->GetPause())
 		{
 			if (m_pDecor->GetTime() % 20 < 15)
 			{
-				DrawTextCenter(TX_PAUSE, LXIMAGE / 2, LYIMAGE / 2, 0);
+				POINT center = HudPos(LXIMAGE / 2, LYIMAGE / 2);
+				DrawTextCenter(TX_PAUSE, center.x, center.y, 0);
 			}
 		}
 		else
@@ -2625,21 +2696,29 @@ BOOL CEvent::DrawButtons()
 			if (m_bDemoRec)
 			{
 				LoadString(TX_DEMOREC, res, 100);
-				DrawTextLeft(m_pPixmap, POINT(10, 10), res, FONTGOLD);
+				DrawTextLeft(m_pPixmap, HudPos(10, 10), res, FONTGOLD);
 			}
 			if (m_bDemoPlay)
 			{
 				LoadString(TX_DEMOPLAY, res, 100);
-				DrawTextLeft(m_pPixmap, POINT(10, 10), res, FONTGOLD);
+				DrawTextLeft(m_pPixmap, HudPos(10, 10), res, FONTGOLD);
 			}
 		}
 		
 		if (m_speed > 1)
 		{
 			sprintf(res, "x%d", m_speed);
-			DrawTextLeft(m_pPixmap, POINT(64, LYIMAGE - DIMTEXTY + 1), res, FONTWHITE);
+			DrawTextLeft(m_pPixmap, HudPos(64, LYIMAGE - DIMTEXTY + 1), res, FONTWHITE);
 		}
 	}
+	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
+	{
+		if (GetViewText(text))
+		{
+			::DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 30), text, FONTWHITE);
+		}
+	}
+	m_pPixmap->HudEnd();
 	if (m_phase == WM_PHASE_STOP)
 	{
 		LoadString(TX_GAMEPAUSE, res, 100);
@@ -2783,6 +2862,14 @@ BOOL CEvent::DrawButtons()
 			DrawTextLeft(m_pPixmap, pos, m_joyNames[i], FONTWHITE);
 			pos.y += 40;
 		}
+
+		// not in the original
+		LoadString(TX_ZOOM, text, 100);
+		DrawTextLeft(m_pPixmap, POINT( 70, 423 ), text, FONTWHITE);
+		sprintf(text, "%d", GetZoom());
+		DrawTextLeft(m_pPixmap, POINT( 215, 423 ), text, FONTWHITE);
+		LoadString(TX_ORIGINALVIEW, text, 100);
+		DrawTextLeft(m_pPixmap, POINT( 320, 423 ), text, FONTWHITE);
 	}
 	if (m_phase == WM_PHASE_SERVICE)
 	{
@@ -4317,8 +4404,8 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 				lg = GetTextWidth(m_textToolTips);
 				pos.x += 10;
 				pos.y += 20;
-				if (pos.x > LXIMAGE - lg) pos.x = LXIMAGE - lg;
-				if (pos.y > LYIMAGE - 14) pos.y = LYIMAGE - 14;
+				if (pos.x > g_viewDim.x - lg) pos.x = g_viewDim.x - lg;
+				if (pos.y > g_viewDim.y - 14) pos.y = g_viewDim.y - 14;
 				m_posToolTips = pos;
 				break;
 			}
@@ -5292,8 +5379,8 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 {
 	POINT cel;
 
-	if (pos.x < 0 || pos.x > LXIMAGE ||
-		pos.y < 0 || pos.y > LYIMAGE) return FALSE;
+	if (pos.x < 0 || pos.x > g_viewDim.x ||
+		pos.y < 0 || pos.y > g_viewDim.y) return FALSE;
 
 	if (fwKeys & MK_RBUTTON)
 	{
@@ -6103,6 +6190,9 @@ void CEvent::ChangeButtons(int message)
 			m_joyIndex = message - WM_BUTTON7;
 			if (message > WM_BUTTON7) m_joyID = m_joyIDList[message - WM_BUTTON7 - 1];  // original: 0x422719
 		}
+		if (message == WM_BUTTON15) SetZoom(GetZoom() - 1);
+		if (message == WM_BUTTON16) SetZoom(GetZoom() + 1);
+		if (message == WM_BUTTON17) SetOriginalView(!GetOriginalView());
 	}
 }
 

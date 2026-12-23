@@ -54,6 +54,7 @@ public:
 
 	void	OutputNetDebug(const char* str);
 	POINT	GetMousePos();
+	void	AdaptView();
 	void	Create(HINSTANCE hInstance, HWND hWnd, CPixmap *pPixmap, CDecor *pDecor, CSound *pSound, CNetwork *pNetwork, CMovie *pMovie );
 	void	SetFullScreen(BOOL bFullScreen);
 	void	SetMouseType(int mouseType);
@@ -125,6 +126,7 @@ public:
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);
 	BOOL	CreateButtons();
+	POINT	GetButtonPos(int i);
 	BOOL	EventButtons(UINT message, WPARAM wParam, LPARAM lParam);
 	BOOL	MouseOnButton(POINT pos);
 	int		SearchPhase(UINT phase);

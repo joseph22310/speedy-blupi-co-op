@@ -15,6 +15,7 @@
 #include "resource.h"
 #include "pixmap.h"
 #include "screen.h"
+#include "view.h"
 #include "sound.h"
 #include "decor.h"
 #include "movie.h"
@@ -349,6 +350,45 @@ void UpdateFrame(void)
 }
 
 
+static BOOL IsLevel(UINT phase)
+{
+	return phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD;
+}
+
+// Not in the original: gives the picture the size of the view for a level, and the original size
+// for all other screens.
+
+void UpdateView()
+{
+	VIEW view;
+	POINT dim = g_pPixmap->GetDim();
+	POINT dimWindow = { 0, 0 };
+	RECT client, rect;
+
+	ZeroMemory(&view, sizeof(view));
+	view.dim = POINT(LXIMAGE, LYIMAGE);
+	if (IsLevel(g_pEvent->GetPhase()))
+	{
+		if (!GetClientRect(g_hWnd, &client) || client.right <= 0 || client.bottom <= 0) return; // minimized
+		dimWindow.x = client.right;
+		dimWindow.y = client.bottom;
+		GetView(dimWindow, g_pDecor->GetDim(), &view);
+	}
+
+	client = GetPictureRect();
+	if (dim.x == view.dim.x && dim.y == view.dim.y && IsHud() == (view.dimHud.x != 0))
+	{
+		SetPictureRect(dimWindow, view.rect, view.rectHud);
+		rect = GetPictureRect();
+		if (EqualRect(&client, &rect)) return; // nothing has changed
+	}
+	if (!g_pPixmap->SetDim(view.dim, view.dimHud)) return; // not enough memory
+	SetPictureRect(dimWindow, view.rect, view.rectHud);
+	SetView(&view);
+	g_viewDim = view.dim;
+	g_pEvent->AdaptView();
+}
+
 void SetDecor()
 {
 	RECT rect;
@@ -356,6 +396,8 @@ void SetDecor()
 	POINT posMouse;
 	char  test[12];
 
+	UpdateView();
+	g_pPixmap->HudClear();
 	g_pPixmap->MouseBackClear();
 	posMouse = g_pEvent->GetLastMousePos();
 
@@ -450,6 +492,29 @@ void ToggleFullScreen(HWND hWnd)
 	SetWindowFullScreen(hWnd, g_bFullScreen);
 }
 
+// Not in the original: the keys + and - change the zoom in a level, F9 shows the original view.
+
+static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
+{
+	if (!IsLevel(g_pEvent->GetPhase()) || g_pEvent->IsMovie()) return FALSE;
+	if (key != VK_ADD && key != VK_OEM_PLUS && key != VK_SUBTRACT && key != VK_OEM_MINUS && key != VK_F9) return FALSE;
+
+	if (message == WM_KEYDOWN)
+	{
+		if (key == VK_F9)
+		{
+			if (lParam & 0x40000000) return TRUE; // the key is held down
+			SetOriginalView(!GetOriginalView());
+		}
+		else if (!GetOriginalView())
+		{
+			SetZoom(GetZoom() + ((key == VK_ADD || key == VK_OEM_PLUS) ? 1 : -1));
+		}
+		ShowViewText();
+	}
+	return TRUE;
+}
+
 // Not in the original: messages about the window, which can now have any size.
 // Returns TRUE if the message must not be handled further.
 
@@ -477,6 +542,10 @@ BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT
 
 	switch (message)
 	{
+	case WM_KEYDOWN:
+	case WM_KEYUP:
+		return TreatViewKey(message, wParam, *pParam);
+
 	case WM_SYSKEYDOWN:
 		if (wParam != VK_RETURN) break;
 		if (!(*pParam & 0x40000000) && !g_pEvent->IsMouseRelease()) ToggleFullScreen(hWnd);
@@ -575,6 +644,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 			g_pEvent->GetPhase(); // ?
 			if (g_bActive)
 			{
+				UpdateView(); // the sounds of this step depend on the view
 				UpdateFrame();
 				SetDecor();
 			}
@@ -790,6 +860,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	BOOL 		   bOK;
 
 	bOK = ReadConfig(lpCmdLine);  // lit le fichier config.def
+	ReadView();
 
 	InitHInstance(hInstance);
 

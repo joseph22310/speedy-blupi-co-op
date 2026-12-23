@@ -20,6 +20,8 @@ public:
 	void	Draw();
 	void	Redraw();
 
+	void	SetPos(POINT pos);
+
 	int		GetState();
 	void	SetState(int state);
 

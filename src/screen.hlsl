@@ -21,6 +21,7 @@ void VS(uint id : SV_VertexID, out float4 pos : SV_Position, out float2 uv : TEX
 
 // The pixels of the picture stay sharp squares. With a whole number of window pixels for each
 // one, this is an exact copy. Otherwise only the window pixels between two squares are mixed.
+// The alpha is 1, or 0 where nothing is drawn in the layer of the counters (which is black there).
 
 float4 PS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 {
@@ -30,5 +31,5 @@ float4 PS(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
 	float2 flat   = 0.5 - 0.5 / scale;
 	float2 mix    = (center - clamp(center, -flat, flat)) * scale + 0.5;
 
-	return float4(picture.Sample(linearSampler, (corner + mix) / size).rgb, 1);
+	return picture.Sample(linearSampler, (corner + mix) / size);
 }

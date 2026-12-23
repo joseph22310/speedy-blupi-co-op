@@ -11,6 +11,7 @@
 #include "misc.h"
 #include "surface.h"
 #include "screen.h"
+#include "view.h"
 #include "pixtables.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -41,6 +42,8 @@ CPixmap::CPixmap()
 	m_pScreen      = NULL;
 	m_pSurfaceBack = NULL;
 	m_pSurfaceMouse = NULL;
+	m_pSurfaceHud  = NULL;
+	m_bHud         = FALSE;
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay  = 0;
 
@@ -71,6 +74,9 @@ void CPixmap::ReleaseAll()
 
 	delete m_pSurfaceMouse;
 	m_pSurfaceMouse = NULL;
+
+	delete m_pSurfaceHud;
+	m_pSurfaceHud = NULL;
 
 	for ( i=0 ; i<MAXIMAGE ; i++ )
 	{
@@ -113,6 +119,10 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 		m_pScreen = new CScreen;
 		m_pScreen->Create(hwnd, dim);
 	}
+	else
+	{
+		m_pScreen->SetDim(dim);
+	}
 
 	if ( m_mouseType == MOUSETYPEGRA )
 	{
@@ -129,6 +139,87 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 	m_pSurfaceMouse = new CSurface(DIMOBJX, DIMOBJY);  // original: 0x428b65, 0x40 x 0x40 (not DIMBLUPIX/DIMBLUPIY)
 
 	return m_pSurfaceBack->GetDx() != 0 && m_pSurfaceMouse->GetDx() != 0;
+}
+
+// Not in the original: changes the size of the picture. It is black until something is drawn.
+// dimHud is the size of the layer of the counters. Without it, they are drawn in the picture.
+
+BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
+{
+	CSurface*	pSurface;
+	CSurface*	pHud = NULL;
+
+	pSurface = new CSurface(dim.x, dim.y);
+	if ( dimHud.x != 0 )  pHud = new CSurface(dimHud.x, dimHud.y);
+	if ( pSurface->GetDx() == 0 || (pHud != NULL && pHud->GetDx() == 0) )
+	{
+		delete pSurface;
+		delete pHud;
+		return FALSE;
+	}
+	delete m_pSurfaceBack;
+	delete m_pSurfaceHud;
+	m_pSurfaceBack = pSurface;
+	m_pSurfaceHud  = pHud;
+	m_pScreen->SetDim(dim);
+	HudClear();
+
+	m_dim = dim;
+	SetRect(&m_clipRect, 0, 0, dim.x, dim.y);
+	SetRectEmpty(&m_rectMouse);
+	m_bMouseBack     = FALSE;
+	m_bBackDisplayed = FALSE;
+	return TRUE;
+}
+
+POINT CPixmap::GetDim()
+{
+	return m_dim;
+}
+
+// Removes everything from the layer of the counters.
+
+void CPixmap::HudClear()
+{
+	if ( m_pSurfaceHud != NULL )  m_pSurfaceHud->Clear();
+}
+
+// Everything drawn between HudBegin and HudEnd goes to the layer of the counters, if there is one.
+
+void CPixmap::HudBegin()
+{
+	if ( m_pSurfaceHud == NULL || m_bHud || !IsHud() )  return;
+
+	m_bHud = TRUE;
+	m_clipBack = m_clipRect;
+	SetRect(&m_clipRect, 0, 0, m_pSurfaceHud->GetDx(), m_pSurfaceHud->GetDy());
+}
+
+void CPixmap::HudEnd()
+{
+	if ( !m_bHud )  return;
+
+	m_bHud = FALSE;
+	m_clipRect = m_clipBack;
+}
+
+// Draws an icon with another size in the layer of the counters.
+
+void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom)
+{
+	CSurface	icon(128, 128);		// larger than all icons
+	CSurface*	pHud = m_pSurfaceHud;
+	POINT		origin = { 0, 0 };
+
+	if ( pHud == NULL || icon.GetDx() == 0 )  return;
+
+	icon.Clear();
+	m_pSurfaceHud = &icon;
+	HudBegin();
+	QuickIcon(channel, rank, origin);
+	HudEnd();
+	m_pSurfaceHud = pHud;
+	pHud->DrawZoom(pos.x, pos.y, &icon, zoom);
 }
 
 void CPixmap::SetFullScreen(BOOL bFullScreen)
@@ -242,7 +333,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	}
 	if (rect.left < rect.right && rect.top < rect.bottom)
 	{
-		m_pSurfaceBack->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
+		(m_bHud ? m_pSurfaceHud : m_pSurfaceBack)->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
 	}
 	return;
 }
@@ -350,7 +441,7 @@ BOOL CPixmap::BltFast(int chDst, int channel,
 	if ( rcRect.left >= rcRect.right ||
 		 rcRect.top  >= rcRect.bottom )  return TRUE;
 
-	return BltFast((chDst < 0) ? m_pSurfaceBack : m_pSurface[chDst], channel, dst, rcRect, mode);
+	return BltFast((chDst < 0) ? (m_bHud ? m_pSurfaceHud : m_pSurfaceBack) : m_pSurface[chDst], channel, dst, rcRect, mode);
 }
 
 // Effectue un appel BltFast.
@@ -1001,7 +1092,7 @@ BOOL CPixmap::Display()
 	m_timeDisplay = timeGetTime();
 
 	SetRect(&rect, 0, 0, m_dim.x, m_dim.y);
-	return m_pScreen->Display(m_pSurfaceBack, rect);
+	return m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 }
 
 // Shows the same picture again, after a change of the window.
@@ -1030,7 +1121,7 @@ DWORD CPixmap::DisplayMouse()
 	rect = m_rectMouse;
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay = timeGetTime();
-	if ( m_bBackDisplayed )  m_pScreen->Display(m_pSurfaceBack, rect);
+	if ( m_bBackDisplayed )  m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 	return INFINITE;
 }
 

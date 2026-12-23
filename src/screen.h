@@ -17,9 +17,11 @@ struct ID3D11VertexShader;
 struct ID3D11PixelShader;
 struct ID3D11SamplerState;
 struct ID3D11Buffer;
+struct ID3D11BlendState;
 
 // Not in the original: shows the picture of the game in the window, as large as possible.
-// It uses Direct3D 11, or GDI if there is no Direct3D.
+// It uses Direct3D 11, or GDI if there is no Direct3D. The counters of a wide view are a second
+// picture above the first one.
 
 class CScreen
 {
@@ -28,14 +30,19 @@ public:
 	~CScreen();
 
 	void	Create(HWND hWnd, POINT dim);
-	BOOL	Display(CSurface* pPicture, RECT rect);
+	void	SetDim(POINT dim);
+	BOOL	Display(CSurface* pPicture, RECT rect, CSurface* pHud);
 
 protected:
 	BOOL	CreateDevice();
 	void	ReleaseDevice();
+	BOOL	CreateTexture(POINT dim, BOOL bAlpha, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView);
 	BOOL	CreateTarget(POINT dim);
-	BOOL	DisplayDirect3D(CSurface* pPicture, RECT rect, POINT dim);
-	BOOL	DisplayGDI(CSurface* pPicture, POINT dim);
+	BOOL	UpdateHud(CSurface* pHud);
+	void	DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest);
+	BOOL	DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POINT dim);
+	BOOL	DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim);
+	CSurface* Mix(CSurface* pPicture, CSurface* pHud, POINT dim);
 
 protected:
 	HWND						m_hWnd;
@@ -50,6 +57,10 @@ protected:
 	ID3D11RenderTargetView*		m_pTarget;
 	ID3D11Texture2D*			m_pTexture;
 	ID3D11ShaderResourceView*	m_pTextureView;
+	ID3D11Texture2D*			m_pTextureHud;
+	ID3D11ShaderResourceView*	m_pTextureHudView;
+	POINT						m_dimHud;		// size of m_pTextureHud
+	ID3D11BlendState*			m_pBlend;
 	ID3D11VertexShader*			m_pVertexShader;
 	ID3D11PixelShader*			m_pPixelShader;
 	ID3D11SamplerState*			m_pSampler;
@@ -61,6 +72,7 @@ protected:
 extern POINT	ClientToPicture(POINT pos);
 extern POINT	PictureToClient(POINT pos);
 extern RECT		GetPictureRect();
+extern void		SetPictureRect(POINT dimWindow, RECT rect, RECT rectHud);
 extern BOOL		IsInPicture(POINT pos);
 
 // The window.

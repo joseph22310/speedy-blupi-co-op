@@ -10,6 +10,7 @@
 #include "decor.h"
 #include "jauge.h"
 #include "misc.h"
+#include "view.h"
 
 
 
@@ -54,6 +55,7 @@ void CJauge::Draw()
 {
 	RECT		rect;
 	char        num2[12];
+	POINT       pos = HudPos(m_pos.x, m_pos.y);
 
 	if (m_bMinimizeRedraw && !m_bRedraw)  return;
 	m_bRedraw = FALSE;
@@ -74,7 +76,7 @@ void CJauge::Draw()
 	rect.top = 0;
 	rect.right = DIMJAUGEX;
 	rect.bottom = DIMJAUGEY;
-	m_pPixmap->DrawPart(-1, CHJAUGE, m_pos, rect, 0, FALSE);
+	m_pPixmap->DrawPart(-1, CHJAUGE, pos, rect, 0, FALSE);
 	if (num > 0)
 	{
 		// original: 0x425fbb, source rectangle {0, m_type*22, num+6, (m_type+1)*22}
@@ -82,7 +84,7 @@ void CJauge::Draw()
 		rect.top = m_type * DIMJAUGEY;
 		rect.right = num + 6;
 		rect.bottom = (m_type + 1) * DIMJAUGEY;
-		m_pPixmap->DrawPart(-1, 5, m_pos, rect, 0, FALSE);
+		m_pPixmap->DrawPart(-1, 5, pos, rect, 0, FALSE);
 	}
 
 }

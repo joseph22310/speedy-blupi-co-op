@@ -175,6 +175,36 @@ BOOL CSurface::BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTra
 	return TRUE;
 }
 
+// Makes the whole picture transparent.
+
+void CSurface::Clear()
+{
+	int		i;
+
+	for ( i=0 ; i<m_dx*m_dy ; i++ )  m_pPixels[i] = NOPIXEL;
+}
+
+// Draws another picture with another size. Its pixels with NOPIXEL are transparent.
+
+void CSurface::DrawZoom(int x, int y, CSurface* pSrc, double zoom)
+{
+	int		i, j, sx, sy;
+	DWORD	color;
+
+	for ( j=max(y, 0) ; j<m_dy ; j++ )
+	{
+		sy = (int)((j - y + 0.5) / zoom);
+		if ( sy >= pSrc->m_dy )  break;
+		for ( i=max(x, 0) ; i<m_dx ; i++ )
+		{
+			sx = (int)((i - x + 0.5) / zoom);
+			if ( sx >= pSrc->m_dx )  break;
+			color = pSrc->GetRow(sy)[sx];
+			if ( color != NOPIXEL )  GetRow(j)[i] = color;
+		}
+	}
+}
+
 // Copies a part of another picture with another size, without smoothing. The pixels are chosen
 // like IDirectDrawSurface::Blt does (measured on Windows 11).
 

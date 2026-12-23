@@ -20,6 +20,8 @@ public:
 	void    SetDebug(BOOL bDebug);
 
 	BOOL    Create(HWND hwnd, POINT dim, BOOL bFullScreen, int mouseType, BOOL bTrueColor, BOOL bTrueColorDecor);
+	BOOL    SetDim(POINT dim, POINT dimHud);
+	POINT   GetDim();
 	void    SetFullScreen(BOOL bFullScreen);
 	BOOL    Flush();
 	BOOL    Restore();
@@ -35,6 +37,10 @@ public:
 	void    Flush(int channel);
 	void    SetTransparent(int channel, COLORREF color);
 	void    SetTransparent2(int channel, COLORREF color1, COLORREF color2);
+	void    HudClear();
+	void    HudBegin();
+	void    HudEnd();
+	void    HudIconZoom(int channel, int rank, POINT pos, double zoom);
 	void    SetClipping(RECT clip);
 	RECT    GetClipping();
 	void    HudIcon(int channel, int rank, POINT pos);
@@ -111,6 +117,9 @@ protected:
 	CSurface*              m_pSurfaceBack;
 	CSurface*              m_pSurfaceMouse;
 	CSurface*              m_pSurface[MAXIMAGE];
+	CSurface*              m_pSurfaceHud;	// counters above a wide view, or NULL
+	BOOL                   m_bHud;			// TRUE -> draws in m_pSurfaceHud
+	RECT                   m_clipBack;		// m_clipRect outside of m_pSurfaceHud
 	RECT                   m_rectMouse;		// part of m_pSurfaceBack to show again
 	DWORD                  m_timeDisplay;
 	COLORREF               m_colorSurface[2*MAXIMAGE];

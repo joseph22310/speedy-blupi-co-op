@@ -15,6 +15,7 @@
 #include "event.h"
 #include "dectables.h"
 #include "jauge.h"
+#include "view.h"
 //#include "network.h"
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -416,8 +417,13 @@ static int ViewLimit(int pos, int dimDecor, int dimWorld, int dimView)
 
 POINT CDecor::GetPosView()
 {
-	POINT pos = m_posDecor;
+	return GetPosView(m_posDecor);
+}
 
+// The same for any position of the camera.
+
+POINT CDecor::GetPosView(POINT pos)
+{
 	if (g_viewDim.x != LXIMAGE)
 	{
 		pos.x = ViewLimit(pos.x + LXIMAGE / 2 - g_viewDim.x / 2, m_dimDecor.x, MAXCELX * DIMOBJX, g_viewDim.x);
@@ -968,8 +974,9 @@ void CDecor::DrawInfo()
 
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
 	{
-		pos.x = 10;
-		pos.y = 10;
+		// HudBegin, HudPos: not in the original, they change nothing with the original view
+		m_pPixmap->HudBegin();
+		pos = HudPos(10, 10);
 		for (i = 0; i < MAXNOTIF; i++) {
 			if (m_notifText[i][0] != '\0') {
 				DrawText(m_pPixmap, pos, m_notifText[i], FONTWHITE);
@@ -978,17 +985,13 @@ void CDecor::DrawInfo()
 		}
 
 		if (m_nbVies > 0) {
-			pos.x = -15;
-			pos.y = 417;
 			for (int i = 0; i < m_nbVies; i++) {
-				m_pPixmap->QuickIcon(GetBlupiChannelStandard(), 48, pos);
-				pos.x += 16;
+				m_pPixmap->QuickIcon(GetBlupiChannelStandard(), 48, HudPos(-15 + i * 16, 417));
 			}
 		}
 
 		if (m_blupiBullet > 0) {
-			pos.x = 398;
-			pos.y = 442;
+			pos = HudPos(398, 442);
 			for (int i = 0; i < m_blupiBullet; i++) {
 				m_pPixmap->QuickIcon(CHELEMENT, 176, pos);
 				pos.x += 4;
@@ -996,31 +999,32 @@ void CDecor::DrawInfo()
 		}
 
 		if (m_blupiPerso > 0) {
-			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso(), POINT( 465, 438 ));
+			pos = HudPos(465, 438);
+			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso(), pos);
 			sprintf(text, "= %d", m_blupiPerso);
-			DrawText(m_pPixmap, POINT( 497, 452 ), text, FONTWHITE);
+			DrawText(m_pPixmap, POINT( pos.x + 32, pos.y + 14 ), text, FONTWHITE);
 		}
 
 		if (m_blupiDynamite > 0) {
-			m_pPixmap->QuickIcon(CHELEMENT, 252, POINT( 505, 414 ));
+			m_pPixmap->QuickIcon(CHELEMENT, 252, HudPos(505, 414));
 		}
 
 		if (m_blupiCle & CLE_RED) {
-			m_pPixmap->QuickIcon(CHELEMENT, 215, POINT( 520, 418 ));
+			m_pPixmap->QuickIcon(CHELEMENT, 215, HudPos(520, 418));
 		}
 
 		if (m_blupiCle & CLE_GREEN) {
-			m_pPixmap->QuickIcon(CHELEMENT, 222, POINT( 530, 418 ));
+			m_pPixmap->QuickIcon(CHELEMENT, 222, HudPos(530, 418));
 		}
 
 		if (m_blupiCle & CLE_BLUE) {
-			m_pPixmap->QuickIcon(CHELEMENT, 229, POINT( 540, 418 ));
+			m_pPixmap->QuickIcon(CHELEMENT, 229, HudPos(540, 418));
 		}
 
 		if ((m_mission != 1 && m_mission % 10 != 0) || m_bPrivate)
 		{
 			sprintf(text, "%d/%d", m_nbTresor, m_totalTresor);
-			DrawText(m_pPixmap, POINT( 590, 452 ), text, FONTWHITE);
+			DrawText(m_pPixmap, HudPos(590, 452), text, FONTWHITE);
 		}
 
 		for (i = 0; i < 2; i++)
@@ -1051,12 +1055,13 @@ void CDecor::DrawInfo()
 						{
 							LoadString(table_tutorial[i * 6 + 5], text, 100);
 						}
-						DrawTextCenter(m_pPixmap, POINT(360, 460), text);
+						DrawTextCenter(m_pPixmap, HudPos(360, 460), text);
 						break;
 					}
 				}
 			}
 		}
+		m_pPixmap->HudEnd();
 	}
 	POINT iPos;
 	if (m_phase == WM_PHASE_BUILD)
@@ -1081,13 +1086,17 @@ void CDecor::DrawInfo()
 		if (m_phase == WM_PHASE_BUILD) // again???
 		{
 			LoadString(0x66, text, 100);
-			DrawText(m_pPixmap, POINT(200, 460), text, FONTGOLD);
+			m_pPixmap->HudBegin();
+			DrawText(m_pPixmap, HudPos(200, 460), text, FONTGOLD);
+			m_pPixmap->HudEnd();
 		}
 	}
 	if (m_phase == WM_PHASE_PLAYTEST)
 	{
 		LoadString(0x67, text, 100);
-		DrawText(m_pPixmap, POINT(200, 460), text, FONTGOLD);
+		m_pPixmap->HudBegin();
+		DrawText(m_pPixmap, HudPos(200, 460), text, FONTGOLD);
+		m_pPixmap->HudEnd();
 	}
 }
 
@@ -1837,6 +1846,57 @@ void CDecor::VoyageStep()
 	}
 }
 
+// Not in the original: draws m_voyageIcon with a wide view. The start and the end of its way are
+// positions on the original screen, because the time of the flight depends on them.
+
+void CDecor::VoyageDrawView(int phase)
+{
+	POINT start, end;
+	POINT posDecor = m_posDecor;
+	BOOL bHudStart = FALSE;
+	BOOL bHudEnd = TRUE; // most of them fly from the level to a counter
+	double zoomStart, zoomEnd;
+
+	if (m_voyageChannel == CHELEMENT)
+	{
+		if (m_voyageIcon == 214 || m_voyageIcon == 221 || m_voyageIcon == 228) // key to a door
+		{
+			bHudStart = TRUE;
+			bHudEnd = FALSE;
+		}
+		if ((m_voyageIcon >= 230 && m_voyageIcon <= 241) || m_voyageIcon == 40) bHudEnd = FALSE; // Blupi goes up
+	}
+	if (m_voyageIcon == 48 && m_voyageChannel == GetBlupiChannelStandard()) // next life
+	{
+		bHudStart = TRUE;
+		bHudEnd = FALSE;
+		posDecor = GetPosDecor(m_blupiPos); // the camera goes there during the flight
+	}
+
+	posDecor = posDecor - GetPosView(posDecor);
+	start = m_voyageStart;
+	end = m_voyageEnd;
+	if (!bHudStart) start = start + posDecor;
+	if (!bHudEnd) end = end + posDecor;
+
+	if (!bHudStart && !bHudEnd) // stays in the level
+	{
+		start.x += phase * (end.x - start.x) / m_voyageTotal;
+		start.y += phase * (end.y - start.y) / m_voyageTotal;
+		m_pPixmap->QuickIcon(m_voyageChannel, m_voyageIcon, start);
+		return;
+	}
+
+	// The icon takes the size of the counters, which are larger than the level.
+	start = bHudStart ? HudPos(start.x, start.y) : ViewToHud(start);
+	end = bHudEnd ? HudPos(end.x, end.y) : ViewToHud(end);
+	zoomStart = bHudStart ? 1 : GetHudZoom();
+	zoomEnd = bHudEnd ? 1 : GetHudZoom();
+	start.x += phase * (end.x - start.x) / m_voyageTotal;
+	start.y += phase * (end.y - start.y) / m_voyageTotal;
+	m_pPixmap->HudIconZoom(m_voyageChannel, m_voyageIcon, start, zoomStart + phase * (zoomEnd - zoomStart) / m_voyageTotal);
+}
+
 void CDecor::VoyageDraw()
 {
 	POINT v5; // ebx
@@ -1867,7 +1927,8 @@ void CDecor::VoyageDraw()
 		v5.y = m_voyageStart.y + phase * (m_voyageEnd.y - m_voyageStart.y) / m_voyageTotal;
 		if (v6 != 40 || m_voyageChannel != 10 || phase)
 		{
-			m_pPixmap->QuickIcon(m_voyageChannel, v6, v5);
+			if (IsHud()) VoyageDrawView(phase); // not in the original
+			else m_pPixmap->QuickIcon(m_voyageChannel, v6, v5);
 		}
 		if (m_voyageIcon == 40 && m_voyageChannel == 10)
 		{
@@ -1958,9 +2019,11 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 
 	m_scrollPoint = m_posDecor;
 	g_viewDim = POINT(LXIMAGE, LYIMAGE); // the small picture always shows the same part of the level
+	EnableHud(FALSE);
 	Build(RECT(0, 0, LXIMAGE, LYIMAGE));
 	m_pPixmap->DrawMap(CHMAP, RECT(0, 0, 522, 400), RECT(0, 0, 206, 158));
 	g_viewDim = oldViewDim;
+	EnableHud(TRUE);
 	m_posDecor = oldPosDecor;
 	m_scrollPoint = oldScrollPoint;
 	m_phase = oldPhase;

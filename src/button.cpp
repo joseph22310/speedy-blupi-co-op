@@ -160,6 +160,13 @@ m_bRedraw = TRUE;
 //////////////////////////////////////////////
 */
 
+// Not in the original.
+
+void CButton::SetPos(POINT pos)
+{
+	m_pos = pos;
+}
+
 int CButton::GetState()
 {
 	return m_state;

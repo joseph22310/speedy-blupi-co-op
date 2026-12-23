@@ -285,6 +285,11 @@
 #define IDS_STRING304                   304
 #define IDS_STRING305                   305
 #define IDS_STRING306                   306
+#define TX_ZOOM                         307
+#define TX_BUTTON_ZOOMOUT               308
+#define TX_BUTTON_ZOOMIN                309
+#define TX_ORIGINALVIEW                 310
+#define TX_BUTTON_ORIGINALVIEW          311
 #define IDS_STRING400                   400
 #define IDS_STRING401                   401
 #define IDS_STRING402                   402
