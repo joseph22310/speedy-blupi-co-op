@@ -668,22 +668,20 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	if (music != m_music || !m_hBassStream)
 	{
 		if (m_hBassStream) BASS_ChannelFree(m_hBassStream);
-		InitMidiVolume(m_midiVolume);
-		m_lastMidiVolume = m_midiVolume;
 
 		GetCurrentDir(string, MAX_PATH - 30);
 		sprintf(buf, "sound\\music%.3d.blp", music - 1);
 		strcat(string, buf);
 
 		m_hBassStream = BASS_MIDI_StreamCreateFile(FALSE, string, 0, 0, BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP, 0);
-		BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_VOL, table[m_midiVolume]);
 		BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_MIDI_REVERB, 0);
-		BASS_ChannelStart(m_hBassStream);
 	}
-	else
-	{
-		BASS_ChannelStart(m_hBassStream);
-	}
+
+	// The volume belongs to the stream, and it can have changed since the stream was created.
+	// The original sets it each time too (0x42acf1).
+	BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_VOL, table[m_midiVolume]);
+	m_lastMidiVolume = m_midiVolume;
+	BASS_ChannelStart(m_hBassStream);
 
 	m_music = music;
 
@@ -791,7 +789,9 @@ void CSound::SuspendMusic()
 
 	CloseMusicMCI();
 
-	if (m_hBassStream && m_midiVolume != 0)
+	// The original does nothing at volume 0 (0x42b0a1): it has silenced the MIDI device by then.
+	// A BASS stream keeps its old volume, so it must be paused.
+	if (m_hBassStream)
 	{
 		BASS_ChannelPause(m_hBassStream);
 	}
