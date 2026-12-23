@@ -3,18 +3,17 @@
 
 #include <windows.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <math.h>
 #include "def.h"
 #include "resource.h"
 #include "decor.h"
 #include "misc.h"
+#include "settings.h"
 #include "surface.h"
 #include "screen.h"
 #include "view.h"
 
-#define VIEWFILE	"data\\view.def"
 #define TEXTTIME	1500				// how long a new zoom is written on the screen (ms)
 
 // Height of the view in pixels of the game, for each zoom. On a 3840x2160 screen, one pixel of
@@ -37,44 +36,15 @@ static void LimitZoom()
 	if ( g_zoom > ZOOM_NEAR )  g_zoom = ZOOM_NEAR;
 }
 
-// Reads the settings. Without the file, the wide view is used.
+// Takes the settings of the player. Without them, the wide view is used.
 
 void ReadView()
 {
-	FILE*	file;
-	char	buffer[200];
-	char*	pText;
-	int		nb;
-
-	file = fopen(VIEWFILE, "rb");
-	if ( file == NULL )  return;
-	nb = fread(buffer, 1, sizeof(buffer)-1, file);
-	buffer[nb] = 0;
-	fclose(file);
-
-	pText = strstr(buffer, "Zoom=");
-	if ( pText != NULL )  g_zoom = atoi(pText+5);
+	if ( GetSetting(SET_ZOOM) != NOSETTING )  g_zoom = GetSetting(SET_ZOOM);
 	LimitZoom();
-
-	pText = strstr(buffer, "OriginalView=");
-	if ( pText != NULL )  g_bOriginalView = (atoi(pText+13) != 0);
-
-	pText = strstr(buffer, "FixedRatio=");
-	if ( pText != NULL )  g_bFixedRatio = (atoi(pText+11) != 0);
-
-	pText = strstr(buffer, "IntegerScale=");
-	if ( pText != NULL )  g_bIntegerScale = (atoi(pText+13) != 0);
-}
-
-static void WriteView()
-{
-	FILE*	file;
-
-	file = fopen(VIEWFILE, "wb");
-	if ( file == NULL )  return;
-	fprintf(file, "Zoom=%d\r\nOriginalView=%d\r\nFixedRatio=%d\r\nIntegerScale=%d\r\n",
-			g_zoom, g_bOriginalView, g_bFixedRatio, g_bIntegerScale);
-	fclose(file);
+	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
+	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
+	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) == 1);
 }
 
 int GetZoom()
@@ -84,11 +54,9 @@ int GetZoom()
 
 void SetZoom(int zoom)
 {
-	int		old = g_zoom;
-
 	g_zoom = zoom;
 	LimitZoom();
-	if ( g_zoom != old )  WriteView();
+	SetSetting(SET_ZOOM, g_zoom);
 }
 
 BOOL GetOriginalView()
@@ -98,9 +66,8 @@ BOOL GetOriginalView()
 
 void SetOriginalView(BOOL bOriginal)
 {
-	if ( g_bOriginalView == bOriginal )  return;
 	g_bOriginalView = bOriginal;
-	WriteView();
+	SetSetting(SET_ORIGINALVIEW, bOriginal);
 }
 
 BOOL GetFixedRatio()
@@ -110,9 +77,8 @@ BOOL GetFixedRatio()
 
 void SetFixedRatio(BOOL bFixed)
 {
-	if ( g_bFixedRatio == bFixed )  return;
 	g_bFixedRatio = bFixed;
-	WriteView();
+	SetSetting(SET_FIXEDRATIO, bFixed);
 }
 
 BOOL GetIntegerScale()
@@ -122,9 +88,88 @@ BOOL GetIntegerScale()
 
 void SetIntegerScale(BOOL bInteger)
 {
-	if ( g_bIntegerScale == bInteger )  return;
 	g_bIntegerScale = bInteger;
-	WriteView();
+	SetSetting(SET_INTEGERSCALE, bInteger);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+// Returns the size of a pixel of the original view, which is as large as possible.
+
+static double GetLimit(POINT dimWindow)
+{
+	return min(dimWindow.x / (double)LXIMAGE, dimWindow.y / (double)LYIMAGE);
+}
+
+// Returns the size of a pixel of the counters.
+
+static double GetScaleHud(POINT dimWindow)
+{
+	double	limit = GetLimit(dimWindow);
+
+	return (g_bIntegerScale && limit >= 1) ? floor(limit) : limit;
+}
+
+// Returns the size of a pixel of a level that scrolls in both directions.
+
+static double GetScale(POINT dimWindow, int zoom)
+{
+	double	scale, whole;
+
+	scale = GetLimit(dimWindow) * LYIMAGE / table_zoom[zoom-1];
+
+	// All pixels have the same size with a whole number.
+	whole = floor(scale + 0.5);
+	if ( g_bIntegerScale || fabs(scale - whole) <= whole / 10 )  scale = whole;
+
+	// Never smaller than the pixels of the screen, and never less than the original view.
+	if ( scale < 1 )  scale = 1;
+	return min(scale, GetScaleHud(dimWindow));
+}
+
+// With the integer scale, some zooms are the same. The player only sees those that are different,
+// with the numbers 1, 2, 3...
+
+static BOOL IsSameZoom(int zoom1, int zoom2)
+{
+	POINT	dim = GetWindowDim();
+
+	return g_bIntegerScale && GetScale(dim, zoom1) == GetScale(dim, zoom2);
+}
+
+int GetZoomNumber()
+{
+	int		zoom, number = 1;
+
+	for ( zoom=ZOOM_FAR ; zoom<g_zoom ; zoom++ )
+	{
+		if ( !IsSameZoom(zoom, zoom+1) )  number ++;
+	}
+	return number;
+}
+
+// Returns the next zoom that is different, or the same zoom if there is none.
+// step is 1 to see less of the level, -1 to see more.
+
+static int GetNextZoom(int step)
+{
+	int		zoom;
+
+	for ( zoom=g_zoom+step ; zoom>=ZOOM_FAR && zoom<=ZOOM_NEAR ; zoom+=step )
+	{
+		if ( !IsSameZoom(zoom, g_zoom) )  return zoom;
+	}
+	return g_zoom;
+}
+
+BOOL CanStepZoom(int step)
+{
+	return GetNextZoom(step) != g_zoom;
+}
+
+void StepZoom(int step)
+{
+	SetZoom(GetNextZoom(step));
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -158,10 +203,9 @@ static POINT FitView(POINT dimWindow, double dx, double dy, double scale, BOOL b
 
 // Chooses the view for a level (dimDecor is 0 in a direction that does not scroll).
 
-static void ChooseView(POINT dimWindow, POINT dimDecor, int zoom, VIEW* pView)
+void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 {
-	double	limit, scaleHud, scale, whole, dx, dy;
-	BOOL	bInteger;
+	double	scaleHud, scale, dx, dy;
 
 	ZeroMemory(pView, sizeof(VIEW));
 	pView->dim.x = LXIMAGE;
@@ -170,14 +214,11 @@ static void ChooseView(POINT dimWindow, POINT dimDecor, int zoom, VIEW* pView)
 	// There is nothing to see beside a level that does not scroll.
 	if ( g_bOriginalView || dimDecor.x == 0 )  return;
 
-	// The size of a pixel in the original view, and of the counters.
-	limit = min(dimWindow.x / (double)LXIMAGE, dimWindow.y / (double)LYIMAGE);
-	bInteger = (g_bIntegerScale && limit >= 1);
-	scaleHud = bInteger ? floor(limit) : limit;
+	scaleHud = GetScaleHud(dimWindow);
 
 	// The part of the window that is used.
-	dx = g_bFixedRatio ? limit * LXIMAGE : dimWindow.x;
-	dy = g_bFixedRatio ? limit * LYIMAGE : dimWindow.y;
+	dx = g_bFixedRatio ? GetLimit(dimWindow) * LXIMAGE : dimWindow.x;
+	dy = g_bFixedRatio ? GetLimit(dimWindow) * LYIMAGE : dimWindow.y;
 
 	if ( dimDecor.y == 0 )
 	{
@@ -187,15 +228,7 @@ static void ChooseView(POINT dimWindow, POINT dimDecor, int zoom, VIEW* pView)
 	}
 	else
 	{
-		scale = limit * LYIMAGE / table_zoom[zoom-1];
-
-		// All pixels have the same size with a whole number.
-		whole = floor(scale + 0.5);
-		if ( bInteger || fabs(scale - whole) <= whole / 10 )  scale = whole;
-
-		// Never smaller than the pixels of the screen, and never less than the original view.
-		if ( scale < 1 )  scale = 1;
-		if ( scale > scaleHud )  scale = scaleHud;
+		scale = GetScale(dimWindow, g_zoom);
 	}
 
 	pView->dim = FitView(dimWindow, dx, dy, scale, !g_bFixedRatio, &pView->rect);
@@ -207,32 +240,6 @@ static void ChooseView(POINT dimWindow, POINT dimDecor, int zoom, VIEW* pView)
 		return;
 	}
 	pView->dimHud = FitView(dimWindow, dx, dy, scaleHud, !g_bFixedRatio, &pView->rectHud);
-}
-
-void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
-{
-	ChooseView(dimWindow, dimDecor, g_zoom, pView);
-}
-
-// Goes to the next zoom that looks different in this window. In a small window, or with the
-// integer scale, some of them are the same.
-
-void StepZoom(int step)
-{
-	POINT	dimDecor = { 1, 1 };	// a level that scrolls in both directions
-	VIEW	view, next;
-	int		zoom;
-
-	GetView(GetWindowDim(), dimDecor, &view);
-	for ( zoom=g_zoom+step ; zoom>=ZOOM_FAR && zoom<=ZOOM_NEAR ; zoom+=step )
-	{
-		ChooseView(GetWindowDim(), dimDecor, zoom, &next);
-		if ( next.dim.x != view.dim.x || next.dim.y != view.dim.y )
-		{
-			SetZoom(zoom);
-			return;
-		}
-	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -334,7 +341,7 @@ BOOL GetViewText(char* pText)
 	else
 	{
 		LoadString(TX_ZOOM, pText, 50);
-		sprintf(pText+strlen(pText), " %d", g_zoom);
+		sprintf(pText+strlen(pText), " %d", GetZoomNumber());
 	}
 	return TRUE;
 }

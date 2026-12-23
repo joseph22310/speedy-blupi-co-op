@@ -9,7 +9,7 @@
 // LXIMAGE x LYIMAGE pixels. The wide view fills the window, and shows more or less of the level
 // according to the zoom. With the fixed ratio, it is not wider than the 4:3 screen of the original.
 // The integer scale is for all screens: a pixel of the game is always 1, 2, 3... pixels of the
-// window, and what remains is black. All settings are kept in data\view.def.
+// window, and what remains is black. See settings.h for how they are kept.
 
 #define ZOOM_FAR		1
 #define ZOOM_DEFAULT	3
@@ -18,6 +18,8 @@
 extern void		ReadView();
 extern int		GetZoom();
 extern void		SetZoom(int zoom);
+extern int		GetZoomNumber();
+extern BOOL		CanStepZoom(int step);
 extern void		StepZoom(int step);
 extern BOOL		GetOriginalView();
 extern void		SetOriginalView(BOOL bOriginal);

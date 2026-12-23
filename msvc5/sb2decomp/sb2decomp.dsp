@@ -244,6 +244,14 @@ SOURCE=..\..\src\view.h
 # End Source File
 # Begin Source File
 
+SOURCE=..\..\src\settings.cpp
+# End Source File
+# Begin Source File
+
+SOURCE=..\..\src\settings.h
+# End Source File
+# Begin Source File
+
 SOURCE=..\..\src\text.cpp
 # End Source File
 # Begin Source File

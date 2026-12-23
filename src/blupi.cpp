@@ -16,6 +16,7 @@
 #include "pixmap.h"
 #include "screen.h"
 #include "view.h"
+#include "settings.h"
 #include "sound.h"
 #include "decor.h"
 #include "movie.h"
@@ -172,7 +173,8 @@ BOOL ReadConfig(LPSTR lpCmdLine)
 		if (g_timerInterval > 1000)  g_timerInterval = 1000;
 	}
 
-	// Not like the original: "FullScreen=" is ignored, the game always starts in a window.
+	// Not like the original: "FullScreen=" is ignored. The game starts in a window, or like the last
+	// time (see ReadPlayerSettings).
 
 	pText = strstr(buffer, "MouseType=");
 	if (pText != NULL)
@@ -240,6 +242,19 @@ BOOL ReadConfig(LPSTR lpCmdLine)
 	}
 
 	return TRUE;
+}
+
+// Not in the original: the choices of the settings screens come back. CEvent::UseSettings has the
+// others, which need the sound and the joysticks.
+
+static void ReadPlayerSettings()
+{
+	ReadSettings();
+	ReadView();
+	g_bFullScreen = (GetSetting(SET_FULLSCREEN) == 1);
+
+	if (g_bBenchmarkSuccess && GetSetting(SET_COLORBACK) != NOSETTING) g_bTrueColorBack = GetSetting(SET_COLORBACK);
+	if (g_bBenchmarkSuccess && GetSetting(SET_COLORDECOR) != NOSETTING) g_bTrueColorDecor = GetSetting(SET_COLORDECOR);
 }
 
 // Mise à jour principale.
@@ -487,6 +502,7 @@ void ToggleFullScreen(HWND hWnd)
 	g_pEvent->SetFullScreen(g_bFullScreen);
 	g_pPixmap->SetFullScreen(g_bFullScreen);
 	SetWindowFullScreen(hWnd, g_bFullScreen);
+	SetSetting(SET_FULLSCREEN, g_bFullScreen);
 }
 
 // Not in the original: the keys + and - change the zoom in a level, F9 shows the original view.
@@ -857,7 +873,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	BOOL 		   bOK;
 
 	bOK = ReadConfig(lpCmdLine);  // lit le fichier config.def
-	ReadView();
+	ReadPlayerSettings();
 
 	InitHInstance(hInstance);
 
@@ -878,6 +894,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	// Create a window.
 	g_hWnd = CreateGameWindow(hInstance, NAME, TITLE);
 	if (!g_hWnd) return FALSE;
+	if (g_bFullScreen) SetWindowFullScreen(g_hWnd, TRUE);
 
 	ShowWindow(g_hWnd, nCmdShow);
 	UpdateWindow(g_hWnd);
@@ -928,6 +945,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 	if (g_pEvent == NULL) return InitFail("New event", FALSE);
 
 	g_pEvent->Create(hInstance, g_hWnd, g_pPixmap, g_pDecor, g_pSound, g_pNetwork, g_pMovie);
+	g_pEvent->UseSettings();
 	g_pEvent->SetFullScreen(g_bFullScreen);
 	g_pEvent->SetMouseType(g_mouseType);
 

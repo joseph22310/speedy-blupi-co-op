@@ -77,10 +77,11 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - `+` and `-` change the zoom while you play, and F9 switches to the original view and back.
 - "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
-  remains of the window is black, and some zooms become the same.
-- All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter). They
-  are kept in `data\view.def`, apart from the saves. Full screen is not kept: the game always starts in a window, and
-  `FullScreen` in `data\config.def` is ignored.
+  remains of the window is black. Some zooms are then the same, so only those that are different get a number.
+- All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter).
+- Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
+  also full screen, the volumes, the colors and the input device. The settings are the same for all players. The first
+  time, the game starts in a window (`FullScreen` in `data\config.def` is ignored).
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.

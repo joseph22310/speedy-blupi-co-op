@@ -1,0 +1,30 @@
+// settings.h
+//
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+// Not in the original: the choices of the settings screens. They are kept in data\settings.def as
+// soon as they are changed, and are the same for all players.
+
+enum
+{
+	SET_ZOOM,
+	SET_ORIGINALVIEW,
+	SET_FIXEDRATIO,
+	SET_INTEGERSCALE,
+	SET_FULLSCREEN,
+	SET_SOUND,			// volume (0..20)
+	SET_MUSIC,
+	SET_COLORBACK,		// 1 -> 16 bits, 0 -> 8 bits
+	SET_COLORDECOR,
+	SET_INPUT,			// 0 -> keyboard, otherwise the number of the joystick in Windows + 1
+	SET_MAX
+};
+
+#define NOSETTING		(-1)	// never changed by the player
+
+extern void		ReadSettings();
+extern int		GetSetting(int setting);
+extern void		SetSetting(int setting, int value);
+
+#endif

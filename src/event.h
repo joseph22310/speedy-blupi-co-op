@@ -55,6 +55,8 @@ public:
 	void	OutputNetDebug(const char* str);
 	POINT	GetMousePos();
 	void	AdaptView();
+	void	UseSettings();
+	void	ListJoysticks();
 	void	Create(HINSTANCE hInstance, HWND hWnd, CPixmap *pPixmap, CDecor *pDecor, CSound *pSound, CNetwork *pNetwork, CMovie *pMovie );
 	void	SetFullScreen(BOOL bFullScreen);
 	void	SetMouseType(int mouseType);

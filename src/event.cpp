@@ -15,6 +15,7 @@
 #include "movie.h"
 #include "screen.h"
 #include "view.h"
+#include "settings.h"
 
 extern void ToggleFullScreen(HWND hWnd);
 //#include "button.h"
@@ -2708,8 +2709,8 @@ BOOL CEvent::DrawButtons()
 			SetState(WM_BUTTON7 + i, m_joyIndex == i);
 		}
 
-		SetEnable(WM_BUTTON15, !GetOriginalView() && GetZoom() > ZOOM_FAR);
-		SetEnable(WM_BUTTON16, !GetOriginalView() && GetZoom() < ZOOM_NEAR);
+		SetEnable(WM_BUTTON15, !GetOriginalView() && CanStepZoom(-1));
+		SetEnable(WM_BUTTON16, !GetOriginalView() && CanStepZoom(1));
 		SetState(WM_BUTTON17, GetOriginalView());
 		SetEnable(WM_BUTTON18, !GetOriginalView());
 		SetState(WM_BUTTON18, GetFixedRatio());
@@ -2925,7 +2926,7 @@ BOOL CEvent::DrawButtons()
 			LoadString(option[i].key, text, 100);
 			DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
 		}
-		sprintf(text, "%d", GetZoom());
+		sprintf(text, "%d", GetZoomNumber());
 		DrawTextLeft(m_pPixmap, POINT( 192, 408 ), text, FONTWHITE);
 	}
 	if (m_phase == WM_PHASE_SERVICE)
@@ -5302,24 +5303,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	if (m_phase == WM_PHASE_SETUP || m_phase == WM_PHASE_SETUPp)
 	{
-		m_nbJoy = 0;
-		int numDevs;
-		JOYCAPS joyCaps;
-		numDevs = joyGetNumDevs();
-		if (numDevs > 0)
-		{
-			for (i = 0; i < numDevs; i++)
-			{
-				ZeroMemory(&joyCaps, sizeof(JOYCAPS));
-				if (!joyGetDevCaps(i, &joyCaps, sizeof(JOYCAPS)))
-				{
-					m_joyIDList[m_nbJoy] = i;
-					strcpy(m_joyNames[m_nbJoy], joyCaps.szPname);
-					m_nbJoy++;
-					if (m_nbJoy >= 5) break;
-				}
-			}
-		}
+		ListJoysticks();
 		for (i = 0; i < 5; ++i)
 		{
 			SetHide(WM_BUTTON8 + i, i >= m_nbJoy);
@@ -5850,6 +5834,49 @@ error:
 
 }
 
+// Finds the joysticks for the settings screens.
+
+void CEvent::ListJoysticks()
+{
+	m_nbJoy = 0;
+	int i, numDevs;
+	JOYCAPS joyCaps;
+	numDevs = joyGetNumDevs();
+	if (numDevs > 0)
+	{
+		for (i = 0; i < numDevs; i++)
+		{
+			ZeroMemory(&joyCaps, sizeof(JOYCAPS));
+			if (!joyGetDevCaps(i, &joyCaps, sizeof(JOYCAPS)))
+			{
+				m_joyIDList[m_nbJoy] = i;
+				strcpy(m_joyNames[m_nbJoy], joyCaps.szPname);
+				m_nbJoy++;
+				if (m_nbJoy >= 5) break;
+			}
+		}
+	}
+}
+
+// Not in the original: takes the settings of the player when the game starts.
+
+void CEvent::UseSettings()
+{
+	if (GetSetting(SET_SOUND) != NOSETTING) m_pSound->SetAudioVolume(min(max(GetSetting(SET_SOUND), 0), 20));
+	if (GetSetting(SET_MUSIC) != NOSETTING) m_pSound->SetMidiVolume(min(max(GetSetting(SET_MUSIC), 0), 20));
+
+	if (GetSetting(SET_INPUT) > 0)
+	{
+		ListJoysticks();
+		for (int i = 0; i < m_nbJoy; i++)
+		{
+			if (m_joyIDList[i] != GetSetting(SET_INPUT) - 1) continue;
+			m_joyIndex = i + 1;
+			m_joyID = m_joyIDList[i];
+		}
+	}
+}
+
 BOOL CEvent::ReadInfo(int gamer)
 {
 	char	 filename[MAX_PATH];
@@ -5890,8 +5917,9 @@ BOOL CEvent::ReadInfo(int gamer)
 	m_bBuildOfficialMissions = info.bBuildOfficialMissions;
 
 	m_pDecor->SetBuildOfficialMissions(info.bBuildOfficialMissions);
-	m_pSound->SetAudioVolume(info.audioVolume);
-	m_pSound->SetMidiVolume(info.midiVolume);
+	// not like the original: once the volumes have been changed, they are the same for all players
+	if (GetSetting(SET_SOUND) == NOSETTING) m_pSound->SetAudioVolume(info.audioVolume);
+	if (GetSetting(SET_MUSIC) == NOSETTING) m_pSound->SetMidiVolume(info.midiVolume);
 	m_pDecor->SetDoors(info.doors);
 	fclose(file);
 	return TRUE;
@@ -6247,12 +6275,22 @@ void CEvent::ChangeButtons(int message)
 			m_joyIndex = message - WM_BUTTON7;
 			if (message > WM_BUTTON7) m_joyID = m_joyIDList[message - WM_BUTTON7 - 1];  // original: 0x422719
 		}
-		if (message == WM_BUTTON15) SetZoom(GetZoom() - 1);
-		if (message == WM_BUTTON16) SetZoom(GetZoom() + 1);
+		if (message == WM_BUTTON15) StepZoom(-1);
+		if (message == WM_BUTTON16) StepZoom(1);
 		if (message == WM_BUTTON17) SetOriginalView(!GetOriginalView());
 		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
 		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
+
+		// not in the original: keeps what has been changed
+		if (message >= WM_BUTTON1 && message <= WM_BUTTON4)
+		{
+			SetSetting(SET_SOUND, m_pSound->GetAudioVolume());
+			SetSetting(SET_MUSIC, m_pSound->GetMidiVolume());
+		}
+		if (message == WM_BUTTON5 || message == WM_BUTTON6) SetSetting(SET_COLORBACK, m_pPixmap->GetTrueColorBack());
+		if (message == WM_BUTTON13 || message == WM_BUTTON14) SetSetting(SET_COLORDECOR, m_pPixmap->GetTrueColorDecor());
+		if (message >= WM_BUTTON7 && message <= WM_BUTTON12) SetSetting(SET_INPUT, m_joyIndex == 0 ? 0 : m_joyID + 1);
 	}
 }
 

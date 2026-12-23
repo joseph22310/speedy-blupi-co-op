@@ -225,6 +225,7 @@
     <ClCompile Include="src\sound_dx.cpp" />
     <ClCompile Include="src\surface.cpp" />
     <ClCompile Include="src\view.cpp" />
+    <ClCompile Include="src\settings.cpp" />
     <ClCompile Include="src\text.cpp" />
     <ClCompile Include="src\wave.cpp" />
   </ItemGroup>
@@ -249,6 +250,7 @@
     <ClInclude Include="src\screen_vs.h" />
     <ClInclude Include="src\surface.h" />
     <ClInclude Include="src\view.h" />
+    <ClInclude Include="src\settings.h" />
     <ClInclude Include="src\sound.h" />
     <ClInclude Include="src\text.h" />
     <ClInclude Include="src\texttables.h" />
