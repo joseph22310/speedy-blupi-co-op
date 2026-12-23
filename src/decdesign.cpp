@@ -59,7 +59,7 @@ void CDecor::PlaceDecor(short *pCel, int *pTable, int *pLastIndex, int fwKeys, B
 	else if (fwKeys & MK_LBUTTON) {
 		if (*pCel == pTable[*pLastIndex + 1]) {
 			if (bMix) {
-				*pLastIndex++;
+				(*pLastIndex)++;
 				if (*pLastIndex >= pTable[0]) *pLastIndex = 0;
 			}
 		}
@@ -86,7 +86,7 @@ void CDecor::PlaceDecor1(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 2) PlaceDecor(pIconBig, table_366d8, &m_lastDecorIndexes[2], fwKeys, bMix, TRUE);
 
 	// Marine plant
-	if (index == 3)	*pIcon = Object::Marine_1;
+	if (index == 3) *pIconBig = Object::Marine_1; // original: 0x4060bc writes m_bigDecor
 
 	// House
 	if (index == 4) PlaceDecor(pIconBig, table_366e8, &m_lastDecorIndexes[3], fwKeys, bMix, TRUE);
@@ -104,10 +104,10 @@ void CDecor::PlaceDecor1(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 8) PlaceDecor(pIconBig, table_36520, &m_lastDecorIndexes[7], fwKeys, bMix, TRUE);
 
 	// Support
-	if (index == 9) PlaceDecor(pIcon, table_36670, &m_lastDecorIndexes[8], fwKeys, bMix, TRUE);
+	if (index == 9) PlaceDecor(pIcon, table_36670, &m_lastDecorIndexes[8], fwKeys, bMix, FALSE); // original: 0x406277 bRand = 0
 
 	// Spider's web
-	if (index == 10) PlaceDecor(pIcon, table_366a0, &m_lastDecorIndexes[9], fwKeys, bMix, TRUE);
+	if (index == 10) PlaceDecor(pIcon, table_366a0, &m_lastDecorIndexes[9], fwKeys, bMix, FALSE); // original: 0x4062c5 bRand = 0
 }
 
 void CDecor::PlaceDecor2(POINT cel, int index, int fwKeys, BOOL bMix)
@@ -231,10 +231,10 @@ void CDecor::PlaceDecor4(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 6) PlaceDecor(pIcon, table_36550, &m_lastDecorIndexes[35], fwKeys, bMix, FALSE);
 
 	// Kid's stuff square
-	if (index == 7) PlaceDecor(pIcon, table_36570, &m_lastDecorIndexes[36], fwKeys, bMix, TRUE);
+	if (index == 7) PlaceDecor(pIcon, table_36570, &m_lastDecorIndexes[37], fwKeys, bMix, TRUE); // original: 0x406ab9 (this+0xd9c8)
 
 	// Special Kid's stuff
-	if (index == 8) PlaceDecor(pIcon, table_365a8, &m_lastDecorIndexes[37], fwKeys, bMix, TRUE);
+	if (index == 8) PlaceDecor(pIcon, table_365a8, &m_lastDecorIndexes[38], fwKeys, bMix, TRUE); // original: 0x406b07 (this+0xd9cc)
 
 	// Invisible block
 	if (index == 9) *pIcon = 0xd6;
@@ -320,13 +320,13 @@ void CDecor::PlaceDecor5(POINT cel, int index, int fwKeys, BOOL bMix)
 	}
 
 	// Lava
-	if (index == 3) PlaceDecor(pIcon, table_decor_lave, &m_lastDecorIndexes[40], fwKeys, bMix, FALSE);
+	if (index == 3) PlaceDecor(pIcon, table_36628, &m_lastDecorIndexes[40], fwKeys, bMix, FALSE); // original: 0x436628
 
 	// Fan
-	if (index == 4) PlaceDecor(pIcon, table_decor_ventillog, &m_lastDecorIndexes[41], fwKeys, bMix, FALSE);
+	if (index == 4) PlaceDecor(pIcon, table_36640, &m_lastDecorIndexes[41], fwKeys, bMix, FALSE); // original: 0x436640
 
 	// Wind
-	if (index == 5) PlaceDecor(pIcon, table_decor_ventg, &m_lastDecorIndexes[42], fwKeys, bMix, FALSE);
+	if (index == 5) PlaceDecor(pIcon, table_36658, &m_lastDecorIndexes[42], fwKeys, bMix, FALSE); // original: 0x436658
 
 	// Slime trap (floor)
 	if (index == 6) *pIcon = Object::SlimeTrapFloor_1;
@@ -335,7 +335,7 @@ void CDecor::PlaceDecor5(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 7) *pIcon = Object::SlimeTrapCeiling_1;
 
 	// Circular saw
-	if (index == 8) PlaceDecor(pIcon, table_decor_scie, &m_lastDecorIndexes[43], fwKeys, bMix, FALSE);
+	if (index == 8) PlaceDecor(pIcon, table_36838, &m_lastDecorIndexes[43], fwKeys, bMix, FALSE); // original: 0x436838
 
 	// Inverter
 	if (index == 9)
@@ -411,135 +411,12 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 
 	nbTable = pTable[0];
 
+	// original: 0x407268
 	rank = m_liftEnd;
-	pMob = &m_moveObject[rank];
-	if (rank == -1)
+	if (rank != -1)
 	{
-		// Slow lift
-		if (index == 0)
-		{
-			MoveObjectDelete(cel);
-			rank = MoveObjectFree();
-			if (rank == -1) return;
-			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
-			pMob->type = TYPE_ASCENSEUR;
-			pMob->stepAdvance = 20;
-			pMob->stepRecede = 20;
-			pMob->timeStopStart = 20;
-			pMob->timeStopEnd = 20;
-			pMob->posStart.x = cel.x * DIMOBJX;
-			pMob->posStart.y = cel.y * DIMOBJY;
-			pMob->posEnd = pMob->posStart;
-			pMob->posCurrent = pMob->posStart;
-			pMob->step = STEP_STOPSTART;
-			pMob->time = 0;
-			pMob->phase = 0;
-			pMob->channel = CHOBJECT;
-			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
-			m_liftEnd = rank;
-		}
-
-		// Normal lift
-		if (index == 1)
-		{
-			MoveObjectDelete(cel);
-			rank = MoveObjectFree();
-			if (rank == -1) return;
-			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
-			pMob->type = TYPE_ASCENSEUR;
-			pMob->stepAdvance = 10;
-			pMob->stepRecede = 10;
-			pMob->timeStopStart = 10;
-			pMob->timeStopEnd = 10;
-			pMob->posStart.x = cel.x * DIMOBJX;
-			pMob->posStart.y = cel.y * DIMOBJY;
-			pMob->posEnd = pMob->posStart;
-			pMob->posCurrent = pMob->posStart;
-			pMob->step = STEP_STOPSTART;
-			pMob->time = 0;
-			pMob->phase = 0;
-			pMob->channel = CHOBJECT;
-			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
-			m_liftEnd = rank;
-		}
-
-		// Fast lift
-		if (index == 2)
-		{
-			MoveObjectDelete(cel);
-			rank = MoveObjectFree();
-			if (rank == -1) return;
-			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
-			pMob->type = TYPE_ASCENSEUR;
-			pMob->stepAdvance = 6;
-			pMob->stepRecede = 6;
-			pMob->timeStopStart = 3;
-			pMob->timeStopEnd = 3;
-			pMob->posStart.x = cel.x * DIMOBJX;
-			pMob->posStart.y = cel.y * DIMOBJY;
-			pMob->posEnd = pMob->posStart;
-			pMob->posCurrent = pMob->posStart;
-			pMob->step = STEP_STOPSTART;
-			pMob->time = 0;
-			pMob->phase = 0;
-			pMob->channel = CHOBJECT;
-			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
-			m_liftEnd = rank;
-		}
-
-		// Fast/Slow lift
-		if (index == 3)
-		{
-			MoveObjectDelete(cel);
-			rank = MoveObjectFree();
-			if (rank == -1) return;
-			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
-			pMob->type = TYPE_ASCENSEUR;
-			pMob->stepAdvance = 5;
-			pMob->stepRecede = 22;
-			pMob->timeStopStart = 2;
-			pMob->timeStopEnd = 2;
-			pMob->posStart.x = cel.x * DIMOBJX;
-			pMob->posStart.y = cel.y * DIMOBJY;
-			pMob->posEnd = pMob->posStart;
-			pMob->posCurrent = pMob->posStart;
-			pMob->step = STEP_STOPSTART;
-			pMob->time = 0;
-			pMob->phase = 0;
-			pMob->channel = CHOBJECT;
-			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
-			m_liftEnd = rank;
-		}
-
-		// Lift with conveyor belt
-		if (index == 4) {}
-
-		// Bulldozer
-		if (index == 5) {}
-
-		// Fish
-		if (index == 6) {}
-
-		// Bird
-		if (index == 7) {}
-
-		// Wasp
-		if (index == 8) {}
-
-		// Slime creature
-		if (index == 9) {}
-
-		// Moving bomb
-		if (index == 10) {}
-
-		// Heliported ennemy
-		if (index == 11) {}
-
-		// Motorized ennemy
-		if (index == 12) {}
-	}
-	else
-	{
+		// second click on a moving object that is being placed
+		pMob = &m_moveObject[rank];
 		if ((pMob->type == TYPE_BLUPIHELICO || pMob->type == TYPE_BLUPITANK) &&
 			pMob->posStart.x == cel.x * DIMOBJX && pMob->posStart.y == cel.y * DIMOBJY)
 		{
@@ -548,20 +425,330 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		}
 		if (pMob->posStart.x == cel.x * DIMOBJX && pMob->posStart.y == cel.y * DIMOBJY)
 		{
+			// same cel again: next icon of the table
 			m_lastDecorIndexes[50]++;
-			if (m_lastDecorIndexes[50] >= *pTable) m_lastDecorIndexes[50] = 0;
+			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
 			return;
 		}
+		// other cel: this is the end position
 		pMob->posEnd.x = cel.x * DIMOBJX;
 		pMob->posEnd.y = cel.y * DIMOBJY;
-		distX = abs(pMob->posEnd.x - pMob->posStart.x);
-		distY = abs(pMob->posEnd.y - pMob->posStart.y);
+		distX = abs(pMob->posStart.x - pMob->posEnd.x);
+		distY = abs(pMob->posStart.y - pMob->posEnd.y);
 		if (distY < distX) distY = distX;
 		distY /= DIMOBJX;
 		pMob->stepAdvance *= distY;
 		pMob->stepRecede *= distY;
 		AscenseurSynchro(rank);
 		m_liftEnd = -1;
+		return;
+	}
+
+	// original: 0x407397
+	// Slow lift
+	if (index == 0)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_ASCENSEUR;
+		pMob->stepAdvance = 20;
+		pMob->stepRecede = 20;
+		pMob->timeStopStart = 20;
+		pMob->timeStopEnd = 20;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
+		m_liftEnd = rank;
+	}
+
+	// Normal lift
+	if (index == 1)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_ASCENSEUR;
+		pMob->stepAdvance = 10;
+		pMob->stepRecede = 10;
+		pMob->timeStopStart = 10;
+		pMob->timeStopEnd = 10;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
+		m_liftEnd = rank;
+	}
+
+	// Fast lift
+	if (index == 2)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_ASCENSEUR;
+		pMob->stepAdvance = 6;
+		pMob->stepRecede = 6;
+		pMob->timeStopStart = 3;
+		pMob->timeStopEnd = 3;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
+		m_liftEnd = rank;
+	}
+
+	// Fast/Slow lift
+	if (index == 3)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_ASCENSEUR;
+		pMob->stepAdvance = 5;
+		pMob->stepRecede = 22;
+		pMob->timeStopStart = 2;
+		pMob->timeStopEnd = 2;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
+		m_liftEnd = rank;
+	}
+
+	// Lift with conveyor belt (clicking an existing one reverses the belt)
+	if (index == 4)
+	{
+		int type = MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		if (type == TYPE_ASCENSEURs) type = TYPE_ASCENSEURsi;
+		if (type == -1) type = TYPE_ASCENSEURs;
+		pMob = &m_moveObject[rank];
+		pMob->type = type;
+		pMob->stepAdvance = 10;
+		pMob->stepRecede = 10;
+		pMob->timeStopStart = 10;
+		pMob->timeStopEnd = 10;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = 0x137;
+		m_liftEnd = rank;
+	}
+
+	// Bulldozer
+	if (index == 5)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_BULLDOZER;
+		pMob->stepAdvance = 30;
+		pMob->stepRecede = 30;
+		pMob->timeStopStart = 20;
+		pMob->timeStopEnd = 20;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x39;
+		m_liftEnd = rank;
+	}
+
+	// Fish
+	if (index == 6)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_POISSON;
+		pMob->stepAdvance = 15;
+		pMob->stepRecede = 15;
+		pMob->timeStopStart = 47;
+		pMob->timeStopEnd = 47;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x4F;
+		m_liftEnd = rank;
+	}
+
+	// Bird
+	if (index == 7)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_OISEAU;
+		pMob->stepAdvance = 8;
+		pMob->stepRecede = 8;
+		pMob->timeStopStart = 8;
+		pMob->timeStopEnd = 8;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x5A;
+		m_liftEnd = rank;
+	}
+
+	// Wasp
+	if (index == 8)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_GUEPE;
+		pMob->stepAdvance = 6;
+		pMob->stepRecede = 6;
+		pMob->timeStopStart = 4;
+		pMob->timeStopEnd = 4;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0xC3;
+		m_liftEnd = rank;
+	}
+
+	// Slime creature
+	if (index == 9)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_CREATURE;
+		pMob->stepAdvance = 20;
+		pMob->stepRecede = 20;
+		pMob->timeStopStart = 200;
+		pMob->timeStopEnd = 200;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0xF4;
+		m_liftEnd = rank;
+	}
+
+	// Moving bomb
+	if (index == 10)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_BOMBEMOVE;
+		pMob->stepAdvance = 10;
+		pMob->stepRecede = 10;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x45;
+		m_liftEnd = rank;
+	}
+
+	// Heliported ennemy
+	if (index == 11)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_BLUPIHELICO;
+		pMob->stepAdvance = 8;
+		pMob->stepRecede = 8;
+		pMob->timeStopStart = 25;
+		pMob->timeStopEnd = 25;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHBLUPI2;
+		pMob->icon = 0x40;
+		m_liftEnd = rank;
+	}
+
+	// Motorized ennemy
+	if (index == 12)
+	{
+		MoveObjectDelete(cel);
+		rank = MoveObjectFree();
+		if (rank == -1) return;
+		pMob = &m_moveObject[rank];
+		pMob->type = TYPE_BLUPITANK;
+		pMob->stepAdvance = 10;
+		pMob->stepRecede = 10;
+		pMob->timeStopStart = 23;
+		pMob->timeStopEnd = 23;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHBLUPI2;
+		pMob->icon = 0xF0;
+		m_liftEnd = rank;
 	}
 
 }
@@ -699,7 +886,7 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->stepRecede = 1;
 		pMob->timeStopStart = 0;
 		pMob->timeStopEnd = 0;
-		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 6); // original: 0x407f40, y + 6
 		pMob->posEnd = pMob->posStart;
 		pMob->posCurrent = pMob->posStart;
 		pMob->step = STEP_STOPSTART;
@@ -721,13 +908,13 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->stepRecede = 1;
 		pMob->timeStopStart = 0;
 		pMob->timeStopEnd = 0;
-		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY); // original: 0x407f40, no offset
 		pMob->posEnd = pMob->posStart;
 		pMob->posCurrent = pMob->posStart;
 		pMob->step = STEP_STOPSTART;
 		pMob->time = 0;
 		pMob->phase = 0;
-		pMob->channel = CHELEMENT;
+		pMob->channel = CHOBJECT; // original: channel 1
 		pMob->icon = 0xEE;
 	}
 
@@ -735,14 +922,13 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 7)
 	{
 		int type;
-		mobId = MoveObjectSearch(cel, -1);
-		if (mobId != -1 && bMix != 0) {
-			if (mobId >= TYPE_BOMBEPERSO4) {
-				m_lastDecorIndexes[60] = 0;
-			}
-			else {
-				m_lastDecorIndexes[60] = m_moveObject[mobId].type - TYPE_BOMBEPERSO1;
-			}
+		// original: 0x407f40, searches at the object position and steps to the next colour
+		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 6), -1);
+		if (mobId != -1 && bMix)
+		{
+			type = m_moveObject[mobId].type + 1;
+			if (type > TYPE_BOMBEPERSO4) type = TYPE_BOMBEPERSO1;
+			m_lastDecorIndexes[60] = type - TYPE_BOMBEPERSO1;
 		}
 		type = m_lastDecorIndexes[60] + TYPE_BOMBEPERSO1;
 		MoveObjectDelete(cel);
@@ -803,57 +989,374 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 	AdaptBorder(cel);
 }
 
+// original: 0x408760
 void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 {
 	m_liftEnd = -1;
 
+	MoveObject* pMob;
+	int mobId;
+	int type;
+	int icon;
+	int i;
+
 	short *pIcon = &m_decor[cel.x][cel.y].icon;
 
 	if (!IsValidCel(cel)) return;
 
-	if (index == 0) {} // Key
-	if (index == 1) {} // Door
-	if (index == 2) {} // Closed while not all chests have been found
-	if (index == 3) {} // Teleporter
-	if (index == 4) {} // Bar to hang from
-	if (index == 5) {} // Spring
-	if (index == 6) {} // Vanishing bloc
-	if (index == 7) {} // Fragile bridge
-	if (index == 8) {} // Wooden case
-	if (index == 9) {} // Secret wooden case
+	// Key (cycles red -> green -> blue)
+	if (index == 0)
+	{
+		type = MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		if (type == TYPE_CLE1) type = TYPE_CLE2;
+		else if (type == TYPE_CLE2) type = TYPE_CLE3;
+		else type = TYPE_CLE1;
+		pMob = &m_moveObject[mobId];
+		pMob->type = type;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x7D;
+	}
+
+	// Door
+	if (index == 1) PlaceDecor(pIcon, table_367d0, &m_lastDecorIndexes[70], fwKeys, bMix, FALSE);
+
+	// Closed while not all chests have been found
+	if (index == 2) PlaceDecor(pIcon, table_367e0, &m_lastDecorIndexes[71], fwKeys, bMix, FALSE);
+
+	// Teleporter
+	if (index == 3) PlaceDecor(pIcon, table_36a48, &m_lastDecorIndexes[72], fwKeys, bMix, FALSE);
+
+	// Bar to hang from
+	if (index == 4) *pIcon = Object::Bar_1;
+
+	// Spring
+	if (index == 5) *pIcon = Object::Spring_3;
+
+	// Vanishing bloc
+	if (index == 6) *pIcon = Object::Vanish_1;
+
+	// Fragile bridge
+	if (index == 7) *pIcon = Object::FragileBridge_1;
+
+	// Wooden case
+	if (index == 8)
+	{
+		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), -1);
+		if (mobId != -1)
+		{
+			icon = m_moveObject[mobId].icon;
+			for (i = 0; i < table_36a08[0]; i++)
+			{
+				if (icon == table_36a08[i + 1]) m_lastDecorIndexes[73] = i;
+			}
+			m_lastDecorIndexes[73]++;
+			if (m_lastDecorIndexes[73] >= table_36a08[0]) m_lastDecorIndexes[73] = 0;
+		}
+		icon = table_36a08[m_lastDecorIndexes[73] + 1];
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_CAISSE;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = icon;
+	}
+
+	// Secret wooden case
+	if (index == 9)
+	{
+		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), -1);
+		if (mobId != -1)
+		{
+			icon = m_moveObject[mobId].icon;
+			for (i = 0; i < table_36a18[0]; i++)
+			{
+				if (icon == table_36a18[i + 1]) m_lastDecorIndexes[73] = i;
+			}
+			m_lastDecorIndexes[73]++;
+			if (m_lastDecorIndexes[73] >= table_36a18[0]) m_lastDecorIndexes[73] = 0;
+		}
+		icon = table_36a18[m_lastDecorIndexes[73] + 1];
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_CAISSE;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX, cel.y * DIMOBJY);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHOBJECT;
+		pMob->icon = icon;
+	}
+
+	AdaptBorder(cel);
 }
 
+// original: 0x408c90
 void CDecor::PlaceDecor9(POINT cel, int index, int fwKeys, BOOL bMix)
 {
 	m_liftEnd = -1;
 
-	short *pIcon = &m_decor[cel.x][cel.y].icon;
+	MoveObject* pMob;
+	int mobId;
 
 	if (!IsValidCel(cel)) return;
 
-	if (index == 0) {} // Hovercraft
-	if (index == 1) {} // Helicopter
-	if (index == 2) {} // Skateboard
-	if (index == 3) {} // Jeep
-	if (index == 4) {} // Glue tank
+	// Hovercraft
+	if (index == 0)
+	{
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_OVER;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0xD0;
+	}
+
+	// Helicopter
+	if (index == 1)
+	{
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_HELICO;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x44;
+	}
+
+	// Skateboard
+	if (index == 2)
+	{
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_SKATE;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 5);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x81;
+	}
+
+	// Jeep
+	if (index == 3)
+	{
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_JEEP;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x59;
+	}
+
+	// Glue tank
+	if (index == 4)
+	{
+		MoveObjectDelete(cel);
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_TANK;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 6);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0xA7;
+	}
+
+	AdaptBorder(cel);
 }
 
+// original: 0x4090f0
 void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 {
 	m_liftEnd = -1;
 
+	MoveObject* pMob;
+	int mobId;
+	int i;
+
 	short *pIcon = &m_decor[cel.x][cel.y].icon;
 
 	if (!IsValidCel(cel)) return;
 
-	if (index == 0) {} // Goal
-	if (index == 1) {} // Yellow Blupi
-	if (index == 2) {} // Orange Blupi
-	if (index == 3) {} // Blue Blupi
-	if (index == 4) {} // Green Blupi
-	if (index == 5) {} // Door
-	if (index == 6) {} // Level start
-	if (index == 7) {} // Key
+	// Goal (only one goal or gold key per mission)
+	if (index == 0)
+	{
+		MoveObjectDelete(cel);
+		for (i = 0; i < MAXMOVEOBJECT; i++)
+		{
+			if (m_moveObject[i].type == TYPE_GOAL ||
+				m_moveObject[i].type == TYPE_CLE)
+			{
+				m_moveObject[i].type = 0;
+			}
+		}
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_GOAL;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x1D;
+	}
+
+	// Yellow, orange, blue and green Blupi (start positions)
+	if (index >= 1 && index <= 4)
+	{
+		int team;
+		POINT pos;
+
+		if (!bMix) return;
+
+		team = index - 1;
+		if ((fwKeys & MK_CONTROL) || !m_bBuildOfficialMissions) team = 0;
+
+		pos = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 6);
+		if (pos.x == m_blupiStartPos[team].x && pos.y == m_blupiStartPos[team].y)
+		{
+			// same cel again: turn Blupi around
+			if (m_blupiStartDir[team] == DIR_LEFT) m_blupiStartDir[team] = DIR_RIGHT;
+			else m_blupiStartDir[team] = DIR_LEFT;
+		}
+		else
+		{
+			m_blupiStartPos[team] = pos;
+		}
+
+		if ((fwKeys & MK_CONTROL) || !m_bBuildOfficialMissions)
+		{
+			for (i = 1; i < MAXTEAM; i++)
+			{
+				m_blupiStartPos[i] = m_blupiStartPos[0];
+				m_blupiStartDir[i] = m_blupiStartDir[0];
+			}
+		}
+	}
+
+	// Door
+	if (index == 5) PlaceDecor(pIcon, table_367c0, &m_lastDecorIndexes[90], fwKeys, bMix, FALSE);
+
+	// Level start
+	if (index == 6) PlaceDecor(pIcon, table_36760, &m_lastDecorIndexes[91], fwKeys, bMix, FALSE);
+
+	// Key
+	if (index == 7)
+	{
+		MoveObjectDelete(cel);
+		for (i = 0; i < MAXMOVEOBJECT; i++)
+		{
+			if (m_moveObject[i].type == TYPE_GOAL ||
+				m_moveObject[i].type == TYPE_CLE)
+			{
+				m_moveObject[i].type = 0;
+			}
+		}
+		mobId = MoveObjectFree();
+		if (mobId == -1) return;
+		pMob = &m_moveObject[mobId];
+		pMob->type = TYPE_CLE;
+		pMob->stepAdvance = 1;
+		pMob->stepRecede = 1;
+		pMob->timeStopStart = 0;
+		pMob->timeStopEnd = 0;
+		pMob->posStart = POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 4);
+		pMob->posEnd = pMob->posStart;
+		pMob->posCurrent = pMob->posStart;
+		pMob->step = STEP_STOPSTART;
+		pMob->time = 0;
+		pMob->phase = 0;
+		pMob->channel = CHELEMENT;
+		pMob->icon = 0x7D;
+	}
+
+	AdaptBorder(cel);
 }
 
 char* CDecor::GetMissionTitle()
