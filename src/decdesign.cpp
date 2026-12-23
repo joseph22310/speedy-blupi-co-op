@@ -8,10 +8,10 @@
 
 POINT CDecor::ScreenPosToCelPos(POINT pos)
 {
-	if (pos.x >= 0 && pos.x < LXIMAGE && pos.y >= 0 && pos.y < LYIMAGE) {
+	if (pos.x >= 0 && pos.x < g_viewDim.x && pos.y >= 0 && pos.y < g_viewDim.y) {
 		return POINT(
-			(m_posDecor.x + m_dimCelHili.x * -32 + 32 + pos.x) / DIMOBJX,
-			(m_posDecor.y + m_dimCelHili.y * -32 + 32 + pos.y) / DIMOBJY
+			(GetPosView().x + m_dimCelHili.x * -32 + 32 + pos.x) / DIMOBJX,
+			(GetPosView().y + m_dimCelHili.y * -32 + 32 + pos.y) / DIMOBJY
 		);
 	}
 	else return POINT( -1, -1 );

@@ -378,31 +378,95 @@ void CDecor::MoveStep()
 	{
 		if (m_keyPress & KEY_RIGHT)
 		{
-			m_posDecor.x += 50;
-			int limit = (m_dimDecor.x != 0) ? (MAXCELX * DIMOBJX - LXIMAGE) : 0;
-			if (m_posDecor.x > limit) m_posDecor.x = limit;
+			ScrollView(50, 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_LEFT)
 		{
-			m_posDecor.x -= 50;
-			if (m_posDecor.x < 0) m_posDecor.x = 0;
+			ScrollView(-50, 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_DOWN)
 		{
-			m_posDecor.y += 50;
-			int limit = (m_dimDecor.y > 0) ? (MAXCELY * DIMOBJY - LYIMAGE) : 0;
-			if (m_posDecor.y > limit) m_posDecor.y = limit;
+			ScrollView(0, 50);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_UP)
 		{
-			m_posDecor.y -= 50;
-			if (m_posDecor.y < 0) m_posDecor.y = 0;
+			ScrollView(0, -50);
 			m_posCelHili.x = -1;
 		}
 	}
+}
+
+// Not in the original: what is shown on the screen is kept apart from the rules of the game.
+// m_posDecor always is the camera of the original 640x480 screen: the time that an object needs
+// to fly to its counter depends on it. The part of the level that is drawn has the size
+// g_viewDim and is around the same point. With the original size, it is exactly m_posDecor.
+
+POINT	g_viewDim = { LXIMAGE, LYIMAGE };
+
+static int ViewLimit(int pos, int dimDecor, int dimWorld, int dimView)
+{
+	if (pos > dimWorld - dimView) pos = dimWorld - dimView;
+	if (pos < 0 || dimDecor == 0) pos = 0;
+	return pos;
+}
+
+// Returns the position in the level of the upper left corner of the view.
+
+POINT CDecor::GetPosView()
+{
+	POINT pos = m_posDecor;
+
+	if (g_viewDim.x != LXIMAGE)
+	{
+		pos.x = ViewLimit(pos.x + LXIMAGE / 2 - g_viewDim.x / 2, m_dimDecor.x, MAXCELX * DIMOBJX, g_viewDim.x);
+	}
+	if (g_viewDim.y != LYIMAGE)
+	{
+		pos.y = ViewLimit(pos.y + LYIMAGE / 2 - g_viewDim.y / 2, m_dimDecor.y, MAXCELY * DIMOBJY, g_viewDim.y);
+	}
+	return pos;
+}
+
+// Moves the view in the editor.
+
+void CDecor::ScrollView(int x, int y)
+{
+	POINT pos = GetPosView();
+	int limitX = (m_dimDecor.x != 0) ? (MAXCELX * DIMOBJX - g_viewDim.x) : 0;
+	int limitY = (m_dimDecor.y > 0) ? (MAXCELY * DIMOBJY - g_viewDim.y) : 0;
+
+	pos.x += x;
+	pos.y += y;
+	if (x > 0 && pos.x > limitX) pos.x = limitX;
+	if (x < 0 && pos.x < 0) pos.x = 0;
+	if (y > 0 && pos.y > limitY) pos.y = limitY;
+	if (y < 0 && pos.y < 0) pos.y = 0;
+
+	// Keeps the camera of the original screen around the same point.
+	if (x != 0 && g_viewDim.x != LXIMAGE)
+	{
+		pos.x = ViewLimit(pos.x + g_viewDim.x / 2 - LXIMAGE / 2, m_dimDecor.x, MAXCELX * DIMOBJX, LXIMAGE);
+	}
+	if (y != 0 && g_viewDim.y != LYIMAGE)
+	{
+		pos.y = ViewLimit(pos.y + g_viewDim.y / 2 - LYIMAGE / 2, m_dimDecor.y, MAXCELY * DIMOBJY, LYIMAGE);
+	}
+	if (x != 0) m_posDecor.x = pos.x;
+	if (y != 0) m_posDecor.y = pos.y;
+}
+
+// Converts a position in the level for the sounds. They are placed on a screen of
+// LXIMAGE x LYIMAGE, whatever the size of the view.
+
+POINT CDecor::GetPosSound(POINT pos)
+{
+	pos = pos - GetPosView();
+	if (g_viewDim.x != LXIMAGE) pos.x = pos.x * LXIMAGE / g_viewDim.x;
+	if (g_viewDim.y != LYIMAGE) pos.y = pos.y * LYIMAGE / g_viewDim.y;
+	return pos;
 }
 
 int CDecor::GetIconPerso()
@@ -429,11 +493,11 @@ void CDecor::Build(RECT rect)
 	POINT posDecor = DecorNextAction();
 	POINT pos = { posDecor.x * 2 / 3 % DIMDECORX, posDecor.y * 2 / 3 % DIMDECORY };
 
-	for (i = 0; i < ((DIMDECORX - DIMDECORX / LXIMAGE * LXIMAGE) ? 2 : 1) + LXIMAGE / DIMDECORX; i++)
+	for (i = 0; i < (g_viewDim.x - 1) / DIMDECORX + 2; i++)
 	{
 		tinyPoint.y = 0;
 		rect.top = pos.y;
-		for (j = 0; j < ((DIMDECORY - DIMDECORY / LYIMAGE * LYIMAGE) ? 2 : 1) + LYIMAGE / DIMDECORY; j++)
+		for (j = 0; j < (g_viewDim.y - 1) / DIMDECORY + 2; j++)
 		{
 			rect.left = i ? 0 : pos.x;
 			rect.right = DIMDECORX;
@@ -447,9 +511,9 @@ void CDecor::Build(RECT rect)
 	}
 
 	tinyPoint.x = -posDecor.x % DIMOBJX - DIMOBJX;
-	for (i = posDecor.x / DIMOBJX - 1; i < posDecor.x / DIMOBJX + LXIMAGE / DIMOBJX + 3; i++) {
+	for (i = posDecor.x / DIMOBJX - 1; i < posDecor.x / DIMOBJX + g_viewDim.x / DIMOBJX + 3; i++) {
 		tinyPoint.y = -posDecor.y % DIMOBJY + 2 - DIMOBJY;
-		for (j = posDecor.y / DIMOBJY - 1; j < posDecor.y / DIMOBJY + LYIMAGE / DIMOBJY + 2; j++)
+		for (j = posDecor.y / DIMOBJY - 1; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
 			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY)
 			{
@@ -480,10 +544,10 @@ void CDecor::Build(RECT rect)
 	}
 
 	tinyPoint.x = -posDecor.x % DIMOBJX;
-	for (i = posDecor.x / DIMOBJX; i < posDecor.x / DIMOBJX + LXIMAGE / DIMOBJX + 2; i++)
+	for (i = posDecor.x / DIMOBJX; i < posDecor.x / DIMOBJX + g_viewDim.x / DIMOBJX + 2; i++)
 	{
 		tinyPoint.y = -posDecor.y % DIMOBJY;
-		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + LYIMAGE / DIMOBJY + 2; j++)
+		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
 			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY && m_decor[i][j].icon != -1)
 			{
@@ -606,7 +670,7 @@ void CDecor::Build(RECT rect)
 
 	for (i = MAXMOVEOBJECT - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
 	{
-		if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + LXIMAGE && m_moveObject[i].posCurrent.y <= posDecor.y + LYIMAGE && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48)
+		if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48)
 		{
 			tinyPoint.x = m_moveObject[i].posCurrent.x - posDecor.x;
 			tinyPoint.y = m_moveObject[i].posCurrent.y - posDecor.y;
@@ -630,10 +694,10 @@ void CDecor::Build(RECT rect)
 		}
 	}
 	tinyPoint.x = -posDecor.x % 64;
-	for (i = posDecor.x / 64; i < posDecor.x / 64 + LXIMAGE / 64 + 2; i++)
+	for (i = posDecor.x / 64; i < posDecor.x / 64 + g_viewDim.x / 64 + 2; i++)
 	{
 		tinyPoint.y = 0 - posDecor.y % 64;
-		for (j = posDecor.y / 64; j < posDecor.y / 64 + LYIMAGE / 64 + 2; j++)
+		for (j = posDecor.y / 64; j < posDecor.y / 64 + g_viewDim.y / 64 + 2; j++)
 		{
 			if (i >= 0 && i < 100 && j >= 0 && j < 100 && m_decor[i][j].icon != -1)
 			{
@@ -715,8 +779,8 @@ void CDecor::Build(RECT rect)
 			m_moveObject[num3].type == TYPE_ASCENSEURsi) &&
 			m_moveObject[num3].posCurrent.x >= posDecor.x - DIMOBJX &&
 			m_moveObject[num3].posCurrent.y >= posDecor.y - DIMOBJY &&
-			m_moveObject[num3].posCurrent.x <= posDecor.x + LXIMAGE &&
-			m_moveObject[num3].posCurrent.y <= posDecor.y + LYIMAGE)
+			m_moveObject[num3].posCurrent.x <= posDecor.x + g_viewDim.x &&
+			m_moveObject[num3].posCurrent.y <= posDecor.y + g_viewDim.y)
 		{
 			tinyPoint.x = 0 + m_moveObject[num3].posCurrent.x - posDecor.x;
 			tinyPoint.y = 0 + m_moveObject[num3].posCurrent.y - posDecor.y;
@@ -738,25 +802,25 @@ void CDecor::Build(RECT rect)
 		{
 			if (m_moveObject[num3].posEnd.x >= posDecor.x - DIMOBJX &&
 				m_moveObject[num3].posEnd.y >= posDecor.y - DIMOBJY &&
-				m_moveObject[num3].posEnd.x <= posDecor.x + LXIMAGE &&
-				m_moveObject[num3].posEnd.y <= posDecor.y + LYIMAGE)
+				m_moveObject[num3].posEnd.x <= posDecor.x + g_viewDim.x &&
+				m_moveObject[num3].posEnd.y <= posDecor.y + g_viewDim.y)
 			{
 				m_pPixmap->QuickIcon(CHOBJECT, 31, m_moveObject[num3].posEnd - posDecor);
 			}
 			if (m_moveObject[num3].posStart.x >= posDecor.x - DIMOBJX &&
 				m_moveObject[num3].posStart.y >= posDecor.y - DIMOBJY &&
-				m_moveObject[num3].posStart.x <= posDecor.x + LXIMAGE &&
-				m_moveObject[num3].posStart.y <= posDecor.y + LYIMAGE)
+				m_moveObject[num3].posStart.x <= posDecor.x + g_viewDim.x &&
+				m_moveObject[num3].posStart.y <= posDecor.y + g_viewDim.y)
 			{
 				m_pPixmap->QuickIcon(CHOBJECT, 30, m_moveObject[num3].posStart - posDecor);
 			}
 		}
 	}
 	tinyPoint.x = 0 - posDecor.x % DIMOBJX;
-	for (i = posDecor.x / DIMOBJX; i < posDecor.x / DIMOBJX + LXIMAGE / DIMOBJX + 2; i++)
+	for (i = posDecor.x / DIMOBJX; i < posDecor.x / DIMOBJX + g_viewDim.x / DIMOBJX + 2; i++)
 	{
 		tinyPoint.y = 0 - posDecor.y % DIMOBJY;
-		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + LYIMAGE / DIMOBJY + 2; j++)
+		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
 			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY && m_decor[i][j].icon != -1)
 			{
@@ -866,8 +930,8 @@ void CDecor::Build(RECT rect)
 		if (m_moveObject[i].type != 0 &&
 			m_moveObject[i].posCurrent.x >= posDecor.x - DIMOBJX &&
 			m_moveObject[i].posCurrent.y >= posDecor.y - DIMOBJY &&
-			m_moveObject[i].posCurrent.x <= posDecor.x + LXIMAGE &&
-			m_moveObject[i].posCurrent.y <= posDecor.y + LYIMAGE &&
+			m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x &&
+			m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y &&
 			((m_moveObject[i].type >= TYPE_EXPLO1 && m_moveObject[i].type <= TYPE_EXPLO4) || // original: 0x403fa0, types 8..11
 			(m_moveObject[i].type >= TYPE_EXPLO5 && m_moveObject[i].type <= TYPE_EXPLO10) ||
 			(m_moveObject[i].type >= TYPE_SPLOUTCH1 && m_moveObject[i].type <= TYPE_SPLOUTCH3) ||
@@ -877,7 +941,7 @@ void CDecor::Build(RECT rect)
 			m_pPixmap->QuickIcon(m_moveObject[i].channel, m_moveObject[i].icon, tinyPoint);
 		}
 #ifdef _DEBUG // object index and type labels, debug builds only
-		if (m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + LXIMAGE && m_moveObject[i].posCurrent.y <= posDecor.y + LYIMAGE)
+		if (m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y)
 		{
 			char str[50];
 			sprintf(str, "[%d]: %d", i, m_moveObject[i].type);
@@ -1000,8 +1064,8 @@ void CDecor::DrawInfo()
 	{
 		if (m_posCelHili.x != -1)
 		{
-			pos.x = POSDRAWX + m_posCelHili.x * DIMOBJX - m_posDecor.x;
-			pos.y = POSDRAWY + m_posCelHili.y * DIMOBJY - m_posDecor.y;
+			pos.x = POSDRAWX + m_posCelHili.x * DIMOBJX - GetPosView().x;
+			pos.y = POSDRAWY + m_posCelHili.y * DIMOBJY - GetPosView().y;
 			icon = 0;
 			if (m_liftEnd != -1) icon = 31;
 
@@ -1033,9 +1097,9 @@ POINT CDecor::DecorNextAction()
 	int num = 0;
 	if (m_decorAction == 0 || m_bPause)
 	{
-		return m_posDecor;
+		return GetPosView();
 	}
-	POINT posDecor = m_posDecor;
+	POINT posDecor = GetPosView();
 	while (table_decor_action[num] != 0)
 	{
 		if (m_decorAction == table_decor_action[num])
@@ -1051,7 +1115,7 @@ POINT CDecor::DecorNextAction()
 				}
 				else
 				{
-					num2 = DIMOBJX * MAXCELX - LXIMAGE;
+					num2 = DIMOBJX * MAXCELX - g_viewDim.x;
 				}
 				if (posDecor.x < 0)
 				{
@@ -1067,7 +1131,7 @@ POINT CDecor::DecorNextAction()
 				}
 				else
 				{
-					num2 = DIMOBJY * MAXCELY - LYIMAGE;
+					num2 = DIMOBJY * MAXCELY - g_viewDim.y;
 				}
 				if (posDecor.y < 0)
 				{
@@ -1126,7 +1190,7 @@ void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
 	if (!bLocal) NetPlaySound(sound, pos);
 
-	m_pSound->PlayImage(sound, pos - m_posDecor, -1, bLocal); // original: 0x405b64, a local sound is played in a loop
+	m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
 
 	if (sound == SOUND_HELICOHIGH) m_bHelicoMarch = TRUE;
 	if (sound == SOUND_HELICOLOW) m_bHelicoStop = TRUE;
@@ -1161,7 +1225,7 @@ void CDecor::StopSound(int sound)
 
 void CDecor::AdaptMotorVehicleSound(POINT pos)
 {
-	POINT blupiPos = POINT(pos.x - m_posDecor.x, pos.y - m_posDecor.y);
+	POINT blupiPos = GetPosSound(pos);
 
 	// original: 0x405c00, only volume and pan are adapted, the sounds are not restarted
 	if (m_bHelicoMarch) m_pSound->PosImage(SOUND_HELICOHIGH, blupiPos);
@@ -1830,6 +1894,7 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	UINT oldPhase = m_phase;
 	POINT oldScrollPoint = m_scrollPoint;
 	BOOL bOldMulti = m_bMulti;
+	POINT oldViewDim = g_viewDim;
 	int oldBlupiChannel = m_blupiChannel;
 	int oldTeam = m_team;
 	m_blupiChannel = CHBLUPI;
@@ -1893,8 +1958,10 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	if (m_posDecor.y > limit) m_posDecor.y = limit;
 
 	m_scrollPoint = m_posDecor;
+	g_viewDim = POINT(LXIMAGE, LYIMAGE); // the small picture always shows the same part of the level
 	Build(RECT(0, 0, LXIMAGE, LYIMAGE));
 	m_pPixmap->DrawMap(CHMAP, RECT(0, 0, 522, 400), RECT(0, 0, 206, 158));
+	g_viewDim = oldViewDim;
 	m_posDecor = oldPosDecor;
 	m_scrollPoint = oldScrollPoint;
 	m_phase = oldPhase;

@@ -361,13 +361,13 @@ void SetDecor()
 
 	phase = g_pEvent->GetPhase();
 
-	rect = RECT( 0, 0, LXIMAGE, LYIMAGE );
-
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD)
 	{
+		rect = RECT( 0, 0, g_viewDim.x, g_viewDim.y );
 		g_pDecor->Build(rect);
 	}
 	else {
+		rect = RECT( 0, 0, LXIMAGE, LYIMAGE );
 		g_pPixmap->DrawImage(-1, 0, rect, 1);
 	}
 

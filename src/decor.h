@@ -258,6 +258,9 @@ typedef struct
 }
 DescGameFile;
 
+// Size of the part of the level that is drawn (LXIMAGE x LYIMAGE in the original).
+extern POINT g_viewDim;
+
 class CDecor
 {
 public:
@@ -385,6 +388,9 @@ public:
 	void	BlupiStep();
 	void	BlupiDead(int action, int action2);
 	POINT	GetPosDecor(POINT pos);
+	POINT	GetPosView();
+	void	ScrollView(int x, int y);
+	POINT	GetPosSound(POINT pos);
 	void	BlupiAddFifo(POINT pos);
 	BOOL	DecorDetect(RECT rect, BOOL bCaisse=TRUE);
 	void	GetBlupiInfo(BOOL *pbHelico, BOOL *pbJeep, BOOL *pbSkate,

@@ -203,7 +203,7 @@ void CDecor::TreatNetData()
 				if (pMsg->type == PK_MODIFDECOR)
 					ModifDecor(POINT(pMsg->posX, pMsg->posY), pMsg->decorIcon, FALSE);
 				if (pMsg->type == PK_PLAYSOUND)
-					m_pSound->PlayImage(pMsg->soundChannel, POINT(pMsg->posX, pMsg->posY) - m_posDecor, -1);
+					m_pSound->PlayImage(pMsg->soundChannel, GetPosSound(POINT(pMsg->posX, pMsg->posY)), -1);
 				if (pMsg->type == PK_STOPSOUND)
 					m_pSound->StopSound(pMsg->soundChannel);
 				if (pMsg->type == PK_ASCENSEURSTART)
