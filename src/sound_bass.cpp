@@ -317,6 +317,127 @@ static BOOL GetMusicNameMCI(char *pName)
 	return TRUE;
 }
 
+// In three of the music files (000, 006 and 009) one track ends about three minutes after all the
+// others, and its last note is never stopped. Windows starts 009 again as soon as it is over, but BASS
+// waited, and that note went on alone. After the two others, Windows is silent for the three minutes.
+
+static BYTE*	g_pMusic = NULL;	// the music that is played, BASS reads it from here
+
+static DWORD MidiNumber(const BYTE *pData, DWORD &pos, DWORD end)
+{
+	DWORD	value = 0;
+
+	while (pos < end)
+	{
+		value = (value << 7) | (pData[pos] & 0x7F);
+		if ((pData[pos++] & 0x80) == 0)  break;
+	}
+	return value;
+}
+
+// Moves the end of the longest track to the end of the music. Nothing changes if
+// something is still played there, or if the file is not as expected.
+
+static void FixMusicEnd(BYTE *pData, DWORD size)
+{
+	DWORD	pos, end, start, time, last, delta;
+	DWORD	length = 0;			// end of the music without the longest track
+	DWORD	longest = 0;		// end of the longest track
+	DWORD	longestLast = 0;	// its last event
+	DWORD	longestPos = 0;		// where the time between both is in the file
+	DWORD	nb = 0;
+	BYTE	status, type;
+
+	if (size < 14 || memcmp(pData, "MThd", 4) != 0)  return;
+
+	for (pos = 14; pos + 8 <= size && memcmp(pData + pos, "MTrk", 4) == 0; pos = end)
+	{
+		end = ((DWORD)pData[pos + 4] << 24) | (pData[pos + 5] << 16) | (pData[pos + 6] << 8) | pData[pos + 7];
+		if (end > size - pos - 8)  return;
+		end += pos + 8;
+		pos += 8;
+
+		for (time = last = 0, status = 0; ; last = time)
+		{
+			start = pos;
+			time += MidiNumber(pData, pos, end);
+			if (pos + 2 > end)  return;
+			if (pData[pos] & 0x80)  status = pData[pos++];
+
+			if (status == 0xFF)
+			{
+				type = pData[pos++];
+				if (type == 0x2F)  break;	// end of the track
+				delta = MidiNumber(pData, pos, end);
+			}
+			else if (status == 0xF0 || status == 0xF7)
+			{
+				delta = MidiNumber(pData, pos, end);
+			}
+			else
+			{
+				if (status < 0x80)  return;
+				delta = (status >= 0xC0 && status < 0xE0) ? 1 : 2;
+			}
+			if (delta > end - pos)  return;
+			pos += delta;
+		}
+
+		if (last > length)  length = last;
+		if (time > longest)
+		{
+			if (longest > length)  length = longest;
+			longest = time;
+			longestLast = last;
+			longestPos = start;
+		}
+		else if (time > length)
+		{
+			length = time;
+		}
+		nb++;
+	}
+	if (nb < 2 || longest <= length)  return;
+
+	// Writes the shorter time with as many bytes as before.
+	delta = length - longestLast;
+	for (pos = longestPos; pData[pos] & 0x80; pos++);
+	pData[pos] = (BYTE)(delta & 0x7F);
+	while (pos > longestPos)
+	{
+		delta >>= 7;
+		pData[--pos] = (BYTE)(0x80 | (delta & 0x7F));
+	}
+}
+
+// Opens a music, without starting it.
+
+static HSTREAM OpenMusic(const char *pFilename)
+{
+	DWORD	flags = BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP;
+	FILE*	file;
+	long	size;
+
+	free(g_pMusic);
+	g_pMusic = NULL;
+
+	file = fopen(pFilename, "rb");
+	if (file == NULL)  return 0;
+	fseek(file, 0, SEEK_END);
+	size = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	if (size > 0 && (g_pMusic = (BYTE*)malloc(size)) != NULL && fread(g_pMusic, 1, size, file) != (size_t)size)
+	{
+		free(g_pMusic);
+		g_pMusic = NULL;
+	}
+	fclose(file);
+	if (g_pMusic == NULL)  return 0;
+
+	FixMusicEnd(g_pMusic, size);
+	return BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
+}
+
 // The soundfont "GM.DLS.sf2" has the instruments of Windows, but it lost the links between the drums
 // which silence each other: with Windows, a closed hi-hat stops an open one. Without the links the
 // open hi-hats ring much too long. These are the links of the drum kits in Windows' own DRIVERS\GM.DLS.
@@ -894,7 +1015,7 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 		sprintf(buf, "sound\\music%.3d.blp", music - 1);
 		strcat(string, buf);
 
-		m_hBassStream = BASS_MIDI_StreamCreateFile(FALSE, string, 0, 0, BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP, 0);
+		m_hBassStream = OpenMusic(string);
 		BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_MIDI_REVERB, 0);
 	}
 

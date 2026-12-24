@@ -123,6 +123,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - Leaving or losing the last level (199) leads back to the first one, and the golden doors stay open. The original
   asks for the CD, because it looks for a level 190 that does not exist, and it closes the golden doors of the worlds
   10 to 12 when the level is lost.
+- Every piece of music starts again as soon as it is over. In the original, two of them (`MUSIC000` and `MUSIC006`)
+  are followed by three minutes of silence, because of a mistake in the files.
 - The game CD is not needed, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
 - The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
