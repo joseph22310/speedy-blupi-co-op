@@ -544,18 +544,8 @@ BOOL CDecor::IsVentillo(POINT pos)
 
 void CDecor::ModifDecor(POINT pos, int icon, BOOL bMulti)
 {
-	NetMessage message;
 	m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon = icon;
-	ShareBlock(pos.x / DIMOBJX, pos.y / DIMOBJY, icon); // not in the original
-	if (bMulti)
-	{
-		message.type = PK_MODIFDECOR;
-		message.data1 = 0; // original: 0x4154dc
-		message.posX = pos.x;
-		message.posY = pos.y;
-		message.decorIcon = icon;
-		NetMessagePush(&message);
-	}
+	ShareBlock(pos.x / DIMOBJX, pos.y / DIMOBJY, icon); // original: PK_MODIFDECOR for the others in a battle, if bMulti
 }
 
 BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)

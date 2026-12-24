@@ -472,7 +472,7 @@ static Phase table[] =
 			{
 				WM_PHASE_DP_REFRESH,
 				0,{ 1, 72 },
-				260, 389,
+				288, 389, // original: 260, 389
 				{ 1, 249 }
 			},
 			{
@@ -486,6 +486,12 @@ static Phase table[] =
 				0,{ 1, 46 },
 				204, 389,
 				{ 1, TX_BUTTON_ADDRESS }
+			},
+			{
+				WM_PHASE_PORT,			// not in the original
+				0,{ 1, IC_BT_SETUP },
+				246, 389,
+				{ 1, TX_BUTTON_PORT }
 			},
 			{ 0 }
 		},
@@ -594,6 +600,18 @@ static Phase table[] =
 				0,{ 1, 36 },
 				508, 330,
 				{ 1, 175 }
+			},
+			{
+				WM_BUTTON19,			// not in the original, like the next one
+				0,{ 1, IC_BT_MULTI },
+				404, 296,
+				{ 1, TX_BUTTON_NETOFF }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 1, IC_BT_WRITE },
+				404, 337,
+				{ 1, TX_BUTTON_COPYCODE }
 			},
 			{ 0 }
 		},
@@ -2324,22 +2342,10 @@ static Phase table[] =
 				{ 1, TX_CHEATTIP_0 }
 			},
 			{
-				WM_BUTTON20,
-				0,{ 1, IC_BT_JOIN },
-				484, 257,
-				{ 1, TX_CHEATTIP_19 }
-			},
-			{
 				WM_BUTTON21,
 				0,{ 1, IC_BT_SEND },
-				484, 297,
+				484, 257,
 				{ 1, TX_CHEATTIP_20 }
-			},
-			{
-				WM_BUTTON22,
-				0,{ 1, IC_BT_MULTI },
-				484, 337,
-				{ 1, TX_CHEATTIP_21 }
 			},
 			{
 				WM_PHASE_PLAY,
@@ -2358,6 +2364,27 @@ static Phase table[] =
 		{
 			{
 				WM_PHASE_DOADDRESS,
+				0,{ 1, 18 },
+				222, 326,
+				{ 1, 174 }
+			},
+			{
+				WM_PHASE_CANCELADDRESS,
+				0,{ 1, 36 },
+				378, 326,
+				{ 1, 175 }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_PORT, // not in the original
+		"create.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_PHASE_DOPORT,
 				0,{ 1, 18 },
 				222, 326,
 				{ 1, 174 }
@@ -2874,11 +2901,6 @@ void CEvent::ReadInput()
 	UINT joyID;
 
 
-	if (m_bMulti)
-	{
-		m_pDecor->TreatNetData();
-	}
-	
 	// not in the original: a level with others also goes on while the player is in a menu or in another window
 	if (m_joyIndex == NULL || m_bDemoPlay || (CoopIsPlaying() && (m_phase != WM_PHASE_PLAY || GetForegroundWindow() != m_hWnd)))
 	{
@@ -2978,10 +3000,8 @@ void CEvent::ReadInput()
 	}
 }
 
-void CEvent::ChangePause(BOOL bPause, BOOL bMulti)
+void CEvent::ChangePause(BOOL bPause)
 {
-	char data[3];
-
 	m_pDecor->ChangePause(bPause);
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
 	{
@@ -2989,124 +3009,6 @@ void CEvent::ChangePause(BOOL bPause, BOOL bMulti)
 			m_pSound->SuspendMusic();
 		else
 			m_pSound->RestartMusic();
-	}
-	if (m_bMulti && bMulti)
-	{
-		data[2] = bPause;
-		data[0] = 3;
-		data[1] = PK_PAUSE;
-		m_pNetwork->Send(&data, 3, DPSEND_GUARANTEED);
-	}
-}
-
-void CEvent::NetSendLobby()
-{
-	char data[132];
-
-	*(short*)&data[2] = m_multi;
-	data[0] = 132;
-	data[1] = MESS_LOBBY;
-	memcpy(&data[4], m_pNetwork->m_players, sizeof(m_pNetwork->m_players));
-	m_pNetwork->Send(data, 132, DPSEND_GUARANTEED);
-}
-
-int	CEvent::NetSearchPlayer(DPID dpid)
-{
-	for (int i = 0; i < MAXNETPLAYER; i++)
-	{
-		if (m_pNetwork->m_players[i].bIsPresent && m_pNetwork->m_players[i].dpid == dpid) // original: 0x41d590
-			return i;
-	}
-	return -1;
-}
-
-// Not in the original.
-
-int CEvent::NetCountPlayers()
-{
-	int nb = 0;
-
-	for (int i = 0; i < MAXNETPLAYER; i++)
-	{
-		if (m_pNetwork->m_players[i].bIsPresent) nb++;
-	}
-	return nb;
-}
-
-void CEvent::NetStartPlay()
-{
-	char data[2];
-	char str[52];
-
-	OutputNetDebug("CEvent::NetStartPlay\r\n");  // original: 0x482758
-
-	if (m_pNetwork->IsHost())
-	{
-		data[0] = 2;
-		data[1] = MESS_START;
-		m_pNetwork->Send(data, 2, DPSEND_GUARANTEED);
-		OutputNetDebug("Sending MESS_START\r\n");  // original: 0x482740
-	}
-	m_pDecor->SetTeam(0);
-
-	int i = 0;
-	while (!(m_pNetwork->m_players[i].bIsPresent && m_pNetwork->m_players[i].dpid == m_pNetwork->m_dpid))
-	{
-		i++;
-		if (i >= MAXNETPLAYER) goto noMatch;
-	}
-	m_pDecor->SetTeam(m_pNetwork->m_players[i].team);
-	sprintf(str, "color=%d\r\n", m_pNetwork->m_players[i].team);
-	OutputNetDebug(str);
-noMatch:
-	m_bMulti = TRUE;
-	m_bPrivate = FALSE;
-	m_pDecor->SetMulti(TRUE);
-	m_pNetwork->SetPlaying(TRUE); // not in the original
-}
-
-void CEvent::NetSendBarePacket(int message, short data)
-{
-	char packet[4];
-
-	packet[2] = 0;
-	packet[3] = 0;
-	packet[1] = message;
-	packet[0] = 4;
-	*(short*)&packet[2] = data;
-	m_pNetwork->Send(packet, 4, DPSEND_GUARANTEED);
-}
-
-void CEvent::NetDraw()
-{
-	m_pDecor->DrawMap(TRUE, NetSearchPlayer(m_pNetwork->m_dpid));
-}
-
-void CEvent::ChatSend()
-{
-	int playerId;
-	char data[108];
-
-	if (m_textInput[0])
-	{
-		playerId = NetSearchPlayer(m_pNetwork->m_dpid);
-		strcpy(&data[8], "<");
-		if (playerId != -1)
-		{
-			strcat(&data[8], m_pNetwork->m_players[playerId].name);
-		}
-		strcat(&data[8], "> ");
-		strcat(&data[8], m_textInput);
-		ChatPush(&data[8]);
-		data[0] = 108;
-		data[1] = MESS_CHAT;
-		*(DPID*)&data[4] = m_pNetwork->m_dpid;
-		m_pNetwork->Send(data, 108, DPSEND_GUARANTEED);
-		m_textInput[0] = '\0';
-		m_textHiliStart = 0;
-		m_textHiliEnd = strlen(m_textInput);
-		m_textCursorIndex = 0;
-		SetEnable(WM_BUTTON20, 0);
 	}
 }
 
@@ -3243,23 +3145,12 @@ BOOL CEvent::DrawButtons()
 		{
 			AddCheatCode(text, cheat_code[11]);
 		}
-		if (m_pDecor->GetNetPacked())
+		if (m_pDecor->GetNetDebug()) // original: CDecor::OutputNetDebug adds what the battles have sent
 		{
-			AddCheatCode(text, cheat_code[19]);
+			if (!CoopGetTraffic(0, res)) strcpy(res, "snd=0 rcv=0");
+			if (text[0] != 0) strcat(text, " / ");
+			strcat(text, res);
 		}
-		if (!m_pDecor->GetNetMovePredict())
-		{
-			AddCheatCode(text, cheat_code[21]);
-		}
-		if (CoopIsOn()) // not in the original
-		{
-			if (CoopGetTraffic(0, res))
-			{
-				if (text[0] != 0) strcat(text, " / ");
-				strcat(text, res);
-			}
-		}
-		else m_pDecor->OutputNetDebug(text);
 
 		if (m_phase != WM_PHASE_PLAY &&
 			m_phase != WM_PHASE_PLAYTEST &&
@@ -3747,11 +3638,12 @@ BOOL CEvent::DrawButtons()
 	// not in the original
 	if (m_phase == WM_PHASE_SESSION) SessionDraw();
 	if (m_phase == WM_PHASE_ADDRESS) AddressDraw();
+	if (m_phase == WM_PHASE_PORT) PortDraw();
 	if (m_phase == WM_PHASE_COOP) CoopDrawLobby();
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
-		LoadString(0xFD, res, 100);
+		GetLobbyTitle(res); // original: LoadString(0xFD, res, 100)
 		DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(res) / 2, 32), res, FONTGOLD);
 		LoadString(0xFE, res, 100);
 		DrawTextLeft(m_pPixmap, POINT(130, 82), res, FONTWHITE);
@@ -3995,15 +3887,21 @@ BOOL CEvent::TreatTextInput(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	int len, i;
 
-	if (message == WM_CHAR && wParam == 0x16 && m_phase == WM_PHASE_ADDRESS) // not in the original: Ctrl+V
+	if (message == WM_CHAR && wParam == 0x16 && (m_phase == WM_PHASE_ADDRESS || m_phase == WM_PHASE_PORT)) // not in the original: Ctrl+V
 	{
 		PasteText();
 		return TRUE;
 	}
-	if (message == WM_CHAR && wParam == 0x03 && m_phase == WM_PHASE_COOP) // not in the original: Ctrl+C
+	if (message == WM_CHAR && wParam == 0x03 && (m_phase == WM_PHASE_COOP || m_phase == WM_PHASE_MULTI)) // not in the original: Ctrl+C
 	{
 		CoopCopyCode();
 		return TRUE;
+	}
+
+	if (message == WM_CHAR && m_phase == WM_PHASE_PORT) // not in the original: only a number
+	{
+		if (wParam < '0' || wParam > '9') return TRUE;
+		if (m_textHiliStart == m_textHiliEnd && strlen(m_textInput) >= 5) return TRUE;
 	}
 
 	if (message == WM_CHAR)
@@ -4124,12 +4022,15 @@ void CEvent::UseCheat(int cheat)
 	BOOL bEnable;
 	BOOL bLevel = (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_CHEAT);
 
+	// not in the original: these two were for the network of the battles, which works in another way now
+	if (cheat == 19 || cheat == 21) return;
+
 	// not in the original: with others, the host decides about it. The lives are not counted then, and the
-	// editor is for the levels of the player.
-	if (CoopIsOn())
+	// editor is for the levels of the player. In a battle, everybody can cheat like in the original.
+	if (CoopIsOn() && (!IsLevelRunning() || CoopGetState() != COOP_PLAY)) return;
+	if (CoopIsOn() && !CoopIsBattle())
 	{
-		if (!IsLevelRunning() || CoopGetState() != COOP_PLAY || cheat == 0 || cheat == 4 || cheat == 5) return;
-		if (cheat == 19 || cheat == 21) return; // these two are only for the battles
+		if (cheat == 0 || cheat == 4 || cheat == 5) return;
 		if (!CoopCanCheat() && cheat != 20) // to look at the traffic changes nothing
 		{
 			m_pDecor->CoopTell(TX_COOPNOCHEAT);
@@ -4221,21 +4122,10 @@ void CEvent::UseCheat(int cheat)
 		m_pDecor->SetDrawSecret(bEnable);
 		
 	}
-	if (cheat == 19)
-	{
-		bEnable = !m_pDecor->GetNetPacked();
-		m_pDecor->SetNetPacked(bEnable);
-		
-	}
 	if (cheat == 20)
 	{
 		bEnable = !m_pDecor->GetNetDebug();
 		m_pDecor->SetNetDebug(bEnable);
-	}
-	if (cheat == 21)
-	{
-		bEnable = !m_pDecor->GetNetMovePredict();
-		m_pDecor->SetNetMovePredict(bEnable);
 	}
 	if (m_phase == WM_PHASE_CHEAT)
 	{
@@ -4281,9 +4171,7 @@ static struct { short cheat, x, y; } table_cheat[] =
 	{ 11, 484, 118 },
 	{ 1, 484, 158 },
 	{ 0, 484, 198 },
-	{ 19, 484, 257 },
-	{ 20, 484, 297 },
-	{ 21, 484, 337 },
+	{ 20, 484, 257 },
 };
 
 // Shows which cheats are on. Those that would not change anything are disabled.
@@ -4300,11 +4188,9 @@ void CEvent::UpdateCheats()
 		if (cheat == 1) state = HasAllMissions() != FALSE;
 		if (cheat == 3) state = m_pDecor->GetSuperBlupi() != FALSE;
 		if (cheat == 11) state = m_pDecor->GetDrawSecret() != FALSE;
-		if (cheat == 19) state = m_pDecor->GetNetPacked() != FALSE;
 		if (cheat == 20) state = m_pDecor->GetNetDebug() != FALSE;
-		if (cheat == 21) state = m_pDecor->GetNetMovePredict() == FALSE;
 
-		if (CoopIsOn() && (cheat == 0 || cheat == 4 || cheat == 5 || cheat == 19 || cheat == 21)) state = -1; // see UseCheat
+		if (CoopIsOn() && !CoopIsBattle() && (cheat == 0 || cheat == 4 || cheat == 5)) state = -1; // see UseCheat
 		SetEnable(button, state != -1);
 		if (state == -1) state = 0;
 		if (GetState(button) != state) SetState(button, state);
@@ -4374,124 +4260,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	int		i;
 	char	c;
 	BOOL	bEnable;
-	char  data[200];
-	DWORD playerId;
 
+	// The original looks here if there is a message for the lobby of a battle, see TreatCoop.
 	pos = ConvLongToPos(lParam);
-	if (m_phase == WM_PHASE_MULTI && m_pNetwork->Receive(&data, 200, &playerId))
-	{
-		// not in the original: whatever has arrived, the texts have an end and the numbers are possible ones
-		if (data[1] == MESS_JOIN) data[27] = 0;
-		if (data[1] == MESS_CHAT) data[107] = 0;
-		if (data[1] == MESS_LOBBY)
-		{
-			NetPlayer* pPlayers = (NetPlayer*)&data[4];
-
-			*(short*)&data[2] = min(max(*(short*)&data[2], 1), 12);
-			for (i = 0; i < MAXNETPLAYER; i++)
-			{
-				pPlayers[i].name[sizeof(pPlayers[i].name) - 1] = 0;
-				pPlayers[i].team = min(max(pPlayers[i].team, 0), MAXTEAM - 1);
-			}
-		}
-		if (data[1] == MESS_TEAM) *(short*)&data[8] = min(max(*(short*)&data[8], 0), MAXTEAM - 1);
-
-		if (data[1] == MESS_JOIN)
-		{
-			if (m_pNetwork->IsHost() && NetSearchPlayer(*(DPID*)&data[4]) == -1) // not in the original: only once
-			{
-				// original: 0x423e51 (only slots 0..MAXNETPLAYER-1 are tested)
-				for (i = 0; i < MAXNETPLAYER; i++)
-				{
-					if (!m_pNetwork->m_players[i].bIsPresent)
-					{
-						m_pNetwork->m_players[i].bIsPresent = TRUE;
-						m_pNetwork->m_players[i].ready = FALSE;
-						m_pNetwork->m_players[i].dpid = *(DWORD*)&data[4];
-						m_pNetwork->m_players[i].team = i;
-						strcpy(m_pNetwork->m_players[i].name, (const char*)&data[8]);
-						NetSendLobby();
-						NetAdjustLobbyButtons();
-						m_pNetwork->UpdateInfo(NetCountPlayers(), TRUE); // not in the original
-						break;
-					}
-				}
-			}
-			if (m_bDrawMap) DrawMap();
-		}
-		if (data[1] == MESS_LOBBY)
-		{
-			m_multi = *(short*)&data[2];
-			memcpy(m_pNetwork->m_players, &data[4], sizeof(m_pNetwork->m_players));
-			NetAdjustLobbyButtons();
-			m_bDrawMap = m_pDecor->Read(m_gamer, m_multi + 200, FALSE);
-			if (m_bDrawMap) DrawMap();
-		}
-		if (data[1] == MESS_TEAM)
-		{
-			i = NetSearchPlayer(*(DPID*)&data[4]);
-			if (i != -1)
-			{
-				m_pNetwork->m_players[i].team = *(short*)&data[8];
-				NetAdjustLobbyButtons();
-			}
-			if (m_bDrawMap) DrawMap();
-		}
-		if (data[1] == MESS_READY)
-		{
-			i = NetSearchPlayer(*(DPID*)&data[4]);
-			if (i != -1)
-			{
-				m_pNetwork->m_players[i].ready = data[8];
-				NetAdjustLobbyButtons();
-			}
-		}
-		if (data[1] == MESS_LEAVE)
-		{
-			if (m_pNetwork->IsHost())
-			{
-				i = 0;
-				while (m_pNetwork->m_players[i].dpid != *(DWORD*)&data[4])
-				{
-					i++;
-					if (i >= MAXNETPLAYER) goto noMatch;
-				}
-				m_pNetwork->m_players[i].bIsPresent = FALSE;
-				m_pNetwork->UpdateInfo(NetCountPlayers(), TRUE); // not in the original, like the next line
-				NetSendLobby();
-			noMatch:
-				NetAdjustLobbyButtons();
-			}
-			if (m_bDrawMap) DrawMap();
-			if (data[8])
-			{
-				m_pNetwork->Close();
-				if (NetEnumSessions())
-					ChangePhase(WM_PHASE_SESSION);
-				else
-					ChangePhase(WM_PHASE_SERVICE);
-			}
-		}
-		if (data[1] == MESS_START)
-		{
-			OutputNetDebug("Received MESS_START\r\n");
-			NetStartPlay();
-			ChangePhase(WM_PHASE_PLAY);
-		}
-		if (data[1] == MESS_CLOSE)
-		{
-			m_pNetwork->Close();
-			m_pNetwork->SetError(LINKEND_LEFT); // not in the original
-			if (NetEnumSessions())
-				ChangePhase(WM_PHASE_SESSION);
-			else
-				ChangePhase(WM_PHASE_SERVICE);
-		}
-		if (data[1] == MESS_CHAT)
-		{
-			ChatPush(&data[8]);
-		}
-	}
 	fwKeys = wParam;
 
 	switch (message)
@@ -4503,7 +4274,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			  m_phase == WM_PHASE_NAMEDESIGN ||
 			  m_phase == WM_PHASE_WRITEDESIGN ||
 			  m_phase == WM_PHASE_CREATE ||
-			  m_phase == WM_PHASE_ADDRESS || // not in the original, like the next one
+			  m_phase == WM_PHASE_ADDRESS || // not in the original, like the next ones
+			  m_phase == WM_PHASE_PORT ||
 			  m_phase == WM_PHASE_COOP ||
 			  m_phase == WM_PHASE_MULTI)
 		{
@@ -4626,6 +4398,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					ChangePhase(WM_PHASE_DP_CANCELMULTI);
 					return TRUE;
 				case WM_PHASE_ADDRESS: // not in the original
+				case WM_PHASE_PORT:
 					ChangePhase(WM_PHASE_CANCELADDRESS);
 					return TRUE;
 				case WM_PHASE_COOP: // not in the original
@@ -4685,10 +4458,13 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				ChangePhase(WM_PHASE_DP_DOCREATE);
 				return TRUE;
 			case WM_PHASE_MULTI:
-				ChatSend();
+				CoopSendChat(); // original: ChatSend
 				return TRUE;
 			case WM_PHASE_ADDRESS: // not in the original
 				ChangePhase(WM_PHASE_DOADDRESS);
+				return TRUE;
+			case WM_PHASE_PORT: // not in the original
+				ChangePhase(WM_PHASE_DOPORT);
 				return TRUE;
 			case WM_PHASE_COOP: // not in the original
 				CoopSendChat();
@@ -4729,7 +4505,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				CoopPause();
 				return TRUE;
 			}
-			ChangePause(!m_pDecor->GetPause(), TRUE);
+			ChangePause(!m_pDecor->GetPause());
 			return TRUE;  // original: 0x4248ef
 		case VK_LEFT:
 			m_keyPress |= KEY_LEFT;
@@ -4917,7 +4693,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			m_phase == WM_PHASE_NAMEDESIGN ||
 			m_phase == WM_PHASE_WRITEDESIGN ||
 			m_phase == WM_PHASE_CREATE ||
-			m_phase == WM_PHASE_ADDRESS || // not in the original, like the next one
+			m_phase == WM_PHASE_ADDRESS || // not in the original, like the next ones
+			m_phase == WM_PHASE_PORT ||
 			m_phase == WM_PHASE_COOP ||
 			m_phase == WM_PHASE_MULTI)
 		{
@@ -4963,6 +4740,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_ADDRESS: // not in the original, like the next ones
 	case WM_PHASE_DOADDRESS:
 	case WM_PHASE_CANCELADDRESS:
+	case WM_PHASE_PORT:
+	case WM_PHASE_DOPORT:
 	case WM_PHASE_DONETNAME:
 	case WM_PHASE_COOPSTART:
 	case WM_PHASE_COOPLEAVE:
@@ -5037,14 +4816,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		i = (m_keyPress & KEY_JUMP) ? 10 : 1;
 		if (m_phase == WM_PHASE_MULTI)
 		{
-			m_multi -= i;
-			if (m_multi < 1) m_multi = 1;
-
-			m_bDrawMap = m_pDecor->Read(m_gamer, m_multi + 200, FALSE);
-			if (m_bDrawMap) DrawMap();
-
-			NetSendLobby();
-			NetAdjustLobbyButtons();
+			BattleSetLevel(m_multi - i); // it comes back with COOPEVENT_LOBBY
 			return TRUE;
 		}
 
@@ -5072,14 +4844,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		i = (m_keyPress & KEY_JUMP) ? 10 : 1;
 		if (m_phase == WM_PHASE_MULTI)
 		{
-			m_multi += i;
-			if (m_multi > 12) m_multi = 12;
-
-			m_bDrawMap = m_pDecor->Read(m_gamer, m_multi + 200, FALSE);
-			if (m_bDrawMap) DrawMap();
-
-			NetSendLobby();
-			NetAdjustLobbyButtons();
+			BattleSetLevel(m_multi + i); // it comes back with COOPEVENT_LOBBY
 			return TRUE;
 		}
 
@@ -5670,7 +5435,6 @@ BOOL CEvent::ChangePhase(UINT phase)
 	char  str[MAX_PATH];
 	char  text[100];
 	char  res[100];
-	char  netData[12];
 	BOOL  bEnable;
 
 	text[0] = 0;
@@ -5705,6 +5469,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	// not in the original: they have finished the game together
 	if (m_phase == WM_PHASE_WIN && CoopIsOn()) phase = WM_PHASE_COOP;
+
+	// not in the original: after a battle, they are still together
+	if (phase == WM_PHASE_GAMER && (m_phase == WM_PHASE_LOSTMULTI || m_phase == WM_PHASE_WINMULTI) && CoopIsOn()) phase = WM_PHASE_MULTI;
 
 #if BYE_SCREEN
 	if (phase == WM_PHASE_DOQUIT)
@@ -5758,9 +5525,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_GAMEREADp &&
 		phase != WM_PHASE_GAMEWRITE)
 	{
-		m_pNetwork->Close();
-		m_bMulti = FALSE;
+		m_bMulti = FALSE; // original: also m_pNetwork->Close()
 		m_pDecor->SetMulti(FALSE);
+		m_pDecor->SetTeam(0); // not in the original: the levels for one player don't have the bombs of this team
 	}
 
 	if (phase == WM_PHASE_INIT)
@@ -5781,6 +5548,11 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 		break;
 	case WM_PHASE_QUITPLAY:
+		if (CoopIsBattle()) // not in the original, see below
+		{
+			CoopOut((CoopGetNbFighter() < 2) ? COOPOUT_WON : COOPOUT_LEFT);
+			return ChangePhase(WM_PHASE_MULTI);
+		}
 		if (CoopIsPlaying()) // not in the original
 		{
 			if (!CoopIsHost()) return CoopLeave();
@@ -5792,15 +5564,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			return ChangePhase(WM_PHASE_INFO);
 		}
-		else if (m_bMulti) // original: 0x41fed9 also taken when m_bPrivate
-		{
-			NetSendBarePacket(PK_ABANDON, 0);
-			m_pNetwork->Close();
-			m_bMulti = FALSE;
-			m_pDecor->SetMulti(FALSE);
-			return ChangePhase(WM_PHASE_GAMER);
-		}
-		else
+		else // original: 0x41fed9 also has the end of a battle here, and leaves the game
 		{
 			if (m_mission == 1)
 				return ChangePhase(WM_PHASE_GAMER);
@@ -5838,6 +5602,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		return AddressJoin();
 	case WM_PHASE_CANCELADDRESS:
 		return ChangePhase(WM_PHASE_SESSION);
+	case WM_PHASE_DOPORT:
+		return PortSet();
 	case WM_PHASE_COOPSTART:
 		return CoopBegin();
 	case WM_PHASE_COOPLEAVE:
@@ -5861,30 +5627,16 @@ BOOL CEvent::ChangePhase(UINT phase)
 		return ChangePhase(WM_PHASE_SERVICE);
 	case WM_PHASE_DP_DOCREATE:
 		if (m_textInput[0] == '\0') return FALSE;
-		m_pNetwork->FreeSessionList();
-		if (m_pNetwork->CreateSession(m_textInput, GetNetName())) // original: m_name, like the next ones
-			return ChangePhase(WM_PHASE_MULTI);
-		else if (NetEnumSessions())
-			return ChangePhase(WM_PHASE_SESSION);
-		else
-			return ChangePhase(WM_PHASE_SERVICE);
+		return BattleCreate();
 	case WM_PHASE_DP_CANCELCREATE:
 		if (NetEnumSessions())
 			return ChangePhase(WM_PHASE_SESSION);
 		else
 			return ChangePhase(WM_PHASE_SERVICE);
 	case WM_PHASE_DP_STARTMULTI:
-		NetStartPlay();
-		return ChangePhase(WM_PHASE_PLAY);
+		return BattleBegin(); // COOPEVENT_LEVEL comes next, for everybody
 	case WM_PHASE_DP_CANCELMULTI:
-		netData[0] = 12;
-		netData[1] = MESS_LEAVE; // original: 0x420195 writes 3
-		*(DPID*)&netData[4] = m_pNetwork->m_dpid;
-		*(DPID*)&netData[8] = m_pNetwork->IsHost();
-		m_pNetwork->Send(netData, 12, DPSEND_GUARANTEED);
-		m_pNetwork->Close();
-		if (NetEnumSessions()) return ChangePhase(WM_PHASE_SESSION);
-		return ChangePhase(WM_PHASE_SERVICE);
+		return CoopLeave();
 	default:
 		break;
 	}
@@ -6274,44 +6026,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 		SetEnable(WM_PHASE_DP_JOIN, m_nbFiles != 0);
 	}
-	if (m_phase == WM_PHASE_MULTI)
-	{
-		m_bDrawMap = m_pDecor->Read(m_gamer, m_multi + 200, 0);
-		for (i = 0; i < MAXNETPLAYER; i++)
-		{
-			m_pNetwork->m_players[i].bIsPresent = FALSE;
-		}
-		if (m_pNetwork->IsHost())
-		{
-			m_pNetwork->m_players[0].bIsPresent = TRUE;
-			m_pNetwork->m_players[0].ready = FALSE;
-			m_pNetwork->m_players[0].dpid = m_pNetwork->m_dpid;
-			m_pNetwork->m_players[0].team = 0;
-			strncpy(m_pNetwork->m_players[0].name, GetNetName(), 20);
-			m_pNetwork->m_players[0].name[19] = '\0';
-		}
-		else
-		{
-			char data[28];
-			data[0] = 28;
-			data[1] = MESS_JOIN;
-			*(DPID*)&data[4] = m_pNetwork->m_dpid; // original: 0x420fa3 stores all 4 bytes
-			strncpy(data + 8, GetNetName(), 20);
-			data[27] = '\0'; // original: 0x420fb3
-			m_pNetwork->Send(data, 28, 1);
-		}
-		if (m_bDrawMap)
-		{
-			DrawMap();
-		}
-		NetAdjustLobbyButtons();
-		ChatFlush();
-		m_textHiliStart = 0;
-		m_textInput[0] = 0;
-		m_textCursorIndex = 0;
-		m_textHiliEnd = strlen(m_textInput);
-	}
-	if (m_phase == WM_PHASE_ADDRESS) AddressInit(); // not in the original
+	if (m_phase == WM_PHASE_MULTI) BattleInit(); // the original reads the level here, and sends MESS_JOIN
+	if (m_phase == WM_PHASE_ADDRESS) AddressInit(); // not in the original, like the next ones
+	if (m_phase == WM_PHASE_PORT) PortInit();
 	if (m_phase == WM_PHASE_COOP) CoopInit();
 	if (m_phase == WM_PHASE_CREATE)
 	{
@@ -6326,7 +6043,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetDemo(WM_PHASE_GAMEWRITE, TRUE);
 		SetDemo(WM_PHASE_GAMEREADp, TRUE);
 #endif
-		if (CoopIsPlaying()) SetEnable(WM_PHASE_CHEAT, CoopCanCheat()); // not in the original
+		if (CoopIsTogether()) SetEnable(WM_PHASE_CHEAT, CoopCanCheat()); // not in the original
 		if (m_bMulti || CoopIsPlaying())
 		{
 			SetEnable(WM_PHASE_GAMEWRITE, FALSE);
@@ -6554,7 +6271,7 @@ BOOL CEvent::NetEnumSessions()
 
 void CEvent::DrawMap()
 {
-	m_pDecor->DrawMap(TRUE, NetSearchPlayer(m_pNetwork->m_dpid));
+	m_pDecor->DrawMap(TRUE, CoopGetSelf()); // original: NetSearchPlayer(m_pNetwork->m_dpid)
 }
 
 BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
@@ -7246,7 +6963,6 @@ BOOL CEvent::PlayUp(POINT pos, int fwKeys)
 void CEvent::ChangeButtons(int message)
 {
 	int choice;
-	char netData[12];
 
 	if (m_phase == WM_PHASE_COOP) // not in the original
 	{
@@ -7375,52 +7091,10 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_MULTI)
 	{
-		if (message >= WM_BUTTON1 && message <= WM_BUTTON4)
-		{
-			int playerId = message - WM_BUTTON1;
-			m_pNetwork->m_players[playerId].team++;  // original: 0x422045
-			if (m_pNetwork->m_players[playerId].team >= MAXTEAM)
-			{
-				m_pNetwork->m_players[playerId].team = 0;
-			}
-
-			if (m_pNetwork->IsHost())
-			{
-				NetSendLobby();
-			}
-			else
-			{
-				netData[0] = 12;
-				netData[1] = MESS_TEAM;
-				*(DPID*)&netData[4] = m_pNetwork->m_dpid;
-				*(short*)&netData[8] = m_pNetwork->m_players[playerId].team;
-				m_pNetwork->Send(netData, 12, DPSEND_GUARANTEED);
-			}
-			DrawMap();
-			NetAdjustLobbyButtons();
-		}
-		if (message >= WM_BUTTON11 && message <= WM_BUTTON14)
-		{
-			int playerId = message - WM_BUTTON11;
-			m_pNetwork->m_players[playerId].ready = !m_pNetwork->m_players[playerId].ready;
-			if (m_pNetwork->IsHost())
-			{
-				NetSendLobby();
-			}
-			else
-			{
-				netData[0] = 12;
-				netData[1] = MESS_READY;
-				*(DPID*)&netData[4] = m_pNetwork->m_dpid;
-				netData[8] = m_pNetwork->m_players[playerId].ready;
-				m_pNetwork->Send(netData, 12, DPSEND_GUARANTEED);
-			}
-			NetAdjustLobbyButtons();
-		}
-		if (message == WM_BUTTON20)
-		{
-			ChatSend();
-		}
+		// not like the original: the host tells everybody what has changed, and all show it then (BattleChange)
+		if (message >= WM_BUTTON1 && message <= WM_BUTTON4) CoopNextTeam();
+		if (message >= WM_BUTTON11 && message <= WM_BUTTON14) CoopTick();
+		if (message >= WM_BUTTON19 && message <= WM_BUTTON21) CoopButton(message);
 	}
 	if (m_phase == WM_PHASE_READDESIGN)
 	{
@@ -7737,14 +7411,17 @@ void CEvent::NetAdjustLobbyButtons()
 		++button;
 	}
 
+	// not in the original: some of them can still be in the last battle
+	if (CoopGetState() != COOP_LOBBY) allReady = FALSE;
+
 	if (m_pNetwork->IsHost())
 	{
 #if _DEMO || _VALUE
 		SetDemo(WM_PREV, TRUE);
 		SetDemo(WM_NEXT, TRUE);
 #else
-		SetEnable(WM_PREV, m_multi > 1 && !(allReady && nbReady > 1));
-		SetEnable(WM_NEXT, m_multi < 12 && !(allReady && nbReady > 1));
+		SetEnable(WM_PREV, m_multi > 1 && !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY);
+		SetEnable(WM_NEXT, m_multi < 12 && !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY);
 #endif
 		SetEnable(WM_PHASE_DP_STARTMULTI, allReady && nbReady > 1);
 	}

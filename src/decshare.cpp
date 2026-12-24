@@ -6,6 +6,7 @@
 #include <math.h>
 #include "dectables.h"
 #include "decor.h"
+#include "misc.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -151,9 +152,12 @@ static BOOL IsVehicle(int type)
 	return type == TYPE_HELICO || type == TYPE_OVER || type == TYPE_JEEP || type == TYPE_TANK || type == TYPE_SKATE;
 }
 
+static BOOL IsSent(int type);
+
 static BOOL IsShared(int id, int type)
 {
 	if (id >= IDPLAYER) return IsPerso(type) || IsVehicle(type) || type == TYPE_BALLE;
+	if (CoopIsBattle()) return IsPerso(type) || IsVehicle(type) || !IsSent(type); // not what vanishes by itself
 
 	switch (type)
 	{
@@ -296,7 +300,8 @@ int ShareGetColor(int rank)
 	return CoopGetColor(GetMaker(g_id[rank]));
 }
 
-// The shot of a player ends where it hits an enemy. Only his own computer looks for this.
+// The shot of a player ends where it hits an enemy. Only his own computer looks for this. In a battle, it also
+// ends where it hits a player, and only the computer of this player looks for it.
 
 BOOL ShareHit(int rank)
 {
@@ -429,6 +434,19 @@ void CDecor::ShareWatch()
 	pos = GetPosDecor(g_watchPos);
 	m_posDecor.x = g_watchFrom.x + (int)floor((pos.x - g_watchFrom.x) * part + 0.5);
 	m_posDecor.y = g_watchFrom.y + (int)floor((pos.y - g_watchFrom.y) * part + 0.5);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Battles
+
+void ShareStopCloud(int player)
+{
+	if (ShareIsOn()) Act(SHARE_CLOUD, player, 0, 0, 0);
+}
+
+void ShareDie(int nbVies)
+{
+	if (ShareIsOn() && CoopIsBattle()) Act(SHARE_DIE, 0, 0, 0, 0, max(nbVies, 0));
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -576,11 +594,12 @@ void CDecor::ShareGoToDoor(int door, int player, POINT pos)
 // Vehicles
 //
 // Those of the level stay at their places, so that each player can take one, as often as he wants. One that is left
-// somewhere else can be taken by anybody, but only once. Close to its place it is not needed, and goes away.
+// somewhere else can be taken by anybody, but only once. Close to its place it is not needed, and goes away. In a
+// battle, there is only this one, like in the original.
 
 BOOL ShareIsEndless(int rank)
 {
-	return ShareIsOn() && IsLevelId(g_id[rank]) && IsVehicle(g_type[rank]);
+	return ShareIsOn() && !CoopIsBattle() && IsLevelId(g_id[rank]) && IsVehicle(g_type[rank]);
 }
 
 BOOL ShareIsJustOut(int rank)
@@ -800,7 +819,6 @@ void CDecor::ShareInit()
 	g_nextEarly = 0;
 	g_justOut = -1;
 	g_blupi = m_blupiPos;
-	m_team = 0; // there can have been a battle before
 	for (i = 0; i < MAXMOVEOBJECT; i++)
 	{
 		if (g_truth[i + 1] == -1) g_truth[i + 1] = m_moveObject[i].posCurrent.x;
@@ -882,6 +900,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 	Grab*	pGrab = &g_grab[pAction->player];
 	POINT	pos = { pAction->x, pAction->y };
 	int		i, icon, id = pAction->id;
+	char	res[100], text[200];
 
 	switch (pAction->kind)
 	{
@@ -956,7 +975,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_WIN:
-		if (g_winner != -1 || g_leave != -1) break; // somebody else was faster
+		if (g_winner != -1 || g_leave != -1 || CoopIsBattle()) break; // somebody else was faster
 		g_winner = pAction->player;
 		g_watchPos = pos;
 		m_pSound->PlayOther(pAction->player, SOUND_ENDOK, POINT(LXIMAGE / 2, LYIMAGE / 2));
@@ -977,6 +996,18 @@ void CDecor::ShareApply(const CoopAction* pAction)
 
 	case SHARE_ALLDOORS:
 		SetAllMissions(pAction->value);
+		break;
+
+	case SHARE_CLOUD:
+		if (id != CoopGetSelf()) break;
+		m_blupiCloud = FALSE;
+		m_jauges[JAUGE_POWER].SetHide(TRUE);
+		break;
+
+	case SHARE_DIE:
+		LoadString((pAction->value == 0) ? 261 : (pAction->value == 1) ? 260 : 259, res, 100);
+		sprintf(text, res, CoopGetName(pAction->player), pAction->value);
+		NotifPush(text);
 		break;
 
 	case SHARE_GRAB:
@@ -1118,9 +1149,10 @@ void CDecor::ShareStepEnd()
 
 	if (!ShareIsOn()) return;
 
-	ShareCount();
+	// In a battle, each player has his own treasures and keys, and the last one has no others to look at him.
+	if (!CoopIsBattle()) ShareCount();
 
-	if (m_blupiAction == ACTION_WIN && g_winner == -1)
+	if (m_blupiAction == ACTION_WIN && g_winner == -1 && !CoopIsBattle())
 	{
 		g_winner = CoopGetSelf();
 		Act(SHARE_WIN, 0, 0, m_blupiPos.x, m_blupiPos.y);
@@ -1160,6 +1192,7 @@ void CDecor::ShareCheat()
 
 	if (!ShareIsOn()) return;
 	ShareScan();
+	if (CoopIsBattle()) return;
 	for (i = 0; i < 3; i++)
 	{
 		nb = ShareGetNb(TYPE_CLE1 + i);
@@ -1219,6 +1252,12 @@ BOOL ShareCheck(CoopAction* pAction)
 
 	case SHARE_ALLDOORS:
 		return pAction->value == FALSE || pAction->value == TRUE;
+
+	case SHARE_CLOUD:
+		return CoopIsBattle() && id >= 0 && id < MAXCOOP;
+
+	case SHARE_DIE:
+		return CoopIsBattle() && pAction->value >= 0 && pAction->value < 100;
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:
@@ -1331,7 +1370,7 @@ int ShareLeft(int player, CoopAction* pList, int max)
 {
 	int		i, offset, nb = 0;
 
-	if (!ShareIsOn()) return 0;
+	// The host can be out of the battle himself, but he still knows who has what.
 	for (i = 1; i < NBLEVEL && nb < max; i++)
 	{
 		if (g_holder[i] != player) continue;

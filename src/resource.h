@@ -235,6 +235,15 @@
 #define TX_BUTTON_COPYCODE              430
 #define TX_NETCOPIED                    431
 #define TX_NETPASTE                     432
+#define TX_BUTTON_PORT                  433
+#define TX_NETPORT                      434
+#define TX_NETPORTHINT                  435
+#define TX_NETADDRHINT                  436
+#define TX_NETHELP_ADDRPORT             437
+#define TX_BATTLEWIN                    438
+#define TX_BATTLEWINSELF                439
+#define TX_BATTLENONE                   440
+#define TX_BATTLEGOES                   441
 #define TX_BUTTON_RATEDOWN              496
 #define TX_BUTTON_RATEUP                497
 #define TX_CHOOSEGAME                   321

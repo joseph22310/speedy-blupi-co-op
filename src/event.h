@@ -91,8 +91,7 @@ public:
 	BOOL	IsMouseRelease();
 	void	AddUserExportPath(char* dst, char* pFileName);
 
-	void	ChangePause(BOOL bPause, BOOL bMulti);
-	void	NetSendLobby();
+	void	ChangePause(BOOL bPause);
 	void	DrawMap();
 
 	BOOL	DrawButtons();
@@ -111,7 +110,8 @@ public:
 
 	void	FlushInput();
 
-	void	NetStep();			// not in the original, like the next one
+	void	NetStep();			// not in the original, like the next ones
+	void	BattleEnd(BOOL bWin);
 	BOOL	IsLevelRunning();
 	BOOL	IsTalking();
 
@@ -177,6 +177,17 @@ protected:
 	void	AddressInit();
 	void	AddressDraw();
 	BOOL	AddressJoin();
+	void	PortInit();
+	void	PortDraw();
+	BOOL	PortSet();
+	void	LobbyInit();
+	void	LobbyInternet();
+	void	GetLobbyTitle(char* pText);
+	BOOL	BattleCreate();
+	void	BattleInit();
+	void	BattleChange();
+	void	BattleSetLevel(int battle);
+	BOOL	BattleBegin();
 	BOOL	CoopCreate();
 	void	CoopInternetStep();
 	void	CoopCopyCode();
@@ -220,18 +231,12 @@ protected:
 	void	ChatFlush();
 	void	ChatPop();
 	void	ChatPush(char* str);
-	void	ChatSend();
 	BOOL	TreatTextInput(UINT message, WPARAM wParam, LPARAM lParam);
 	BOOL	TextInputDelete();
 
 	//		Network Functions
 	BOOL	NetCreate(int session);
 	BOOL	NetEnumSessions();
-	int		NetSearchPlayer(DPID dpid);
-	int		NetCountPlayers();	// not in the original
-	void	NetStartPlay();
-	void	NetSendBarePacket(int message, short data);
-	void	NetDraw();
 
 	void	MouseRelease();
 	void	MouseCapture();

@@ -26,6 +26,8 @@ enum
 	SET_COOPCOLOR,		// the color of the player in it (0..MAXCOLOR - 1)
 	SET_COOPDOORS,		// how many players a door needs in it (1..MAXCOOP, MAXCOOP = all)
 	SET_COOPNET,		// is the port of the router opened for the others?
+	SET_HOSTPORT,		// the UDP port of the games that the player makes, see NetGetPort
+	SET_BATTLE,			// the last battle that he has made (1..NBBATTLE)
 	SET_MAX
 };
 

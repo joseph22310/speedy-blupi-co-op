@@ -34,12 +34,14 @@ g_setting[SET_MAX] =
 	{ "CoopColor=",		NOSETTING },
 	{ "CoopDoors=",		NOSETTING },
 	{ "CoopInternet=",	NOSETTING },
+	{ "HostPort=",		NOSETTING },
+	{ "Battle=",		NOSETTING },
 };
 
 void ReadSettings()
 {
 	FILE*	file;
-	char	buffer[500];
+	char	buffer[1000];
 	char*	pText;
 	int		i, nb;
 

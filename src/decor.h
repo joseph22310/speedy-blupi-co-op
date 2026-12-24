@@ -328,13 +328,8 @@ public:
 	BOOL	GetDrawSecret();
 	void	SetDrawSecret(BOOL bDrawSecret);
 	void	SetBuildOfficialMissions(BOOL bBuildOfficialMissions);
-	BOOL	GetNetPacked();
-	void	SetNetPacked(BOOL bNetPacked);
-	BOOL	GetNetMovePredict();
-	void	SetNetMovePredict(BOOL bNetMovePredict);
 	BOOL	GetNetDebug();
 	void	SetNetDebug(BOOL bNetDebug);
-	void	OutputNetDebug(char* text);
 	void	SetMulti(BOOL bMulti);
 	void	SetTeam(int team);
 	POINT	VoyageGetPosVie(int nbVies);
@@ -467,6 +462,7 @@ public:
 	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
 	BOOL	CoopIsLevel(int gamer, int mission);
 	void	CoopStep();
+	void	CoopFillNet();
 	POINT	CoopGetPos(const CoopSample* pSample);
 	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample);
 	void	CoopDraw(POINT posDecor, BOOL bFront);
@@ -504,19 +500,8 @@ public:
 	BOOL	ShareIntersect(int rank);
 
 	// DecNet.cpp
-	void	NetStopCloud(int rank);
-	void	NetPlaySound(short channel, POINT pos);
-	void	NetStopSound(short channel);
 	void	NetDataFlush();
-	void	NetSendBarePacket(BYTE _foo, short _bar);
-	void	TreatNetData();
-	void	DoNetSmooth(int player);
-	void	NetAdjustToLift();
-	void	NetAscenseurSynchro(int rank, short step);
 	void	NetPlayerCollide(POINT pos, int *out);
-	void	NetMessageIndexFlush();
-	BOOL	NetMessagePush(NetMessage *message);
-	BOOL	NetMessagePop(NetMessage *message);
 	void	NotifFlush();
 	void	NotifPop();
 	void	NotifPush(char *str);

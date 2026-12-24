@@ -21,6 +21,9 @@
 //   where it is in the end (g_truth).
 // - A homing bomb belongs to the player who has woken it up, and follows him.
 //
+// In a battle, all that a player takes is gone for the others, also vehicles and shields. The shots of the
+// others are dangerous: the computer of the player who is hit finds out about it.
+//
 // The number of an object is not its place in m_moveObject, which can be different on each computer.
 
 enum // CoopAction::kind
@@ -41,6 +44,8 @@ enum // CoopAction::kind
 	SHARE_DOOR,			// value: he is at this door, or -1. x, y: his place
 	SHARE_LEAVE,		// value: all go through this door now (only from the host). id, x, y: a player who is there
 	SHARE_ALLDOORS,		// value: a cheat opens all doors
+	SHARE_CLOUD,		// battle: id: the cloud of this player has hit somebody, and is used up
+	SHARE_DIE,			// battle: value = how many lives he still has
 	SHARE_MAX
 };
 
@@ -69,6 +74,8 @@ extern int	ShareGetDoor(int door);				// Blupi is at this door: which one does h
 extern int	ShareCountDoor(int* pNb);			// how many wait where this player waits, or 0
 extern BOOL	ShareAcceptDoor(int door);			// host: may the group go through it?
 extern void	ShareAllDoors(BOOL bOpen);
+extern void	ShareStopCloud(int player);
+extern void	ShareDie(int nbVies);
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
 
 // For the messages (coop.cpp).

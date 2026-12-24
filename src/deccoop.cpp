@@ -16,7 +16,7 @@
 #include "text.h"
 #include "view.h"
 
-// Not in the original: the other players in the levels for one player. See coop.h.
+// Not in the original: the other players in the levels for one player, and in the battles. See coop.h.
 
 // Reads the file of a level, for all players. It must be freed with free.
 
@@ -75,7 +75,7 @@ void CDecor::CoopStep()
 	CoopSample	sample;
 	POINT		pos;
 
-	m_nbVies = COOP_LIVES;
+	if (!m_bMulti) m_nbVies = COOP_LIVES;
 
 	if (!CoopIsSampleTime())
 	{
@@ -92,8 +92,9 @@ void CDecor::CoopStep()
 	sample.validX = (short)m_blupiValidPos.x;
 	sample.validY = (short)m_blupiValidPos.y;
 
-	// What is around him blinks when it is almost over, like in Build.
-	if (m_blupiTimeShield > 25 || m_time % 4 < 2)
+	// What is around him blinks when it is almost over, like in Build. In a battle, only he sees this: an
+	// invisible player must stay invisible.
+	if (m_blupiTimeShield > 25 || m_time % 4 < 2 || m_bMulti)
 	{
 		if (m_blupiShield)     sample.sec = SEC_SHIELD;
 		else if (m_blupiPower) sample.sec = SEC_POWER;
@@ -185,6 +186,26 @@ BOOL CDecor::CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample)
 	return TRUE;
 }
 
+// A battle has them where the original has them, so that all the rest is the same.
+
+void CDecor::CoopFillNet()
+{
+	CoopSample	sample;
+	POINT		pos;
+	int			i;
+
+	if (!m_bMulti || !CoopIsPlaying()) return; // without a level, DrawMap does it
+	for (i = 0; i < MAXNETPLAYER; i++)
+	{
+		m_netBlupiIcon[i] = -1;
+		if (!CoopGetBlupi(i, &pos, &sample)) continue;
+		m_netBlupiPos[i] = pos;
+		m_netBlupiIcon[i] = sample.icon;
+		m_netBlupiSec[i] = sample.sec;
+		m_netBlupiTransport[i] = sample.channel; // this is what the original has there
+	}
+}
+
 // Draws the other players, first those behind the blocks, and at the end those in front of everything.
 
 void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
@@ -193,7 +214,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 	POINT		pos;
 	int			i, j, channel;
 
-	if (!CoopIsPlaying()) return;
+	if (!CoopIsTogether()) return;
 
 	for (i = MAXCOOP - 1; i >= 0; i--)
 	{
@@ -286,7 +307,7 @@ void CDecor::CoopDrawNames()
 	if (!IsHud()) dim = POINT(LXIMAGE, LYIMAGE);
 	edge = RECT(COOPEDGE, COOPEDGETOP, dim.x - COOPEDGE, dim.y - COOPEDGEBOTTOM);
 
-	for (i = 0; i < MAXCOOP; i++)
+	for (i = 0; i < MAXCOOP && !m_bMulti; i++) // in a battle, nobody tells where he is
 	{
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
 

@@ -294,13 +294,6 @@ void UpdateFrame(void)
 			from = g_stepFrom * g_levelSpeed;
 			to = g_stepTo * g_levelSpeed;
 			g_moveClock = to % STEPONE;
-			if (g_pEvent->IsMulti())
-			{
-				// not in the original: several players only have whole steps
-				g_moveClock = (g_bStepBegin && g_bStepEnd) ? 0 : g_stepTo * g_levelSpeed;
-				if (!g_bStepBegin) return;
-				to = STEPONE * g_levelSpeed;
-			}
 			while (from < to)
 			{
 				part = min(to - from, STEPONE - from % STEPONE);
@@ -334,10 +327,15 @@ void UpdateFrame(void)
 		g_pEvent->TryInsert();
 	}
 
-	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody
+	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody, but not a battle
 	{
 		if (CoopIsPlaying() && g_pDecor->IsTerminated() != 0)
 		{
+			if (CoopIsBattle())
+			{
+				g_pEvent->BattleEnd(g_pDecor->IsTerminated() != -1);
+				return;
+			}
 			g_pDecor->CoopGetEnd(&way, &number);
 			CoopFinish(way, number);
 		}
@@ -363,20 +361,7 @@ void UpdateFrame(void)
 		}
 		else
 		{
-			if (g_pEvent->IsMulti())
-			{
-				if (term == -1)
-				{
-					g_pEvent->ChangePhase(WM_PHASE_LOSTMULTI);  // original: 0x401507 (push 0x60d)
-					return;
-				}
-				if (term != 0)
-				{
-					g_pEvent->ChangePhase(WM_PHASE_WINMOVIEMULTI);
-					return;
-				}
-			}
-			else
+			// original: 0x401507 also has the end of a battle here, see CEvent::BattleEnd
 			{
 				if (term == -1)
 				{

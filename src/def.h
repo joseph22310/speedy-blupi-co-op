@@ -643,7 +643,9 @@ enum {
 	WM_PHASE_COOPSTART,
 	WM_PHASE_COOPLEAVE,
 	WM_PHASE_NETNAME,		// the name of the player, before the first game with others
-	WM_PHASE_DONETNAME
+	WM_PHASE_DONETNAME,
+	WM_PHASE_PORT,			// the UDP port of his own games
+	WM_PHASE_DOPORT
 };
 
 // Types de gestion de la souris.

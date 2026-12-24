@@ -416,39 +416,19 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 		}
 	}
 	MoveObjectPriority(index);
-	if (bMulti)
-	{
-		NetMessage msg;
-		msg.type = PK_OBJECTSTART;
-		msg.data1 = speed;
-		msg.data2 = pos.x;
-		msg.data3 = pos.y;
-		msg.data4 = type;
-		NetMessagePush(&msg);
-	}
+	// original: PK_OBJECTSTART for the others in a battle, if bMulti. See CDecor::ShareScan.
 	return TRUE;
 }
 
 BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 {
-	NetMessage msg;
-
 	int num = MoveObjectSearch(pos, type);
 	if (num == -1)
 	{
 		return FALSE;
 	}
 	m_moveObject[num].type = 0;
-	if (bMulti)
-	{
-		msg.type = PK_OBJECTDELETE;
-		msg.data1 = 0;
-		msg.data2 = pos.x;
-		msg.data3 = pos.y;
-		msg.data4 = type;
-
-		NetMessagePush(&msg);
-	}
+	// original: PK_OBJECTDELETE for the others in a battle, if bMulti
 	return TRUE;
 }
 
@@ -636,15 +616,7 @@ void CDecor::MoveObjectStepLine(int i)
 		// The next state begins with the next step.
 		if (m_moveObject[i].step == STEP_STOPSTART && g_bStepEnd)
 		{
-			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
-			{
-				NetMessage msg;
-				msg.type = PK_ASCENSEURSTART;
-				msg.data2 = 0;
-				msg.data3 = 0;
-				msg.ascenseurRank = i;
-				NetMessagePush(&msg);
-			}
+			// original: the host of a battle tells it to the others (PK_ASCENSEURSTART). Now all have the same clock.
 			if (m_moveObject[i].time < m_moveObject[i].timeStopStart)
 			{
 				m_moveObject[i].time ++;
@@ -688,15 +660,7 @@ void CDecor::MoveObjectStepLine(int i)
 		}
 		else if (m_moveObject[i].step == STEP_STOPEND && g_bStepEnd)
 		{
-			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
-			{
-				NetMessage msg;
-				msg.type = PK_ASCENSEUREND;
-				msg.data2 = 0;
-				msg.data3 = 0;
-				msg.ascenseurRank = i;
-				NetMessagePush(&msg);
-			}
+			// original: the host of a battle tells it to the others (PK_ASCENSEUREND). Now all have the same clock.
 			if (m_moveObject[i].time < m_moveObject[i].timeStopEnd)
 			{
 				m_moveObject[i].time ++;
@@ -2206,7 +2170,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			((m_blupiAction != ACTION_PUSH && m_blupiAction != ACTION_POP) ||
 			m_moveObject[i].type != TYPE_CAISSE)) // original: 0x41934c..0x419360 (type 12, inside the && chain)
 		{
-			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i))) continue; // not in the original
+			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i) && !m_bMulti)) continue; // not in the original
 			if (ShareIsEndless(i) && (IsBlupiVehicle() || ShareIsJustOut(i))) continue; // it is still there after he has taken it
 			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
 			if ((m_moveObject[i].type == TYPE_HELICO ||

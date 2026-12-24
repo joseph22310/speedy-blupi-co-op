@@ -47,7 +47,7 @@ CDecor::CDecor()
 	m_bDrawSecret = FALSE;
 	m_bBuildOfficialMissions = FALSE;
 	m_bNetPacked = FALSE;
-	m_bNetMovePredict = TRUE;
+	m_bNetMovePredict = TRUE; // these two and the next numbers are not used any more
 	m_bNetDebug = FALSE;
 	m_bMulti = FALSE;
 	m_team = 0;
@@ -83,7 +83,6 @@ void CDecor::Create(HWND hWnd, CSound* pSound, CPixmap* pPixmap, CNetwork* pNetw
 	m_jauges[JAUGE_AIR].SetHide(TRUE);
 	m_jauges[JAUGE_POWER].Create(m_hWnd, m_pPixmap, m_pSound, POINT( 295, 450 ), 3, FALSE); // original: 0x40358b
 	m_jauges[JAUGE_POWER].SetHide(TRUE);
-	NetMessageIndexFlush();
 	NotifFlush();
 }
 
@@ -376,12 +375,12 @@ void CDecor::MoveStep()
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
 		g_bShareMine = TRUE;
 		if (ShareIsWatching()) m_keyPress = 0;
+		CoopFillNet();
 		BlupiStep();
 		ShareScan();
 		g_bShareMine = FALSE;
 		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
-		NetAdjustToLift();
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original
 	}
@@ -546,7 +545,7 @@ int CDecor::GetIconColor()
 	int color = GetSetting(SET_BLUPICOLOR);
 
 	if (m_bMulti || m_bDemoPlay) return 0;
-	if (CoopIsPlaying()) return CoopGetOwnColor();
+	if (CoopIsTogether()) return CoopGetOwnColor();
 	return (color < 1 || color >= MAXTEAM) ? 0 : color;
 }
 
@@ -712,6 +711,7 @@ void CDecor::Build(RECT rect)
 		}
 	}
 
+	CoopFillNet(); // not in the original
 	if (m_bMulti && m_phase != WM_PHASE_BUILD)
 	{
 		for (int i = 0; i < 4; i++)
@@ -831,7 +831,7 @@ void CDecor::Build(RECT rect)
 			// get the winphone opacity stuff out of here
 			int channel = m_moveObject[i].channel;
 			// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
-			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
+			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4 && !m_bMulti) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
 			m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
 			// original: 0x404876, nothing more is drawn here for TYPE_DRINK
 			// original: 0x404885, the marker is also drawn outside the play phase
@@ -1135,7 +1135,7 @@ void CDecor::DrawInfo()
 			pos.y += DIMTEXTY;
 		}
 
-		if (m_nbVies > 0 && !CoopIsPlaying()) { // together, the lives are not counted
+		if (m_nbVies > 0 && !CoopIsTogether()) { // together, the lives are not counted
 			for (int i = 0; i < m_nbVies; i++) {
 				m_pPixmap->QuickIcon(GetChannelColor(GetBlupiChannelStandard()), 48, HudPos((HasFirstRules() ? -5 : -15) + i * 16, 417));
 			}
@@ -1410,8 +1410,7 @@ void CDecor::SetDemoPlay(BOOL param)
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
-	if (!bLocal) NetPlaySound(sound, pos);
-	if (!bLocal) ShareSound(sound, pos); // not in the original
+	if (!bLocal) ShareSound(sound, pos); // original: NetPlaySound
 
 	if (!g_bQuiet) m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
 
@@ -1909,26 +1908,6 @@ void CDecor::SetBuildOfficialMissions(BOOL bBuild)
 	m_bBuildOfficialMissions = bBuild;
 }
 
-BOOL CDecor::GetNetPacked()
-{
-	return m_bNetPacked;
-}
-
-void CDecor::SetNetPacked(BOOL bNetPacked)
-{
-	m_bNetPacked = bNetPacked;
-}
-
-BOOL CDecor::GetNetMovePredict()
-{
-	return m_bNetMovePredict;
-}
-
-void CDecor::SetNetMovePredict(BOOL bNetMovePredict)
-{
-	m_bNetMovePredict = bNetMovePredict;
-}
-
 BOOL CDecor::GetNetDebug()
 {
 	return m_bNetDebug;
@@ -1938,17 +1917,6 @@ void CDecor::SetNetDebug(BOOL bNetDebug)
 {
 	m_bNetDebug = bNetDebug;
 	if (bNetDebug) remove("debug.txt");
-}
-
-void CDecor::OutputNetDebug(char* text)
-{
-	char textbuffer[100];
-
-	if (!m_bNetDebug) return;
-
-	sprintf(textbuffer, " / snd=%d(%d) rcv=%d(%d)", m_netPacketsSent, m_netPacketsSent2, m_netPacketsReceived, m_netPacketsReceived2); // original: 0x43ee30
-	strcat(text, textbuffer);
-	// ? should this function even be called OutputNetDebug ?
 }
 
 void CDecor::SetMulti(BOOL multi)
@@ -1982,7 +1950,7 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 	m_voyagePhase = 0;
 	m_voyageTotal = (num + num2) / 10;
 	// Not in the original: right after Blupi has gone to another player, the picture is still on its way to him.
-	if (CoopIsPlaying()) m_voyageTotal = min(m_voyageTotal, (LXIMAGE + LYIMAGE) / 10);
+	if (CoopIsTogether()) m_voyageTotal = min(m_voyageTotal, (LXIMAGE + LYIMAGE) / 10);
 	if (m_voyageIcon == 48 && m_voyageChannel == GetBlupiChannelStandard())
 	{
 		m_voyageTotal = 60;
@@ -2599,6 +2567,7 @@ void CDecor::DoorsLost()
 	// Not in the original: the last level is in no world. The original closes m_doors[190..199] here,
 	// and those are the golden doors of the worlds 10, 11 and 12.
 	if (m_mission == GetLastWorld()) return;
+	if (m_bMulti) return; // the level of a battle: this would be after the end of m_doors
 	int index = mission * 10;
 	if (mission < mission + 10) // underflow check? should these variables be unsigned?
 	{

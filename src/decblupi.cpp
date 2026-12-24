@@ -3725,6 +3725,7 @@ void CDecor::BlupiStep()
 		{
 			
 			tinyPoint = m_moveObject[num].posCurrent;
+			ShareHit(num); // not in the original: the shot of another player in a battle
 			ObjectDelete(tinyPoint, m_moveObject[num].type);
 			m_blupiAction = ACTION_GLU;
 			m_blupiPhase = 0;
@@ -4074,7 +4075,7 @@ void CDecor::BlupiStep()
 		!m_bSuperBlupi &&
 		m_blupiFocus)
 	{
-		NetStopCloud(num);
+		ShareStopCloud(num); // original: NetStopCloud, which has told it to the wrong ones if a team is not the number of the player
 		m_blupiAction = ACTION_ELECTRO;
 		m_blupiPhase = 0;
 		m_blupiSuspend = FALSE;
@@ -4317,7 +4318,7 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90)))
 	{
 		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
-		if (m_nbVies > 0 || CoopIsPlaying()) // original: only m_nbVies
+		if (m_nbVies > 0 || CoopIsTogether()) // original: only m_nbVies
 		{
 			m_blupiAction = ACTION_HIDE;
 			m_blupiIcon = -1;
@@ -4330,25 +4331,19 @@ void CDecor::BlupiStep()
 			tinyPoint.x = m_blupiPos.x - posDecor.x;
 			tinyPoint.y = m_blupiPos.y - posDecor.y;
 			VoyageInit(VoyageGetPosVie(m_nbVies), tinyPoint, 48, GetBlupiChannelStandard());
-			NetSendBarePacket(PK_DIE, m_nbVies);
+			ShareDie(m_nbVies); // original: PK_DIE
 		}
 		else
 		{
 			m_nbVies = -1;
-			m_term = -1;
+			m_term = -1; // original: PK_LOST for the others in a battle, see CoopOut
 			DoorsLost();
-			NetSendBarePacket(PK_LOST, 0);
 		}
 		if (!HasFirstRules() || bSaw) m_blupiFront = FALSE;
 	}
-	if (m_bMulti && m_blupiAction != ACTION_WIN)
+	if (m_bMulti && m_blupiAction != ACTION_WIN && m_term == 0)
 	{
-		int num = 0;
-		for (int i = 0; i < MAXNETPLAYER; i++)
-		{
-			if (m_pNetwork->m_players[i].bIsPresent) num++;
-		}
-		if (num < 2)
+		if (CoopGetNbFighter() < 2) // original: counts m_players[].bIsPresent
 		{
 			char str[100];
 			StopVehicleSound();
@@ -4390,15 +4385,14 @@ void CDecor::BlupiStep()
 	{
 		PlaySound(SOUND_FALL, m_blupiPos);
 	}
-	if (g_bStepEnd && m_blupiPos.y > num3 + 1000 && CoopIsPlaying())
+	if (g_bStepEnd && m_blupiPos.y > num3 + 1000 && CoopIsTogether())
 	{
 		CoopFall(); // not in the original
 	}
 	else if (g_bStepEnd && m_blupiPos.y > num3 + 1000)
 	{
-		m_term = -1;
+		m_term = -1; // original: 0x412d98 (PK_LOST)
 		DoorsLost();
-		NetSendBarePacket(PK_LOST, 0); // original: 0x412d98
 	}
 	if (g_bStepEnd && m_blupiAction == ACTION_WIN && m_blupiPhase == 70)
 	{
@@ -4447,17 +4441,14 @@ void CDecor::BlupiStep()
 	if (lastBlupiAction == ACTION_MOCKERY && m_blupiAction != ACTION_MOCKERY)
 	{
 		StopSound(SOUND_MOCKERY);
-		NetStopSound(SOUND_MOCKERY);
 	}
 	if (lastBlupiAction == ACTION_MOCKERYi && m_blupiAction != ACTION_MOCKERYi)
 	{
 		StopSound(SOUND_MOCKERY);
-		NetStopSound(SOUND_MOCKERY);
 	}
 	if (lastBlupiAction == ACTION_MOCKERYp && m_blupiAction != ACTION_MOCKERYp)
 	{
 		StopSound(SOUND_OUF2);
-		NetStopSound(SOUND_OUF2);
 	}
 	if (HasFirstRules())
 	{

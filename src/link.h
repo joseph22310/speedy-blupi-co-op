@@ -18,7 +18,7 @@
 // Nothing here ever waits: Update must be called for every picture, and does all of the work.
 
 #define LINK_PORT		47620		// the UDP port of the host
-#define LINK_VERSION	5			// must be the same for all players: it changes with the messages of the game
+#define LINK_VERSION	6			// must be the same for all players: it changes with the messages of the game
 #define LINK_MAXPEER	8			// players in a game, with the host
 #define LINK_MAXSURE	200000		// longest message that is sure
 #define LINK_MAXFAST	1100		// longest message that is fast
@@ -90,7 +90,8 @@ public:
 	~CLink();
 
 	// bLocal: only for this computer, so Windows doesn't ask whether the game may use the network (for tests).
-	BOOL	Host(int port, int maxPeer, BOOL bLocal = FALSE);
+	// searchPort: where the others in the local network look for games (SearchStart), if it is not the same port.
+	BOOL	Host(int port, int maxPeer, BOOL bLocal = FALSE, int searchPort = 0);
 	BOOL	Join(const char* pAddress, BOOL bLocal = FALSE);	// "address", "address:port" or a code
 	void	Close();						// says goodbye to the others
 	void	Update();

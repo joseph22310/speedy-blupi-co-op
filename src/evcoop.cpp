@@ -17,7 +17,8 @@
 #include "text.h"
 #include "view.h"
 
-// Not in the original: the screens for several players in the levels for one player, see coop.h.
+// Not in the original: the screens for several players in the levels for one player, see coop.h. The battles
+// have the screens of the original, and use the same functions for everything else.
 
 static BOOL		g_bProgress = FALSE;	// the doors and lives in memory are not those of the player
 static BOOL		g_bNewGame = FALSE;		// the lobby appears for the first time
@@ -74,7 +75,7 @@ void CEvent::NetStep()
 	m_pNetwork->Update();
 	CoopUpdate();
 	if (m_phase == WM_PHASE_SESSION) SessionStep();
-	while (CoopGetEvent(&event)) TreatCoop(&event);
+	while (!m_bRunMovie && CoopGetEvent(&event)) TreatCoop(&event); // the winner of a battle sees his film first
 	CoopInternetStep();
 	CoopLogTraffic();
 	m_pNetwork->Update(); // what is new goes out at once
@@ -148,19 +149,15 @@ void CEvent::SessionStep()
 {
 	int		i, step = m_pNetwork->JoinStep();
 	BOOL	bWait = (step == NETJOIN_WAIT);
+	BOOL	bBattle = (m_pNetwork->GetKind() == NETKIND_BATTLE);
 
 	if (step == NETJOIN_READY)
 	{
 		m_pNetwork->FreeSessionList();
-		if (m_pNetwork->GetKind() == NETKIND_BATTLE)
-		{
-			ChangePhase(WM_PHASE_MULTI);
-			return;
-		}
-		if (CoopJoin(m_pNetwork->GetLink(), GetNetName(), max(GetSetting(SET_COOPCOLOR), 0), HasFirstGame()))
+		if (CoopJoin(m_pNetwork->GetLink(), GetNetName(), max(GetSetting(SET_COOPCOLOR), 0), HasFirstGame(), bBattle))
 		{
 			g_bNewGame = TRUE;
-			ChangePhase(WM_PHASE_COOP);
+			ChangePhase(bBattle ? WM_PHASE_MULTI : WM_PHASE_COOP);
 			return;
 		}
 		CoopClose();
@@ -182,6 +179,7 @@ void CEvent::SessionStep()
 	SetEnable(WM_PHASE_DP_CREATELOBBY, !bWait);
 	SetEnable(WM_PHASE_DP_REFRESH, !bWait);
 	SetEnable(WM_PHASE_ADDRESS, !bWait);
+	SetEnable(WM_PHASE_PORT, !bWait);
 }
 
 // What happens at the moment: below the list, or in it if there are no games.
@@ -221,6 +219,8 @@ void CEvent::AddressDraw()
 	PutTextInputBox(POINT(LXIMAGE / 2, 232));
 	LoadString(TX_NETPASTE, text, 100);
 	DrawText(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text, FONTLITTLE) / 2, 262), text, FONTLITTLE);
+	LoadString(TX_NETADDRHINT, text, 100);
+	DrawText(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text, FONTLITTLE) / 2, 276), text, FONTLITTLE);
 	SetEnable(WM_PHASE_DOADDRESS, m_textInput[0] != '\0');
 }
 
@@ -230,6 +230,48 @@ BOOL CEvent::AddressJoin()
 	strncpy(g_address, m_textInput, sizeof(g_address) - 1);
 	m_pNetwork->JoinAddress(g_address);
 	return ChangePhase(WM_PHASE_SESSION); // it shows how it goes on
+}
+
+// The port of the games that this player makes. Without a number, it is the usual one again.
+
+static int GetTypedPort(const char* pText)
+{
+	int		port = atoi(pText);
+
+	if (pText[0] == 0) return LINK_PORT;
+	return (port < 1 || port > 0xFFFF) ? 0 : port;
+}
+
+void CEvent::PortInit()
+{
+	sprintf(m_textInput, "%d", NetGetPort());
+	m_textHiliStart = 0;
+	m_textHiliEnd = strlen(m_textInput);
+	m_textCursorIndex = 0;
+}
+
+void CEvent::PortDraw()
+{
+	char	res[100], text[100];
+
+	LoadString(TX_BUTTON_PORT, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 103), text, FONTGOLD);
+	LoadString(TX_NETPORT, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 190), text, FONTWHITE);
+	PutTextInputBox(POINT(LXIMAGE / 2, 232));
+	LoadString(TX_NETPORTHINT, res, 100);
+	sprintf(text, res, LINK_PORT);
+	DrawText(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text, FONTLITTLE) / 2, 262), text, FONTLITTLE);
+	SetEnable(WM_PHASE_DOPORT, GetTypedPort(m_textInput) != 0);
+}
+
+BOOL CEvent::PortSet()
+{
+	int		port = GetTypedPort(m_textInput);
+
+	if (port == 0) return FALSE;
+	SetSetting(SET_HOSTPORT, (port == LINK_PORT) ? NOSETTING : port);
+	return ChangePhase(WM_PHASE_SESSION);
 }
 
 // Ctrl+V: a code from a friend is often in a message.
@@ -269,7 +311,7 @@ void CEvent::CoopInternetStep()
 	char	(*pList)[32];
 	int		state;
 
-	if (m_phase != WM_PHASE_COOP || !CoopIsHost()) return;
+	if ((m_phase != WM_PHASE_COOP && m_phase != WM_PHASE_MULTI) || !CoopIsHost()) return;
 	state = m_pNetwork->GetInternet(code);
 	if (state == g_internet) return;
 	g_internet = state;
@@ -281,11 +323,12 @@ void CEvent::CoopInternetStep()
 		{
 			m_pNetwork->GetLink()->GetAddresses(pList, 1);
 			LoadString(TX_NETHELP_CLOSED, res, sizeof(res));
-			sprintf(text, res, LINK_PORT, pList[0]);
+			sprintf(text, res, NetGetPort(), pList[0]);
 			CoopPushChat(text);
 			free(pList);
 		}
-		LoadString((code[0] != 0) ? TX_NETHELP_CODE : TX_NETHELP_ADDRESS, text, sizeof(text));
+		LoadString((code[0] != 0) ? TX_NETHELP_CODE : (NetGetPort() == LINK_PORT) ? TX_NETHELP_ADDRESS : TX_NETHELP_ADDRPORT, res, sizeof(res));
+		sprintf(text, res, NetGetPort());
 		CoopPushChat(text);
 	}
 	if (state == ROUTER_SHARED)
@@ -298,12 +341,12 @@ void CEvent::CoopInternetStep()
 
 // The title of the lobby. For the host, it is the code of his game.
 
-static void GetLobbyTitle(CNetwork* pNetwork, char* pText)
+void CEvent::GetLobbyTitle(char* pText)
 {
 	char	code[16], res[100];
-	int		state = CoopIsHost() ? pNetwork->GetInternet(code) : ROUTER_OFF;
+	int		state = CoopIsHost() ? m_pNetwork->GetInternet(code) : ROUTER_OFF;
 
-	if (state == ROUTER_OFF) LoadString(TX_COOPTITLE, pText, 100);
+	if (state == ROUTER_OFF) LoadString(CoopIsBattle() ? 0xFD : TX_COOPTITLE, pText, 100);
 	else if (state == ROUTER_WAIT) LoadString(TX_NETASKS, pText, 100);
 	else if (code[0] == 0) LoadString(TX_NETCLOSED, pText, 100);
 	else
@@ -427,7 +470,7 @@ BOOL CEvent::CoopCreate()
 
 void CEvent::CoopKeepCheats(BOOL bBegin)
 {
-	static BOOL	keep[7], bKeep = FALSE;
+	static BOOL	keep[5], bKeep = FALSE;
 
 	if (bBegin == bKeep) return;
 	bKeep = bBegin;
@@ -437,9 +480,7 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 		keep[1] = m_bBuildOfficialMissions;
 		keep[2] = m_pDecor->GetSuperBlupi();
 		keep[3] = m_pDecor->GetDrawSecret();
-		keep[4] = m_pDecor->GetNetPacked();
-		keep[5] = m_pDecor->GetNetMovePredict();
-		keep[6] = m_pDecor->GetNetDebug();
+		keep[4] = m_pDecor->GetNetDebug();
 	}
 	m_bAllMissions = bBegin ? FALSE : keep[0];
 	m_bBuildOfficialMissions = bBegin ? FALSE : keep[1];
@@ -447,16 +488,14 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 	m_pDecor->SetBuildOfficialMissions(m_bBuildOfficialMissions);
 	m_pDecor->SetSuperBlupi(bBegin ? FALSE : keep[2]);
 	m_pDecor->SetDrawSecret(bBegin ? FALSE : keep[3]);
-	m_pDecor->SetNetPacked(bBegin ? FALSE : keep[4]); // these two only do something in the battles
-	m_pDecor->SetNetMovePredict(bBegin ? TRUE : keep[5]);
-	if (!bBegin && m_pDecor->GetNetDebug() != keep[6]) m_pDecor->SetNetDebug(keep[6]);
+	if (!bBegin && m_pDecor->GetNetDebug() != keep[4]) m_pDecor->SetNetDebug(keep[4]);
 }
 
 // The cheat that opens all doors. With others, one of them can have used it for everybody.
 
 BOOL CEvent::HasAllMissions()
 {
-	return CoopIsOn() ? m_pDecor->CoopGetAllDoors() : m_bAllMissions;
+	return (CoopIsOn() && !CoopIsBattle()) ? m_pDecor->CoopGetAllDoors() : m_bAllMissions;
 }
 
 // Takes the next line of a long message, if possible until a space. Returns what remains.
@@ -494,11 +533,11 @@ void CEvent::CoopPushChat(const char* pText)
 	}
 }
 
-// The lobby appears: at the beginning of a game, or after a level.
+// The lobby appears, also that of a battle: at the beginning of a game, or after a level.
 
-void CEvent::CoopInit()
+void CEvent::LobbyInit()
 {
-	char	(*pList)[32], text[100], res[100];
+	char	(*pList)[32], text[100], res[100], address[40];
 	int		nb;
 
 	if (g_bNewGame)
@@ -506,7 +545,7 @@ void CEvent::CoopInit()
 		g_bNewGame = FALSE;
 		g_bColor = FALSE;
 		g_internet = ROUTER_OFF;
-		CoopKeepCheats(TRUE);
+		if (!CoopIsBattle()) CoopKeepCheats(TRUE);
 		ChatFlush();
 		if (CoopIsHost())
 		{
@@ -514,17 +553,17 @@ void CEvent::CoopInit()
 			nb = (pList == NULL) ? 0 : m_pNetwork->GetLink()->GetAddresses(pList, 4);
 			if (nb > 0)
 			{
+				strcpy(address, pList[0]);
+				if (NetGetPort() != LINK_PORT) sprintf(address + strlen(address), ":%d", NetGetPort());
 				LoadString(TX_COOPADDRESS, res, 100);
-				sprintf(text, res, pList[0]);
-				ChatPush(text);
+				sprintf(text, res, address);
+				CoopPushChat(text);
 			}
 			free(pList);
 		}
 	}
 	CoopSetProgress(TRUE);
 	m_bPrivate = FALSE;
-	m_pDecor->SetBuildOfficialMissions(FALSE);
-
 	if (!g_bTalk) // what he was typing in the level is not lost
 	{
 		m_textInput[0] = 0;
@@ -533,24 +572,53 @@ void CEvent::CoopInit()
 	}
 	g_bTalk = FALSE;
 	g_map = 0;
+}
+
+void CEvent::CoopInit()
+{
+	LobbyInit();
+	m_pDecor->SetBuildOfficialMissions(FALSE);
 	CoopChange();
+}
+
+// The host can open his game for the internet, and copy the code.
+
+void CEvent::LobbyInternet()
+{
+	static int	tip;
+	char		code[16];
+	int			net = m_pNetwork->GetInternet(code);
+	BOOL		bHost = CoopIsHost();
+
+	SetHide(WM_BUTTON19, !bHost);
+	SetState(WM_BUTTON19, net != ROUTER_OFF);
+	tip = (net != ROUTER_OFF) ? TX_BUTTON_NETON : TX_BUTTON_NETOFF;
+	m_buttons[GetButtonIndex(WM_BUTTON19)].SetToolTips(&tip, 1);
+	SetHide(WM_BUTTON21, !bHost);
+	SetEnable(WM_BUTTON21, code[0] != 0);
 }
 
 // Something is different in the lobby.
 
 void CEvent::CoopChange()
 {
-	static int	tips[3];
-	int			i, map, icon, nb, lg, net;
-	char		res[100], name[100], code[16];
+	static int	tips[2];
+	int			i, map, icon, nb, lg;
+	char		res[100], name[100];
 	BOOL		bHost = CoopIsHost();
+
+	if (CoopIsBattle())
+	{
+		BattleChange();
+		return;
+	}
 
 	if (g_bColor)
 	{
 		g_bColor = FALSE;
 		SetSetting(SET_COOPCOLOR, CoopGetOwnColor());
 	}
-	if (bHost) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), !CoopIsPlaying());
+	if (bHost) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), !CoopIsRunning());
 	if (m_phase != WM_PHASE_COOP) return;
 
 	map = CoopGetMission() + CoopGetGame() * 1000;
@@ -599,13 +667,7 @@ void CEvent::CoopChange()
 	m_buttons[GetButtonIndex(WM_BUTTON16)].SetToolTips(&tips[0], 1);
 	tips[1] = CoopGetOption(COOPOPTION_CHEAT) ? TX_BUTTON_CHEATON : TX_BUTTON_CHEATOFF;
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
-	net = m_pNetwork->GetInternet(code);
-	SetHide(WM_BUTTON19, !bHost);
-	SetState(WM_BUTTON19, net != ROUTER_OFF);
-	tips[2] = (net != ROUTER_OFF) ? TX_BUTTON_NETON : TX_BUTTON_NETOFF;
-	m_buttons[GetButtonIndex(WM_BUTTON19)].SetToolTips(&tips[2], 1);
-	SetHide(WM_BUTTON21, !bHost);
-	SetEnable(WM_BUTTON21, code[0] != 0);
+	LobbyInternet();
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
@@ -654,7 +716,7 @@ void CEvent::CoopDrawLobby()
 	POINT	pos;
 	int		i, ping, lg;
 
-	GetLobbyTitle(m_pNetwork, text);
+	GetLobbyTitle(text);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 32), text, FONTGOLD);
 	LoadString(TX_COOPPLAYERS, res, 100);
 	sprintf(text, res, CoopGetNbPlayer(), MAXCOOP);
@@ -852,6 +914,110 @@ void CEvent::CoopButton(int message)
 	{
 		CoopCopyCode();
 	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Battles
+
+// The player makes a new battle. m_textInput is its name.
+
+BOOL CEvent::BattleCreate()
+{
+	int		battle = GetSetting(SET_BATTLE);
+
+	if (battle < 1 || battle > NBBATTLE) battle = min(max(m_multi, 1), NBBATTLE);
+
+	if (!m_pNetwork->CreateSession(m_textInput, GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
+
+	m_pNetwork->FreeSessionList();
+	m_pNetwork->SetInternet(GetSetting(SET_COOPNET) != 0);
+	CoopHost(m_pNetwork->GetLink(), GetNetName(), 0, HasFirstGame(), TRUE);
+	CoopSetMission(GAME_SECOND, COOP_BATTLE + battle);
+	g_bNewGame = TRUE;
+	return ChangePhase(WM_PHASE_MULTI);
+}
+
+// Its lobby appears: at the beginning, or after a battle. For those who are out of it, the others can still be
+// fighting then.
+
+void CEvent::BattleInit()
+{
+	char	text[100];
+
+	LobbyInit();
+	SetGame(GAME_SECOND);
+	m_bDrawMap = FALSE;
+	CoopChange();
+	if (CoopIsRunning())
+	{
+		LoadString(TX_BATTLEGOES, text, 100);
+		CoopPushChat(text);
+	}
+}
+
+// Something is different in the lobby. The level needs m_players too.
+
+void CEvent::BattleChange()
+{
+	NetPlayer*	pPlayer;
+	int			i;
+
+	for (i = 0; i < MAXNETPLAYER; i++)
+	{
+		pPlayer = &m_pNetwork->m_players[i];
+		pPlayer->bIsPresent = CoopIsPlayer(i);
+		pPlayer->ready = CoopIsTicked(i);
+		pPlayer->dpid = i + 1;
+		pPlayer->team = CoopGetTeam(i);
+		strcpy(pPlayer->name, CoopGetName(i));
+	}
+	if (CoopIsHost()) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), !CoopIsRunning());
+	if (m_phase != WM_PHASE_MULTI) return;
+
+	if (CoopGetMission() > COOP_BATTLE)
+	{
+		m_multi = CoopGetMission() - COOP_BATTLE;
+		if (m_multi != g_map) m_bDrawMap = m_pDecor->Read(m_gamer, CoopGetMission(), FALSE);
+		g_map = m_multi;
+		if (m_bDrawMap) DrawMap();
+	}
+	NetAdjustLobbyButtons();
+	LobbyInternet();
+}
+
+// The host chooses another level.
+
+void CEvent::BattleSetLevel(int battle)
+{
+	if (CoopGetState() != COOP_LOBBY) return;
+	battle = min(max(battle, 1), NBBATTLE);
+	SetSetting(SET_BATTLE, battle);
+	CoopSetMission(GAME_SECOND, COOP_BATTLE + battle);
+	m_multi = battle;
+}
+
+// The host has pressed the button to begin.
+
+BOOL CEvent::BattleBegin()
+{
+	int		i;
+
+	if (!CoopIsHost() || CoopGetState() != COOP_LOBBY || CoopGetNbPlayer() < 2) return FALSE;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (CoopIsPlayer(i) && !CoopIsTicked(i)) return FALSE;
+	}
+	memset(g_doors, 1, sizeof(g_doors));
+	return CoopGo(CoopGetMission());
+}
+
+// The battle is over for this player, but the others don't always know it yet.
+
+void CEvent::BattleEnd(BOOL bWin)
+{
+	CoopOut(bWin ? COOPOUT_WON : COOPOUT_LOST);
+	FlushInput();
+	ChangePhase(bWin ? WM_PHASE_WINMOVIEMULTI : WM_PHASE_LOSTMULTI);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1127,14 +1293,31 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		}
 		break;
 
+	case COOPEVENT_OUT:
+		if (pEvent->player == CoopGetSelf() || pEvent->value == COOPOUT_WON) break; // see COOPEVENT_END for the winner
+		LoadString((pEvent->value == COOPOUT_LEFT) ? 257 : 258, res, 100);
+		sprintf(text, res, CoopGetName(pEvent->player));
+		if (CoopIsPlaying()) m_pDecor->CoopTell((pEvent->value == COOPOUT_LEFT) ? 257 : 258, CoopGetName(pEvent->player));
+		break;
+
 	case COOPEVENT_LEVEL:
 		if (!CoopIsPlaying()) return; // it is already over
-		bGoesOn = (m_phase != WM_PHASE_COOP && m_phase != WM_PHASE_WIN); // what is said and typed stays
+		bGoesOn = (m_phase != WM_PHASE_COOP && m_phase != WM_PHASE_WIN && !CoopIsBattle()); // what is said and typed stays
 		SetGame(CoopGetGame());
 		m_bPrivate = FALSE;
-		m_mission = CoopGetMission();
-		m_pDecor->SetDoors((BYTE*)CoopGetDoors());
-		m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
+		if (CoopIsBattle())
+		{
+			m_multi = CoopGetMission() - COOP_BATTLE;
+			m_bMulti = TRUE;
+			m_pDecor->SetMulti(TRUE);
+			m_pDecor->SetTeam(CoopGetTeam(CoopGetSelf()));
+		}
+		else
+		{
+			m_mission = CoopGetMission();
+			m_pDecor->SetDoors((BYTE*)CoopGetDoors());
+			m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
+		}
 		m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
 		if (!bGoesOn)
@@ -1152,6 +1335,19 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		return;
 
 	case COOPEVENT_END:
+		if (CoopIsBattle())
+		{
+			// All are out of the level now, but perhaps they still look at the picture that comes after it.
+			if (m_bMulti)
+			{
+				FlushInput();
+				ChangePhase(WM_PHASE_MULTI);
+			}
+			CoopChange();
+			LoadString((pEvent->value != COOPEND_WIN) ? TX_BATTLENONE : (pEvent->player == CoopGetSelf()) ? TX_BATTLEWINSELF : TX_BATTLEWIN, res, 100);
+			sprintf(text, res, CoopGetName(pEvent->player));
+			break;
+		}
 		if (pEvent->value == COOPEND_WIN && CoopIsHost())
 		{
 			// Usually, they want to play the next one now.

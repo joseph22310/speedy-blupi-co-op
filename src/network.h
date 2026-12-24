@@ -11,12 +11,10 @@
 /////////////////////////////////////////////////////////////////////////////
 
 // Not like the original: it uses DirectPlay, which is not a part of Windows any more. Here, CNetwork is
-// for the menus and the battles, and the connection itself is in link.h. There are two kinds of games:
-// the levels for one player with several of them (see coop.h), and the battles of the original.
+// for the menus, and the connection itself is in link.h. There are two kinds of games: the levels for one
+// player with several of them, and the battles of the original. What happens in them is in coop.h.
 
 typedef DWORD DPID;		// original: from DirectPlay. The number of the computer (see link.h) + 1
-
-#define DPSEND_GUARANTEED	1
 
 enum
 {
@@ -62,8 +60,6 @@ public:
 	BOOL JoinSession(int index, char* pPlayerName);
 	void FreeSessionList();
 	BOOL CreateSession(char* pSessionName, char* pPlayerName);
-	BOOL Send(LPVOID lpData, DWORD dwDataSize, DWORD dwFlags);
-	BOOL Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer);
 	BOOL Close();
 	BOOL IsHost();
 
@@ -72,7 +68,6 @@ public:
 	BOOL IsOpen();
 	CLink* GetLink();
 	int GetKind();
-	void SetPlaying(BOOL bPlaying);
 	void UpdateInfo(int nbPlayer, BOOL bOpen);
 	void SetInternet(BOOL bOpen);
 	int GetInternet(char* pCode);
@@ -82,7 +77,7 @@ public:
 	int GetError();
 	void SetError(int error);
 
-	NetPlayer		m_players[MAXNETPLAYER];
+	NetPlayer		m_players[MAXNETPLAYER];	// of a battle, for the lobby: see CEvent::BattleChange
 	DPID			m_dpid;
 
 protected:
@@ -91,17 +86,18 @@ protected:
 	CLink			m_link;
 	CRouter			m_router;		// lets the others in, if they are not in the same network
 	int				m_kind;
-	BOOL			m_bBattle;		// has a battle begun, or its lobby?
-	BOOL			m_bPlaying;
 	BOOL			m_bJoin;		// waits for the host
 	int				m_error;		// a LINKEND
 	char			m_name[41];		// of the game
-	BYTE			m_buffer[600];	// a message of a battle, with the number of its computer before it
-	int				m_lost;			// for each computer that is gone and must be announced, a bit
 };
 
 // For the first message of a host.
 
 extern BOOL NetSendWelcome(CLink* pLink, int peer, int kind);
+
+// The UDP port of the games that are made on this computer. The player can choose another one, for example
+// if his VPN only lets the others in at a certain port.
+
+extern int NetGetPort();
 
 #endif

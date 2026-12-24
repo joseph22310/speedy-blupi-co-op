@@ -19,6 +19,8 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 - **[Co-op](#playing-the-levels-together):** up to 8 players go through the levels together, in one network or
   [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
   shared, vehicles never run out, and there is a chat.
+- **[Battles](#battles):** the original's battles for up to 4 players use the same connection as co-op now, with join
+  codes and smooth movement.
 - **[Both games in one](#playing-the-game):** the first *Speedy Blupi* can be played here too, with its own levels,
   rules, menus and demos.
 - **[Simple setup](#playing-the-game):** put both disc images from blupi.org next to the program, and it takes the files
@@ -28,7 +30,7 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 - **[Widescreen](#this-branch):** the level fills the window or the whole screen in any shape, with five zooms and sharp
   integer scaling. F9 brings the original 4:3 view back.
 - **More settings:** full screen (Alt+Enter), Blupi's color, and everything is kept for the next start.
-- **Cheats menu:** all 25 built-in cheats are in a menu of the pause screen.
+- **Cheats menu:** the built-in cheats are in a menu of the pause screen.
 - **Level editor:** it has the items of both games, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
@@ -102,7 +104,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 19,500 added and 3,600 removed lines in 62 source files, the tools
+  (August 4, 2026). In this branch that is about 21,900 added and 4,300 removed lines in 69 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -127,6 +129,7 @@ to different machine code.
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
+| The 12 battle levels with four players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, giving up and leaving, also with 160 ms of delay and 5% of the messages lost | Works, and the level stays the same for all |
 | Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
 | Multiplayer between two PCs, or over the real internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
@@ -161,7 +164,7 @@ steps of 50 milliseconds, and draws one picture per step. Here a step can be mad
   the original, and the way in between is shown in parts.
 - With the faster speeds (F6: x2, F7: x4), the steps are shorter, and are made in parts in the same way.
 - Menus and the level editor are drawn as often as the levels, so the mouse and its text stay together. The menus
-  themselves (the intro, the blinking text cursor) and levels for several players keep the 20 steps per second.
+  themselves (the intro, the blinking text cursor) keep the 20 steps per second.
 - Small repairs next to this: the small map in the list of levels no longer flashes when you go to another level, the
   lift tool of the editor can make lifts of the Dream blocks, and the sound of the doors begins again when you go to
   another hall while it can still be heard.
@@ -186,9 +189,10 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Blupi's color" in the settings makes Blupi yellow, orange, blue or green when you play alone, in the levels of both
   games. His lives and his own bombs get the same color. The pictures are those that the game already has for several
   players, where the color still shows the team. Only the picture changes: rules and saved games stay the same.
-- The pause menu has a button for the cheats. Its screen lists all 25 of them, each with a button and the word that
-  you can type instead while you play. A button does the same as the word. It is pressed in while the cheat is on, and
-  disabled when there is nothing to do, for example when a level has no enemies left.
+- The pause menu has a button for the cheats. Its screen lists 23 of the 25 (the other two were for the old
+  connection of the battles), each with a button and the word that you can type instead while you play. A button does
+  the same as the word. It is pressed in while the cheat is on, and disabled when there is nothing to do, for example
+  when a level has no enemies left.
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.
@@ -273,9 +277,21 @@ for the internet is new. It was mostly tested with a simulated router, and not y
   that the messages need, and move as smoothly as your own.
 - Everybody needs the same version of the game.
 
-How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h). The battles of the original
-are the second choice on the same screen. They use the same new connection now, because DirectPlay is no longer a part
-of Windows.
+How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
+
+#### Battles
+
+The battles of the original, for 2 to 4 players, are the second choice on the same screen. Their rules and their lobby
+are those of the original: everybody has 10 lives, chooses a team and says when they are ready, and the last one who is
+left wins. The rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
+
+- Everybody's own Blupi moves without any delay, and the others move smoothly.
+- Friends can come in [over the internet](#over-the-internet), with a code or an address.
+- All that is taken is gone for the others, also vehicles. There are no names and arrows in the level: you have to find
+  the others yourself.
+- A player who has lost goes back to the lobby, and can write to the others there until the battle is over. This is also
+  true for the host. Then the next battle can begin at once, in the original everybody had to make a new game.
+- The host can pause the battle and change the speed. T opens the line to write to the others.
 
 #### Over the internet
 
@@ -291,11 +307,15 @@ of Windows.
 - If the router doesn't open the port, the lobby says so. Then it can be opened by hand in the settings of the router, or
   another player can be the host. With some providers, many customers share one address, and nobody can come in there.
   To ask the router again and see the explanation once more, press the button with the globe twice.
+- Friends can also type an address in place of a code, with any port: `203.0.113.5:51234`.
+- The button "Port for the games that you make", below the list of the games, changes the port for your own games. With
+  a VPN that gives you a port, type that port there before you make a game. Your friends then type the address of the
+  VPN and the port, because the code can have the address of your normal connection in it.
 - The host's line has to send more than the others: about 4 KB a second with two players, 36 KB with five and 100 KB
   with eight (0.8 Mbit/s). Everybody else sends about 3 KB a second.
 - The cheat `znetdebug`, typed in a level, shows what goes over the network: packets and KB per second, and for each
   connection the delay and how much is lost. Everybody can use it, and the numbers also go to the file `debug.txt`. The
-  cheats `netpacked` and `ynosmooth` are only for the battles and do nothing here.
+  cheats `netpacked` and `ynosmooth` do nothing any more: they were for the old connection of the battles.
 
 ### Intended differences from the original
 

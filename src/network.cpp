@@ -7,6 +7,7 @@
 #include "network.h"
 #include "def.h"
 #include "resource.h"
+#include "settings.h"
 
 // What a host tells about its game to those who search one.
 
@@ -23,12 +24,6 @@ GameInfo;
 
 #define WELCOME		0xEE
 
-// A message of a battle begins with the number of its computer, and with this bit if it is from the battle
-// itself and not from its lobby. The places of the others can arrive before the message that the battle
-// begins, and the numbers of the messages are not different.
-
-#define BUFPLAYING	0x80
-
 BOOL NetSendWelcome(CLink* pLink, int peer, int kind)
 {
 	BYTE	data[2] = { WELCOME, (BYTE)kind };
@@ -36,16 +31,20 @@ BOOL NetSendWelcome(CLink* pLink, int peer, int kind)
 	return pLink->Send(peer, data, sizeof(data), TRUE);
 }
 
+int NetGetPort()
+{
+	int		port = GetSetting(SET_HOSTPORT);
+
+	return (port < 1 || port > 0xFFFF) ? LINK_PORT : port;
+}
+
 CNetwork::CNetwork()
 {
 	m_dpid = 0;
 	m_kind = NETKIND_COOP;
-	m_bBattle = FALSE;
-	m_bPlaying = FALSE;
 	m_bJoin = FALSE;
 	m_error = LINKEND_NONE;
 	m_name[0] = 0;
-	m_lost = 0;
 	ZeroMemory(m_players, sizeof(m_players));
 }
 
@@ -179,9 +178,6 @@ int CNetwork::JoinStep()
 		}
 		m_kind = data[1];
 		m_dpid = m_link.GetSelf() + 1;
-		m_bBattle = (m_kind == NETKIND_BATTLE);
-		m_bPlaying = FALSE;
-		m_lost = 0;
 		return NETJOIN_READY;
 	}
 	if (m_link.GetState() == LINK_OFF)
@@ -218,7 +214,7 @@ BOOL CNetwork::CreateSession(char* pSessionName, char* pPlayerName)
 {
 	Close();
 	m_error = LINKEND_NONE;
-	if (!m_link.Host(LINK_PORT, (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER))
+	if (!m_link.Host(NetGetPort(), (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER, FALSE, LINK_PORT))
 	{
 		m_error = m_link.GetEnd();
 		if (m_error == LINKEND_NONE) m_error = LINKEND_SOCKET;
@@ -227,9 +223,6 @@ BOOL CNetwork::CreateSession(char* pSessionName, char* pPlayerName)
 	strncpy(m_name, pSessionName, sizeof(m_name) - 1);
 	m_name[sizeof(m_name) - 1] = 0;
 	m_dpid = 1;
-	m_bBattle = (m_kind == NETKIND_BATTLE);
-	m_bPlaying = FALSE;
-	m_lost = 0;
 	UpdateInfo(1, TRUE);
 	return TRUE;
 }
@@ -253,7 +246,7 @@ void CNetwork::UpdateInfo(int nbPlayer, BOOL bOpen)
 
 void CNetwork::SetInternet(BOOL bOpen)
 {
-	if (bOpen && IsHost()) m_router.Open(LINK_PORT);
+	if (bOpen && IsHost()) m_router.Open(NetGetPort());
 	else m_router.Close();
 }
 
@@ -270,115 +263,10 @@ int CNetwork::GetInternet(char* pCode)
 	return state;
 }
 
-// Sends a message of a battle to all the others. Those of the players go to the host, who gives them
-// to the others.
-
-BOOL CNetwork::Send(LPVOID lpData, DWORD dwDataSize, DWORD dwFlags)
-{
-	if (!m_bBattle || dwDataSize >= sizeof(m_buffer)) return FALSE;
-
-	m_buffer[0] = (BYTE)(m_dpid - 1) | (m_bPlaying ? BUFPLAYING : 0);
-	memcpy(m_buffer + 1, lpData, dwDataSize);
-	return m_link.Send(-1, m_buffer, dwDataSize + 1, dwFlags != 0);
-}
-
-BOOL CNetwork::Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer)
-{
-	int		event, peer, size, i;
-	DPID	from = 0;
-
-	*lpdwPlayer = -1;
-	if (!m_bBattle) return FALSE;
-
-	// A computer that is gone without a word: this is the message that it should have sent.
-	for (i = 0; i < LINK_MAXPEER && from == 0; i++)
-	{
-		if (!(m_lost & (1 << i))) continue;
-		m_lost &= ~(1 << i);
-		from = i + 1;
-		ZeroMemory(pDest, dwDataSize);
-		if (m_bPlaying)
-		{
-			((char*)pDest)[0] = 4;
-			((char*)pDest)[1] = PK_ABANDON;
-		}
-		else if (i == 0)
-		{
-			((char*)pDest)[0] = 2;
-			((char*)pDest)[1] = MESS_CLOSE;
-		}
-		else
-		{
-			((char*)pDest)[0] = 12;
-			((char*)pDest)[1] = MESS_LEAVE;
-			*(DPID*)&((char*)pDest)[4] = from;
-		}
-	}
-
-	while (from == 0)
-	{
-		size = sizeof(m_buffer);
-		event = m_link.Receive(&peer, m_buffer, &size);
-		if (event == LINKEVENT_NONE) return FALSE;
-		if (event == LINKEVENT_JOIN && IsHost()) NetSendWelcome(&m_link, peer, NETKIND_BATTLE);
-		if (event == LINKEVENT_LEAVE)
-		{
-			// Without the host, nobody is left.
-			for (i = 0; i < MAXNETPLAYER; i++)
-			{
-				if (peer != 0) break;
-				if (m_players[i].bIsPresent && m_players[i].dpid != m_dpid && m_bPlaying) m_lost |= 1 << ((m_players[i].dpid - 1) & 7);
-			}
-			m_lost |= 1 << (peer & 7);
-			return Receive(pDest, dwDataSize, lpdwPlayer);
-		}
-		if (event != LINKEVENT_SURE && event != LINKEVENT_FAST) continue;
-		if (size < 3) continue;
-		if (!m_bPlaying && !(m_buffer[0] & BUFPLAYING))
-		{
-			// In the lobby, some things can only be said by the host, and others only by each player about himself.
-			int		type = m_buffer[2], sender = IsHost() ? peer : m_buffer[0];
-
-			if ((type == MESS_CLOSE || type == MESS_LOBBY || type == MESS_START) && sender != 0) continue;
-			if (type == MESS_JOIN || type == MESS_LEAVE || type == MESS_TEAM || type == MESS_READY)
-			{
-				if (size < 9) continue;
-				*(DPID*)&m_buffer[5] = sender + 1;
-				if (type == MESS_LEAVE && sender != 0 && size > 9) m_buffer[9] = 0;
-			}
-		}
-		if (IsHost())
-		{
-			m_buffer[0] = (BYTE)peer | (m_buffer[0] & BUFPLAYING);
-			for (i = 1; i < LINK_MAXPEER; i++)
-			{
-				if (i != peer && m_link.IsPeer(i)) m_link.Send(i, m_buffer, size, event == LINKEVENT_SURE);
-			}
-		}
-		if (((m_buffer[0] & BUFPLAYING) != 0) != (m_bPlaying != FALSE)) continue;
-		from = (m_buffer[0] & ~BUFPLAYING) + 1;
-		ZeroMemory(pDest, dwDataSize);
-		memcpy(pDest, m_buffer + 1, min((DWORD)size - 1, dwDataSize));
-	}
-
-	for (i = 0; i < MAXNETPLAYER; i++)
-	{
-		if (m_players[i].bIsPresent && from == m_players[i].dpid)  // original: 0x4280ce
-		{
-			*lpdwPlayer = i;
-			break;
-		}
-	}
-	return TRUE;
-}
-
 BOOL CNetwork::Close()
 {
 	m_link.Close();
-	m_bBattle = FALSE;
-	m_bPlaying = FALSE;
 	m_bJoin = FALSE;
-	m_lost = 0;
 	return TRUE;
 }
 
@@ -410,12 +298,4 @@ CLink* CNetwork::GetLink()
 int CNetwork::GetKind()
 {
 	return m_kind;
-}
-
-// Has the battle begun? The messages are not the same then.
-
-void CNetwork::SetPlaying(BOOL bPlaying)
-{
-	m_bPlaying = bPlaying;
-	if (IsHost()) m_link.SetOpen(!bPlaying);
 }

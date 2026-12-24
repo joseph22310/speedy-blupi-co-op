@@ -232,6 +232,7 @@ struct LinkData
 	int			end;
 	int			self;
 	SOCKET		socket;
+	SOCKET		query;						// host: only for those who search, if his port is not the usual one
 	LinkPeer	peer[LINK_MAXPEER];
 	LinkEvent*	pEvent;
 	LinkEvent*	pEventLast;
@@ -1764,6 +1765,7 @@ CLink::CLink()
 	if ( m_p == NULL )  return;
 	m_p->bWinsock = (WSAStartup(MAKEWORD(1,1), &data) == 0);
 	m_p->socket = INVALID_SOCKET;
+	m_p->query = INVALID_SOCKET;
 	m_p->bOpen = TRUE;
 	m_p->clock = GetTime();
 }
@@ -1777,7 +1779,7 @@ CLink::~CLink()
 	free(m_p);
 }
 
-BOOL CLink::Host(int port, int maxPeer, BOOL bLocal)
+BOOL CLink::Host(int port, int maxPeer, BOOL bLocal, int searchPort)
 {
 	LinkData*	p = m_p;
 
@@ -1790,6 +1792,8 @@ BOOL CLink::Host(int port, int maxPeer, BOOL bLocal)
 		p->end = LINKEND_SOCKET;
 		return FALSE;
 	}
+	// Another game on this computer can already have this one. Then the others must know the address.
+	if ( searchPort > 0 && searchPort <= 0xFFFF && searchPort != port )  p->query = OpenSocket(GetBindAddress(bLocal), searchPort, FALSE);
 	p->state = LINK_HOSTING;
 	p->maxPeer = min(max(maxPeer, 1), LINK_MAXPEER);
 	p->bOpen = TRUE;
@@ -2004,6 +2008,7 @@ void CLink::Close()
 		SendBye(p, &p->host, 0, p->idGuest, LINKEND_LEFT, NBBYE);
 	}
 	CloseSocket(p, &p->socket);
+	CloseSocket(p, &p->query);
 	FreeEvents(p);
 	p->state = LINK_OFF;
 }
@@ -2039,6 +2044,12 @@ void CLink::Update()
 		CountGot(&p->count, reader.left+4);
 		if ( p->state == LINK_HOSTING )  HostRead(p, &from, &reader);
 		else                             GuestRead(p, &from, &reader);
+	}
+	nb = 0;
+	while ( ReadPacket(p->query, &from, buffer, &reader, &nb) )
+	{
+		CountGot(&p->count, reader.left+4);
+		if ( Get(&reader, 1) == KIND_QUERY )  ReadQuery(p, &from, &reader);
 	}
 	nb = 0;
 	for ( i=0 ; i<p->nbSearch ; i++ )
