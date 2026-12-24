@@ -2392,6 +2392,11 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 					{
 						m_decor[cel.x][cel.y].icon = -1;
 						index = MoveObjectFree();
+						if (index == -1) // not in the original, see OpenDoor
+						{
+							PlaySound(SOUND_DOOR, POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), FALSE);
+							continue;
+						}
 						m_moveObject[index].type = TYPE_DOOR;
 						m_moveObject[index].stepAdvance = 50;
 						m_moveObject[index].stepRecede = 1;
@@ -2485,6 +2490,11 @@ void CDecor::OpenDoor(POINT cel)
 	int icon = m_decor[cel.x][cel.y].icon;
 	m_decor[cel.x][cel.y].icon = -1;
 	int num = MoveObjectFree();
+	if (num == -1) // not in the original: the level is full, the door opens without its picture
+	{
+		PlaySound(SOUND_DOOR, POINT(DIMOBJX * cel.x, DIMOBJY * cel.y), FALSE);
+		return;
+	}
 	m_moveObject[num].type = TYPE_DOOR;
 	m_moveObject[num].stepAdvance = 50;
 	m_moveObject[num].stepRecede = 1;
