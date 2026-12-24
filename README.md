@@ -67,8 +67,8 @@ to different machine code.
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Multiplayer between two PCs | **Not tested** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
-| The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 169,889 pictures (demos, levels, menus, editor) |
-| The steps of this branch at 20 FPS, compared with the `widescreen` branch: 63 levels with random key presses | No differences in 221,548 steps |
+| The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
+| The steps of this branch at 20 FPS, compared with this branch before the rules were changed for any frame rate: 63 levels with random key presses | No differences in 221,548 steps |
 | 50 scenes (walking, jumps, vehicles, swimming, lifts, wind, springs...) at 30, 50, 60, 75, 144 and 240 FPS, compared with 20 FPS | Same heights and distances within a few pixels, except after touching a wall in a jump (see below) |
 | The 17 demos of both games in steps of 2 to 12 and changing numbers of parts | Same end of every step |
 
@@ -77,7 +77,7 @@ is not included here. The tools in [`util/verify`](util/verify) cover the functi
 
 ### This branch
 
-`any-fps` is the `widescreen` branch with rules that work at any frame rate. The original game moves everything 20
+`widescreen` runs at any frame rate and shows more of the level. The original game moves everything 20
 times per second, in steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any
 length ([`src/step.h`](src/step.h)): before each picture, the game goes on for exactly the time since the last one.
 
@@ -101,7 +101,7 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
   lift tool of the editor can make lifts of the Dream blocks, and the sound of the doors begins again when you go to
   another hall while it can still be heard.
 
-It also shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
+The level fills more of the screen. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
 
 - The level fills the window. How much of it you see depends on the zoom, from 1 (1080 lines) to 5 (480 lines, as high
