@@ -86,6 +86,15 @@
     <ClInclude Include="src\step.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\colors.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\coop.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\link.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\screen_ps.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -162,6 +171,21 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\button.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\colors.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\coop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\deccoop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evcoop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\link.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\screen.cpp">

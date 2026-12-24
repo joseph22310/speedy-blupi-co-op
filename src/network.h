@@ -3,10 +3,34 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
-#include "dplay.h"
+#include <windows.h>
 #include "def.h"
+#include "link.h"
 
 /////////////////////////////////////////////////////////////////////////////
+
+// Not like the original: it uses DirectPlay, which is not a part of Windows any more. Here, CNetwork is
+// for the menus and the battles, and the connection itself is in link.h. There are two kinds of games:
+// the levels for one player with several of them (see coop.h), and the battles of the original.
+
+typedef DWORD DPID;		// original: from DirectPlay. The number of the computer (see link.h) + 1
+
+#define DPSEND_GUARANTEED	1
+
+enum
+{
+	NETKIND_COOP,
+	NETKIND_BATTLE,
+	NETKIND_MAX
+};
+
+enum // CNetwork::JoinStep
+{
+	NETJOIN_NONE,
+	NETJOIN_WAIT,
+	NETJOIN_READY,		// see GetKind for the kind of game
+	NETJOIN_ERROR		// see GetError
+};
 
 typedef struct
 {
@@ -19,20 +43,6 @@ typedef struct
 	char  name[22];
 }
 NetPlayer;
-
-typedef struct
-{
-	GUID guid;
-	char name[100];
-}
-NamedGUID;
-
-typedef struct
-{
-	int nb;
-	NamedGUID (*pList)[MAXSESSION];
-}
-NamedGUIDList;
 
 class CNetwork
 {
@@ -54,26 +64,40 @@ public:
 	BOOL Send(LPVOID lpData, DWORD dwDataSize, DWORD dwFlags);
 	BOOL Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer);
 	BOOL Close();
-	void FreeUnknownList();
 	BOOL IsHost();
+
+	// not in the original
+	void Update();
+	BOOL IsOpen();
+	CLink* GetLink();
+	int GetKind();
+	void SetPlaying(BOOL bPlaying);
+	void UpdateInfo(int nbPlayer, BOOL bOpen);
+	BOOL JoinAddress(const char* pAddress);
+	int JoinStep();
+	BOOL IsJoining();
+	int GetError();
+	void SetError(int error);
 
 	NetPlayer		m_players[MAXNETPLAYER];
 	DPID			m_dpid;
 
 protected:
-	LPDIRECTPLAY2	m_pDP;
-	NamedGUIDList	m_providers;
-	NamedGUIDList	m_sessions;
-	NamedGUIDList	m_unknown;
-	BOOL			m_bHost;
+	int GetSession(int index);
+
+	CLink			m_link;
+	int				m_kind;
+	BOOL			m_bBattle;		// has a battle begun, or its lobby?
+	BOOL			m_bPlaying;
+	BOOL			m_bJoin;		// waits for the host
+	int				m_error;		// a LINKEND
+	char			m_name[41];		// of the game
+	BYTE			m_buffer[600];	// a message of a battle, with the number of its computer before it
+	int				m_lost;			// for each computer that is gone and must be announced, a bit
 };
 
-static BOOL EnumProvidersCallback(LPGUID lpguidSP, LPSTR lpSTName,
-	DWORD dwMajorVersion, DWORD dwMinorVersion, NamedGUIDList* lpContext);
+// For the first message of a host.
 
-static BOOL EnumSessionsCallback(LPDPSESSIONDESC2 lpThisSD,
-	LPDWORD lpdwTimeOut, DWORD dwFlags, NamedGUIDList* lpContext);
-
-void TraceErrorDP(HRESULT hErr);
+extern BOOL NetSendWelcome(CLink* pLink, int peer, int kind);
 
 #endif

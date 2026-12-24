@@ -18,6 +18,8 @@
 #include "view.h"
 #include "game.h"
 //#include "network.h"
+#include "colors.h"
+#include "settings.h"
 
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -372,6 +374,7 @@ void CDecor::MoveStep()
 		BlupiStep();
 		NetAdjustToLift();
 		if (g_bStepEnd) NotifStep();
+		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
@@ -527,12 +530,24 @@ POINT CDecor::GetPosSound(POINT pos)
 	return pos;
 }
 
-// Not in the original: what is added to GetIconPerso to have the color of Blupi (0 for the usual one).
+// Not in the original: the color of Blupi with only one player, or in the levels for one player with
+// others (see coop.h). 0 is the usual one, and also for the battles, which have their own colors.
 int CDecor::GetIconColor()
 {
-	int channel = GetChannelColor(CHBLUPI);
+	int color = GetSetting(SET_BLUPICOLOR);
 
-	return (channel == CHBLUPI) ? 0 : channel - CHBLUPI1 + 1;
+	if (m_bMulti || m_bDemoPlay) return 0;
+	if (CoopIsPlaying()) return CoopGetOwnColor();
+	return (color < 1 || color >= MAXTEAM) ? 0 : color;
+}
+
+// Not in the original: the picture of the personal bomb in the color of Blupi.
+void CDecor::GetIconPerso(int* pChannel, int* pIcon)
+{
+	int color = GetIconColor();
+
+	*pChannel = (color < MAXTEAM) ? CHBUTTON : CHCOLOR;
+	*pIcon = (color < MAXTEAM) ? GetIconPerso() + color : ICON_COLORPERSO + color;
 }
 
 int CDecor::GetIconPerso()
@@ -720,6 +735,8 @@ void CDecor::Build(RECT rect)
 			}
 		}
 	}
+
+	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original
 
 	if (m_phase != WM_PHASE_BUILD) m_blupiSec = 0; // original: 0x4045a2
 	if (!m_blupiFront && m_phase != WM_PHASE_BUILD)
@@ -1077,6 +1094,7 @@ void CDecor::Build(RECT rect)
 		}
 #endif
 	}
+	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original
 	if (m_blupiFront && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
 		tinyPoint = m_blupiPos - posDecor;
@@ -1086,7 +1104,7 @@ void CDecor::Build(RECT rect)
 	VoyageDraw();
 	m_pPixmap->SetClipping(lastClip); // original: 0x405244
 	g_bPictureDraw = g_bPictureNew = FALSE;
-	if (g_stepClock == 0) PictureEnd();
+	if (g_stepClock == 0 && (g_bPictureWait || !CoopIsPlaying())) PictureEnd(); // with others, the level can stand still
 }
 
 void CDecor::DrawInfo()
@@ -1099,6 +1117,7 @@ void CDecor::DrawInfo()
 	{
 		// HudBegin, HudPos: not in the original, they change nothing with the original view
 		m_pPixmap->HudBegin();
+		if (m_phase == WM_PHASE_PLAY) CoopDrawNames(); // not in the original
 		pos = HudPos(10, 10);
 		for (i = 0; i < MAXNOTIF; i++) {
 			if (m_notifText[i][0] != '\0') {
@@ -1107,7 +1126,7 @@ void CDecor::DrawInfo()
 			pos.y += DIMTEXTY;
 		}
 
-		if (m_nbVies > 0) {
+		if (m_nbVies > 0 && !CoopIsPlaying()) { // together, the lives are not counted
 			for (int i = 0; i < m_nbVies; i++) {
 				m_pPixmap->QuickIcon(GetChannelColor(GetBlupiChannelStandard()), 48, HudPos((HasFirstRules() ? -5 : -15) + i * 16, 417));
 			}
@@ -1123,7 +1142,8 @@ void CDecor::DrawInfo()
 
 		if (m_blupiPerso > 0) {
 			pos = HudPos(HasFirstRules() ? 520 : 465, 438);
-			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso() + GetIconColor(), pos);
+			GetIconPerso(&x, &icon);
+			m_pPixmap->QuickIcon(x, icon, pos);
 			sprintf(text, "= %d", m_blupiPerso);
 			DrawText(m_pPixmap, POINT( pos.x + 32, pos.y + 14 ), text, FONTWHITE);
 		}
@@ -2110,8 +2130,18 @@ void CDecor::VoyageStep()
 
 int CDecor::GetVoyageIcon()
 {
-	if (m_voyageChannel == CHBUTTON && m_voyageIcon == GetIconPerso()) return m_voyageIcon + GetIconColor();
-	return m_voyageIcon;
+	int channel, icon = m_voyageIcon;
+
+	if (m_voyageChannel == CHBUTTON && m_voyageIcon == GetIconPerso()) GetIconPerso(&channel, &icon);
+	return icon;
+}
+
+int CDecor::GetVoyageChannel()
+{
+	int channel = GetChannelColor(m_voyageChannel), icon;
+
+	if (m_voyageChannel == CHBUTTON && m_voyageIcon == GetIconPerso()) GetIconPerso(&channel, &icon);
+	return channel;
 }
 
 // Not in the original: what comes at the position of m_voyageIcon, see StepShown.
@@ -2158,7 +2188,7 @@ void CDecor::VoyageDrawView(int phase)
 	{
 		start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
 		start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
-		m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start);
+		m_pPixmap->QuickIcon(GetVoyageChannel(), GetVoyageIcon(), start);
 		return;
 	}
 
@@ -2169,7 +2199,7 @@ void CDecor::VoyageDrawView(int phase)
 	zoomEnd = bHudEnd ? 1 : GetHudZoom();
 	start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
 	start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
-	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + min(phase + (double)g_moveClock / STEPONE, m_voyageTotal) * (zoomEnd - zoomStart) / m_voyageTotal);
+	m_pPixmap->HudIconZoom(GetVoyageChannel(), GetVoyageIcon(), start, zoomStart + min(phase + (double)g_moveClock / STEPONE, m_voyageTotal) * (zoomEnd - zoomStart) / m_voyageTotal);
 }
 
 void CDecor::VoyageDraw()
@@ -2177,7 +2207,7 @@ void CDecor::VoyageDraw()
 	POINT pos;
 	int phase; // original: 0x41a090, m_voyagePhase itself is not changed
 
-	if (m_voyageIcon != -1)
+	if (m_voyageIcon != -1 && m_voyageTotal > 0) // not in the original: the way can be too short to be seen
 	{
 		phase = m_voyagePhase;
 		if (m_voyageIcon == 40 && m_voyageChannel == 10) phase -= 30;
@@ -2186,7 +2216,7 @@ void CDecor::VoyageDraw()
 		if (m_voyageIcon != 40 || m_voyageChannel != 10 || phase > 0)
 		{
 			if (IsHud()) VoyageDrawView(phase); // not in the original
-			else m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), pos);
+			else m_pPixmap->QuickIcon(GetVoyageChannel(), GetVoyageIcon(), pos);
 		}
 	}
 }
@@ -2392,6 +2422,7 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 					{
 						m_decor[cel.x][cel.y].icon = -1;
 						index = MoveObjectFree();
+						if (index == -1) continue; // not in the original, see OpenDoor
 						m_moveObject[index].type = TYPE_DOOR;
 						m_moveObject[index].stepAdvance = 50;
 						m_moveObject[index].stepRecede = 1;
@@ -2485,6 +2516,7 @@ void CDecor::OpenDoor(POINT cel)
 	int icon = m_decor[cel.x][cel.y].icon;
 	m_decor[cel.x][cel.y].icon = -1;
 	int num = MoveObjectFree();
+	if (num == -1) return; // not in the original: too many objects, the door opens without its picture
 	m_moveObject[num].type = TYPE_DOOR;
 	m_moveObject[num].stepAdvance = 50;
 	m_moveObject[num].stepRecede = 1;

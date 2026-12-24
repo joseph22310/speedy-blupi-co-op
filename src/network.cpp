@@ -3,280 +3,344 @@
 
 #include <stdio.h>
 #include <windows.h>
-#include "dplay.h"
 #include "misc.h"
 #include "network.h"
 #include "def.h"
+#include "resource.h"
 
-// a0f94abe-11c3-d111-be62-0040f6944838
-static const GUID APP_GUID = { 0xbe4af9a0, 0xc311, 0x11d1, { 0xbe, 0x62, 0x00, 0x40, 0xf6, 0x94, 0x48, 0x38 } };
+// What a host tells about its game to those who search one.
+
+typedef struct
+{
+	BYTE	kind;
+	BYTE	nbPlayer;
+	BYTE	maxPlayer;
+	char	name[41];
+}
+GameInfo;
+
+// The first message of a host to a new computer: the kind of its game.
+
+#define WELCOME		0xEE
+
+// A message of a battle begins with the number of its computer, and with this bit if it is from the battle
+// itself and not from its lobby. The places of the others can arrive before the message that the battle
+// begins, and the numbers of the messages are not different.
+
+#define BUFPLAYING	0x80
+
+BOOL NetSendWelcome(CLink* pLink, int peer, int kind)
+{
+	BYTE	data[2] = { WELCOME, (BYTE)kind };
+
+	return pLink->Send(peer, data, sizeof(data), TRUE);
+}
 
 CNetwork::CNetwork()
 {
-	m_pDP = NULL;
 	m_dpid = 0;
-	m_bHost = FALSE;
-	m_providers.nb = 0;
-	m_providers.pList = NULL;
-	m_sessions.nb = 0;
-	m_sessions.pList = NULL;
-	m_unknown.nb = 0;
-	m_unknown.pList = NULL;
+	m_kind = NETKIND_COOP;
+	m_bBattle = FALSE;
+	m_bPlaying = FALSE;
+	m_bJoin = FALSE;
+	m_error = LINKEND_NONE;
+	m_name[0] = 0;
+	m_lost = 0;
+	ZeroMemory(m_players, sizeof(m_players));
 }
 
 CNetwork::~CNetwork()
 {
-	FreeProviderList();
-	FreeSessionList();
-	FreeUnknownList();
-	if (m_pDP) m_pDP->Release();
 }
 
-// original: 0x427b3d ends with "ret 0x14": DirectPlay calls it as __stdcall (CALLBACK)
-
-static BOOL CALLBACK EnumProvidersCallback(LPGUID lpguidSP, LPSTR lpSPName,
-	DWORD dwMajorVersion, DWORD dwMinorVersion, LPVOID lpContext)
-{
-	NamedGUIDList* pProviders = (NamedGUIDList*)lpContext;
-	NamedGUID* lpGuid;
-	if (pProviders->nb < MAXSESSION)
-	{
-		lpGuid = &(*pProviders->pList)[pProviders->nb];
-		lpGuid->guid = *lpguidSP;
-		strcpy(lpGuid->name, lpSPName);
-		pProviders->nb++;
-	}
-	return TRUE;
-}
+// The connections of the original are the two kinds of games here.
 
 BOOL CNetwork::EnumProviders()
 {
-	FreeProviderList();
-	m_providers.nb = 0;
-	m_providers.pList = (NamedGUID(*)[MAXSESSION]) malloc(MAXSESSION * sizeof(NamedGUID));
-
-	if (m_providers.pList == NULL) return FALSE;
-	// no cast: the compiler checks the calling convention
-	if (DirectPlayEnumerateA(EnumProvidersCallback, &m_providers) != DP_OK)
-	{
-		FreeProviderList();
-		return FALSE;
-	}
 	return TRUE;
 }
 
 int CNetwork::GetNbProviders()
 {
-	return m_providers.nb;
+	return NETKIND_MAX;
 }
 
 char* CNetwork::GetProviderName(int index)
 {
-	if (index >= m_providers.nb) return NULL;
-	return (*m_providers.pList)[index].name;
+	static char		text[100];
+
+	if (index < 0 || index >= NETKIND_MAX) return NULL;
+	LoadString((index == NETKIND_COOP) ? TX_NETCOOP : TX_NETBATTLE, text, 100);
+	return text;
 }
 
 BOOL CNetwork::CreateProvider(int index)
 {
-	LPDIRECTPLAY lpDP = NULL;
-	BOOL bOK = FALSE;
-
-	if (index >= m_providers.nb) return FALSE;
-
-	if (DirectPlayCreate(&(*m_providers.pList)[index].guid, &lpDP, 0) == DP_OK)
-	{
-		if (lpDP->QueryInterface(IID_IDirectPlay2A, (LPVOID*)&m_pDP) == DP_OK)
-		{
-			bOK = TRUE;
-		}
-	}
-
-	if (lpDP) lpDP->Release();
-	return bOK;
+	if (index < 0 || index >= NETKIND_MAX) return FALSE;
+	m_kind = index;
+	m_error = LINKEND_NONE;
+	return TRUE;
 }
 
 void CNetwork::FreeProviderList()
 {
-	if (m_providers.pList) free(m_providers.pList);
-
-	m_providers.nb = 0;
-	m_providers.pList = NULL;
 }
 
-
-// original: 0x427c79 ends with "ret 0x10": DirectPlay calls it as __stdcall (CALLBACK)
-
-static BOOL CALLBACK EnumSessionsCallback(LPCDPSESSIONDESC2 lpThisSD,
-	LPDWORD lpdwTimeOut, DWORD dwFlags, LPVOID lpContext)
-{
-	NamedGUIDList* pSessions = (NamedGUIDList*)lpContext;
-	NamedGUID* lpGuid;
-	if (dwFlags & DPESC_TIMEDOUT) return FALSE;
-
-	if (pSessions->nb < MAXSESSION)
-	{
-		lpGuid = &(*pSessions->pList)[pSessions->nb];
-		lpGuid->guid = lpThisSD->guidInstance;
-		strcpy(lpGuid->name, lpThisSD->lpszSessionNameA);
-		pSessions->nb++;
-	}
-	return TRUE;
-}
+// Begins to search. The list of the games changes by itself from now on.
 
 BOOL CNetwork::EnumSessions()
 {
-	DPSESSIONDESC2 desc;
-
-	FreeSessionList();
-	m_sessions.nb = 0;
-	m_sessions.pList = (NamedGUID(*)[MAXSESSION]) malloc(MAXSESSION * sizeof(NamedGUID));
-
-	if (!m_sessions.pList) return FALSE;
-
-	ZeroMemory(&desc, sizeof(desc));
-
-	desc.guidApplication = APP_GUID;
-	desc.dwSize = sizeof(desc);
-
-	if (m_pDP->EnumSessions(&desc, 0, EnumSessionsCallback, &m_sessions, DPENUMSESSIONS_AVAILABLE) != DP_OK)
-	{
-		FreeSessionList();
-		return FALSE;
-	}
-
+	m_link.SearchStart(LINK_PORT);
 	return TRUE;
+}
+
+// Returns the place in the list of the search of a game of the chosen kind. With -1, how many there are.
+
+int CNetwork::GetSession(int index)
+{
+	LinkFound	found;
+	int			i, nb = 0;
+
+	for (i = 0; i < m_link.GetNbFound(); i++)
+	{
+		if (!m_link.GetFound(i, &found) || found.infoSize != sizeof(GameInfo)) continue;
+		if (((GameInfo*)found.info)->kind != m_kind) continue;
+		if (nb == index) return i;
+		nb++;
+	}
+	return (index == -1) ? nb : -1;
 }
 
 int CNetwork::GetNbSessions()
 {
-	return m_sessions.nb;
+	return GetSession(-1);
 }
 
 char* CNetwork::GetSessionName(int index)
 {
-	if (index >= m_sessions.nb) return NULL;
-	return (*m_sessions.pList)[index].name;
+	static char		text[100];
+	LinkFound		found;
+	GameInfo		info;
+
+	text[0] = 0;
+	index = (index < 0) ? -1 : GetSession(index);
+	if (index < 0 || !m_link.GetFound(index, &found)) return text;
+
+	memcpy(&info, found.info, sizeof(info));
+	info.name[sizeof(info.name) - 1] = 0;
+	sprintf(text, "%s  (%d/%d)", info.name, info.nbPlayer, info.maxPlayer);
+	return text;
 }
+
+// Joining takes some time: see JoinStep.
 
 BOOL CNetwork::JoinSession(int index, char* pPlayerName)
 {
-	DPNAME name;
-	DPSESSIONDESC2 desc;
-	HRESULT hr;
+	LinkFound	found;
 
-	if (index >= m_sessions.nb) return FALSE;  // original: 0x427ddb
+	index = (index < 0) ? -1 : GetSession(index);
+	if (index < 0 || !m_link.GetFound(index, &found)) return FALSE;
+	return JoinAddress(found.address);
+}
 
-	ZeroMemory(&desc, sizeof(desc));
-
-	desc.dwSize = sizeof(desc);
-	desc.guidInstance = (*m_sessions.pList)[index].guid;  // original: 0x427e03 (index * 0x74)
-
-	hr = m_pDP->Open(&desc, DPOPEN_OPENSESSION);
-	if (hr != DP_OK)
+BOOL CNetwork::JoinAddress(const char* pAddress)
+{
+	Close();
+	m_error = LINKEND_NONE;
+	if (!m_link.Join(pAddress))
 	{
-		TraceErrorDP(hr);
+		m_error = m_link.GetEnd();
 		return FALSE;
 	}
+	m_bJoin = TRUE;
+	return TRUE;
+}
 
-	name.dwSize = sizeof(name);
-	name.dwFlags = 0;
-	name.lpszShortNameA = pPlayerName;
-	name.lpszLongNameA = NULL;
-	hr = m_pDP->CreatePlayer(&m_dpid, &name, NULL, NULL, 0, 0);
-	if (hr != DP_OK)
+int CNetwork::JoinStep()
+{
+	BYTE	data[2];
+	int		event, peer, size;
+
+	if (!m_bJoin) return (m_error != LINKEND_NONE) ? NETJOIN_ERROR : NETJOIN_NONE;
+
+	// The message with the kind of game is the first one. The others stay where they are.
+	while (m_bJoin)
 	{
-		TraceErrorDP(hr);
-		m_pDP->Close();
-		return FALSE;
+		size = sizeof(data);
+		event = m_link.Receive(&peer, data, &size);
+		if (event == LINKEVENT_NONE) break;
+		if (event != LINKEVENT_SURE) continue;
+		m_bJoin = FALSE;
+		if (size != sizeof(data) || data[0] != WELCOME || data[1] >= NETKIND_MAX)
+		{
+			m_link.Close();
+			m_error = LINKEND_VERSION;
+			return NETJOIN_ERROR;
+		}
+		m_kind = data[1];
+		m_dpid = m_link.GetSelf() + 1;
+		m_bBattle = (m_kind == NETKIND_BATTLE);
+		m_bPlaying = FALSE;
+		m_lost = 0;
+		return NETJOIN_READY;
 	}
-	else
+	if (m_link.GetState() == LINK_OFF)
 	{
-		m_bHost = FALSE;
-		return TRUE;
+		m_bJoin = FALSE;
+		m_error = m_link.GetEnd();
+		if (m_error == LINKEND_NONE) m_error = LINKEND_NOANSWER;
+		return NETJOIN_ERROR;
 	}
+	return NETJOIN_WAIT;
+}
+
+BOOL CNetwork::IsJoining()
+{
+	return m_bJoin;
+}
+
+int CNetwork::GetError()
+{
+	return m_error;
+}
+
+void CNetwork::SetError(int error)
+{
+	m_error = error;
 }
 
 void CNetwork::FreeSessionList()
 {
-	if (m_sessions.pList) free(m_sessions.pList);
-
-	m_sessions.nb = 0;
-	m_sessions.pList = NULL;
+	m_link.SearchStop();
 }
 
 BOOL CNetwork::CreateSession(char* pSessionName, char* pPlayerName)
 {
-	DPNAME name;
-	DPSESSIONDESC2 desc;
-	HRESULT hr;
-
-	ZeroMemory(&desc, sizeof(desc));
-
-	desc.guidApplication = APP_GUID;
-	desc.lpszSessionNameA = pSessionName;
-	desc.dwSize = sizeof(desc);
-	desc.dwFlags = DPSESSION_KEEPALIVE | DPSESSION_MIGRATEHOST;
-	desc.dwMaxPlayers = MAXNETPLAYER;
-
-	hr = m_pDP->Open(&desc, DPOPEN_CREATE);
-	if (hr != DP_OK)
+	Close();
+	m_error = LINKEND_NONE;
+	if (!m_link.Host(LINK_PORT, (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER))
 	{
-		TraceErrorDP(hr);
+		m_error = m_link.GetEnd();
+		if (m_error == LINKEND_NONE) m_error = LINKEND_SOCKET;
 		return FALSE;
 	}
-	else
-	{
-		name.dwSize = sizeof(name);
-		name.dwFlags = 0;
-		name.lpszShortNameA = pPlayerName;
-		name.lpszLongNameA = NULL;
-		hr = m_pDP->CreatePlayer(&m_dpid, &name, NULL, NULL, 0, 0);
-		if (hr != DP_OK)
-		{
-			TraceErrorDP(hr);
-			m_pDP->Close();
-			return FALSE;
-		}
-		else
-		{
-			m_bHost = TRUE;
-			return TRUE;
-		}
-	}
+	strncpy(m_name, pSessionName, sizeof(m_name) - 1);
+	m_name[sizeof(m_name) - 1] = 0;
+	m_dpid = 1;
+	m_bBattle = (m_kind == NETKIND_BATTLE);
+	m_bPlaying = FALSE;
+	m_lost = 0;
+	UpdateInfo(1, TRUE);
+	return TRUE;
 }
+
+// For the host: what the others see in their list.
+
+void CNetwork::UpdateInfo(int nbPlayer, BOOL bOpen)
+{
+	GameInfo	info;
+
+	ZeroMemory(&info, sizeof(info));
+	info.kind = m_kind;
+	info.nbPlayer = nbPlayer;
+	info.maxPlayer = (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER;
+	strcpy(info.name, m_name);
+	m_link.SetInfo(&info, sizeof(info));
+	m_link.SetOpen(bOpen);
+}
+
+// Sends a message of a battle to all the others. Those of the players go to the host, who gives them
+// to the others.
 
 BOOL CNetwork::Send(LPVOID lpData, DWORD dwDataSize, DWORD dwFlags)
 {
-	HRESULT hr;
+	if (!m_bBattle || dwDataSize >= sizeof(m_buffer)) return FALSE;
 
-	if (!m_pDP) return FALSE;
-
-	if (hr = m_pDP->Send(m_dpid, 0, dwFlags != 0, lpData, dwDataSize), hr != DP_OK)
-	{
-		TraceErrorDP(hr);
-		return FALSE;
-	}
-	return TRUE;
+	m_buffer[0] = (BYTE)(m_dpid - 1) | (m_bPlaying ? BUFPLAYING : 0);
+	memcpy(m_buffer + 1, lpData, dwDataSize);
+	return m_link.Send(-1, m_buffer, dwDataSize + 1, dwFlags != 0);
 }
 
 BOOL CNetwork::Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer)
 {
-	DPID from = 0, to = 0;
-	DWORD dataSize = 500;
-	char dataBuffer[500];
-	HRESULT hr;
-
-	hr = m_pDP->Receive(&from, &to, DPRECEIVE_ALL, dataBuffer, &dataSize);
-	if (hr != DP_OK)
-	{
-		if (hr != DPERR_NOMESSAGES) TraceErrorDP(hr);
-		return FALSE;
-	}
-
-	memcpy(pDest, dataBuffer, dwDataSize);
+	int		event, peer, size, i;
+	DPID	from = 0;
 
 	*lpdwPlayer = -1;
-	for (int i = 0; i < MAXNETPLAYER; i++)
+	if (!m_bBattle) return FALSE;
+
+	// A computer that is gone without a word: this is the message that it should have sent.
+	for (i = 0; i < LINK_MAXPEER && from == 0; i++)
+	{
+		if (!(m_lost & (1 << i))) continue;
+		m_lost &= ~(1 << i);
+		from = i + 1;
+		ZeroMemory(pDest, dwDataSize);
+		if (m_bPlaying)
+		{
+			((char*)pDest)[0] = 4;
+			((char*)pDest)[1] = PK_ABANDON;
+		}
+		else if (i == 0)
+		{
+			((char*)pDest)[0] = 2;
+			((char*)pDest)[1] = MESS_CLOSE;
+		}
+		else
+		{
+			((char*)pDest)[0] = 12;
+			((char*)pDest)[1] = MESS_LEAVE;
+			*(DPID*)&((char*)pDest)[4] = from;
+		}
+	}
+
+	while (from == 0)
+	{
+		size = sizeof(m_buffer);
+		event = m_link.Receive(&peer, m_buffer, &size);
+		if (event == LINKEVENT_NONE) return FALSE;
+		if (event == LINKEVENT_JOIN && IsHost()) NetSendWelcome(&m_link, peer, NETKIND_BATTLE);
+		if (event == LINKEVENT_LEAVE)
+		{
+			// Without the host, nobody is left.
+			for (i = 0; i < MAXNETPLAYER; i++)
+			{
+				if (peer != 0) break;
+				if (m_players[i].bIsPresent && m_players[i].dpid != m_dpid && m_bPlaying) m_lost |= 1 << ((m_players[i].dpid - 1) & 7);
+			}
+			m_lost |= 1 << (peer & 7);
+			return Receive(pDest, dwDataSize, lpdwPlayer);
+		}
+		if (event != LINKEVENT_SURE && event != LINKEVENT_FAST) continue;
+		if (size < 3) continue;
+		if (!m_bPlaying && !(m_buffer[0] & BUFPLAYING))
+		{
+			// In the lobby, some things can only be said by the host, and others only by each player about himself.
+			int		type = m_buffer[2], sender = IsHost() ? peer : m_buffer[0];
+
+			if ((type == MESS_CLOSE || type == MESS_LOBBY || type == MESS_START) && sender != 0) continue;
+			if (type == MESS_JOIN || type == MESS_LEAVE || type == MESS_TEAM || type == MESS_READY)
+			{
+				if (size < 9) continue;
+				*(DPID*)&m_buffer[5] = sender + 1;
+				if (type == MESS_LEAVE && sender != 0 && size > 9) m_buffer[9] = 0;
+			}
+		}
+		if (IsHost())
+		{
+			m_buffer[0] = (BYTE)peer | (m_buffer[0] & BUFPLAYING);
+			for (i = 1; i < LINK_MAXPEER; i++)
+			{
+				if (i != peer && m_link.IsPeer(i)) m_link.Send(i, m_buffer, size, event == LINKEVENT_SURE);
+			}
+		}
+		if (((m_buffer[0] & BUFPLAYING) != 0) != (m_bPlaying != FALSE)) continue;
+		from = (m_buffer[0] & ~BUFPLAYING) + 1;
+		ZeroMemory(pDest, dwDataSize);
+		memcpy(pDest, m_buffer + 1, min((DWORD)size - 1, dwDataSize));
+	}
+
+	for (i = 0; i < MAXNETPLAYER; i++)
 	{
 		if (m_players[i].bIsPresent && from == m_players[i].dpid)  // original: 0x4280ce
 		{
@@ -284,76 +348,52 @@ BOOL CNetwork::Receive(LPVOID pDest, DWORD dwDataSize, LPDWORD lpdwPlayer)
 			break;
 		}
 	}
-
 	return TRUE;
 }
 
 BOOL CNetwork::Close()
 {
-	return m_pDP->Close() == DP_OK;
-}
-
-void CNetwork::FreeUnknownList()
-{
-	if (m_unknown.pList) free(m_unknown.pList);
-
-	m_unknown.nb = 0;
-	m_unknown.pList = NULL;
+	m_link.Close();
+	m_bBattle = FALSE;
+	m_bPlaying = FALSE;
+	m_bJoin = FALSE;
+	m_lost = 0;
+	return TRUE;
 }
 
 BOOL CNetwork::IsHost()
 {
-	return m_bHost;
+	return m_link.GetState() == LINK_HOSTING;
 }
 
-void TraceErrorDP(HRESULT hErr)
+// Must be called all the time: this is where the messages go out and come in.
+
+void CNetwork::Update()
 {
-	char dperr[256];
-	char err[1024];
+	m_link.Update();
+}
 
-	switch (hErr)
-	{
-	case DPERR_OUTOFMEMORY: sprintf(dperr, "DPERR_OUTOFMEMORY"); break;
-	case DPERR_UNSUPPORTED: sprintf(dperr, "DPERR_UNSUPPORTED"); break;
-	case DPERR_NOINTERFACE: sprintf(dperr, "DPERR_NOINTERFACE"); break;
-	case DPERR_GENERIC: sprintf(dperr, "DPERR_GENERIC"); break;
-	case DPERR_INVALIDPARAMS: sprintf(dperr, "DPERR_INVALIDPARAMS"); break;
-	case DPERR_ACTIVEPLAYERS: sprintf(dperr, "DPERR_ACTIVEPLAYERS"); break;
-	case DPERR_ACCESSDENIED: sprintf(dperr, "DPERR_ACCESSDENIED"); break;
-	case DPERR_CANTADDPLAYER: sprintf(dperr, "DPERR_CANTADDPLAYER"); break;
-	case DPERR_CANTCREATEPLAYER: sprintf(dperr, "DPERR_CANTCREATEPLAYER"); break;
-	case DPERR_CANTCREATEGROUP: sprintf(dperr, "DPERR_CANTCREATEGROUP"); break;
-	case DPERR_CANTCREATESESSION: sprintf(dperr, "DPERR_CANTCREATESESSION"); break;
-	case DPERR_BUFFERTOOSMALL: sprintf(dperr, "DPERR_BUFFERTOOSMALL"); break;  // original: 0x4276e0
-	case DPERR_CAPSNOTAVAILABLEYET: sprintf(dperr, "DPERR_CAPSNOTAVAILABLEYET"); break;
-	case DPERR_ALREADYINITIALIZED: sprintf(dperr, "DPERR_ALREADYINITIALIZED"); break;
-	case DPERR_INVALIDFLAGS: sprintf(dperr, "DPERR_INVALIDFLAGS"); break;
-	case DPERR_EXCEPTION: sprintf(dperr, "DPERR_EXCEPTION"); break;
-	case DPERR_INVALIDPLAYER: sprintf(dperr, "DPERR_INVALIDPLAYER"); break;
-	case DPERR_INVALIDOBJECT: sprintf(dperr, "DPERR_INVALIDOBJECT"); break;
-	case DPERR_NOCAPS: sprintf(dperr, "DPERR_NOCAPS"); break;  // original: 0x4276e0
-	case DPERR_NOCONNECTION: sprintf(dperr, "DPERR_NOCONNECTION"); break;
-	case DPERR_NONAMESERVERFOUND: sprintf(dperr, "DPERR_NONAMESERVERFOUND"); break;
-	case DPERR_NOMESSAGES: sprintf(dperr, "DPERR_NOMESSAGES"); break;
-	case DPERR_NOSESSIONS: sprintf(dperr, "DPERR_NOSESSIONS"); break;
-	case DPERR_NOPLAYERS: sprintf(dperr, "DPERR_NOPLAYERS"); break;
-	case DPERR_TIMEOUT: sprintf(dperr, "DPERR_TIMEOUT"); break;
-	case DPERR_SENDTOOBIG: sprintf(dperr, "DPERR_SENDTOOBIG"); break;
-	case DPERR_BUSY: sprintf(dperr, "DPERR_BUSY"); break;
-	case DPERR_UNAVAILABLE: sprintf(dperr, "DPERR_UNAVAILABLE"); break;
-	case DPERR_PLAYERLOST: sprintf(dperr, "DPERR_PLAYERLOST"); break;
-	case DPERR_USERCANCEL: sprintf(dperr, "DPERR_USERCANCEL"); break;
-	case DPERR_BUFFERTOOLARGE: sprintf(dperr, "DPERR_BUFFERTOOLARGE"); break;
-	case DPERR_SESSIONLOST: sprintf(dperr, "DPERR_SESSIONLOST"); break;
-	case DPERR_APPNOTSTARTED: sprintf(dperr, "DPERR_APPNOTSTARTED"); break;
-	case DPERR_CANTCREATEPROCESS: sprintf(dperr, "DPERR_CANTCREATEPROCESS"); break;
-	case DPERR_UNKNOWNAPPLICATION: sprintf(dperr, "DPERR_UNKNOWNAPPLICATION"); break;
-	case DPERR_INVALIDINTERFACE: sprintf(dperr, "DPERR_INVALIDINTERFACE"); break;
-	case DPERR_NOTLOBBIED: sprintf(dperr, "DPERR_NOTLOBBIED"); break;
-	case DP_OK: sprintf(dperr, "DP_OK"); break;
+// Is there a connection, or is one being made?
 
-	default: sprintf(dperr, "Unknown Error"); break;
-	}
-	sprintf(err, "DirectPlay Error %s\n", dperr);
-	OutputDebug(err);
+BOOL CNetwork::IsOpen()
+{
+	return m_link.GetState() != LINK_OFF;
+}
+
+CLink* CNetwork::GetLink()
+{
+	return &m_link;
+}
+
+int CNetwork::GetKind()
+{
+	return m_kind;
+}
+
+// Has the battle begun? The messages are not the same then.
+
+void CNetwork::SetPlaying(BOOL bPlaying)
+{
+	m_bPlaying = bPlaying;
+	if (IsHost()) m_link.SetOpen(!bPlaying);
 }

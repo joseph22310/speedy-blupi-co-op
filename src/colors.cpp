@@ -1,0 +1,598 @@
+// Colors.cpp
+//
+
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include "def.h"
+#include "surface.h"
+#include "colors.h"
+
+#define TRANSPARENT_PIXEL	0x0000FF	// blue, as in all pictures of the game
+
+#define RED(c)		((int)((c) >> 16) & 0xFF)
+#define GREEN(c)	((int)((c) >>  8) & 0xFF)
+#define BLUE(c)		((int)( c)        & 0xFF)
+
+#define MAXSHADE	511		// from black over the pure color (255) to white
+
+// Shades of each color, from the darkest to the lightest, for some values of GetShade. The first four
+// were measured in the pictures of the game: their shadows are never as dark as those of the yellow
+// Blupi, and only the reflections of the light are pale.
+
+#define NBSHADE		8
+
+static const int table_shade[NBSHADE] = { 0, 48, 96, 168, 240, 288, 336, MAXSHADE-1 };
+
+static const DWORD table_color[MAXCOLOR][NBSHADE] =
+{
+	{ 0x281C06, 0x464206, 0x6A6800, 0xACAA00, 0xF8F400, 0xFFFA3C, 0xFFF88C, 0xFFFFF5 },	// yellow
+	{ 0x4A2C0E, 0x6C480D, 0x99630F, 0xCF8510, 0xEEA434, 0xF0B454, 0xF4D090, 0xFFFAF0 },	// orange
+	{ 0x084260, 0x0C5670, 0x0F7A9D, 0x10A1D0, 0x39C0EB, 0x5CD0EC, 0x92DCEE, 0xF0FCFF },	// blue
+	{ 0x0E2212, 0x123A18, 0x0B730C, 0x11AC18, 0x1FE626, 0x48F04C, 0x8CF890, 0xF0FFF0 },	// green
+	{ 0x38060E, 0x5C0810, 0x860A14, 0xBE121A, 0xF02C28, 0xFC584C, 0xFF9E90, 0xFFF6F2 },	// red
+	{ 0x240C42, 0x381262, 0x541E92, 0x7A34CA, 0xA458F6, 0xBA7CFC, 0xD6B0FF, 0xFAF4FF },	// purple
+	{ 0x5C143C, 0x802256, 0xAA3876, 0xE062A6, 0xFF90CC, 0xFFAEDC, 0xFFD0EC, 0xFFF8FC },	// pink
+	{ 0x30323E, 0x505466, 0x7A7E92, 0xB4B8C8, 0xE4E7F2, 0xF2F4FC, 0xFCFDFF, 0xFFFFFF },	// white
+};
+
+// The discs with the numbers have one color without shades. This is also the one for GetBlupiColor.
+
+static const DWORD table_disc[MAXCOLOR] =
+{
+	0xFFFF00, 0xEDA83C, 0x3FC2ED, 0x26E92E, 0xF23A32, 0xB06CFA, 0xFF90CC, 0xF0F2FA
+};
+
+/////////////////////////////////////////////////////////////////////////////
+
+// Returns the channel with the pictures of Blupi in a color.
+
+int GetBlupiChannel(int color)
+{
+	if ( color > 0 && color < MAXTEAM )          return CHBLUPI1 + color - 1;
+	if ( color >= MAXTEAM && color < MAXCOLOR )  return CHBLUPI4 + color - MAXTEAM;
+	return CHBLUPI;
+}
+
+// Returns a bright shade of a color, for a text or a frame.
+
+COLORREF GetBlupiColor(int color)
+{
+	DWORD	c;
+
+	if ( color < 0 || color >= MAXCOLOR )  color = 0;
+	c = table_disc[color];
+	return RGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+}
+
+// Returns the icon in CHARROW that points to something which is dx to the right and dy below.
+
+int GetArrowIcon(int color, double dx, double dy)
+{
+	int		direction;
+
+	direction = (int)floor(atan2(dy, dx) * MAXARROW / (2 * 3.14159265358979) + 0.5);
+	if ( color < 0 || color >= MAXCOLOR )  color = 0;
+	return color * MAXARROW + (direction + MAXARROW) % MAXARROW;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+// Mixes two colors. With 0 it is the first one, with 256 the second one.
+
+static DWORD Mix(DWORD color1, DWORD color2, int part)
+{
+	DWORD	result = 0;
+	int		c, a, b;
+
+	for ( c=0 ; c<24 ; c+=8 )
+	{
+		a = (color1 >> c) & 0xFF;
+		b = (color2 >> c) & 0xFF;
+		result |= (DWORD)(a + (((b - a) * part) >> 8)) << c;
+	}
+	return result;
+}
+
+// Fills a table with all shades of a color.
+
+static void MakeShades(int color, DWORD* pShade)
+{
+	int		i, j;
+
+	for ( i=0 ; i<NBSHADE-1 ; i++ )
+	{
+		for ( j=table_shade[i] ; j<=table_shade[i+1] ; j++ )
+		{
+			pShade[j] = Mix(table_color[color][i], table_color[color][i+1],
+							(j - table_shade[i]) * 256 / (table_shade[i+1] - table_shade[i]));
+		}
+	}
+}
+
+// Finds out how light a yellow pixel is, and how much of it is yellow (from 0 to 256). The rest is
+// the grey or white of something next to Blupi, for the smooth edges of his eyes for example.
+
+static int GetShade(DWORD color, int* pPart)
+{
+	int		r, g, b, top;
+
+	r = RED(color);
+	g = GREEN(color);
+	b = BLUE(color);
+	top = max(r, g);
+	if ( b * 5 <= top * 2 )  *pPart = 256;
+	else                     *pPart = max((top - b) * 256 * 5 / (top * 3 + 1), 0);
+	return (r + g) / 2 + b;
+}
+
+// Tests if a pixel has the yellow of Blupi, and not that of a skateboard. The amount of blue in it
+// must be less than 1/blue.
+
+static BOOL IsYellow(DWORD color, int blue)
+{
+	int		r, g;
+
+	r = RED(color);
+	g = GREEN(color);
+	return r * 10 <= g * 11 && g * 10 <= r * 11 && BLUE(color) * blue <= max(r, g);
+}
+
+// Marks the pixels of a sheet that belong to Blupi: 2 if it is certain, 1 if it is only possible.
+// They are those that have another color in each one of the four sheets of the game: less blue with
+// the yellow Blupi than with the blue one, more green with the green one than with the orange one.
+// What is around him does not have exactly the same pixels in each sheet, but there the difference is
+// small. pMark has a border of BORDER pixels.
+
+#define BORDER	2
+
+static void MarkBlupi(CSurface** ppSheet, BYTE* pMark)
+{
+	int		x, y, dx, dy, diff;
+	DWORD	*pYellow, *pOrange, *pBlue, *pGreen;
+	DWORD	c0, c1, c2, c3;
+
+	dx = ppSheet[0]->GetDx();
+	dy = ppSheet[0]->GetDy();
+	pMark += BORDER * (dx + 2*BORDER) + BORDER;
+	for ( y=0 ; y<dy ; y++, pMark += dx + 2*BORDER )
+	{
+		pYellow = ppSheet[0]->GetRow(y);
+		pOrange = ppSheet[1]->GetRow(y);
+		pBlue   = ppSheet[2]->GetRow(y);
+		pGreen  = ppSheet[3]->GetRow(y);
+		for ( x=0 ; x<dx ; x++ )
+		{
+			c0 = pYellow[x];
+			c1 = pOrange[x];
+			c2 = pBlue[x];
+			c3 = pGreen[x];
+			if ( c0 == c2 || c1 == c3 || c0 == TRANSPARENT_PIXEL || c1 == TRANSPARENT_PIXEL ||
+				 c2 == TRANSPARENT_PIXEL || c3 == TRANSPARENT_PIXEL )  continue;
+
+			diff = (RED(c0) + GREEN(c0) - 2 * BLUE(c0) - RED(c2) - GREEN(c2) + 2 * BLUE(c2)) / 2 +
+				   (GREEN(c3) - RED(c3)) - (GREEN(c1) - RED(c1));
+			if ( diff >= 45 )  pMark[x] = (diff >= 160) ? 2 : 1;
+		}
+	}
+}
+
+// Counts the pixels around one that belong to Blupi for certain. n is the width of a row.
+
+static int CountMarks(const BYTE* pMark, int n, int radius)
+{
+	int		i, j, nb = 0;
+
+	for ( j=-radius ; j<=radius ; j++ )
+	{
+		for ( i=-radius ; i<=radius ; i++ )
+		{
+			if ( pMark[j*n+i] == 2 && (i != 0 || j != 0) )  nb ++;
+		}
+	}
+	return nb;
+}
+
+// Decides if a pixel is really one of Blupi, with the marks around it.
+
+static BOOL IsBlupi(DWORD color, const BYTE* pMark, int n)
+{
+	// Without a mark, it can be a yellow pixel that was forgotten in the sheets of the game. They are
+	// at the edges of the tank and of the helicopter.
+	if ( *pMark == 0 )
+	{
+		return color != TRANSPARENT_PIXEL && IsYellow(color, 2) &&
+			   max(RED(color), GREEN(color)) >= 64 && CountMarks(pMark, n, 1) >= 2;
+	}
+	if ( *pMark == 1 )  return CountMarks(pMark, n, 1) >= 2;
+
+	// His arms are so thin that they are only dots, but these are always pure yellow. Any other dot
+	// that is far from him is in a propeller or so.
+	return pMark[-1] == 2 || pMark[1] == 2 || IsYellow(color, 8) || CountMarks(pMark, n, 2) > 0;
+}
+
+// Makes the sheets of the other colors. ppSheet are the four ones of the game, ppColor receives the
+// MAXCOLOR-MAXTEAM new ones.
+
+BOOL MakeColorSheets(CSurface** ppSheet, CSurface** ppColor)
+{
+	const int	NB = MAXCOLOR-MAXTEAM;
+	DWORD		table[NB][MAXSHADE];
+	DWORD*		pDest[NB];
+	DWORD*		pSrc;
+	BYTE		*pMarks, *pMark;
+	int			i, x, y, dx, dy, n, shade, part;
+
+	for ( i=0 ; i<MAXTEAM ; i++ )
+	{
+		if ( ppSheet[i] == NULL ||
+			 ppSheet[i]->GetDx() != ppSheet[0]->GetDx() ||
+			 ppSheet[i]->GetDy() != ppSheet[0]->GetDy() )  return FALSE;
+	}
+	dx = ppSheet[0]->GetDx();
+	dy = ppSheet[0]->GetDy();
+
+	pMarks = (BYTE*)calloc(dx + 2*BORDER, dy + 2*BORDER);
+	if ( pMarks == NULL )  return FALSE;
+	MarkBlupi(ppSheet, pMarks);
+
+	for ( i=0 ; i<NB ; i++ )
+	{
+		ppColor[i] = new CSurface(dx, dy);
+		if ( ppColor[i]->GetDx() == 0 )
+		{
+			for ( ; i>=0 ; i-- )
+			{
+				delete ppColor[i];
+				ppColor[i] = NULL;
+			}
+			free(pMarks);
+			return FALSE;
+		}
+		MakeShades(MAXTEAM + i, table[i]);
+	}
+
+	n = dx + 2*BORDER;
+	for ( y=0 ; y<dy ; y++ )
+	{
+		pSrc = ppSheet[0]->GetRow(y);
+		pMark = pMarks + (y + BORDER) * n + BORDER;
+		for ( i=0 ; i<NB ; i++ )
+		{
+			pDest[i] = ppColor[i]->GetRow(y);
+			memcpy(pDest[i], pSrc, dx * sizeof(DWORD));
+		}
+		for ( x=0 ; x<dx ; x++, pMark++ )
+		{
+			if ( !IsBlupi(pSrc[x], pMark, n) )  continue;
+
+			shade = GetShade(pSrc[x], &part);
+			for ( i=0 ; i<NB ; i++ )
+			{
+				pDest[i][x] = (part == 256) ? table[i][shade] : Mix(pSrc[x], table[i][shade], part);
+			}
+		}
+	}
+	free(pMarks);
+	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+// The numbers on the discs, as the part of black (from 1 to 9). The game only has those from 1 to 4.
+
+static const char* table_mark[MAXCOLOR-MAXTEAM][8] =
+{
+	{
+		".89999.",
+		".99555.",
+		"19865..",
+		"399996.",
+		".32.892",
+		"243.793",
+		"398399.",
+		".69994.",
+	},
+	{
+		".17996.",
+		".893692",
+		"297....",
+		"499995.",
+		"4982793",
+		"397.694",
+		".893891",
+		".17995.",
+	},
+	{
+		"3999994",
+		"2555893",
+		"....87.",
+		"...493.",
+		"...89..",
+		"..297..",
+		"..495..",
+		"..694..",
+	},
+	{
+		".38995.",
+		".993793",
+		".993792",
+		".49996.",
+		".983693",
+		"397.496",
+		"2993794",
+		".49996.",
+	},
+};
+
+static const char* table_disc_number[MAXCOLOR-MAXTEAM][12] =
+{
+	{
+		"..2222222.",
+		".19999999.",
+		".39999999.",
+		".4992.....",
+		".5996862..",
+		".79999994.",
+		".69613998.",
+		"......799.",
+		".246..799.",
+		".79933998.",
+		".39999993.",
+		"..268862..",
+	},
+	{
+		"...1221...",
+		"..389983..",
+		".39999993.",
+		".89921774.",
+		"1998464...",
+		"29999997..",
+		"399923996.",
+		"3998..799.",
+		"1998..799.",
+		".89933997.",
+		".29999992.",
+		"..268862..",
+	},
+	{
+		".222222221",
+		".999999994",
+		".999999994",
+		".....2997.",
+		".....8981.",
+		"....4993..",
+		"....899...",
+		"...2996...",
+		"...5993...",
+		"...7991...",
+		"...899....",
+		"...455....",
+	},
+	{
+		"..12221...",
+		".1799982..",
+		".6999998..",
+		".898.5991.",
+		".698.598..",
+		".1899993..",
+		".5999998..",
+		"2997.4995.",
+		"4996.2997.",
+		"299947995.",
+		".69999981.",
+		"..368741..",
+	},
+};
+
+// Gives an icon another color. There is nothing to compare it with, but everything that is yellow
+// in it belongs to Blupi.
+
+static void ColorIcon(CSurface* pSurface, RECT rect, int color)
+{
+	DWORD	table[MAXSHADE];
+	DWORD*	p;
+	int		x, y, r, g, shade, part;
+
+	MakeShades(color, table);
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		p = pSurface->GetRow(y) + rect.left;
+		for ( x=rect.left ; x<rect.right ; x++, p++ )
+		{
+			r = RED(*p);
+			g = GREEN(*p);
+			if ( min(r, g) - BLUE(*p) < 12 || min(r, g) * 3 < max(r, g) * 2 )  continue;
+			shade = GetShade(*p, &part);
+			*p = Mix(*p, table[shade], part);
+		}
+	}
+}
+
+// Draws a new disc over an old one, with the same outline. The number is in the middle.
+
+static void ColorDisc(CSurface* pSurface, RECT rect, int color, const char** ppNumber, int rows)
+{
+	RECT	disc = { rect.right, rect.bottom, rect.left, rect.top };
+	DWORD	rim;
+	DWORD*	p;
+	int		x, y, i, j, dx, columns;
+
+	#define ISOUT(x, y)	((x) < rect.left || (x) >= rect.right || (y) < rect.top || (y) >= rect.bottom || \
+						 pSurface->GetRow(y)[x] == TRANSPARENT_PIXEL)
+
+	rim = Mix(table_disc[color], table_color[color][3], 200);
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		for ( x=rect.left ; x<rect.right ; x++ )
+		{
+			if ( ISOUT(x, y) )  continue;
+			disc.left   = min(disc.left, x);
+			disc.top    = min(disc.top, y);
+			disc.right  = max(disc.right, x + 1);
+			disc.bottom = max(disc.bottom, y + 1);
+			pSurface->GetRow(y)[x] = (ISOUT(x-1, y) || ISOUT(x+1, y) || ISOUT(x, y-1) || ISOUT(x, y+1)) ? rim : table_disc[color];
+		}
+	}
+
+	columns = strlen(ppNumber[0]);
+	dx = disc.left + (disc.right - disc.left - columns + 1) / 2;
+	for ( j=0 ; j<rows ; j++ )
+	{
+		y = disc.top + (disc.bottom - disc.top - rows + 1) / 2 + j;
+		for ( i=0 ; i<columns ; i++ )
+		{
+			x = dx + i;
+			if ( ppNumber[j][i] == '.' || ISOUT(x, y) )  continue;
+			p = pSurface->GetRow(y) + x;
+			*p = Mix(*p, 0, (ppNumber[j][i] - '0') * 256 / 9);
+		}
+	}
+}
+
+// Makes the icons in CHCOLOR from the buttons.
+
+CSurface* MakeColorIcons(CSurface* pButton)
+{
+	static const int table_icon[ICON_COLORMAX/MAXCOLOR][MAXTEAM] = // in CHBUTTON
+	{
+		{  11, 102, 103, 104 },
+		{ 120, 121, 122, 123 },
+		{ 114, 115, 116, 117 },
+		{ 108, 109, 110, 111 },
+	};
+	CSurface*	pSurface;
+	RECT		src, dst;
+	int			kind, color, icon;
+
+	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < 21 * DIMBUTTONY )  return NULL;
+
+	pSurface = new CSurface(MAXCOLOR * DIMBUTTONX, ICON_COLORMAX / MAXCOLOR * DIMBUTTONY);
+	if ( pSurface->GetDx() == 0 )
+	{
+		delete pSurface;
+		return NULL;
+	}
+	for ( kind=0 ; kind<ICON_COLORMAX/MAXCOLOR ; kind++ )
+	{
+		for ( color=0 ; color<MAXCOLOR ; color++ )
+		{
+			icon = table_icon[kind][(color < MAXTEAM) ? color : 0];
+			SetRect(&src, icon % 6 * DIMBUTTONX, icon / 6 * DIMBUTTONY, (icon % 6 + 1) * DIMBUTTONX, (icon / 6 + 1) * DIMBUTTONY);
+			SetRect(&dst, color * DIMBUTTONX, kind * DIMBUTTONY, (color + 1) * DIMBUTTONX, (kind + 1) * DIMBUTTONY);
+			pSurface->BltFast(dst.left, dst.top, pButton, src, FALSE);
+			if ( color < MAXTEAM )  continue;
+
+			if ( kind * MAXCOLOR == ICON_COLORMARK )       ColorDisc(pSurface, dst, color, table_mark[color-MAXTEAM], 8);
+			else if ( kind * MAXCOLOR == ICON_COLORDISC )  ColorDisc(pSurface, dst, color, table_disc_number[color-MAXTEAM], 12);
+			else                                           ColorIcon(pSurface, dst, color);
+		}
+	}
+	return pSurface;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+// The outline of an arrow that points to the right, before its corners become round. The corners are
+// all nearly as far from the middle, around which it turns: so it does not seem to move.
+
+#define NBARROW		7
+
+static const double table_arrow[NBARROW][2] =
+{
+	{ 10.5, 0 }, { -0.4, 9.6 }, { -0.4, 3 }, { -10, 3 }, { -10, -3 }, { -0.4, -3 }, { -0.4, -9.6 }
+};
+
+#define ARROWROUND		2.2		// radius of the corners
+#define ARROWBORDER		2.0		// width of the dark line around
+
+// Returns the distance to the outline. It is negative inside.
+
+static double ArrowDistance(double x, double y)
+{
+	double	px, py, ex, ey, wx, wy, t, dist = 1000;
+	int		i, j, side = 1;
+
+	for ( i=0, j=NBARROW-1 ; i<NBARROW ; j=i, i++ )
+	{
+		px = table_arrow[i][0];
+		py = table_arrow[i][1];
+		ex = table_arrow[j][0] - px;
+		ey = table_arrow[j][1] - py;
+		wx = x - px;
+		wy = y - py;
+		t = min(max((wx * ex + wy * ey) / (ex * ex + ey * ey), 0.0), 1.0);
+		dist = min(dist, (wx - ex * t) * (wx - ex * t) + (wy - ey * t) * (wy - ey * t));
+		if ( (y >= py) != (y < table_arrow[j][1]) )  continue;
+		if ( (ex * wy > ey * wx) == (ey > 0) )  side = -side;
+	}
+	return side * sqrt(dist);
+}
+
+// Makes the arrows in CHARROW. They look like small cushions with the light from above, as Blupi
+// himself. There is no half transparent pixel, so the outer edge is sharp.
+
+CSurface* MakeColorArrows()
+{
+	CSurface*	pSurface;
+	DWORD		table[MAXCOLOR][MAXSHADE];
+	DWORD		line[MAXCOLOR];
+	double		angle, dx, dy, x, y, dist, slope, light;
+	int			color, dir, i, j, shade, part;
+
+	pSurface = new CSurface(MAXARROW * DIMARROW, MAXCOLOR * DIMARROW);
+	if ( pSurface->GetDx() == 0 )
+	{
+		delete pSurface;
+		return NULL;
+	}
+	for ( color=0 ; color<MAXCOLOR ; color++ )
+	{
+		MakeShades(color, table[color]);
+		line[color] = Mix(table_color[color][0], 0, 160);
+	}
+
+	#define DISTANCE(x, y)	ArrowDistance((x) * dx + (y) * dy, (y) * dx - (x) * dy)
+
+	for ( dir=0 ; dir<MAXARROW ; dir++ )
+	{
+		angle = dir * 2 * 3.14159265358979 / MAXARROW;
+		dx = cos(angle);
+		dy = sin(angle);
+		for ( j=0 ; j<DIMARROW ; j++ )
+		{
+			for ( i=0 ; i<DIMARROW ; i++ )
+			{
+				x = i + 0.5 - DIMARROW/2;
+				y = j + 0.5 - DIMARROW/2;
+				dist = DISTANCE(x, y) - ARROWROUND;
+				if ( dist > ARROWBORDER )
+				{
+					for ( color=0 ; color<MAXCOLOR ; color++ )
+					{
+						pSurface->GetRow(color * DIMARROW + j)[dir * DIMARROW + i] = TRANSPARENT_PIXEL;
+					}
+					continue;
+				}
+
+				// The surface goes down to the edge everywhere, and most of all at the edge itself.
+				part = 256;
+				shade = 0;
+				if ( dist < 0.5 )
+				{
+					part = (int)(max(dist + 0.5, 0.0) * 256);
+					slope = DISTANCE(x + 0.6, y + 2) - DISTANCE(x - 0.6, y - 2);	// > 0 -> looks down
+					slope = slope / 4.2 * max(1 + dist / 5, 0.35);
+					light = 226 - slope * 118;
+					shade = min(max((int)light, 0), MAXSHADE-1);
+				}
+				for ( color=0 ; color<MAXCOLOR ; color++ )
+				{
+					pSurface->GetRow(color * DIMARROW + j)[dir * DIMARROW + i] = Mix(table[color][shade], line[color], part);
+				}
+			}
+		}
+	}
+	return pSurface;
+}

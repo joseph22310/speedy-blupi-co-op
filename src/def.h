@@ -27,6 +27,8 @@
 #define MAXGAMER		8 // maximum save files
 #define MAXNETPLAYER	4 // maximum players connected to a network session
 #define MAXTEAM			4 // maximum teams and blupi colors
+#define MAXCOLOR		8 // not in the original: the colors of Blupi, with those that are made by the game (colors.cpp)
+#define MAXARROW		64 // directions of the arrows in CHARROW
 #define MAXNETMESSAGE	20
 #define MAXSESSION		100 // maximum multiplayer sessions
 #define MAXMOVEOBJECT	200
@@ -97,7 +99,13 @@ enum {
 	CHELEMENTFIRST,
 	CHTITLE1,		// the title pictures of both games, for WM_PHASE_GAME
 	CHTITLE2,
-	CHBUTTONFIRST
+	CHBUTTONFIRST,
+	CHBLUPI4,		// more colors of Blupi, for games with up to 8 players (see colors.cpp)
+	CHBLUPI5,
+	CHBLUPI6,
+	CHBLUPI7,
+	CHCOLOR,		// for each color: his head on a button (0..7), and the mark above his head (8..15)
+	CHARROW			// arrows to the other players: 64 directions for each color
 };
 
 enum {
@@ -627,7 +635,13 @@ enum {
 	WM_REGIONGAME,			// from the backgrounds of one game to those of the other
 	WM_LOOK1,				// the menus look like those of the first game
 	WM_LOOK2,
-	WM_PHASE_CHEAT			// the cheats, from WM_PHASE_STOP
+	WM_PHASE_CHEAT,			// the cheats, from WM_PHASE_STOP
+	WM_PHASE_ADDRESS,		// the address of a game for several players
+	WM_PHASE_DOADDRESS,
+	WM_PHASE_CANCELADDRESS,
+	WM_PHASE_COOP,			// lobby for several players in the levels for one player, see coop.h
+	WM_PHASE_COOPSTART,
+	WM_PHASE_COOPLEAVE
 };
 
 // Types de gestion de la souris.

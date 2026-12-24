@@ -10,6 +10,7 @@
 #include "obstacle.h"
 #include "dectables.h"
 #include "step.h"
+#include "colors.h"
 
 // get Blupi's current graphics channel
 // (changes for certain actions such as burned or glued)
@@ -36,11 +37,11 @@ int CDecor::GetBlupiChannelStandard()
 // This is only for drawing. The channels in the level and in the saved games are the usual ones.
 int CDecor::GetChannelColor(int channel)
 {
-	int color = GetSetting(SET_BLUPICOLOR);
+	int color = GetIconColor();
 
-	if (m_bMulti || m_bDemoPlay || color < 1 || color >= MAXTEAM) return channel;
-	if (channel == CHBLUPI) return CHBLUPI1 - 1 + color;
-	if (channel == CHBLUPI1 - 1 + color) return CHBLUPI;
+	if (color == 0) return channel;
+	if (channel == CHBLUPI) return GetBlupiChannel(color);
+	if (channel == GetBlupiChannel(color)) return CHBLUPI;
 	return channel;
 }
 
@@ -4316,7 +4317,7 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90)))
 	{
 		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
-		if (m_nbVies > 0)
+		if (m_nbVies > 0 || CoopIsPlaying()) // original: only m_nbVies
 		{
 			m_blupiAction = ACTION_HIDE;
 			m_blupiIcon = -1;
@@ -4389,7 +4390,11 @@ void CDecor::BlupiStep()
 	{
 		PlaySound(SOUND_FALL, m_blupiPos);
 	}
-	if (g_bStepEnd && m_blupiPos.y > num3 + 1000)
+	if (g_bStepEnd && m_blupiPos.y > num3 + 1000 && CoopIsPlaying())
+	{
+		CoopFall(); // not in the original
+	}
+	else if (g_bStepEnd && m_blupiPos.y > num3 + 1000)
 	{
 		m_term = -1;
 		DoorsLost();

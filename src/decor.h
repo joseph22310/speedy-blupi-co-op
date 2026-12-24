@@ -3,6 +3,7 @@
 #define DECOR_H
 
 #include "DEF.H"
+#include "coop.h"
 #include "jauge.h"
 #include "sound.h"
 #include "pixmap.h"
@@ -286,7 +287,9 @@ public:
 	int		GetIconPerso();
 	int		GetChannelColor(int channel);
 	int		GetIconColor();
+	void	GetIconPerso(int* pChannel, int* pIcon);
 	int		GetVoyageIcon();
+	int		GetVoyageChannel();
 	void	Build(RECT rect);
 	void	DrawInfo();
 	POINT	DecorNextAction();
@@ -458,6 +461,18 @@ public:
 	void	MoveObjectSort();
 	void	MoveObjectPriority(int i);
 	int		MoveObjectSearch(POINT pos, int type);
+
+	// DecCoop.cpp (not in the original)
+	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
+	BOOL	CoopIsLevel(int gamer, int mission);
+	void	CoopStep();
+	POINT	CoopGetPos(const CoopSample* pSample);
+	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample);
+	void	CoopDraw(POINT posDecor, BOOL bFront);
+	void	CoopDrawNames();
+	void	CoopTell(int text, const char* pName = "");
+	void	CoopWarp();
+	void	CoopFall();
 
 	// DecNet.cpp
 	void	NetStopCloud(int rank);

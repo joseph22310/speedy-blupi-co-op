@@ -67,6 +67,7 @@ BOOL		g_bCDAudio = FALSE;
 int			g_something;
 MMRESULT    g_updateTimer;			// timer général
 BOOL		g_bActive = TRUE;		// is application active ?
+BOOL		g_bNetwork = FALSE;		// not in the original: with others, it goes on if it isn't active
 BOOL		g_bTermInit = FALSE;	// initialisation en cours
 int			g_timer;
 
@@ -263,6 +264,7 @@ static void ReadPlayerSettings()
 // is the whole step, like in the original.
 
 static BOOL IsLevel(UINT phase);
+static BOOL IsRunning(UINT phase);
 
 void UpdateFrame(void)
 {
@@ -271,7 +273,7 @@ void UpdateFrame(void)
 	g_pEvent->ReadInput();
 	if (g_bStepBegin) g_bStepPicture = TRUE; // not in the original
 	phase = g_pEvent->GetPhase();
-	if (!g_bStepBegin && !IsLevel(phase)) return;
+	if (!g_bStepBegin && !IsRunning(phase)) return;
 
 	if (phase == WM_PHASE_INTRO1 ||
 		phase == WM_PHASE_INTRO2)
@@ -279,7 +281,7 @@ void UpdateFrame(void)
 		g_pEvent->IntroStep();
 	}
 
-	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD)
+	if (IsRunning(phase)) // original: WM_PHASE_PLAY, WM_PHASE_PLAYTEST, WM_PHASE_BUILD
 	{
 		if (g_bStepBegin) g_pDecor->PictureNext(); // not in the original
 		if (!g_pDecor->GetPause())
@@ -287,7 +289,7 @@ void UpdateFrame(void)
 			// The level makes more than one step in the time of a step if the speed is higher. This time can
 			// be in parts, so another speed only begins with the next one.
 			g_levelClock = g_stepTo % STEPONE;
-			if (g_bStepBegin) g_levelSpeed = g_pEvent->GetSpeed() * g_speedRate;
+			if (g_bStepBegin) g_levelSpeed = g_pEvent->GetSpeed() * (CoopIsPlaying() ? 1 : g_speedRate);
 			from = g_stepFrom * g_levelSpeed;
 			to = g_stepTo * g_levelSpeed;
 			g_moveClock = to % STEPONE;
@@ -329,6 +331,12 @@ void UpdateFrame(void)
 	if (phase == WM_PHASE_INSERT)
 	{
 		g_pEvent->TryInsert();
+	}
+
+	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody
+	{
+		if (CoopIsPlaying() && g_pDecor->IsTerminated() != 0) CoopFinish();
+		return;
 	}
 
 	if (phase == WM_PHASE_PLAY)
@@ -396,7 +404,7 @@ void UpdateTime(int time)
 
 	while (time > 0)
 	{
-		if (IsLevel(g_pEvent->GetPhase()) && !g_pDecor->GetPause()) g_stepClock = g_levelClock;
+		if (IsRunning(g_pEvent->GetPhase()) && !g_pDecor->GetPause()) g_stepClock = g_levelClock;
 		from = g_stepClock;
 		to = min(from + time, STEPONE);
 		time -= to - from;
@@ -410,6 +418,26 @@ void UpdateTime(int time)
 static BOOL IsLevel(UINT phase)
 {
 	return phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD;
+}
+
+// Not in the original: with others, a level also goes on behind the menus.
+
+static BOOL IsRunning(UINT phase)
+{
+	return IsLevel(phase) || g_pEvent->IsLevelRunning();
+}
+
+// Not in the original: the time that the game goes on. With others, all levels stay together.
+
+static int GetStepTime(int time, BOOL bWhole)
+{
+	return g_pEvent->IsLevelRunning() ? CoopStepTime(time, bWhole) : time;
+}
+
+static void NetStep()
+{
+	g_pEvent->NetStep();
+	g_bNetwork = g_pNetwork->IsOpen();
 }
 
 // Not in the original: gives the picture the size of the view for a level, and the original size
@@ -510,7 +538,7 @@ static double GetElapsed(LONGLONG start)
 
 static BOOL IsFreeRate()
 {
-	return g_pEvent != NULL && g_bActive && GetFrameRate() != RATE_ORIGINAL &&
+	return g_pEvent != NULL && (g_bActive || g_bNetwork) && GetFrameRate() != RATE_ORIGINAL &&
 		!g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease();
 }
 
@@ -526,8 +554,10 @@ static void NextPicture()
 	g_timeGame += time * step / STEPONE;
 	g_timePicture = now;
 
+	NetStep();
 	UpdateView(); // the sounds depend on the view
-	UpdateTime((int)time);
+	UpdateTime(GetStepTime((int)time, FALSE));
+	NetStep();
 	SetDecor();
 	g_pPixmap->Display();
 }
@@ -798,10 +828,12 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 				if (g_timer > 0) g_timer--;
 				break;
 			}
-			if (g_bActive)
+			NetStep(); // not in the original
+			if (g_bActive || g_bNetwork) // original: g_bActive
 			{
 				UpdateView(); // the sounds of this step depend on the view
-				UpdateTime(STEPONE - g_stepClock); // the original only has UpdateFrame here
+				UpdateTime(GetStepTime(STEPONE - g_stepClock, TRUE)); // the original only has UpdateFrame here
+				NetStep();
 				SetDecor();
 			}
 			g_pPixmap->Display();
@@ -947,7 +979,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 void CALLBACK TimerStep(UINT wTimerID, UINT msg,
 	DWORD dwUser, DWORD dw1, DWORD dw2)
 {
-	if (g_bActive && g_timer == 0)
+	if ((g_bActive || g_bNetwork) && g_timer == 0) // original: g_bActive
 	{
 		g_timer = 1;
 		PostMessage(g_hWnd, WM_UPDATE, 0, 0);
@@ -1199,6 +1231,11 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			// make sure we go to sleep if we have nothing else to do
 			// (the original only does it when the game is not active)
 			DWORD wait = (g_pPixmap != NULL) ? g_pPixmap->DisplayMouse() : INFINITE;
+			if (g_bNetwork) // the others should not have to wait for the next step
+			{
+				NetStep();
+				wait = min(wait, 5);
+			}
 			MsgWaitForMultipleObjectsEx(0, NULL, wait, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 		}
 	}

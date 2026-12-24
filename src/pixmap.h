@@ -84,6 +84,8 @@ protected:
 	void	ReleaseAll();
 	BOOL	CacheRegion(int game);
 	BOOL	CacheCheat();
+	void	CacheColors();
+	int		GetExistingChannel(int channel);
 	void	CoverSetup();
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
 	BOOL	BltFast(int chDst, int channel, POINT dst, RECT rcRect, int mode);

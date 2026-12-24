@@ -71,6 +71,37 @@ void CDecor::NetSendBarePacket(BYTE type, short num)
 	m_pNetwork->Send(&data, 4, DPSEND_GUARANTEED);
 }
 
+// Not in the original: changes what is not possible in a message that has arrived, so that it can't lead the
+// game out of its tables.
+
+static void CheckPacket(NetPacket* pack)
+{
+	NetMessage* pMsg;
+	int i;
+	BOOL bOK;
+
+	if (pack->blupiIcon < -1) pack->blupiIcon = -1;
+	if (pack->blupiChannel < 0 || pack->blupiChannel > CHMAX) pack->blupiChannel = CHBLUPI;
+	if (pack->blupiTransport < -1 || pack->blupiTransport >= MAXMOVEOBJECT) pack->blupiTransport = -1;
+	if (pack->nbMessages < 0) pack->nbMessages = 0;
+	if (pack->nbMessages > MAXMESSAGEPERPACKET) pack->nbMessages = MAXMESSAGEPERPACKET;
+
+	for (i = 0; i < pack->nbMessages; i++)
+	{
+		pMsg = &pack->messages[i];
+		bOK = TRUE;
+		if (pMsg->type == PK_OBJECTSTART || pMsg->type == PK_OBJECTDELETE || pMsg->type == PK_MODIFDECOR)
+		{
+			bOK = pMsg->posX > -DIMOBJX && pMsg->posX < MAXCELX * DIMOBJX && pMsg->posY > -DIMOBJY && pMsg->posY < MAXCELY * DIMOBJY;
+		}
+		if (pMsg->type == PK_OBJECTSTART && (pMsg->moveObjectType < 1 || pMsg->moveObjectType > TYPE_BOMBEPERSO4)) bOK = FALSE;
+		if (pMsg->type == PK_MODIFDECOR && (pMsg->posX < 0 || pMsg->posY < 0 || pMsg->decorIcon < -1 || pMsg->decorIcon >= MAXQUART)) bOK = FALSE;
+		if ((pMsg->type == PK_PLAYSOUND || pMsg->type == PK_STOPSOUND) && (pMsg->soundChannel < 0 || pMsg->soundChannel >= MAXSOUND)) bOK = FALSE;
+		if ((pMsg->type == PK_ASCENSEURSTART || pMsg->type == PK_ASCENSEUREND) && (pMsg->ascenseurRank < 0 || pMsg->ascenseurRank >= MAXMOVEOBJECT)) bOK = FALSE;
+		if (!bOK) pMsg->type = 0;
+	}
+}
+
 void CDecor::TreatNetData()
 {
 	NetPacket pack;
@@ -159,6 +190,8 @@ void CDecor::TreatNetData()
 		{
 			break;
 		}
+		CheckPacket(&pack); // not in the original, like the next line
+		if (player < 0 && pack.type != PK_MOVE && pack.type != PK_PAUSE) continue;
 
 		if (pack.type == PK_MOVE)
 		{

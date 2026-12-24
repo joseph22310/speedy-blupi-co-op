@@ -65,7 +65,8 @@ to different machine code.
 | 433 functions compared one at a time | 409 identical in every trial; the others differ in known ways that are harmless or intended |
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
-| Multiplayer between two PCs | **Not tested** |
+| Up to 8 players in one level, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
+| Multiplayer between two PCs, or over the internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
 | The steps of this branch at 20 FPS, compared with this branch before the rules were changed for any frame rate: 63 levels with random key presses | No differences in 221,548 steps |
@@ -156,8 +157,36 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   changes it, and `data\settings.def` keeps the choice. The first game's menus come from its own pictures; only the
   buttons that it didn't have are those of the second game.
 - The demos on the title screen are those of the game that the menus look like: the first game has 7, the second 10.
-- Multiplayer has only the second game's levels.
+- The battles for several players have only the second game's levels.
 - Without the first game's files, none of this appears.
+
+### Playing the levels together
+
+The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
+network. This is the first of several steps. For now, the players see each other in the same level, but each computer
+still has its own crates, chests, enemies and lifts.
+
+- Press the multiplayer button on the player screen and choose "Play the levels together". One player makes a game (the
+  host). It appears in the list of the others if they are in the same network, or they type the host's address.
+- In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
+  new: the game makes them from its own yellow Blupi when it starts. The host chooses the game (first or second) and
+  the level, and starts it.
+- The level goes on until one player reaches the goal, then everybody is back in the lobby. Lives are not counted:
+  Blupi comes back at the last safe place. Nobody's saved games, doors or lives are changed.
+- Names are above the other Blupis. Those who are out of sight have an arrow at the edge of the screen, in their color.
+- Only the host can change the speed (F5 to F8) or pause the game, for everybody. The host's menus pause it too, those
+  of the others don't.
+- The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
+  of only the host.
+- Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
+  that the messages need, and move as smoothly as your own.
+- The host needs the UDP port 47620. Windows asks once whether the game may use the network. For players outside of
+  your own network, this port has to lead to the host's computer, which is a setting of the router. They then type the
+  address that the host has on the internet. Everybody needs the same version of the game.
+
+How it works is described in [`src/coop.h`](src/coop.h) and [`src/link.h`](src/link.h). The battles of the original
+are the second choice on the same screen. They use the same new connection now, because DirectPlay is no longer a part
+of Windows.
 
 ### Intended differences from the original
 
@@ -182,6 +211,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - F7 and F8 play at x4 speed. In the original, they are x2 like F6. F5 is the normal speed.
 - The swaying of the picture after the sting of a wasp follows the speed of the game, and ends with the sting. In the
   original, it always takes about 10 seconds: at x2 speed it goes on for 5 seconds after the sting.
+- Several players are connected with UDP messages made for this game instead of DirectPlay, so it can't play with the
+  original. Without a network game, nothing of this is active.
 - The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
   unofficial rebuild, not the original game.
 

@@ -13,6 +13,7 @@
 #include "screen.h"
 #include "view.h"
 #include "game.h"
+#include "colors.h"
 #include "pixtables.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -382,12 +383,22 @@ BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
 	return TRUE;
 }
 
+// Not in the original: if the pictures of a color could not be made, there is always the yellow Blupi.
+
+int CPixmap::GetExistingChannel(int channel)
+{
+	if (channel >= CHBLUPI4 && channel <= CHBLUPI7 && m_pSurface[channel] == NULL) return CHBLUPI;
+	return channel;
+}
+
 void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 {
 	int num;
 	RECT rect;
 
-	if ((unsigned)channel > CHMAX) return;
+	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHARROW)) return;
+	channel = GetExistingChannel(channel);
+	if (rank < 0 || m_pSurface[channel] == NULL) return;
 
 	if (FirstGameIcon(&channel, rank, &rect, &pos))
 	{
@@ -435,6 +446,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	}
 	else
 	{
+		if (m_iconDim[channel].x == 0 || m_iconDim[channel].y == 0) return; // not in the original: a picture without icons
 		rect.right = m_iconDim[channel].x;
 		num = m_totalDim[channel].x / rect.right;
 		rect.bottom = m_iconDim[channel].y;
@@ -825,6 +837,41 @@ BOOL CPixmap::CacheSmall(int channel, const char* pFilename, POINT dim)
 	return TRUE;
 }
 
+// Not in the original: makes the pictures for the other colors of Blupi, from those that are already
+// loaded. See colors.cpp. If it is not possible, the game goes on without them.
+
+void CPixmap::CacheColors()
+{
+	CSurface* pSheet[MAXTEAM];
+	CSurface* pColor[MAXCOLOR-MAXTEAM];
+	int i, channel;
+
+	for (channel = CHBLUPI4; channel <= CHARROW; channel++) Flush(channel);
+
+	for (i = 0; i < MAXTEAM; i++) pSheet[i] = m_pSurface[GetBlupiChannel(i)];
+	if (MakeColorSheets(pSheet, pColor))
+	{
+		for (i = MAXTEAM; i < MAXCOLOR; i++)
+		{
+			channel = GetBlupiChannel(i);
+			m_pSurface[channel] = pColor[i-MAXTEAM];
+			m_totalDim[channel] = m_totalDim[CHBLUPI];
+			m_iconDim[channel] = m_iconDim[CHBLUPI];
+			SetTransparent(channel, RGB(0, 0, 255));
+		}
+	}
+
+	m_pSurface[CHCOLOR] = MakeColorIcons(m_pSurface[CHBUTTON]);
+	m_totalDim[CHCOLOR] = POINT( MAXCOLOR*DIMBUTTONX, ICON_COLORMAX/MAXCOLOR*DIMBUTTONY );
+	m_iconDim[CHCOLOR] = POINT( DIMBUTTONX, DIMBUTTONY );
+	SetTransparent(CHCOLOR, RGB(0, 0, 255));
+
+	m_pSurface[CHARROW] = MakeColorArrows();
+	m_totalDim[CHARROW] = POINT( MAXARROW*DIMARROW, MAXCOLOR*DIMARROW );
+	m_iconDim[CHARROW] = POINT( DIMARROW, DIMARROW );
+	SetTransparent(CHARROW, RGB(0, 0, 255));
+}
+
 BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor, BOOL bTrueColorDecor, int mouseType, const char* pFilename, int region)
 {
 	char filename[100];
@@ -999,6 +1046,7 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 		BackgroundCache(CHBUTTONFIRST, PICTURE_FIRST "button00.blp", totalDim, iconDim, FALSE);
 		SetTransparent(CHBUTTONFIRST, RGB(0, 0, 255));
 	}
+	CacheColors(); // not in the original
 	totalDim.x = 124;
 	totalDim.y = 88;
 	iconDim.x = 124;
@@ -1146,6 +1194,8 @@ BOOL CPixmap::DrawIcon(int chDst, int channel, int rank, POINT pos,
 	RECT		rect;
 	BOOL		bOK;
 	COLORREF	oldColor1, oldColor2;
+
+	channel = GetExistingChannel(channel);
 	if (FirstGameIcon(&channel, rank, &rect, &pos))
 	{
 		// not in the original
@@ -1757,5 +1807,6 @@ void CPixmap::MouseHotSpot()
 
 static inline BOOL IsBlupiChannel(int channel)
 {
-	return channel == CHBLUPI || channel == CHBLUPI1 || channel == CHBLUPI2 || channel == CHBLUPI3;
+	return channel == CHBLUPI || channel == CHBLUPI1 || channel == CHBLUPI2 || channel == CHBLUPI3 ||
+		(channel >= CHBLUPI4 && channel <= CHBLUPI7);
 }

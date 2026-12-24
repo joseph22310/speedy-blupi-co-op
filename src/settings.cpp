@@ -29,6 +29,9 @@ g_setting[SET_MAX] =
 	{ "MenuStyle=",		NOSETTING },
 	{ "BlupiColor=",	NOSETTING },
 	{ "FrameRate=",		NOSETTING },
+	{ "CoopWarp=",		NOSETTING },
+	{ "CoopCheat=",		NOSETTING },
+	{ "CoopColor=",		NOSETTING },
 };
 
 void ReadSettings()

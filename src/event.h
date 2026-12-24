@@ -8,6 +8,7 @@
 #include "menu.h"
 #include "button.h"
 #include "text.h"
+#include "coop.h"
 
 typedef struct
 {
@@ -108,6 +109,9 @@ public:
 
 	void	FlushInput();
 
+	void	NetStep();			// not in the original, like the next one
+	BOOL	IsLevelRunning();
+
 	void	SetSpeed(int speed);
 	int		GetSpeed();
 	BOOL	GetPause();
@@ -157,6 +161,28 @@ protected:
 	const char*	GetMovieFolder();
 	BOOL	LoadState(BOOL save);
 	void	PutTextInputBox(POINT pos);
+
+	// not in the original, in evcoop.cpp
+	UINT	GetLevelPhase();
+	void	SessionStep();
+	void	SessionDraw();
+	void	AddressInit();
+	void	AddressDraw();
+	BOOL	AddressJoin();
+	BOOL	CoopCreate();
+	void	CoopInit();
+	void	CoopKeepCheats(BOOL bBegin);
+	void	CoopPushChat(const char* pText);
+	void	CoopChange();
+	int		CoopFindLevel(int step);
+	void	CoopDrawLobby();
+	void	CoopSendChat();
+	void	CoopButton(int message);
+	BOOL	CoopBegin();
+	BOOL	CoopLeave();
+	void	CoopSpeed(int speed);
+	void	CoopPause();
+	void	TreatCoop(CoopEvent* pEvent);
 	
 
 	void	DemoRecStart();
@@ -176,6 +202,7 @@ protected:
 	BOOL	NetCreate(int session);
 	BOOL	NetEnumSessions();
 	int		NetSearchPlayer(DPID dpid);
+	int		NetCountPlayers();	// not in the original
 	void	NetStartPlay();
 	void	NetSendBarePacket(int message, short data);
 	void	NetDraw();

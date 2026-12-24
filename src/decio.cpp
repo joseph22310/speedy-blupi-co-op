@@ -154,6 +154,19 @@ error:
 	return FALSE;
 }
 
+// Not in the original: a level comes from a file, or from the host of a game for several players.
+
+static int ReadPart(void* pDest, int size, int nb, FILE* file, const BYTE** ppLevel, int* pRest)
+{
+	if (file != NULL) return fread(pDest, size, nb, file);
+
+	nb = min(nb, *pRest / size);
+	memcpy(pDest, *ppLevel, nb * size);
+	*ppLevel += nb * size;
+	*pRest -= nb * size;
+	return nb;
+}
+
 BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 {
 	char filename[FILENAME_MAX];
@@ -164,6 +177,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	int i = 4;
 	BOOL bGame, bFirstGame;
 	char world[MAX_PATH];
+	const BYTE* pLevel = NULL;	// not in the original, see ReadPart
+	int rest = 0;
 
 	char debug[100];
 	sprintf(debug, "CDecor::Read(%d, %d, %d) start\n", gamer, mission, bUser);
@@ -176,15 +191,16 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	// not in the original: is it a level as it comes with one of the games?
 	GetWorldPath(world, mission);
 	bGame = !bUser && strcmp(filename, world) == 0;
+	if (!bUser && CoopIsPlaying()) pLevel = (const BYTE*)CoopGetLevel(&rest, &bGame);
 	bFirstGame = bGame && GetWorldGame(mission) == GAME_FIRST;
 	
-	file = fopen(filename, "rb");
-	if (file == NULL) goto error;
+	file = (pLevel != NULL) ? NULL : fopen(filename, "rb");
+	if (file == NULL && pLevel == NULL) goto error;
 	
 	pBuffer = (DescFile*)malloc(sizeof(DescFile));
 	if (pBuffer == NULL) goto error;
 
-	nb = fread(pBuffer, sizeof(DescFile), 1, file);
+	nb = ReadPart(pBuffer, sizeof(DescFile), 1, file, &pLevel, &rest); // original: fread, like the next ones
 	if (nb < 1) goto error;
 		
 	majRev = pBuffer->majRev;
@@ -205,7 +221,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 		m_blupiStartDir[i] = pBuffer->blupiDir[i];
 	}
 
-	nb = fread(m_decor, sizeof(Cellule), MAXCELX * MAXCELY, file);
+	nb = ReadPart(m_decor, sizeof(Cellule), MAXCELX * MAXCELY, file, &pLevel, &rest);
 	if (nb < MAXCELX * MAXCELY) goto error;
 	
 #if !DREAM_IN_SB2
@@ -226,19 +242,19 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 
 	if (majRev != 1 || minRev != 0)
 	{
-		nb = fread(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file);
+		nb = ReadPart(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file, &pLevel, &rest);
 		if (nb < MAXCELX * MAXCELY) goto error;
 	}
 
 	if (majRev == 1 && minRev <= 1)
 	{
 		memset(m_moveObject, 0, sizeof(MoveObject) * MAXMOVEOBJECT);
-		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT / 2, file);
+		nb = ReadPart(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT / 2, file, &pLevel, &rest);
 		if (nb < MAXMOVEOBJECT / 2) goto error;
 	}
 	else
 	{
-		nb = fread(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file);
+		nb = ReadPart(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file, &pLevel, &rest);
 		if (nb < MAXMOVEOBJECT) goto error;
 	}
 
@@ -253,7 +269,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	}
 
 	free(pBuffer);
-	fclose(file);
+	if (file != NULL) fclose(file);
 	OutputDebug("CDecor::Read awesome\n");
 	return TRUE;
 error:

@@ -21,6 +21,9 @@ enum
 	SET_LOOK,			// 1 -> menus of the first game, 2 -> of the second one
 	SET_BLUPICOLOR,		// 0 -> yellow, 1 -> orange, 2 -> blue, 3 -> green
 	SET_FRAMERATE,		// pictures per second in a level, 0 -> like the screen
+	SET_COOPWARP,		// 1 -> a game for several players has a key to go to the others
+	SET_COOPCHEAT,		// 1 -> everybody can cheat in it, and not only the host
+	SET_COOPCOLOR,		// the color of the player in it (0..MAXCOLOR - 1)
 	SET_MAX
 };
 

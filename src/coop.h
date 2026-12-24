@@ -1,0 +1,139 @@
+// Coop.h
+//
+
+#ifndef COOP_H
+#define COOP_H
+
+#include "def.h"
+#include "link.h"
+
+// Not in the original: up to 8 players in the levels for one player, over the network.
+//
+// Every computer plays the level by itself, with the usual rules, and moves its own Blupi: so nobody has
+// to wait for an answer before he can move. It tells the others where its Blupi is, once per step. They
+// see him as he was a moment ago, on his way between two of these places (CoopGetPlace).
+//
+// The levels of all computers run at the same time. The host has the clock, which is counted in steps of
+// the level: CoopStepTime makes the level of each computer a little faster or slower to stay with it. The
+// host also decides about the speed and the pause.
+//
+// This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
+// and what is in the level is in deccoop.cpp.
+
+#define MAXCOOP			LINK_MAXPEER	// players in a game. The host is number 0
+#define COOP_NAME		20				// longest name
+#define COOP_TEXT		90				// longest message of the lobby
+#define COOP_LIVES		1				// the lives are not counted
+
+enum
+{
+	COOP_OFF,
+	COOP_LOBBY,
+	COOP_WAIT,			// the level is there, but not all players have it yet
+	COOP_PLAY
+};
+
+enum // CoopSetOption, the choices of the host
+{
+	COOPOPTION_WARP = 1,	// is there a key to go to the others?
+	COOPOPTION_CHEAT = 2	// may all players cheat, or only the host?
+};
+
+enum // CoopGetEvent
+{
+	COOPEVENT_NONE,
+	COOPEVENT_LOBBY,		// something has changed in the lobby
+	COOPEVENT_CHAT,			// player, text
+	COOPEVENT_LEVEL,		// a level begins: load it (CoopGetLevel), then call CoopReady
+	COOPEVENT_END,			// the level is over for everybody: value = a COOPEND
+	COOPEVENT_JOIN,			// player
+	COOPEVENT_LEAVE,		// player, text = his name
+	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
+};
+
+enum
+{
+	COOPEND_WIN,			// a player has reached the goal
+	COOPEND_HOST			// the host doesn't want to go on
+};
+
+typedef struct
+{
+	int		event;
+	int		player;
+	int		value;
+	char	text[COOP_TEXT + 1];
+}
+CoopEvent;
+
+#pragma pack(push, 1)
+
+typedef struct				// a Blupi at the end of a step, as it is sent
+{
+	int		time;			// number of the step
+	short	x, y;
+	short	icon;			// -1: he can't be seen
+	BYTE	channel;
+	BYTE	sec;			// SEC_SHIELD...
+	BYTE	flags;
+	short	lift;			// the object that carries him, or -1
+	short	liftX, liftY;	// his place on it
+	short	validX, validY;	// the last place where he was safe
+}
+CoopSample;
+
+#pragma pack(pop)
+
+#define COOPFLAG_FRONT	1	// he is in front of everything
+#define COOPFLAG_SAFE	2	// validX, validY can be used
+
+extern BOOL		CoopHost(CLink* pLink, const char* pName, int color, BOOL bFirstGame);
+extern BOOL		CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame);
+extern void		CoopClose();
+extern void		CoopUpdate();
+extern BOOL		CoopGetEvent(CoopEvent* pEvent);
+
+extern BOOL		CoopCheckLevel(BYTE* pData, int size);	// makes a level safe that comes from somewhere else
+extern void		CoopSetProgress(BOOL bProgress);		// evcoop.cpp
+extern BOOL		CoopGetProgress();
+
+extern int		CoopGetState();
+extern BOOL		CoopIsOn();				// is there a game with other players?
+extern BOOL		CoopIsPlaying();		// is it in a level?
+extern BOOL		CoopIsHost();
+
+extern int		CoopGetSelf();
+extern int		CoopGetNbPlayer();
+extern BOOL		CoopIsPlayer(int player);
+extern const char*	CoopGetName(int player);
+extern int		CoopGetColor(int player);
+extern int		CoopGetOwnColor();
+extern int		CoopGetPing(int player);
+
+extern void		CoopNextColor();
+extern void		CoopChat(const char* pText);
+extern int		CoopGetGame();
+extern int		CoopGetMission();
+extern void		CoopSetMission(int game, int mission);		// host
+extern BOOL		CoopGetOption(int option);
+extern void		CoopSetOption(int option, BOOL bOn);		// host
+extern BOOL		CoopHasFirstGame();		// do all players have it?
+extern BOOL		CoopCanCheat();
+
+extern BOOL		CoopStart(const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors);	// host
+extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
+extern const BYTE*	CoopGetDoors();
+extern void		CoopReady();
+extern void		CoopFinish();			// this player has reached the goal
+extern void		CoopStop();				// host: back to the lobby
+
+extern int		CoopGetSpeed();
+extern void		CoopSetSpeed(int speed);	// host
+extern BOOL		CoopGetPause();
+extern void		CoopSetPause(BOOL bPause);	// host
+extern int		CoopStepTime(int time, BOOL bWhole);
+extern void		CoopStepDone(const CoopSample* pSample);
+extern BOOL		CoopIsSampleTime();
+extern BOOL		CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart);
+
+#endif
