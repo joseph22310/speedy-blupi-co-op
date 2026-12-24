@@ -457,14 +457,14 @@ CSurface* MakeColorIcons(CSurface* pButton)
 {
 	static const int table_icon[ICON_COLORMAX/MAXCOLOR][MAXTEAM] = // in CHBUTTON
 	{
-		{  11, 102, 103, 104 },
+		{  11 },
 		{ 120, 121, 122, 123 },
 		{ 114, 115, 116, 117 },
 		{ 108, 109, 110, 111 },
 	};
 	CSurface*	pSurface;
 	RECT		src, dst;
-	int			kind, color, icon;
+	int			kind, color, icon, nbReady;
 
 	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < 21 * DIMBUTTONY )  return NULL;
 
@@ -478,11 +478,14 @@ CSurface* MakeColorIcons(CSurface* pButton)
 	{
 		for ( color=0 ; color<MAXCOLOR ; color++ )
 		{
-			icon = table_icon[kind][(color < MAXTEAM) ? color : 0];
+			// The game has a thinner drawing of the orange, blue and green Blupi for the buttons, although
+			// all are the same in the levels. So they are made from the yellow one here, like the others.
+			nbReady = (kind * MAXCOLOR == ICON_COLORHEAD) ? 1 : MAXTEAM;
+			icon = table_icon[kind][(color < nbReady) ? color : 0];
 			SetRect(&src, icon % 6 * DIMBUTTONX, icon / 6 * DIMBUTTONY, (icon % 6 + 1) * DIMBUTTONX, (icon / 6 + 1) * DIMBUTTONY);
 			SetRect(&dst, color * DIMBUTTONX, kind * DIMBUTTONY, (color + 1) * DIMBUTTONX, (kind + 1) * DIMBUTTONY);
 			pSurface->BltFast(dst.left, dst.top, pButton, src, FALSE);
-			if ( color < MAXTEAM )  continue;
+			if ( color < nbReady )  continue;
 
 			if ( kind * MAXCOLOR == ICON_COLORMARK )       ColorDisc(pSurface, dst, color, table_mark[color-MAXTEAM], 8);
 			else if ( kind * MAXCOLOR == ICON_COLORDISC )  ColorDisc(pSurface, dst, color, table_disc_number[color-MAXTEAM], 12);
