@@ -453,10 +453,15 @@ BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 }
 
 static int g_liftBegin = -1;	// the lift that Blupi was on when the step has begun
+static int g_liftBack = 0;		// how far this lift puts him back up in this step while he falls from its edge
 
 void CDecor::MoveObjectStep()
 {
-	if (g_bStepBegin) g_liftBegin = -1;
+	if (g_bStepBegin)
+	{
+		g_liftBegin = -1;
+		g_liftBack = 0;
+	}
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
 	for (int i = 0; i < MAXMOVEOBJECT; i++)
@@ -574,6 +579,11 @@ void CDecor::MoveObjectStepLine(int i)
 			// Blupi goes up: only the lift that he leaves in this step still takes him along.
 			bLeave = TRUE;
 			flag = (i == g_liftBegin && !m_blupiNage && !m_blupiSurf);
+		}
+		else if (m_blupiTimeNoAsc > 0 && m_blupiTimeNoAsc < 10)
+		{
+			// He falls from the edge: the lift that he was over when the step has begun still moves him.
+			flag = (i == g_liftBegin);
 		}
 	}
 	POINT posCurrent;
@@ -727,8 +737,23 @@ void CDecor::MoveObjectStepLine(int i)
 	if (flag)
 	{
 		m_blupiVector.x = m_moveObject[i].posCurrent.x - tinyPoint.x;
-		// Once per step he is put on the lift, for the other parts he goes with it.
-		m_blupiVector.y = m_moveObject[i].posCurrent.y - (g_bStepBegin ? m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR : tinyPoint.y);
+		// Once per step he is put on the lift, for the other parts he goes with it. While he falls from its edge,
+		// he comes back up a bit in every part. Otherwise he would go up and down between two steps.
+		m_blupiVector.y = m_moveObject[i].posCurrent.y - tinyPoint.y; // original: always as in a whole step
+		if (g_bStepBegin)
+		{
+			int back = tinyPoint.y - (m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
+			if (m_blupiTimeNoAsc > 0 && m_blupiTimeNoAsc < 10)
+			{
+				g_liftBack = back;
+				back = StepPart(back);
+			}
+			m_blupiVector.y += back;
+		}
+		else if (i == g_liftBegin && m_blupiAir)
+		{
+			m_blupiVector.y += StepPart(g_liftBack);
+		}
 		if (m_moveObject[i].type == TYPE_ASCENSEURs)
 		{
 			m_blupiVector.x += StepPart(2);

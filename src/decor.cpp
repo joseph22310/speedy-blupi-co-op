@@ -1225,6 +1225,29 @@ void CDecor::DrawInfo()
 	}
 }
 
+// Not in the original: returns where a shake has moved the picture. A step moves it to the next place of
+// table_decor_action (pTable, with total places); the pictures between two steps show it on its way.
+
+static POINT GetShake(int* pTable, int phase, int total)
+{
+	POINT	last = { 0, 0 }, pos = { 0, 0 };
+
+	if (phase < total)
+	{
+		pos.x = 3 * pTable[phase * 2];
+		pos.y = 3 * pTable[phase * 2 + 1];
+	}
+	if (g_levelClock == 0) return pos; // the step is finished
+	if (phase > 0)
+	{
+		last.x = 3 * pTable[phase * 2 - 2];
+		last.y = 3 * pTable[phase * 2 - 1];
+	}
+	pos.x = last.x + (pos.x - last.x) * g_levelClock / STEPONE;
+	pos.y = last.y + (pos.y - last.y) * g_levelClock / STEPONE;
+	return pos;
+}
+
 POINT CDecor::DecorNextAction()
 {
 	int num = 0;
@@ -1237,10 +1260,14 @@ POINT CDecor::DecorNextAction()
 	{
 		if (m_decorAction == table_decor_action[num])
 		{
-			if (m_decorPhase < table_decor_action[num + 1])
+			// original: only m_decorPhase < table_decor_action[num + 1], and always 3 * the place of m_decorPhase
+			if (m_decorPhase < table_decor_action[num + 1] ||
+				(m_decorPhase == table_decor_action[num + 1] && g_levelClock != 0))
 			{
-				posDecor.x += 3 * table_decor_action[num + 2 + m_decorPhase * 2];
-				posDecor.y += 3 * table_decor_action[num + 2 + m_decorPhase * 2 + 1];
+				POINT shake = GetShake(&table_decor_action[num + 2], m_decorPhase, table_decor_action[num + 1]);
+
+				posDecor.x += shake.x;
+				posDecor.y += shake.y;
 				int num2;
 				if (m_dimDecor.x == 0)
 				{

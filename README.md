@@ -89,7 +89,8 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
 - Things that move go their way for the time of the part. What the original counts in steps (timers, animations,
   changes of a speed, chance) is still counted once per 50 milliseconds, so jumps have the same height, and the game
   the same speed, at every frame rate. The animations are drawn pictures made for this speed: they still change at most
-  20 times per second, only the movements get smoother.
+  20 times per second, only the movements get smoother. This includes the swaying of the picture after the sting of a
+  wasp, and its shaking after an explosion or a hard landing.
 - Between two steps things can meet a little earlier than in the original, which only looks at whole steps. Blupi's
   way can then be a few pixels different. For example, he no longer loses some height when he touches a wall in a jump.
 - The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
