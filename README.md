@@ -8,7 +8,7 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
 > started and largely written by **HMVocaloid** and **jummy**. They were not involved in this fork and have
 > not endorsed it, so please don't blame them for its mistakes. [Details below.](#how-ai-was-used)
 
-![Speedy Blupi 2 title screen](screenshot.png)
+![The screen that asks "First or second game?", with the menus of the first game](screenshot.png)
 
 ## Credits
 
