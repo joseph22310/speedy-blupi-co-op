@@ -140,12 +140,13 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - `+` and `-` change the zoom while you play, and F9 switches to the original view and back.
 - "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
-  remains of the window is black. Some zooms are then the same, so only those that are different get a number.
+  remains of the window is black. Some zooms are then the same, so only those that are different get a number. It is on
+  until you turn it off; without it, menus and films fill the whole height of the screen.
 - All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter).
   The title screen has a settings button too.
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
   also full screen, the volumes, the colors and the input device. The settings are the same for all players. The first
-  time, the game starts in a window (`FullScreen` in `data\config.def` is ignored).
+  time, the game starts in full screen (`FullScreen` in `data\config.def` is ignored).
 - "Blupi's color" in the settings makes Blupi yellow, orange, blue or green when you play alone, in the levels of both
   games. His lives and his own bombs get the same color. The pictures are those that the game already has for several
   players, where the color still shows the team. Only the picture changes: rules and saved games stay the same.
@@ -276,7 +277,7 @@ of Windows.
 - Joysticks can move diagonally.
 - The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
   are still the original 640x480 picture, enlarged to fit the window with sharp pixels.
-- The window can be resized and maximised, and Alt+Enter switches to fullscreen and back. Fullscreen covers the
+- The game starts in fullscreen. Alt+Enter switches to a window, which can be resized and maximised. Fullscreen covers the
   desktop without changing the screen's resolution.
 - The game sleeps between two pictures instead of keeping a processor core busy.
 - A level is drawn with as many pictures per second as the screen can show. The original has 20, which can be chosen in
@@ -329,7 +330,7 @@ everybody has the same levels in co-op.
 Windows may warn about an unknown program at the first start, because the program is not signed. "More info" and "Run
 anyway" start it. You can also [build it yourself](#building).
 
-Alt+Enter, or the button in the settings, switches to full screen. Your saves are in the folder `data`: to update the
+The game starts in full screen. Alt+Enter, or the button in the settings, switches to a window and back. Your saves are in the folder `data`: to update the
 program, replace only `sb2-decomp.exe`.
 
 The music is played with the instruments which every Windows has (`gm.dls`). To use other ones, save a General MIDI

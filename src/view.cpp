@@ -29,7 +29,7 @@ static int		g_zoom = ZOOM_DEFAULT;
 static int		g_frameRate = RATE_SCREEN;
 static BOOL		g_bOriginalView = FALSE;
 static BOOL		g_bFixedRatio = FALSE;
-static BOOL		g_bIntegerScale = FALSE;
+static BOOL		g_bIntegerScale = TRUE;
 static BOOL		g_bViewText = FALSE;
 static DWORD	g_timeViewText;
 
@@ -41,7 +41,7 @@ static void LimitZoom()
 	if ( g_zoom > ZOOM_NEAR )  g_zoom = ZOOM_NEAR;
 }
 
-// Takes the settings of the player. Without them, the wide view is used.
+// Takes the settings of the player. Without them, the wide view and the integer scale are used.
 
 void ReadView()
 {
@@ -49,7 +49,7 @@ void ReadView()
 	LimitZoom();
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
-	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) == 1);
+	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) != 0);
 	g_frameRate     = max(GetSetting(SET_FRAMERATE), RATE_SCREEN);
 	if ( g_frameRate != RATE_SCREEN )  g_frameRate = min(max(g_frameRate, RATE_ORIGINAL), 1000);
 }

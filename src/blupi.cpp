@@ -175,8 +175,8 @@ BOOL ReadConfig(LPSTR lpCmdLine)
 		if (g_timerInterval > 1000)  g_timerInterval = 1000;
 	}
 
-	// Not like the original: "FullScreen=" is ignored. The game starts in a window, or like the last
-	// time (see ReadPlayerSettings).
+	// Not like the original: "FullScreen=" is ignored. The game starts in full screen, or like the
+	// last time (see ReadPlayerSettings).
 
 	pText = strstr(buffer, "MouseType=");
 	if (pText != NULL)
@@ -253,7 +253,7 @@ static void ReadPlayerSettings()
 {
 	ReadSettings();
 	ReadView();
-	g_bFullScreen = (GetSetting(SET_FULLSCREEN) == 1);
+	g_bFullScreen = (GetSetting(SET_FULLSCREEN) != 0); // also when the player has never changed it
 
 	if (g_bBenchmarkSuccess && GetSetting(SET_COLORBACK) != NOSETTING) g_bTrueColorBack = GetSetting(SET_COLORBACK);
 	if (g_bBenchmarkSuccess && GetSetting(SET_COLORDECOR) != NOSETTING) g_bTrueColorDecor = GetSetting(SET_COLORDECOR);
