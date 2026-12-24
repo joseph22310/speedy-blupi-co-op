@@ -699,13 +699,13 @@ static Phase table[] =
 			{
 				WM_PHASE_SETUPp,
 				0,{ 1, 47 },
-				350, 156,
+				330, 156,			// original: 350, there was no button for the cheats
 				{ 1, 128 }
 			},
 			{
 				WM_PHASE_HELP,
 				0,{ 1, 86 },
-				391, 156,
+				371, 156,			// original: 391
 				{ 1, 267 }
 			},
 			{
@@ -719,6 +719,12 @@ static Phase table[] =
 				0,{ 1, 77 },
 				413, 323,
 				{ 1, 265 }
+			},
+			{
+				WM_PHASE_CHEAT,		// not in the original
+				0,{ 1, IC_BT_KEY },
+				412, 156,
+				{ 1, TX_CHEATS }
 			},
 			{ 0 }
 		},
@@ -2142,6 +2148,171 @@ static Phase table[] =
 			{ 0 }
 		},
 	},
+	{
+		WM_PHASE_CHEAT, // not in the original: WM_BUTTON1 is the first word of cheat_code, and so on
+		"cheat.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON7,
+				0,{ 1, IC_BT_SKATEBOARD },
+				44, 78,
+				{ 1, TX_CHEATTIP_6 }
+			},
+			{
+				WM_BUTTON9,
+				0,{ 1, IC_BT_JEEP },
+				44, 118,
+				{ 1, TX_CHEATTIP_8 }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 1, IC_BT_HELICOPTER },
+				44, 158,
+				{ 1, TX_CHEATTIP_7 }
+			},
+			{
+				WM_BUTTON23,
+				0,{ 1, IC_BT_HOVERCRAFT },
+				44, 198,
+				{ 1, TX_CHEATTIP_22 }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, IC_BT_TANK },
+				44, 238,
+				{ 1, TX_CHEATTIP_16 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_GOAL },
+				44, 278,
+				{ 1, TX_CHEATTIP_10 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_SHIELD },
+				184, 78,
+				{ 1, TX_CHEATTIP_12 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_LOLLIPOP },
+				184, 118,
+				{ 1, TX_CHEATTIP_13 }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, IC_BT_CHARGER },
+				184, 158,
+				{ 1, TX_CHEATTIP_17 }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 1, IC_BT_DRINK },
+				184, 198,
+				{ 1, TX_CHEATTIP_18 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_EGG },
+				184, 238,
+				{ 1, TX_CHEATTIP_4 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_DELETE },
+				184, 278,
+				{ 1, TX_CHEATTIP_5 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, IC_BT_PERSO },
+				324, 78,
+				{ 1, TX_CHEATTIP_14 }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, IC_BT_GLUE },
+				324, 118,
+				{ 1, TX_CHEATTIP_15 }
+			},
+			{
+				WM_BUTTON24,
+				0,{ 1, IC_BT_DYNAMITE },
+				324, 158,
+				{ 1, TX_CHEATTIP_23 }
+			},
+			{
+				WM_BUTTON25,
+				0,{ 1, IC_BT_KEYCOLOR },
+				324, 198,
+				{ 1, TX_CHEATTIP_24 }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 1, IC_BT_TREASURE },
+				324, 238,
+				{ 1, TX_CHEATTIP_9 }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_BOMB },
+				324, 278,
+				{ 1, TX_CHEATTIP_2 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_BLUPI },
+				484, 78,
+				{ 1, TX_CHEATTIP_3 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_SECRETCASE },
+				484, 118,
+				{ 1, TX_CHEATTIP_11 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_DOOR },
+				484, 158,
+				{ 1, TX_CHEATTIP_1 }
+			},
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_DESIGN },
+				484, 198,
+				{ 1, TX_CHEATTIP_0 }
+			},
+			{
+				WM_BUTTON20,
+				0,{ 1, IC_BT_JOIN },
+				484, 257,
+				{ 1, TX_CHEATTIP_19 }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 1, IC_BT_SEND },
+				484, 297,
+				{ 1, TX_CHEATTIP_20 }
+			},
+			{
+				WM_BUTTON22,
+				0,{ 1, IC_BT_MULTI },
+				484, 337,
+				{ 1, TX_CHEATTIP_21 }
+			},
+			{
+				WM_PHASE_PLAY,
+				0,{ 1, IC_BT_ACCEPT },
+				541, 411,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
 	{ 0 }
 };
 
@@ -3078,6 +3249,8 @@ BOOL CEvent::DrawButtons()
 		}
 	}
 
+	if (m_phase == WM_PHASE_CHEAT) UpdateCheats(); // not in the original
+
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
 	{
 		m_buttons[i].Draw();
@@ -3178,6 +3351,7 @@ BOOL CEvent::DrawButtons()
 		DrawGame(CHTITLE1, PICTURE_FIRST "init.blp", XGAME1, TX_GAMEFIRST, g_otherGame.doors);
 		DrawGame(CHTITLE2, "init.blp", XGAME2, TX_GAMESECOND, doors);
 	}
+	if (m_phase == WM_PHASE_CHEAT) DrawCheats(); // not in the original
 	if (m_phase == WM_PHASE_REGION || m_phase == WM_PHASE_REGIONFIRST)
 	{
 		LoadString(TX_REGION, res, 100);
@@ -3685,6 +3859,219 @@ POINT CEvent::GetLastMousePos()
 	return m_oldMousePos;
 }
 
+// Uses a cheat, whether its word has been typed or its button pressed. In the original, this is a part of
+// TreatEventBase, and there is no WM_PHASE_CHEAT.
+
+void CEvent::UseCheat(int cheat)
+{
+	POINT pos;
+	BOOL bEnable;
+	BOOL bLevel = (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_CHEAT);
+
+	bEnable = FALSE;  // original: 0x4241f9
+	if (cheat == 0)
+	{
+		// original: 0x4241ff
+		m_bBuildOfficialMissions = !m_bBuildOfficialMissions;
+		m_pDecor->SetBuildOfficialMissions(m_bBuildOfficialMissions);
+		bEnable = m_bBuildOfficialMissions;
+	}
+	if (cheat == 1)
+	{
+		m_bAllMissions = !m_bAllMissions;
+		m_pDecor->SetAllMissions(m_bAllMissions);
+		bEnable = m_bAllMissions;
+	}
+	if (cheat == 2 ||
+		cheat == 6 ||
+		cheat == 7 ||
+		cheat == 8 ||
+		cheat == 9 ||
+		cheat == 10 ||
+		cheat == 12 ||
+		cheat == 13 ||
+		cheat == 14 ||
+		cheat == 15 ||
+		cheat == 16 ||
+		cheat == 17 ||
+		cheat == 18 ||
+		cheat == 22 ||
+		cheat == 23 ||
+		cheat == 24)
+	{
+		if (bLevel)
+		{
+			m_pDecor->CheatAction(cheat);
+			bEnable = TRUE;
+		}
+	}
+	if (cheat == 3)
+	{
+		m_pDecor->SetSuperBlupi(!m_pDecor->GetSuperBlupi());
+		bEnable = m_pDecor->GetSuperBlupi();
+	}
+	if (cheat == 4)
+	{
+		if (bLevel)
+		{
+			m_pDecor->SetNbVies(10);
+			bEnable = TRUE;
+		}
+		else if (m_nbVies < 10)  // original: 0x424321 (no early exit)
+		{
+			m_nbVies++;
+			bEnable = TRUE;
+		}
+	}
+	if (cheat == 5)
+	{
+		if (bLevel)
+		{
+			if (m_pDecor->GetNbVies() > 0)  // original: 0x424364 (no early exit)
+			{
+				m_pDecor->SetNbVies(m_pDecor->GetNbVies() - 1);
+				bEnable = TRUE;
+			}
+		}
+		else
+		{
+			if (m_nbVies > 0)
+			{
+				m_nbVies--;
+				bEnable = TRUE;
+			}
+		}
+	}
+	if (cheat == 11)
+	{
+		bEnable = !m_pDecor->GetDrawSecret();
+		m_pDecor->SetDrawSecret(bEnable);
+		
+	}
+	if (cheat == 19)
+	{
+		bEnable = !m_pDecor->GetNetPacked();
+		m_pDecor->SetNetPacked(bEnable);
+		
+	}
+	if (cheat == 20)
+	{
+		bEnable = !m_pDecor->GetNetDebug();
+		m_pDecor->SetNetDebug(bEnable);
+	}
+	if (cheat == 21)
+	{
+		bEnable = !m_pDecor->GetNetMovePredict();
+		m_pDecor->SetNetMovePredict(bEnable);
+	}
+	if (m_phase == WM_PHASE_CHEAT)
+	{
+		m_pDecor->ChangePhase(m_phase); // no motor before the player is back in the level
+	}
+	else if (!bLevel)
+	{
+		ChangePhase(m_phase);
+	}
+	pos.x = LXIMAGE / 2;
+	pos.y = LYIMAGE / 2;
+	if (bEnable)
+		m_pSound->PlayImage(SOUND_RESSORT, pos, -1);
+	else
+		m_pSound->PlayImage(SOUND_JUMPEND, pos, -1);
+	// this one takes Blupi away, and he may have won
+	if (m_phase == WM_PHASE_CHEAT && cheat == 10) ChangePhase(WM_PHASE_PLAY);
+}
+
+// Not in the original: the menu of the cheats. Each of them has its button, its name and the word to type.
+
+static struct { short cheat, x, y; } table_cheat[] =
+{
+	{ 6, 44, 78 },
+	{ 8, 44, 118 },
+	{ 7, 44, 158 },
+	{ 22, 44, 198 },
+	{ 16, 44, 238 },
+	{ 10, 44, 278 },
+	{ 12, 184, 78 },
+	{ 13, 184, 118 },
+	{ 17, 184, 158 },
+	{ 18, 184, 198 },
+	{ 4, 184, 238 },
+	{ 5, 184, 278 },
+	{ 14, 324, 78 },
+	{ 15, 324, 118 },
+	{ 23, 324, 158 },
+	{ 24, 324, 198 },
+	{ 9, 324, 238 },
+	{ 2, 324, 278 },
+	{ 3, 484, 78 },
+	{ 11, 484, 118 },
+	{ 1, 484, 158 },
+	{ 0, 484, 198 },
+	{ 19, 484, 257 },
+	{ 20, 484, 297 },
+	{ 21, 484, 337 },
+};
+
+// Shows which cheats are on. Those that would not change anything are disabled.
+
+void CEvent::UpdateCheats()
+{
+	for (int i = 0; i < sizeof(table_cheat) / sizeof(table_cheat[0]); i++)
+	{
+		int cheat = table_cheat[i].cheat;
+		int button = WM_BUTTON1 + cheat;
+		int state = m_pDecor->GetCheatState(cheat);
+
+		if (cheat == 0) state = m_bBuildOfficialMissions != FALSE;
+		if (cheat == 1) state = m_bAllMissions != FALSE;
+		if (cheat == 3) state = m_pDecor->GetSuperBlupi() != FALSE;
+		if (cheat == 11) state = m_pDecor->GetDrawSecret() != FALSE;
+		if (cheat == 19) state = m_pDecor->GetNetPacked() != FALSE;
+		if (cheat == 20) state = m_pDecor->GetNetDebug() != FALSE;
+		if (cheat == 21) state = m_pDecor->GetNetMovePredict() == FALSE;
+
+		SetEnable(button, state != -1);
+		if (state == -1) state = 0;
+		if (GetState(button) != state) SetState(button, state);
+	}
+}
+
+void CEvent::DrawCheats()
+{
+	char res[100], text[100];
+	int i, j, cheat;
+
+	LoadString(TX_CHEATS, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( LXIMAGE / 2 - GetTextWidth(text) / 2, 26 ), text, FONTGOLD);
+	LoadString(TX_CHEATONCE, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 46, 58 ), text, FONTWHITE);
+	LoadString(TX_CHEATSWITCH, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 486, 58 ), text, FONTWHITE);
+	LoadString(TX_CHEATNET, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 486, 241 ), text, FONTWHITE);
+	LoadString(TX_CHEATTYPE1, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 46, 334 ), text, FONTWHITE);
+	LoadString(TX_CHEATTYPE2, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 46, 350 ), text, FONTWHITE);
+
+	for (i = 0; i < sizeof(table_cheat) / sizeof(table_cheat[0]); i++)
+	{
+		cheat = table_cheat[i].cheat;
+		LoadString(TX_CHEAT_0 + cheat, res, 100);
+		sprintf(text, res, m_pDecor->GetNbVies());
+		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 4 ), text, FONTWHITE);
+
+		for (j = 0; cheat_code[cheat][j] != 0; j++)
+		{
+			text[j] = tolower(cheat_code[cheat][j]);
+			if (cheat == 0 && j > 0) text[j]++; // this word is not the one in the table, see TreatEventBase
+		}
+		text[j] = 0;
+		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 20 ), text, FONTGOLD);
+	}
+}
+
 BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	if (m_bDemoPlay)
@@ -3847,112 +4234,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					m_posCheat++;
 					if (cheat_code[m_rankCheat][m_posCheat] == 0)
 					{
-						bEnable = FALSE;  // original: 0x4241f9
-						if (m_rankCheat == 0)
-						{
-							// original: 0x4241ff
-							m_bBuildOfficialMissions = !m_bBuildOfficialMissions;
-							m_pDecor->SetBuildOfficialMissions(m_bBuildOfficialMissions);
-							bEnable = m_bBuildOfficialMissions;
-						}
-						if (m_rankCheat == 1)
-						{
-							m_bAllMissions = !m_bAllMissions;
-							m_pDecor->SetAllMissions(m_bAllMissions);
-							bEnable = m_bAllMissions;
-						}
-						if (m_rankCheat == 2 ||
-							m_rankCheat == 6 ||
-							m_rankCheat == 7 ||
-							m_rankCheat == 8 ||
-							m_rankCheat == 9 ||
-							m_rankCheat == 10 ||
-							m_rankCheat == 12 ||
-							m_rankCheat == 13 ||
-							m_rankCheat == 14 ||
-							m_rankCheat == 15 ||
-							m_rankCheat == 16 ||
-							m_rankCheat == 17 ||
-							m_rankCheat == 18 ||
-							m_rankCheat == 22 ||
-							m_rankCheat == 23 ||
-							m_rankCheat == 24)
-						{
-							if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
-							{
-								m_pDecor->CheatAction(m_rankCheat);
-								bEnable = TRUE;
-							}
-						}
-						if (m_rankCheat == 3)
-						{
-							m_pDecor->SetSuperBlupi(!m_pDecor->GetSuperBlupi());
-							bEnable = m_pDecor->GetSuperBlupi();
-						}
-						if (m_rankCheat == 4)
-						{
-							if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
-							{
-								m_pDecor->SetNbVies(10);
-								bEnable = TRUE;
-							}
-							else if (m_nbVies < 10)  // original: 0x424321 (no early exit)
-							{
-								m_nbVies++;
-								bEnable = TRUE;
-							}
-						}
-						if (m_rankCheat == 5)
-						{
-							if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
-							{
-								if (m_pDecor->GetNbVies() > 0)  // original: 0x424364 (no early exit)
-								{
-									m_pDecor->SetNbVies(m_pDecor->GetNbVies() - 1);
-									bEnable = TRUE;
-								}
-							}
-							else
-							{
-								if (m_nbVies > 0)
-								{
-									m_nbVies--;
-									bEnable = TRUE;
-								}
-							}
-						}
-						if (m_rankCheat == 11)
-						{
-							bEnable = !m_pDecor->GetDrawSecret();
-							m_pDecor->SetDrawSecret(bEnable);
-							
-						}
-						if (m_rankCheat == 19)
-						{
-							bEnable = !m_pDecor->GetNetPacked();
-							m_pDecor->SetNetPacked(bEnable);
-							
-						}
-						if (m_rankCheat == 20)
-						{
-							bEnable = !m_pDecor->GetNetDebug();
-							m_pDecor->SetNetDebug(bEnable);
-						}
-						if (m_rankCheat == 21)
-						{
-							bEnable = !m_pDecor->GetNetMovePredict();
-							m_pDecor->SetNetMovePredict(bEnable);
-						}
-						if (m_phase != WM_PHASE_PLAY && m_phase != WM_PHASE_PLAYTEST)
-						{
-							ChangePhase(m_phase);
-						}
-						pos.x = LXIMAGE / 2;
-						pos.y = LYIMAGE / 2;
-						if (bEnable)
-							m_pSound->PlayImage(SOUND_RESSORT, pos, -1);
-						else
-							m_pSound->PlayImage(SOUND_JUMPEND, pos, -1);
+						UseCheat(m_rankCheat);
 						m_rankCheat = -1;
 						m_posCheat = 0;
 					}
@@ -4011,6 +4293,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_SETUPp:
 				case WM_PHASE_HELP:
 				case WM_PHASE_STOP:
+				case WM_PHASE_CHEAT: // not in the original
 					ChangePhase(WM_PHASE_PLAY);
 					return TRUE;
 				case WM_PHASE_PLAYTEST:
@@ -4079,6 +4362,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			case WM_PHASE_STOP:
 			case WM_PHASE_HELP:
 			case WM_PHASE_SETUPp:
+			case WM_PHASE_CHEAT: // not in the original
 				ChangePhase(WM_PHASE_PLAY);
 				return TRUE;
 			case WM_PHASE_BUILD:
@@ -4325,6 +4609,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_SETUPp:
 	case WM_PHASE_REGION:
 	case WM_PHASE_REGIONFIRST: // not in the original
+	case WM_PHASE_CHEAT: // not in the original
 	case WM_PHASE_GAMER:
 	case WM_PHASE_WINMOVIEDESIGN:
 	case WM_PHASE_WINMOVIEMULTI:
@@ -5075,6 +5360,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_STOP &&
 		phase != WM_PHASE_SETUPp && // original: 0x41fd38 tests 0x605
 		phase != WM_PHASE_HELP &&
+		phase != WM_PHASE_CHEAT && // not in the original
 		phase != WM_PHASE_GAMEREAD &&
 		phase != WM_PHASE_GAMEREADp &&
 		phase != WM_PHASE_GAMEWRITE)
@@ -5096,6 +5382,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_STOP &&
 		phase != WM_PHASE_SETUPp &&
 		phase != WM_PHASE_HELP &&
+		phase != WM_PHASE_CHEAT && // not in the original
 		phase != WM_PHASE_GAMEREAD &&
 		phase != WM_PHASE_GAMEREADp &&
 		phase != WM_PHASE_GAMEWRITE)
@@ -5269,6 +5556,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PLAY && !m_bPrivate &&
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
+		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -5301,6 +5589,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) &&
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
+		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -5332,6 +5621,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PLAY &&
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
+		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -6493,6 +6783,11 @@ void CEvent::ChangeButtons(int message)
 	int choice;
 	char netData[12];
 
+	if (m_phase == WM_PHASE_CHEAT) // not in the original
+	{
+		if (message >= WM_BUTTON1 && message <= WM_BUTTON25) UseCheat(message - WM_BUTTON1);
+		return;
+	}
 	if (m_phase == WM_PHASE_GAMER && message >= WM_BUTTON1 && message <= WM_BUTTON10)
 	{
 		m_gamer = message - WM_BUTTON0;

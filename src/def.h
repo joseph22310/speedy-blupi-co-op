@@ -626,7 +626,8 @@ enum {
 	WM_PHASE_REGIONFIRST,	// backgrounds of the first game
 	WM_REGIONGAME,			// from the backgrounds of one game to those of the other
 	WM_LOOK1,				// the menus look like those of the first game
-	WM_LOOK2
+	WM_LOOK2,
+	WM_PHASE_CHEAT			// the cheats, from WM_PHASE_STOP
 };
 
 // Types de gestion de la souris.

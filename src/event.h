@@ -148,6 +148,9 @@ protected:
 
 	// not in the original
 	void	ChooseGame(int game);
+	void	UseCheat(int cheat);
+	void	UpdateCheats();
+	void	DrawCheats();
 	int		GetNbMissions();
 	void	DrawGame(int channel, const char* pFilename, int x, int text, const BYTE* doors);
 	const char*	GetMovieFolder();

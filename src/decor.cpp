@@ -1613,6 +1613,81 @@ void CDecor::CheatAction(int cheat)
 	}
 }
 
+// Not in the original: for the buttons of the cheats. Returns 1 when Blupi already has what CheatAction
+// gives him, 0 when he has not, and -1 when the cheat would not change anything.
+
+int CDecor::GetCheatState(int cheat)
+{
+	const int allKeys = CLE_RED | CLE_GREEN | CLE_BLUE;
+	int i;
+
+	switch (cheat)
+	{
+	case 2: // cleanall
+	case 9: // alltreasure
+	case 10: // endgoal
+		for (i = 0; i < MAXMOVEOBJECT; i++)
+		{
+			switch (m_moveObject[i].type)
+			{
+			case TYPE_BOMBEDOWN:
+			case TYPE_BOMBEUP:
+			case TYPE_BOMBEFOLLOW1:
+			case TYPE_BOMBEFOLLOW2:
+			case TYPE_BULLDOZER:
+			case TYPE_BOMBEMOVE:
+			case TYPE_POISSON:
+			case TYPE_OISEAU:
+			case TYPE_GUEPE:
+			case TYPE_CREATURE:
+			case TYPE_BLUPIHELICO:
+			case TYPE_BLUPITANK:
+				if (cheat == 2) return 0;
+				break;
+			case TYPE_TRESOR:
+				if (cheat == 9) return 0;
+				break;
+			case TYPE_GOAL:
+			case TYPE_CLE:
+				if (cheat == 10) return 0;
+				break;
+			}
+		}
+		return -1;
+	case 4: // layegg
+		return m_nbVies >= 10;
+	case 5: // killegg
+		return (m_nbVies > 0) ? 0 : -1;
+	case 6: // funskate
+		return m_blupiSkate != FALSE;
+	case 7: // givecopter
+		return m_blupiHelico != FALSE;
+	case 8: // jeepdrive
+		return m_blupiJeep != FALSE;
+	case 12: // roundshield
+		return m_blupiShield != FALSE;
+	case 13: // quicklollipop
+		return m_blupiPower || m_blupiAction == ACTION_SUCETTE;
+	case 14: // tenbombs
+		return m_blupiPerso >= 10;
+	case 15: // birdlime
+		return m_blupiBullet >= 10;
+	case 16: // drivetank
+		return m_blupiTank != FALSE;
+	case 17: // powercharge
+		return m_blupiCloud || m_blupiAction == ACTION_CHARGE;
+	case 18: // hidedrink
+		return m_blupiHide || m_blupiAction == ACTION_DRINK;
+	case 22: // iovercraft
+		return m_blupiOver != FALSE;
+	case 23: // udynamite
+		return m_blupiDynamite > 0;
+	case 24: // wellkeys
+		return (m_blupiCle & allKeys) == allKeys;
+	}
+	return 0;
+}
+
 BOOL CDecor::GetSuperBlupi()
 {
 	return m_bSuperBlupi;

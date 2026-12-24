@@ -21,7 +21,7 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 81% of the source lines in this branch are
+This fork starts from the 166 commits in their repository, and about 80% of the source lines in this branch are
 unchanged from it (92% in `main`).
 
 Thanks also to:
@@ -41,7 +41,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 6,800 added and 2,500 removed lines in 47 source files, the tools
+  (August 4, 2026). In this branch that is about 7,400 added and 2,600 removed lines in 47 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -91,6 +91,9 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Blupi's color" in the settings makes Blupi yellow, orange, blue or green when you play alone, in the levels of both
   games. His lives and his own bombs get the same color. The pictures are those that the game already has for several
   players, where the color still shows the team. Only the picture changes: rules and saved games stay the same.
+- The pause menu has a button for the cheats. Its screen lists all 25 of them, each with a button and the word that
+  you can type instead while you play. A button does the same as the word. It is pressed in while the cheat is on, and
+  disabled when there is nothing to do, for example when a level has no enemies left.
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.

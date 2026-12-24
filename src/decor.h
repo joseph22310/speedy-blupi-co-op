@@ -311,6 +311,7 @@ public:
 	void	SetDoors(BYTE* doors);
 	void	SetAllMissions(BOOL bAllMissions);
 	void	CheatAction(int cheat);
+	int		GetCheatState(int cheat);
 	BOOL	GetSuperBlupi();
 	void	SetSuperBlupi(BOOL bSuperBlupi);
 	BOOL	GetDrawSecret();

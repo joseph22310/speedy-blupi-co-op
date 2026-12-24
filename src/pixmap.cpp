@@ -686,6 +686,7 @@ BOOL CPixmap::CacheBack(const char* pFilename)
 
 	if (strcmp(pFilename, PICTURE_FIRST "region.blp") == 0) return CacheRegion(GAME_FIRST);
 	if (strcmp(pFilename, "region.blp") == 0) return CacheRegion(GAME_SECOND);
+	if (strcmp(pFilename, "cheat.blp") == 0) return CacheCheat();
 
 	if (GetLook() == GAME_FIRST)
 	{
@@ -761,6 +762,28 @@ BOOL CPixmap::CacheRegion(int game)
 	}
 	delete m_pSurface[CHBACK];
 	m_pSurface[CHBACK] = pSurface;
+	return TRUE;
+}
+
+// Not in the original: there is no picture for the menu of the cheats, this is the one of the
+// backgrounds without the small pictures.
+
+BOOL CPixmap::CacheCheat()
+{
+	POINT totalDim = { LXIMAGE, LYIMAGE };
+	POINT iconDim = { 0, 0 };
+	int* pPos = table_region;
+
+	if (GetLook() == GAME_FIRST && BackgroundCache(CHBACK, PICTURE_FIRST "region.blp", totalDim, iconDim, FALSE))
+	{
+		pPos = table_region_first;
+	}
+	else if (!BackgroundCache(CHBACK, "region.blp", totalDim, iconDim, FALSE)) return FALSE;
+
+	for (; *pPos != -1; pPos++)
+	{
+		m_pSurface[CHBACK]->Cover(RECT(*pPos, YREGION, *pPos + DXREGION, YREGION + DYREGION));
+	}
 	return TRUE;
 }
 
