@@ -322,6 +322,8 @@
 #define TX_BLUPIORANGE                  341
 #define TX_BLUPIBLUE                    342
 #define TX_BLUPIGREEN                   343
+#define TX_SMOOTHCAMERA                 498
+#define TX_BUTTON_SMOOTHCAMERA          499
 #define TX_CHEATS                       344
 #define TX_CHEATONCE                    345
 #define TX_CHEATSWITCH                  346

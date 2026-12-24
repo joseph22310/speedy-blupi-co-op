@@ -41,7 +41,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 7,400 added and 2,600 removed lines in 47 source files, the tools
+  (August 4, 2026). In this branch that is about 7,700 added and 2,600 removed lines in 47 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -83,6 +83,9 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
   remains of the window is black. Some zooms are then the same, so only those that are different get a number.
+- "Smooth camera" moves the view of a level with every picture of the screen instead of 20 times per second. It is off
+  by default. Only the camera gets smoother: the game, all animations and all other movements keep their 20 steps per
+  second. Blupi, a lift that he is on and a crate that he pushes go along with the camera, otherwise they would tremble.
 - All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter).
   The title screen has a settings button too.
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:

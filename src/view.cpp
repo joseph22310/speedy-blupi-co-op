@@ -25,6 +25,7 @@ static int		g_zoom = ZOOM_DEFAULT;
 static BOOL		g_bOriginalView = FALSE;
 static BOOL		g_bFixedRatio = FALSE;
 static BOOL		g_bIntegerScale = FALSE;
+static BOOL		g_bSmoothCamera = FALSE;
 static BOOL		g_bViewText = FALSE;
 static DWORD	g_timeViewText;
 
@@ -45,6 +46,7 @@ void ReadView()
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
 	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) == 1);
+	g_bSmoothCamera = (GetSetting(SET_SMOOTHCAMERA) == 1);
 }
 
 int GetZoom()
@@ -90,6 +92,17 @@ void SetIntegerScale(BOOL bInteger)
 {
 	g_bIntegerScale = bInteger;
 	SetSetting(SET_INTEGERSCALE, bInteger);
+}
+
+BOOL GetSmoothCamera()
+{
+	return g_bSmoothCamera;
+}
+
+void SetSmoothCamera(BOOL bSmooth)
+{
+	g_bSmoothCamera = bSmooth;
+	SetSetting(SET_SMOOTHCAMERA, bSmooth);
 }
 
 /////////////////////////////////////////////////////////////////////////////

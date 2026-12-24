@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <mmsystem.h>
 #include <time.h>
+#include <math.h>
 #include <sys/timeb.h>
 #include "def.h"
 #include "resource.h"
@@ -401,6 +402,8 @@ void UpdateView()
 	g_pEvent->AdaptView();
 }
 
+static double g_smoothPart = -1;		// SetDecor draws a picture for the smooth camera
+
 void SetDecor()
 {
 	RECT rect;
@@ -418,7 +421,8 @@ void SetDecor()
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD)
 	{
 		rect = RECT( 0, 0, g_viewDim.x, g_viewDim.y );
-		g_pDecor->Build(rect);
+		if (g_smoothPart < 0) g_pDecor->Build(rect);
+		else g_pDecor->BuildSmooth(rect, g_smoothPart); // not in the original
 	}
 	else {
 		rect = RECT( 0, 0, LXIMAGE, LYIMAGE );
@@ -428,6 +432,53 @@ void SetDecor()
 	g_pEvent->DrawButtons();
 	g_lastPhase = phase;
 	g_pPixmap->MouseBackDraw();
+}
+
+// Not in the original: the smooth camera. After a step that has moved the camera, the picture is drawn
+// again for every picture of the screen, until the camera has arrived (see CDecor::BuildSmooth).
+
+static volatile LONGLONG	g_timeTimer = 0;	// when the timer has asked for a step the last time
+static LONGLONG				g_timeStep;			// the same for the step that is on the screen
+static double				g_smoothLast;		// how much of its way the camera has gone there
+
+static LONGLONG GetCounter()
+{
+	LARGE_INTEGER counter;
+
+	QueryPerformanceCounter(&counter);
+	return counter.QuadPart;
+}
+
+// Returns the time since a value of GetCounter, in milliseconds.
+
+static double GetElapsed(LONGLONG start)
+{
+	LARGE_INTEGER frequency;
+
+	QueryPerformanceFrequency(&frequency);
+	return (GetCounter() - start) * 1000.0 / frequency.QuadPart;
+}
+
+// Shows the next picture. Returns FALSE when there is nothing to do before the next step.
+
+static BOOL DisplaySmooth()
+{
+	LONGLONG start = GetCounter();
+	double rest;
+
+	if (g_pEvent == NULL || !g_bActive || g_pEvent->IsMovie() || g_pEvent->IsMouseRelease()) return FALSE;
+	if (!g_pDecor->IsSmooth() || g_smoothLast >= 1) return FALSE;
+
+	g_smoothLast = min(max(GetElapsed(g_timeStep) / g_timerInterval, 0.0), 1.0);
+	g_smoothPart = g_smoothLast;
+	SetDecor();
+	g_smoothPart = -1;
+	g_pPixmap->Display();
+
+	// Without waiting, the processor would never have a rest.
+	rest = (WaitScreen() ? 2 : 15) - GetElapsed(start);
+	if (rest > 0) MsgWaitForMultipleObjectsEx(0, NULL, (DWORD)ceil(rest), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+	return TRUE;
 }
 
 // Restitue le jeu après une activation en mode fullScreen.
@@ -658,8 +709,18 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 			if (g_bActive)
 			{
 				UpdateView(); // the sounds of this step depend on the view
+				if (GetSmoothCamera() && IsLevel(g_pEvent->GetPhase())) g_pDecor->SmoothBegin();
 				UpdateFrame();
+				g_pDecor->SmoothEnd();
 				SetDecor();
+				if (g_pDecor->IsSmooth()) // not in the original
+				{
+					// DisplaySmooth waits for the screen: the timer must not leave out a step because of this.
+					if (g_timer > 0) g_timer--;
+					g_timeStep = InterlockedCompareExchange64(&g_timeTimer, 0, 0);
+					g_smoothLast = 0;
+					if (DisplaySmooth()) break;
+				}
 			}
 			g_pPixmap->Display();
 		}
@@ -807,6 +868,7 @@ void CALLBACK TimerStep(UINT wTimerID, UINT msg,
 	if (g_bActive && g_timer == 0)
 	{
 		g_timer = 1;
+		InterlockedExchange64(&g_timeTimer, GetCounter());
 		PostMessage(g_hWnd, WM_UPDATE, 0, 0);
 	}
 }
@@ -1049,6 +1111,8 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		}
 		else
 		{
+			if (DisplaySmooth()) continue; // not in the original
+
 			// make sure we go to sleep if we have nothing else to do
 			// (the original only does it when the game is not active)
 			DWORD wait = (g_pPixmap != NULL) ? g_pPixmap->DisplayMouse() : INFINITE;

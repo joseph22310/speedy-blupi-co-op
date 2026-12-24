@@ -643,3 +643,14 @@ BOOL CScreen::DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim)
 	delete pMix;
 	return lines != 0;
 }
+
+// Waits until Windows has shown the picture, which is at most once per picture of the screen.
+// Returns FALSE if it can't wait (in old versions of Windows).
+
+BOOL WaitScreen()
+{
+	static HMODULE	hDwm = LoadLibraryA("dwmapi.dll");
+	static HRESULT	(WINAPI *pFlush)() = (HRESULT (WINAPI*)())(hDwm != NULL ? GetProcAddress(hDwm, "DwmFlush") : NULL);
+
+	return ( pFlush != NULL && SUCCEEDED(pFlush()) );
+}

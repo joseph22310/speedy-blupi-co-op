@@ -1071,6 +1071,12 @@ static Phase table[] =
 				490, 330,
 				{ 1, TX_BLUPIGREEN }
 			},
+			{
+				WM_BUTTON26,
+				0,{ 1, IC_BT_DEMO },
+				355, 436,
+				{ 1, TX_BUTTON_SMOOTHCAMERA }
+			},
 			{ 0 }
 		},
 	},
@@ -1229,6 +1235,12 @@ static Phase table[] =
 				0,{ 1, IC_BT_BLUPI3 },
 				490, 330,
 				{ 1, TX_BLUPIGREEN }
+			},
+			{
+				WM_BUTTON26,
+				0,{ 1, IC_BT_DEMO },
+				355, 436,
+				{ 1, TX_BUTTON_SMOOTHCAMERA }
 			},
 			{ 0 }
 		},
@@ -3244,6 +3256,7 @@ BOOL CEvent::DrawButtons()
 		SetState(WM_BUTTON18, GetFixedRatio());
 		SetState(WM_BUTTON19, GetIntegerScale());
 		SetState(WM_BUTTON21, m_bFullScreen);
+		SetState(WM_BUTTON26, GetSmoothCamera());
 		for (i = 0; i < 4; ++i) {
 			SetState(WM_BUTTON22 + i, GetBlupiColor() == i);
 		}
@@ -3463,12 +3476,20 @@ BOOL CEvent::DrawButtons()
 			{ TX_FULLSCREEN,   TX_KEY_FULLSCREEN,   400, 396 },
 			{ TX_FIXEDRATIO,   0,                   105, 436 },
 			{ TX_INTEGERSCALE, 0,                   260, 436 },
+			{ TX_SMOOTHCAMERA, 0,                   400, 436 },
 		};
 		for (int i = 0; i < sizeof(option) / sizeof(option[0]); i++)
 		{
 			pos.x = option[i].x;
-			pos.y = option[i].y + (option[i].key != 0 ? 4 : 12);
 			LoadString(option[i].text, text, 100);
+			char* second = strchr(text, '\n'); // a text of two lines
+			pos.y = option[i].y + (option[i].key != 0 ? 4 : 12);
+			if (second != NULL)
+			{
+				*second++ = 0;
+				pos.y = option[i].y; // above the text of the button
+				DrawTextLeft(m_pPixmap, POINT( pos.x, pos.y + 14 ), second, FONTWHITE);
+			}
 			DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
 			if (option[i].key == 0) continue;
 			pos.y += 16;
@@ -7125,6 +7146,7 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
 		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
+		if (message == WM_BUTTON26) SetSmoothCamera(!GetSmoothCamera());
 		if (message >= WM_BUTTON22 && message <= WM_BUTTON25) SetSetting(SET_BLUPICOLOR, message - WM_BUTTON22);
 
 		// not in the original: keeps what has been changed

@@ -261,6 +261,8 @@ DescGameFile;
 // Size of the part of the level that is drawn (LXIMAGE x LYIMAGE in the original).
 extern POINT g_viewDim;
 
+struct SMOOTHSTATE; // see decor.cpp
+
 class CDecor
 {
 public:
@@ -286,6 +288,12 @@ public:
 	int		GetIconColor();
 	int		GetVoyageIcon();
 	void	Build(RECT rect);
+	void	SmoothKeep(SMOOTHSTATE* pState);
+	void	SmoothUse(const SMOOTHSTATE* pState);
+	void	SmoothBegin();
+	void	SmoothEnd();
+	BOOL	IsSmooth();
+	void	BuildSmooth(RECT rect, double part);
 	void	DrawInfo();
 	POINT	DecorNextAction();
 	void	KeyChange(int keys);

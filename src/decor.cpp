@@ -4,7 +4,7 @@
 //#include <windows.h>
 //#include <stdlib.h>
 //#include <stdio.h>
-//#include <math.h>
+#include <math.h>
 #include "def.h"
 //#include "resource.h"
 #include "pixmap.h"
@@ -408,11 +408,17 @@ static int ViewLimit(int pos, int dimDecor, int dimWorld, int dimView)
 	return pos;
 }
 
+// The smooth camera (see BuildSmooth). These are only different from 0 while it draws.
+
+static BOOL		g_bSmoothDraw = FALSE;
+static POINT	g_smoothShift = { 0, 0 };	// how far the camera still is from its place
+static POINT	g_smoothBlupi = { 0, 0 };	// the same for Blupi
+
 // Returns the position in the level of the upper left corner of the view.
 
 POINT CDecor::GetPosView()
 {
-	return GetPosView(m_posDecor);
+	return GetPosView(m_posDecor) - g_smoothShift;
 }
 
 // The same for any position of the camera.
@@ -485,6 +491,139 @@ int CDecor::GetIconPerso()
 	else {
 		return 108;
 	}
+}
+
+// Not in the original: the smooth camera. The game still makes its 20 steps and 20 pictures per second,
+// exactly like without it. But after a step that has moved the camera, BuildSmooth draws the picture of
+// this step several times, with the camera at different points of its way. Everything else is the same
+// in all these pictures, and they never have an effect on the game.
+//
+// The camera follows Blupi, so it would look like he trembles if he was already at the end of his way
+// while the camera is still behind. That is why he goes the common part of their ways together with it.
+// This is also so for what goes with him: the lift that he is on and the cases that he pushes.
+
+#define SMOOTHJUMP	200		// nobody goes that far in one step, this is a teleporter or a new life
+
+// What a picture depends on, and what drawing it changes.
+
+struct SMOOTHSTATE
+{
+	POINT		posDecor;
+	POINT		blupiPos;
+	int			time;
+	int			decorAction;
+	int			decorPhase;
+	MoveObject	moveObject[MAXMOVEOBJECT];
+};
+
+static SMOOTHSTATE	g_smoothOld;				// before the step
+static SMOOTHSTATE	g_smoothNew;				// after it, but before Build
+static BOOL			g_bSmoothBegin = FALSE;		// g_smoothOld is from the step that is being made
+static BOOL			g_bSmoothFirst = TRUE;		// no step since ChangePhase
+static BOOL			g_bSmooth = FALSE;			// the last step has moved the camera
+
+void CDecor::SmoothKeep(SMOOTHSTATE* pState)
+{
+	pState->posDecor = m_posDecor;
+	pState->blupiPos = m_blupiPos;
+	pState->time = m_time;
+	pState->decorAction = m_decorAction;
+	pState->decorPhase = m_decorPhase;
+	memcpy(pState->moveObject, m_moveObject, sizeof(m_moveObject));
+}
+
+void CDecor::SmoothUse(const SMOOTHSTATE* pState)
+{
+	m_posDecor = pState->posDecor;
+	m_blupiPos = pState->blupiPos;
+	m_time = pState->time;
+	m_decorAction = pState->decorAction;
+	m_decorPhase = pState->decorPhase;
+	memcpy(m_moveObject, pState->moveObject, sizeof(m_moveObject));
+}
+
+// Before a step of the game.
+
+void CDecor::SmoothBegin()
+{
+	SmoothKeep(&g_smoothOld);
+	g_bSmoothBegin = TRUE;
+}
+
+// After the step, whether SmoothBegin was called or not. ChangePhase stops it. The first step is never
+// smooth, because it is the one that puts the camera of a new level in its place.
+
+void CDecor::SmoothEnd()
+{
+	POINT posOld = GetPosView(g_smoothOld.posDecor);
+	POINT posNew = GetPosView();
+
+	g_bSmooth = g_bSmoothBegin && !g_bSmoothFirst && (posOld.x != posNew.x || posOld.y != posNew.y);
+	if (g_bSmoothBegin) g_bSmoothFirst = FALSE;
+	g_bSmoothBegin = FALSE;
+	if (g_bSmooth) SmoothKeep(&g_smoothNew);
+}
+
+BOOL CDecor::IsSmooth()
+{
+	return g_bSmooth;
+}
+
+// Returns how much of the way of the camera is common with the way of something else.
+
+static int SmoothCommon(int camera, int way)
+{
+	if (abs(way) >= SMOOTHJUMP) return 0;
+	if (camera > 0) return max(min(way, camera), 0);
+	return min(max(way, camera), 0);
+}
+
+// Returns what is left of a way.
+
+static int SmoothRest(int way, double part)
+{
+	return (int)floor(way * (1 - part) + 0.5);
+}
+
+// Draws the picture of the last step again. part is how much of its way the camera has gone, from 0 to 1.
+
+void CDecor::BuildSmooth(RECT rect, double part)
+{
+	SMOOTHSTATE state;
+	MoveObject* pOld = g_smoothOld.moveObject;
+	POINT way, blupi;
+	int i;
+
+	SmoothKeep(&state);
+	SmoothUse(&g_smoothNew);
+
+	way = GetPosView() - GetPosView(g_smoothOld.posDecor);
+	blupi = m_blupiPos - g_smoothOld.blupiPos;
+
+	for (i = 0; i < MAXMOVEOBJECT; i++)
+	{
+		if (m_moveObject[i].type == 0 || m_moveObject[i].type != pOld[i].type) continue;
+		if (i == m_blupiTransport)
+		{
+			m_moveObject[i].posCurrent.x -= SmoothRest(SmoothCommon(way.x, m_moveObject[i].posCurrent.x - pOld[i].posCurrent.x), part);
+			m_moveObject[i].posCurrent.y -= SmoothRest(SmoothCommon(way.y, m_moveObject[i].posCurrent.y - pOld[i].posCurrent.y), part);
+		}
+		if (m_moveObject[i].type == TYPE_CAISSE)
+		{
+			m_moveObject[i].posCurrent.x -= SmoothRest(SmoothCommon(way.x, m_moveObject[i].posCurrent.x - pOld[i].posCurrent.x), part);
+		}
+	}
+	g_smoothBlupi.x = SmoothRest(SmoothCommon(way.x, blupi.x), part);
+	g_smoothBlupi.y = SmoothRest(SmoothCommon(way.y, blupi.y), part);
+	g_smoothShift.x = SmoothRest(way.x, part);
+	g_smoothShift.y = SmoothRest(way.y, part);
+
+	g_bSmoothDraw = TRUE;
+	Build(rect);
+	g_bSmoothDraw = FALSE;
+
+	g_smoothBlupi = g_smoothShift = POINT(0, 0);
+	SmoothUse(&state);
 }
 
 void CDecor::Build(RECT rect)
@@ -622,8 +761,8 @@ void CDecor::Build(RECT rect)
 	{
 		BOOL bDrawBlupi = TRUE;
 		// original: 0x4045ca, no offset for the jeep
-		tinyPoint.x = m_blupiPos.x - posDecor.x;
-		tinyPoint.y = m_blupiPos.y - posDecor.y;
+		tinyPoint.x = m_blupiPos.x - posDecor.x - g_smoothBlupi.x;
+		tinyPoint.y = m_blupiPos.y - posDecor.y - g_smoothBlupi.y;
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
@@ -975,7 +1114,7 @@ void CDecor::Build(RECT rect)
 	}
 	if (m_blupiFront && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
-		tinyPoint = m_blupiPos - posDecor;
+		tinyPoint = m_blupiPos - posDecor - g_smoothBlupi;
 		m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint);
 	}
 	DrawInfo();
@@ -1217,6 +1356,7 @@ void CDecor::SetDemoPlay(BOOL param)
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
+	if (g_bSmoothDraw) return; // Build plays the sound of the lightning
 	if (!bLocal) NetPlaySound(sound, pos);
 
 	m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
@@ -1266,6 +1406,8 @@ void CDecor::AdaptMotorVehicleSound(POINT pos)
 void CDecor::ChangePhase(int phase)
 {
 	m_phase = phase;
+	g_bSmoothBegin = g_bSmooth = FALSE;
+	g_bSmoothFirst = TRUE;
 
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST) {
 		int channel = -1;
@@ -2034,7 +2176,7 @@ void CDecor::VoyageDraw()
 			if (IsHud()) VoyageDrawView(phase); // not in the original
 			else m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), v5);
 		}
-		if (m_voyageIcon == 40 && m_voyageChannel == 10)
+		if (m_voyageIcon == 40 && m_voyageChannel == 10 && !g_bSmoothDraw)
 		{
 			v8 = m_posDecor.y + v5.y;
 			pos = v5.x + m_posDecor.x - 34;

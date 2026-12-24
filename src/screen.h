@@ -81,5 +81,6 @@ extern BOOL		IsInPicture(POINT pos);
 extern void		InitWindowDpi();
 extern HWND		CreateGameWindow(HINSTANCE hInstance, const char* pName, const char* pTitle);
 extern void		SetWindowFullScreen(HWND hWnd, BOOL bFullScreen);
+extern BOOL		WaitScreen();
 
 #endif
