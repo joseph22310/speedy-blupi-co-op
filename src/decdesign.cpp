@@ -5,6 +5,7 @@
 #include "decor.h"
 #include "misc.h"
 #include "dectables.h"
+#include "game.h"
 
 POINT CDecor::ScreenPosToCelPos(POINT pos)
 {
@@ -367,6 +368,9 @@ void CDecor::PlaceDecor5(POINT cel, int index, int fwKeys, BOOL bMix)
 
 	// Crusher
 	if (index == 11) *pIcon = Object::Crusher_1;
+
+	// Lava of the first game (not in the original)
+	if (index == 12) *pIcon = CEL_LAVAFIRST;
 
 	AdaptBorder(cel);
 }

@@ -6,6 +6,7 @@
 #include "misc.h"
 #include "obstacle.h"
 #include "dectables.h"
+#include "game.h"
 
 BOOL CDecor::BlitzActif(POINT cel)
 {
@@ -34,6 +35,7 @@ BOOL CDecor::BlitzActif(POINT cel)
 
 int CDecor::SoundEnviron(int sound, int obstacle)
 {
+	if (HasFirstRules()) return sound; // the same sounds for everything in the first game
 	if ((obstacle >= 32 && obstacle <= 34) || (obstacle >= 41 && obstacle <= 47) || (obstacle >= 139 && obstacle <= 143))
 	{
 		if (sound == SOUND_JUMPTOC)
@@ -215,7 +217,9 @@ int CDecor::GetTypeBarre(POINT pos)
 BOOL CDecor::IsLave(POINT pos)
 {
 	pos.x += DIMBLUPIX / 2;
-	return pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 68;
+	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400) return FALSE;
+	int icon = m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
+	return icon == 68 || icon == CEL_LAVAFIRST;
 }
 
 BOOL CDecor::IsPiege(POINT pos)
@@ -592,6 +596,7 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 			case 34:
 				return FALSE;
 			case 68:
+			case CEL_LAVAFIRST:
 			case 92:
 				return (dy != -1);
 			case 317:

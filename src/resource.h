@@ -163,6 +163,9 @@
 #define TX_REGIONFIRST_18               333
 #define TX_REGIONFIRST_21               334
 #define TX_REGIONFIRST_23               335
+#define TX_LAVAFIRST                    336
+#define TX_LOOKFIRST                    337
+#define TX_LOOKSECOND                   338
 #define TX_REPEAT_CULTIVE               500
 #define TX_REPEAT_FLEUR                 501
 #define TX_REPEAT_FLEURQ                502

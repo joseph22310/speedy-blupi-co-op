@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include "game.h"
+#include "settings.h"
 
 static int	g_game = GAME_SECOND;	// the game that is played
 
@@ -34,6 +35,18 @@ int GetGame()
 void SetGame(int game)
 {
 	g_game = (game == GAME_FIRST && HasFirstGame()) ? GAME_FIRST : GAME_SECOND;
+}
+
+// The menus can look like those of either game, whichever is played.
+
+int GetLook()
+{
+	return (GetSetting(SET_LOOK) == GAME_FIRST && HasFirstGame()) ? GAME_FIRST : GAME_SECOND;
+}
+
+void SetLook(int game)
+{
+	SetSetting(SET_LOOK, game);
 }
 
 // The level behind the last door of the game.

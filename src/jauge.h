@@ -27,6 +27,7 @@ public:
 	void    SetHide(BOOL bHide);
 
 	POINT   GetPos();
+	void    SetPos(POINT pos);
 	void    SetRedraw();
 
 protected:

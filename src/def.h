@@ -96,7 +96,8 @@ enum {
 	CHOBJECTFIRST,	// not in the original: the pictures of the first game
 	CHELEMENTFIRST,
 	CHTITLE1,		// the title pictures of both games, for WM_PHASE_GAME
-	CHTITLE2
+	CHTITLE2,
+	CHBUTTONFIRST
 };
 
 enum {
@@ -623,7 +624,9 @@ enum {
 	WM_GAME1,
 	WM_GAME2,
 	WM_PHASE_REGIONFIRST,	// backgrounds of the first game
-	WM_REGIONGAME			// from the backgrounds of one game to those of the other
+	WM_REGIONGAME,			// from the backgrounds of one game to those of the other
+	WM_LOOK1,				// the menus look like those of the first game
+	WM_LOOK2
 };
 
 // Types de gestion de la souris.
@@ -779,7 +782,8 @@ enum {
 	IC_BT_BRIDGE, // Item: Fragile bridge
 	IC_BT_SPIDERWEB, // Item: Spider's web
 	IC_BT_SLIMECEILING, // Item: Ceiling slime trap
-	IC_BT_TREASUREDOOR // Item: Numbered treasure door
+	IC_BT_TREASUREDOOR, // Item: Numbered treasure door
+	IC_BT_LAVAFIRST // Item: Lava of the first game (not in the original, see CPixmap::FirstGameIcon)
 };
 
 // fabricated enum to describe object IDs

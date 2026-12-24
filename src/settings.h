@@ -18,6 +18,7 @@ enum
 	SET_COLORBACK,		// 1 -> 16 bits, 0 -> 8 bits
 	SET_COLORDECOR,
 	SET_INPUT,			// 0 -> keyboard, otherwise the number of the joystick in Windows + 1
+	SET_LOOK,			// 1 -> menus of the first game, 2 -> of the second one
 	SET_MAX
 };
 

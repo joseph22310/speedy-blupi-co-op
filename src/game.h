@@ -23,10 +23,19 @@
 
 #define PICTURE_FIRST	"game1\\"
 
+// The lava of the first game, for a level with any background. This is the number of a cell; it is
+// one of the pictures of the usual lava, and no level of the games has it. ICON_LAVAFIRST is the
+// first of the five pictures that show it, after the last one of CHOBJECT.
+
+#define CEL_LAVAFIRST	69
+#define ICON_LAVAFIRST	441
+
 extern BOOL		HasFirstGame();
 extern int		GetGame();
 extern void		SetGame(int game);
 extern int		GetLastWorld();
+extern int		GetLook();
+extern void		SetLook(int game);
 extern BOOL		IsFile(const char* pFilename);
 extern int		GetWorldGame(int world);
 extern void		GetWorldPath(char* pFilename, int world);

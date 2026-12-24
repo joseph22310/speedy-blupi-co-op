@@ -21,8 +21,8 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 83% of the source lines in this branch are
-unchanged from it (93% in `main`).
+This fork starts from the 166 commits in their repository, and about 82% of the source lines in this branch are
+unchanged from it (92% in `main`).
 
 Thanks also to:
 
@@ -34,14 +34,14 @@ Thanks also to:
   authors compared the game with.
 - **[missingno7](https://github.com/missingno7)**, for [blupi_recon](https://github.com/missingno7/blupi_recon), a
   decompilation of the first Speedy Blupi (GPL-3.0). The positions of the first game's pictures in
-  [`src/pixmap.cpp`](src/pixmap.cpp) come from it, and it was used to check that the first game's levels play the same.
+  [`src/pixmap.cpp`](src/pixmap.cpp) come from it, and the first game's rules were restored by comparing with it.
 - **Un4seen Developments**, for the [BASS and BASSMIDI](https://www.un4seen.com/) audio libraries.
 
 ## How AI was used
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 6,200 added and 2,400 removed lines in 46 source files, the tools
+  (August 4, 2026). In this branch that is about 6,700 added and 2,500 removed lines in 47 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -63,15 +63,11 @@ to different machine code.
 | The game's 10 recorded demos, compared with the original after every frame | No differences in 5,271 frames |
 | 96 levels played twice with random key presses, compared the same way | No differences in about 66,000 frames |
 | 433 functions compared one at a time | 409 identical in every trial; the others differ in known ways that are harmless or intended |
-| The first game's 7 recorded demos, compared with the level code of blupi_recon | 5 end in exactly the same place; see below for the other 2 |
+| The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
+| The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Multiplayer between two PCs | **Not tested** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 169,889 pictures (demos, levels, menus, editor) |
-
-Two of the first game's demos go differently because of rules that the second game changed: Blupi is 10 pixels taller
-while he treads water, so he floats a little lower under a ceiling, and he has several ways to lose a life, chosen at
-random. The place where he comes back after losing a life can also differ a little. These rules were left as they are
-in the second game.
 
 The comparisons with the original ran the original's machine code in a small simulator written for the purpose, which
 is not included here. The tools in [`util/verify`](util/verify) cover the function matching.
@@ -105,13 +101,22 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   lives in each game. Old players and saved games still work, and count for the second game.
 - The first game's levels run on the second game's engine, so its cheats, settings and wide view work there too. They
   have their own backgrounds, Dream blocks, lava and door signs.
+- Where the second game changed a rule, these levels keep the one of the first game. For example, Blupi always loses a
+  life in the way he did there, never in one of the second game's ways. Things that only the second game has, such as
+  its cheats and blocks, work like they do there. The levels that you make yourself follow the game that their
+  background comes from, and levels for several players always follow the second game.
 - The six saved games are shared: each one remembers which game it belongs to, and the list shows it.
 - The level editor has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow on
-  the background screen leads to the first game's 24 backgrounds. Your own levels can mix everything.
+  the background screen leads to the first game's 24 backgrounds. The first game's lava is the last item of the sixth
+  button, and looks the same on every background. The usual lava looks like that of the game that the background comes
+  from. Your own levels can mix everything.
 - With the `xmission` cheat you can edit the levels of either game. This no longer writes over the game's own files:
   changed levels are copies in `data` (`world021-1.blp` is level 21 of the first game, `world021-2.blp` that of the
   second). When you clear one, the original level is back.
-- Menus keep the look of the second game, and multiplayer has only the second game's levels.
+- The menus can look like those of either game, whichever you play. The button with a 1 or a 2 on the player screen
+  changes it, and `data\settings.def` keeps the choice. The first game's menus come from its own pictures; only the
+  buttons that it didn't have are those of the second game.
+- Multiplayer has only the second game's levels.
 - Without the first game's files, none of this appears.
 
 ### Intended differences from the original

@@ -27,6 +27,7 @@ public:
 	BOOL	BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent);
 	BOOL	Shrink(const RECT& dest, CSurface* pSrc, const RECT& src);
 	void	Reduce(CSurface* pSrc);
+	void	Cover(RECT rect);
 	void	Clear();
 	void	DrawZoom(int x, int y, CSurface* pSrc, double zoom);
 

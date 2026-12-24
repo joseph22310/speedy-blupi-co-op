@@ -93,7 +93,7 @@ void CDecor::BlupiSearchIcon()
 		if (action == ACTION_MARCH) action = ACTION_MARCHSKATE;
 		if (action == ACTION_ADVANCE) action = ACTION_MARCHSKATE;
 		if (action == ACTION_TURN) action = ACTION_TURNSKATE;
-		if (action == ACTION_TURNAIR) action = ACTION_TURNSKATE;
+		if (action == ACTION_TURNAIR && !HasFirstRules()) action = ACTION_TURNSKATE;
 		if (action == ACTION_JUMP) action = ACTION_JUMPSKATE;
 		if (action == ACTION_AIR) action = ACTION_AIRSKATE;
 	}
@@ -216,6 +216,10 @@ void CDecor::BlupiSearchIcon()
 	m_blupiPhase++;
 }
 
+// Not in the original: Blupi just has lost his balloon, the bomb that did it leaves him alone until he is
+// away from it. The levels of the first game only have this, not the same for the vehicles.
+static BOOL g_bBalloonEnd = FALSE;
+
 BOOL CDecor::BlupiIsGround()
 {
 	if (m_blupiTransport == -1)
@@ -230,11 +234,35 @@ BOOL CDecor::BlupiIsGround()
 	}
 }
 
+// Not in the original: does the level look like one of the first game?
+BOOL CDecor::HasFirstLook()
+{
+	return m_region >= REGION_FIRST;
+}
+
+// Not in the original: the levels of the first game keep its rules, wherever the second one has changed
+// them. For the levels made by the user, it is the background that tells the game. What only the second
+// game has (its blocks, objects and cheats) works everywhere.
+BOOL CDecor::HasFirstRules()
+{
+	if (m_bMulti) return FALSE;
+	if (m_bPrivate) return HasFirstLook();
+	return GetWorldGame(m_mission) == GAME_FIRST;
+}
+
 // get Blupi's hitbox according to his state
 RECT CDecor::BlupiRect(POINT pos)
 {
 	RECT result;
-	if (m_blupiNage || m_blupiSurf)
+	if (HasFirstRules() && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase)
+	{
+		// the first game has only this one, see also the end of the move in BlupiStep
+		result.left = pos.x + 12;
+		result.right = pos.x + DIMBLUPIX - 12;
+		result.top = pos.y + 11;
+		result.bottom = pos.y + DIMBLUPIY - 2;
+	}
+	else if (m_blupiNage || m_blupiSurf)
 	{
 		result.left = pos.x + 12;
 		result.right = pos.x + DIMBLUPIX - 12;
@@ -395,7 +423,7 @@ void CDecor::BlupiStep()
 	int icon;
 	POINT tinyPoint;
 	POINT tinyPoint2 = m_blupiPos; // = m_blupiPos ?
-	BlupiAdjust();
+	if (!HasFirstRules()) BlupiAdjust();
 	//m_blupiLastPos = m_blupiPos;
 	POINT end = m_blupiPos;
 	int lastBlupiAction = m_blupiAction;
@@ -582,7 +610,7 @@ void CDecor::BlupiStep()
 	{
 		if (bHeadDetect && m_blupiVitesse.y < 0)
 		{
-			if (m_blupiVitesse.y < -14 && !IsDeadAction(m_blupiAction) && !m_blupiSkate)
+			if (m_blupiVitesse.y < (HasFirstRules() ? -13 : -14) && !IsDeadAction(m_blupiAction) && !m_blupiSkate)
 			{
 				m_blupiJumpAie = TRUE;
 				PlaySound(SOUND_JUMPAIE, end);
@@ -1352,7 +1380,7 @@ void CDecor::BlupiStep()
 			}
 			tinyPoint.x = end.x + m_blupiVitesse.x;
 			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, -1))
+			if (!HasFirstRules() && BlupiBloque(tinyPoint, -1))
 			{
 				m_blupiVitesse.x = 0;
 			}
@@ -1365,7 +1393,7 @@ void CDecor::BlupiStep()
 			}
 			tinyPoint.x = end.x + m_blupiVitesse.x;
 			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, 1))
+			if (!HasFirstRules() && BlupiBloque(tinyPoint, 1))
 			{
 				m_blupiVitesse.x = 0;
 			}
@@ -1976,7 +2004,7 @@ void CDecor::BlupiStep()
 			m_blupiVitesse.x = 0;
 		}
 		end.x += (int)m_blupiVitesse.x;
-		if (m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && !m_blupiAir && m_blupiTransport == -1 && m_blupiVitesse.x < 8) // original: 0x40d9a9
+		if (m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && (!m_blupiAir || HasFirstRules()) && m_blupiTransport == -1 && m_blupiVitesse.x < 8) // original: 0x40d9a9
 		{
 			
 			m_blupiSkate = FALSE;
@@ -2343,6 +2371,11 @@ void CDecor::BlupiStep()
 		}
 	}
 	rect = BlupiRect(m_blupiPos);
+	if (HasFirstRules() && (m_blupiNage || m_blupiSurf))
+	{
+		rect.top = m_blupiPos.y + 15;
+		rect.bottom = m_blupiPos.y + DIMBLUPIY - 10;
+	}
 	tinyPoint4 = end;
 	TestPath(rect, m_blupiPos, &end);
 	if (bLastBlupiAir && m_blupiPos.x == end.x && m_blupiPos.x != tinyPoint4.x)
@@ -2436,8 +2469,7 @@ void CDecor::BlupiStep()
 			}
 		}
 		if (m_blupiAction != ACTION_VERTIGO &&
-			m_blupiAction != ACTION_ADVANCE &&
-			m_blupiAction != ACTION_RECEDE &&
+			((m_blupiAction != ACTION_ADVANCE && m_blupiAction != ACTION_RECEDE) || HasFirstRules()) &&
 			(bIsOpen || bIsOpen2))
 		{
 			if (!m_blupiHelico && !m_blupiOver)
@@ -2465,13 +2497,13 @@ void CDecor::BlupiStep()
 		}
 		else
 		{
-			rect.left = end.x + 2;
-			rect.right = end.x + 18;
+			rect.left = end.x + (HasFirstRules() ? 20 : 2);
+			rect.right = end.x + (HasFirstRules() ? 22 : 18);
 			rect.top = end.y + DIMBLUPIY - 2;
 			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen = !DecorDetect(rect);
-			rect.left = end.x + DIMBLUPIX - 18;
-			rect.right = end.x + DIMBLUPIX - 2;
+			rect.left = end.x + DIMBLUPIX - (HasFirstRules() ? 22 : 18);
+			rect.right = end.x + DIMBLUPIX - (HasFirstRules() ? 20 : 2);
 			rect.top = end.y + DIMBLUPIY - 2;
 			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen2 = !DecorDetect(rect);
@@ -2504,13 +2536,13 @@ void CDecor::BlupiStep()
 		}
 		else
 		{
-			rect.left = end.x + 2;
-			rect.right = end.x + 18;
+			rect.left = end.x + (HasFirstRules() ? 20 : 2);
+			rect.right = end.x + (HasFirstRules() ? 22 : 18);
 			rect.top = end.y + DIMBLUPIY - 2;
 			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen = !DecorDetect(rect);
-			rect.left = end.x + DIMBLUPIX - 18;
-			rect.right = end.x + DIMBLUPIX - 2;
+			rect.left = end.x + DIMBLUPIX - (HasFirstRules() ? 22 : 18);
+			rect.right = end.x + DIMBLUPIX - (HasFirstRules() ? 20 : 2);
 			rect.top = end.y + DIMBLUPIY - 2;
 			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen2 = !DecorDetect(rect);
@@ -2722,6 +2754,7 @@ void CDecor::BlupiStep()
 			tinyPoint.y = m_blupiPos.y - 34;
 			ObjectStart(tinyPoint, TYPE_EXPLO5, 0, TRUE); // original: 0x40f0c9
 			PlaySound(SOUND_RESSORT, m_blupiPos);
+			if (HasFirstRules()) BlupiAdjust();
 		}
 		else if (m_time % 2 == 0)
 		{
@@ -2750,7 +2783,7 @@ void CDecor::BlupiStep()
 		num = MoveObjectFree();
 		if (num != -1)
 		{
-			m_moveObject[num].type = TYPE_SHIELDTRACK;
+			m_moveObject[num].type = HasFirstRules() ? TYPE_MAGICTRACK : TYPE_SHIELDTRACK;
 			m_moveObject[num].phase = 0;
 			m_moveObject[num].posCurrent = m_blupiPos;
 			m_moveObject[num].posStart = m_moveObject[num].posCurrent;
@@ -3004,7 +3037,15 @@ void CDecor::BlupiStep()
 	{
 		if (IsLave(m_blupiPos) && !m_blupiShield && !m_bSuperBlupi)
 		{
-			BlupiDead(ACTION_CLEAR3, -1);
+			if (HasFirstRules())
+			{
+				BlupiDead(ACTION_CLEAR1, -1);
+				m_blupiAir = FALSE;
+			}
+			else
+			{
+				BlupiDead(ACTION_CLEAR3, -1);
+			}
 			m_blupiRestart = TRUE;
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
 			PlaySound(SOUND_FALL, m_blupiPos);
@@ -3121,7 +3162,7 @@ void CDecor::BlupiStep()
 			VoyageInit(tinyPoint, tinyPoint5, 214 + (num2 - 334) * 7, 10);
 		}
 	}
-	if (!m_blupiHelico && !m_blupiSuspend && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiSkate && !m_blupiJeep && !m_blupiTank && !m_blupiJeep && m_blupiFocus)
+	if (!m_blupiHelico && (!m_blupiSuspend || HasFirstRules()) && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiSkate && !m_blupiJeep && !m_blupiTank && !m_blupiJeep && m_blupiFocus)
 	{
 		num = MockeryDetect(m_blupiPos);
 		if (num != 0)
@@ -3245,7 +3286,7 @@ void CDecor::BlupiStep()
 			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
 			tinyPoint.y = m_moveObject[num].posCurrent.y - m_posDecor.y;
-			tinyPoint5.x = 428;
+			tinyPoint5.x = HasFirstRules() ? 450 : 428;
 			tinyPoint5.y = 430;
 			VoyageInit(tinyPoint, tinyPoint5, 177, 10);
 			m_blupiBullet += 10;
@@ -3299,6 +3340,7 @@ void CDecor::BlupiStep()
 			m_blupiPos.y = m_blupiPos.y + 4;
 			m_blupiVitesse.y = 0;
 			m_blupiPosHelico = m_blupiPos;
+			g_bBalloonEnd = TRUE;
 		}
 		else if ((m_moveObject[num].type == TYPE_BOMBEDOWN ||
 			m_moveObject[num].type == TYPE_BOMBEUP ||
@@ -3310,7 +3352,7 @@ void CDecor::BlupiStep()
 			m_moveObject[num].type == TYPE_OISEAU) &&
 			!m_blupiShield &&
 			!m_bSuperBlupi &&
-			m_blupiPosHelico.x == -1)
+			(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)))
 		{
 			if (!m_blupiJeep &&
 				!m_blupiTank &&
@@ -3461,7 +3503,8 @@ void CDecor::BlupiStep()
 			{
 				m_blupiAir = TRUE;
 			}
-			if (IsBlupiVehicle() ||
+			BOOL bVehicle = IsBlupiVehicle();
+			if (bVehicle ||
 				m_blupiBalloon ||
 				m_blupiEcrase)
 			{
@@ -3473,7 +3516,25 @@ void CDecor::BlupiStep()
 				m_blupiTank = FALSE;
 				m_blupiSkate = FALSE;
 			}
-			StartSploutchGlu(m_moveObject[num].posCurrent);
+			if (!HasFirstRules())
+			{
+				StartSploutchGlu(m_moveObject[num].posCurrent);
+			}
+			else if (bVehicle)
+			{
+				tinyPoint = m_moveObject[num].posCurrent;
+				tinyPoint.x -= 34;
+				tinyPoint.y -= 34;
+				ObjectStart(tinyPoint, TYPE_EXPLO3, 0, TRUE);
+				StopVehicleSound();
+				PlaySound(SOUND_BOUM, m_moveObject[num].posCurrent);
+				m_decorAction = 1;
+				m_decorPhase = 0;
+			}
+			else
+			{
+				PlaySound(SOUND_GLU, m_moveObject[num].posCurrent);
+			}
 			m_blupiCloud = FALSE;
 			m_blupiHide = FALSE;
 			m_jauges[JAUGE_POWER].SetHide(TRUE);
@@ -3494,10 +3555,13 @@ void CDecor::BlupiStep()
 			else {
 				VoyageInit(tinyPoint, end, 6, CHELEMENT);
 			}
-			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -60);
-			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 60);
-			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 10);
-			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -10);
+			if (!HasFirstRules())
+			{
+				ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -60);
+				ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 60);
+				ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 10);
+				ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -10);
+			}
 		}
 		if (m_moveObject[num].type == TYPE_CLE1 &&
 			(m_voyageIcon != 215 || m_voyageChannel != CHELEMENT) &&
@@ -3661,7 +3725,7 @@ void CDecor::BlupiStep()
 					ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 					tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
 					tinyPoint.y = m_moveObject[num].posCurrent.y - m_posDecor.y;
-					tinyPoint5.x = 465;
+					tinyPoint5.x = HasFirstRules() ? 520 : 465;
 					tinyPoint5.y = 438;
 					VoyageInit(tinyPoint, tinyPoint5, GetIconPerso(), CHBUTTON);
 				}
@@ -3977,6 +4041,7 @@ void CDecor::BlupiStep()
 	if (m_blupiPos.x - 30 > m_blupiPosHelico.x || m_blupiPos.x + 30 < m_blupiPosHelico.x || m_blupiPos.y - 30 > m_blupiPosHelico.y || m_blupiPos.y + 30 < m_blupiPosHelico.y)
 	{
 		m_blupiPosHelico.x = -1;
+		g_bBalloonEnd = FALSE;
 	}
 	if (m_blupiTimeFire > 0)
 	{
@@ -4014,9 +4079,10 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_CLEAR7 && m_blupiPhase == 90) ||
 		(m_blupiAction == ACTION_CLEAR8 && m_blupiPhase == 90) ||
 		(m_blupiAction == ACTION_DROWN && m_blupiPhase == 90) ||
-		(m_blupiAction == ACTION_GLU && m_blupiPhase == 100) ||
+		(m_blupiAction == ACTION_GLU && m_blupiPhase == (HasFirstRules() ? 90 : 100)) ||
 		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90))
 	{
+		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
 		if (m_nbVies > 0)
 		{
 			m_blupiAction = ACTION_HIDE;
@@ -4039,7 +4105,7 @@ void CDecor::BlupiStep()
 			DoorsLost();
 			NetSendBarePacket(PK_LOST, 0);
 		}
-		m_blupiFront = FALSE;
+		if (!HasFirstRules() || bSaw) m_blupiFront = FALSE;
 	}
 	if (m_bMulti && m_blupiAction != ACTION_WIN)
 	{
@@ -4155,7 +4221,20 @@ void CDecor::BlupiStep()
 		StopSound(SOUND_OUF2);
 		NetStopSound(SOUND_OUF2);
 	}
-	if (m_blupiFocus &&
+	if (HasFirstRules())
+	{
+		if (m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
+			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
+			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint)) // what the first game doesn't have
+		{
+			if (m_blupiFifoNb > 0)
+			{
+				m_blupiValidPos = m_blupiFifoPos[0];
+			}
+			BlupiAddFifo(m_blupiPos);
+		}
+	}
+	else if (m_blupiFocus &&
 		!m_blupiAir &&
 		(!m_blupiHelico || BlupiIsGround()) &&
 		(!m_blupiOver || BlupiIsGround()) &&
@@ -4254,7 +4333,7 @@ void CDecor::BlupiStep()
 
 void CDecor::BlupiDead(int action1, int action2)
 {
-	if (action2 == -1)
+	if (action2 == -1 || HasFirstRules())
 	{
 		m_blupiAction = action1;
 	}

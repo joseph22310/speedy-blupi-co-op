@@ -144,3 +144,9 @@ void CJauge::SetHide(BOOL bHide)
 	m_bHide = bHide;
 }
 
+// Not in the original.
+
+void CJauge::SetPos(POINT pos)
+{
+	m_pos = pos;
+}

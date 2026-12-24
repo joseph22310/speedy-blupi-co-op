@@ -314,6 +314,9 @@
 #define TX_REGIONFIRST_18               333
 #define TX_REGIONFIRST_21               334
 #define TX_REGIONFIRST_23               335
+#define TX_LAVAFIRST                    336
+#define TX_LOOKFIRST                    337
+#define TX_LOOKSECOND                   338
 #define IDS_STRING400                   400
 #define IDS_STRING401                   401
 #define IDS_STRING402                   402

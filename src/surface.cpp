@@ -208,6 +208,57 @@ void CSurface::Reduce(CSurface* pSrc)
 	}
 }
 
+// Covers a part of the picture with what is at its left and its right, so that nobody can see that
+// there was something. The colors go from those at one side to those at the other, and the grain is
+// that of the left side.
+
+void CSurface::Cover(RECT rect)
+{
+	const int	DIM = 5;	// size of the average
+	int			x, y, i, j, c, s, pos, width, color;
+	int			left[3], right[3], grain[3];
+	DWORD		pixel;
+
+	width = rect.right - rect.left;
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		for ( c=0 ; c<3 ; c++ )
+		{
+			left[c] = right[c] = 0;
+			for ( j=0 ; j<DIM ; j++ )
+			{
+				for ( i=0 ; i<DIM ; i++ )
+				{
+					left[c]  += (GetRow(y - DIM/2 + j)[rect.left - 1 - i] >> (c * 8)) & 0xFF;
+					right[c] += (GetRow(y - DIM/2 + j)[rect.right + i]    >> (c * 8)) & 0xFF;
+				}
+			}
+		}
+		for ( x=0 ; x<width ; x++ )
+		{
+			// Back and forth in the 32 columns at the left.
+			s = x % 60;
+			s = rect.left - 1 - DIM/2 - ((s < 30) ? s : 60 - s);
+			pixel = 0;
+			for ( c=0 ; c<3 ; c++ )
+			{
+				grain[c] = ((GetRow(y)[s] >> (c * 8)) & 0xFF) * DIM * DIM;
+				for ( j=0 ; j<DIM ; j++ )
+				{
+					for ( i=0 ; i<DIM ; i++ )
+					{
+						grain[c] -= (GetRow(y - DIM/2 + j)[s - DIM/2 + i] >> (c * 8)) & 0xFF;
+					}
+				}
+				pos = 2 * x + 1;
+				color = ((left[c] * (2 * width - pos) + right[c] * pos) / (2 * width) + grain[c]) / (DIM * DIM);
+				pixel |= min(max(color, 0), 255) << (c * 8);
+			}
+			GetRow(y)[rect.left + x] = pixel;
+		}
+	}
+}
+
 // Makes the whole picture transparent.
 
 void CSurface::Clear()

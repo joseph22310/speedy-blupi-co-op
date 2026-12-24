@@ -261,6 +261,18 @@ static Phase table[] =
 				540, 414,
 				{ 1, 111 }
 			},
+			{
+				WM_LOOK1,			// not in the original: only one of these two is shown
+				0,{ 1, IC_BT_TEAM1 },
+				546, 284,
+				{ 1, TX_LOOKFIRST }
+			},
+			{
+				WM_LOOK2,
+				0,{ 1, IC_BT_TEAM2 },
+				546, 284,
+				{ 1, TX_LOOKSECOND }
+			},
 			{ 0 }
 		},
 	},
@@ -1286,9 +1298,9 @@ static Phase table[] =
 			},
 			{
 				WM_DECOR6,
-				0,{ 12, 8, 9, 107, 26, 42, 41, 131, 143, 132, 101, 120, 122 },
+				0,{ 13, 8, 9, 107, 26, 42, 41, 131, 143, 132, 101, 120, 122, IC_BT_LAVAFIRST }, // original: not the last one
 				11, 221,
-				{ 12, 1006, 1007, 1063, 1018, 1028, 1027, 1077, 1083, 1078, 1064, 1069, 1071 }
+				{ 13, 1006, 1007, 1063, 1018, 1028, 1027, 1077, 1083, 1078, 1064, 1069, 1071, TX_LAVAFIRST }
 			},
 			{
 				WM_DECOR7,
@@ -2362,9 +2374,9 @@ BOOL CEvent::CreateButtons()
 		{
 			nbMenu -= 6;  // original: 0x41d246 (sub ecx, 6 on the menu count)
 		}
-		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR5 && !HasFirstGame())
+		if (m_phase == WM_PHASE_BUILD && (message == WM_DECOR5 || message == WM_DECOR6) && !HasFirstGame())
 		{
-			nbMenu--;  // not in the original: the Dream blocks need the pictures of the first game
+			nbMenu--;  // not in the original: the Dream blocks and this lava need the pictures of the first game
 		}
 
 		m_buttons[i].SetIconMenu(&table[m_index].buttons[i].iconMenu[1], nbMenu);
@@ -4304,6 +4316,10 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		m_mission = 1;
 		return ChangePhase(WM_PHASE_PLAY);
+	case WM_LOOK1:
+	case WM_LOOK2:
+		SetLook(message == WM_LOOK1 ? GAME_SECOND : GAME_FIRST);
+		return ChangePhase(WM_PHASE_GAMER);
 	case WM_REGIONGAME:
 		return ChangePhase(m_phase == WM_PHASE_REGION ? WM_PHASE_REGIONFIRST : WM_PHASE_REGION);
 	case WM_PHASE_PRIVATE:
@@ -5174,7 +5190,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 			{
 				AddCDPath(str);
 			}
-			if (!m_pPixmap->BackgroundCache(0, str, POINT( LXIMAGE, LYIMAGE ), POINT( 0,0 ), FALSE))
+			if (!m_pPixmap->CacheBack(str))
 			{
 				OutputNetDebug("CEvent::ChangePhase [Cache error]\r\n");
 				WaitMouse(FALSE);
@@ -5416,6 +5432,11 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			SetState(WM_BUTTON1 + i, i == music);
 		}
+	}
+	if (m_phase == WM_PHASE_GAMER) // not in the original
+	{
+		SetHide(WM_LOOK1, !HasFirstGame() || GetLook() != GAME_FIRST);
+		SetHide(WM_LOOK2, !HasFirstGame() || GetLook() == GAME_FIRST);
 	}
 	if (m_phase == WM_PHASE_GAME) // not in the original
 	{

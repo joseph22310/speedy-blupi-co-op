@@ -619,7 +619,14 @@ void CDecor::Build(RECT rect)
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
-			if (m_blupiTimeShield > 25 || m_time % 4 < 2)
+			if (HasFirstLook())
+			{
+				if (m_blupiTimeShield > 25 || m_time % 4 < 2)
+				{
+					m_pPixmap->QuickIcon(CHELEMENT, table_first_shield_blupi[m_time / 2 % 4], POINT(tinyPoint.x, tinyPoint.y + 2));
+				}
+			}
+			else if (m_blupiTimeShield > 25 || m_time % 4 < 2)
 			{
 				int num2 = table_shield_blupi[m_time / 2 % 16];
 				tinyPoint.y -= 2;
@@ -726,6 +733,7 @@ void CDecor::Build(RECT rect)
 					m_pPixmap->QuickIcon(1, num2, pos);
 					break;
 				case 68:
+				case CEL_LAVAFIRST:
 				case 91:
 				case 92:
 				case 110:
@@ -826,9 +834,14 @@ void CDecor::Build(RECT rect)
 			{
 				int num2 = m_decor[i][j].icon;
 				pos = tinyPoint;
-				if (num2 == 68)
+				if (num2 == CEL_LAVAFIRST && HasFirstGame()) // not in the original
 				{
-					num2 = table_decor_lave[(i * 13 + j * 7 + m_time / 3) % 8]; // original: 0x404cd9
+					num2 = ICON_LAVAFIRST + (i * 13 + j * 7 + m_time / 3) % 5;
+					m_pPixmap->QuickIcon(1, num2, pos);
+				}
+				if (num2 == 68 || num2 == CEL_LAVAFIRST)
+				{
+					num2 = HasFirstLook() ? table_first_decor_lave[(i * 13 + j * 7 + m_time / 3) % 5] : table_decor_lave[(i * 13 + j * 7 + m_time / 3) % 8]; // original: 0x404cd9
 					m_pPixmap->QuickIcon(1, num2, pos);
 				}
 				if (num2 == 373)
@@ -981,20 +994,20 @@ void CDecor::DrawInfo()
 
 		if (m_nbVies > 0) {
 			for (int i = 0; i < m_nbVies; i++) {
-				m_pPixmap->QuickIcon(GetBlupiChannelStandard(), 48, HudPos(-15 + i * 16, 417));
+				m_pPixmap->QuickIcon(GetBlupiChannelStandard(), 48, HudPos((HasFirstRules() ? -5 : -15) + i * 16, 417));
 			}
 		}
 
 		if (m_blupiBullet > 0) {
-			pos = HudPos(398, 442);
+			pos = HudPos(HasFirstRules() ? 420 : 398, 442);
 			for (int i = 0; i < m_blupiBullet; i++) {
 				m_pPixmap->QuickIcon(CHELEMENT, 176, pos);
-				pos.x += 4;
+				pos.x += HasFirstRules() ? 6 : 4;
 			}
 		}
 
 		if (m_blupiPerso > 0) {
-			pos = HudPos(465, 438);
+			pos = HudPos(HasFirstRules() ? 520 : 465, 438);
 			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso(), pos);
 			sprintf(text, "= %d", m_blupiPerso);
 			DrawText(m_pPixmap, POINT( pos.x + 32, pos.y + 14 ), text, FONTWHITE);
@@ -1022,6 +1035,8 @@ void CDecor::DrawInfo()
 			DrawText(m_pPixmap, HudPos(590, 452), text, FONTWHITE);
 		}
 
+		m_jauges[JAUGE_AIR].SetPos(POINT(HasFirstRules() ? 184 : 169, 450));
+		m_jauges[JAUGE_POWER].SetPos(POINT(HasFirstRules() ? 312 : 295, 450));
 		for (i = 0; i < 2; i++)
 		{
 			if (!m_jauges[i].GetHide()) m_jauges[i].Draw();

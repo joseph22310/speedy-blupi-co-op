@@ -312,6 +312,32 @@ static int table_first_shield[] = // CHELEMENT, 144..151
 
 static BOOL g_bFirstLook = FALSE;	// TRUE -> the level has a background of the first game
 
+// Finds a button in the picture of the first game. The first icons are the button itself.
+
+static BOOL FirstGameButton(int* pRank)
+{
+	if ( *pRank == IC_BT_LAVAFIRST+6 )
+	{
+		*pRank = IC_BT_LAVA+6;
+		return TRUE;
+	}
+	if ( GetLook() != GAME_FIRST )  return FALSE;
+
+	switch ( *pRank-6 )
+	{
+		case IC_BT_LAVA:		// that of the second game, next to the one of the first
+		case IC_BT_DYNAMITE:	// all these are something else, or nothing, in the first game
+		case IC_BT_CHEESE:
+		case IC_BT_INVERTER:
+		case IC_BT_PIPES:
+		case IC_BT_HOMINGBOMB:
+		case IC_BT_BRICKS:
+		case IC_BT_WASP:
+			return FALSE;
+	}
+	return *pRank < IC_BT_CAVE+6;
+}
+
 // Finds an icon in the pictures of the first game. Returns FALSE when it is the one of the second.
 
 BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
@@ -319,12 +345,24 @@ BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
 	int*	pTable = NULL;
 	int		channel, first;
 
+	if ( *pChannel == CHBUTTON )
+	{
+		if ( m_pSurface[CHBUTTONFIRST] == NULL || !FirstGameButton(&rank) )  return FALSE;
+		pRect->left   = rank % 6 * DIMBUTTONX;
+		pRect->top    = rank / 6 * DIMBUTTONY;
+		pRect->right  = pRect->left + DIMBUTTONX;
+		pRect->bottom = pRect->top + DIMBUTTONY;
+		*pChannel = CHBUTTONFIRST;
+		return TRUE;
+	}
+
 	if ( *pChannel == CHOBJECT )
 	{
 		channel = CHOBJECTFIRST;
 		if ( rank >= 48 && rank <= 67 )                    pTable = table_first_dream, first = 48;
 		if ( rank >= 68 && rank <= 72 && g_bFirstLook )    pTable = table_first_lava, first = 68;
 		if ( rank >= 158 && rank <= 173 && g_bFirstLook )  pTable = table_first_world, first = 158;
+		if ( rank >= ICON_LAVAFIRST && rank < ICON_LAVAFIRST+5 )  pTable = table_first_lava, first = ICON_LAVAFIRST;
 	}
 	else if ( *pChannel == CHELEMENT )
 	{
@@ -638,6 +676,94 @@ BOOL CPixmap::BackgroundCache(int channel, const char* pFilename, POINT totalDim
 	return Cache(channel, file, totalDim, iconDim, bUsePalette);
 }
 
+// Not in the original: loads the picture of a menu. The first game has the same ones.
+
+BOOL CPixmap::CacheBack(const char* pFilename)
+{
+	POINT totalDim = { LXIMAGE, LYIMAGE };
+	POINT iconDim = { 0, 0 };
+	char filename[52];
+
+	if (strcmp(pFilename, PICTURE_FIRST "region.blp") == 0) return CacheRegion(GAME_FIRST);
+	if (strcmp(pFilename, "region.blp") == 0) return CacheRegion(GAME_SECOND);
+
+	if (GetLook() == GAME_FIRST)
+	{
+		sprintf(filename, PICTURE_FIRST "%s", pFilename);
+		if (BackgroundCache(CHBACK, filename, totalDim, iconDim, FALSE))
+		{
+			if (strcmp(pFilename, "setup.blp") == 0) CoverSetup();
+			return TRUE;
+		}
+	}
+	return BackgroundCache(CHBACK, pFilename, totalDim, iconDim, FALSE);
+}
+
+// Not in the original: the settings of the view are below the panels. In the first game, this part
+// of the picture has stripes, and nobody could read anything. This makes another blue panel of it,
+// with the left side of the one in the list of the players.
+
+void CPixmap::CoverSetup()
+{
+	POINT totalDim = { LXIMAGE, LYIMAGE };
+	POINT iconDim = { 0, 0 };
+	CSurface* pSurface = m_pSurface[CHBACK];
+
+	pSurface->BltFast(478, 393, pSurface, RECT(605, 100, 620, 100 + 79), FALSE);
+	m_pSurface[CHBACK] = NULL;
+	if (BackgroundCache(CHBACK, PICTURE_FIRST "gamer.blp", totalDim, iconDim, FALSE))
+	{
+		pSurface->BltFast(19, 393, m_pSurface[CHBACK], RECT(19, 100, 478, 100 + 79), FALSE);
+		delete m_pSurface[CHBACK];
+	}
+	m_pSurface[CHBACK] = pSurface;
+}
+
+// Not in the original: this menu has small pictures of the backgrounds of one game. When the menus
+// look like those of the other one, they are moved there.
+
+#define YREGION		58		// position of the columns of small pictures
+#define DXREGION	54
+#define DYREGION	321
+
+static int table_region_first[] = { 110, 230, 350, -1 };
+static int table_region[] = { 88, 188, 288, 388, -1 };
+
+BOOL CPixmap::CacheRegion(int game)
+{
+	POINT totalDim = { LXIMAGE, LYIMAGE };
+	POINT iconDim = { 0, 0 };
+	const char* pFilename = (game == GAME_FIRST) ? PICTURE_FIRST "region.blp" : "region.blp";
+	const char* pLook = (GetLook() == GAME_FIRST) ? PICTURE_FIRST "region.blp" : "region.blp";
+	int* pOld = (GetLook() == GAME_FIRST) ? table_region_first : table_region;
+	int* pNew = (game == GAME_FIRST) ? table_region_first : table_region;
+	CSurface* pSurface;
+
+	if (GetLook() == game || !BackgroundCache(CHBACK, pLook, totalDim, iconDim, FALSE))
+	{
+		return BackgroundCache(CHBACK, pFilename, totalDim, iconDim, FALSE);
+	}
+
+	pSurface = m_pSurface[CHBACK];
+	m_pSurface[CHBACK] = NULL;
+	if (!BackgroundCache(CHBACK, pFilename, totalDim, iconDim, FALSE))
+	{
+		delete pSurface;
+		return FALSE;
+	}
+	for (; *pOld != -1; pOld++)
+	{
+		pSurface->Cover(RECT(*pOld, YREGION, *pOld + DXREGION, YREGION + DYREGION));
+	}
+	for (; *pNew != -1; pNew++)
+	{
+		pSurface->BltFast(*pNew, YREGION, m_pSurface[CHBACK], RECT(*pNew, YREGION, *pNew + DXREGION, YREGION + DYREGION), FALSE);
+	}
+	delete m_pSurface[CHBACK];
+	m_pSurface[CHBACK] = pSurface;
+	return TRUE;
+}
+
 // Not in the original: loads the background of a level. See game.h for those of the first game.
 
 BOOL CPixmap::CacheDecor(int region)
@@ -719,13 +845,14 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 
 	if (cache == FALSE)
 	{
-		if (BackgroundCache(0, pFilename, totalDim, iconDim, FALSE) == FALSE)
+		if (CacheBack(pFilename) == FALSE)
 		{
 			return FALSE;
 		}
 	}
 	else
 	{
+		if (GetLook() == GAME_FIRST && CacheBack(pFilename) == FALSE) return FALSE; // not in the original
 		// original: 0x42838c, DrawImage(-1, CHBACK, {0, 0, 640, 480}, 1)
 		rect.left = 0;
 		rect.top = 0;
@@ -839,6 +966,12 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 		return FALSE;
 	}
 	SetTransparent(CHBUTTON, RGB(0, 0, 255));
+	if (HasFirstGame()) // not in the original
+	{
+		totalDim.y = 840;
+		BackgroundCache(CHBUTTONFIRST, PICTURE_FIRST "button00.blp", totalDim, iconDim, FALSE);
+		SetTransparent(CHBUTTONFIRST, RGB(0, 0, 255));
+	}
 	totalDim.x = 124;
 	totalDim.y = 88;
 	iconDim.x = 124;

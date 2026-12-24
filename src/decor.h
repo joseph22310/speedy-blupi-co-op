@@ -422,6 +422,8 @@ public:
 	int		AscenseurDetect(RECT rect, POINT oldpos, POINT newpos);
 	void	AscenseurVertigo(int i, BOOL *pbVertigoLeft, BOOL *pbVertigoRight);
 	BOOL	AscenseurShift(int i);
+	BOOL	HasFirstLook();
+	BOOL	HasFirstRules();
 	void	AscenseurSynchro(int i);
 	void	UpdateCaisse();
 	BOOL	TestPushCaisse(int i, POINT pos, BOOL bPop);

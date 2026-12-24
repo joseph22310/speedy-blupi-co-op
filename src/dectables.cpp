@@ -457,6 +457,11 @@ int table_shield_blupi[] =
 	268, 269, 270, 271, 272, 273
 };
 
+// not in the original: the shields of the first game (icons of its own pictures)
+int table_first_shield[] = { 144, 145, 146, 147, 148, 149, 150, 151, 150, 149, 148, 147, 146, 145 };
+
+int table_first_shield_blupi[] = { 151, 150, 151, 150 };
+
 int table_power[] = { 136, 137, 138, 139, 140, 141, 142, 143 }; // original: 0x4355a8 (8 entries, no leading count)
 
 int table_invert[] =
@@ -583,6 +588,7 @@ int table_365d8[] = { 5, 0x8b, 0x8c, 0x8d, 0x8e, 0x8f };
 int table_365f0[] = { 7, 0xba, 0xbb, 0xbc, 0xbd, 0xbe, 0xbf, 0xc0 };
 int table_36610[] = { 5, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5 };
 int table_decor_lave[] = { 68, 69, 70, 71, 72, 71, 70, 69 };
+int table_first_decor_lave[] = { 68, 69, 70, 71, 72 }; // not in the original: how it moves in the first game
 int table_36628[] = { 1, 68 };
 int table_36630[] = { 2, 0x5b, 0x5c };
 int table_36640[] = { 4, 126, 129, 132, 135 };

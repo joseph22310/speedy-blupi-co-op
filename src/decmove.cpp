@@ -5,6 +5,7 @@
 #include "decor.h"
 #include "misc.h"
 #include "dectables.h"
+#include "game.h"
 
 void CDecor::MoveObjectPollution()
 {
@@ -270,7 +271,7 @@ int CDecor::SearchDistRight(POINT pos, POINT dir, int type)
 {
 	POINT cel;
 	int num = 0;
-	if (type == TYPE_POLLUTION ||
+	if ((type == TYPE_POLLUTION && !HasFirstRules()) ||
 		type == TYPE_TRESORTRACK ||
 		type == TYPE_INVERTSTART ||
 		type == TYPE_INVERTSTOP ||
@@ -488,7 +489,20 @@ void CDecor::MoveObjectStep()
 				int num = MoveBalleDetect(m_moveObject[i].posCurrent);
 				if (num != -1)
 				{
-					StartSploutchGlu(m_moveObject[i].posCurrent);
+					if (HasFirstRules())
+					{
+						POINT posCurrent = m_moveObject[i].posCurrent;
+						posCurrent.x -= 34;
+						posCurrent.y -= 34;
+						ObjectStart(posCurrent, TYPE_EXPLO3, 0, TRUE);
+						PlaySound(SOUND_BOUM, m_moveObject[i].posCurrent);
+						m_decorAction = 1;
+						m_decorPhase = 0;
+					}
+					else
+					{
+						StartSploutchGlu(m_moveObject[i].posCurrent);
+					}
 					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
 					int type = m_moveObject[num].type;
 					POINT pos = m_moveObject[num].posCurrent;
@@ -848,7 +862,7 @@ void CDecor::MoveObjectStepIcon(int i)
 	}
 	if (m_moveObject[i].type == TYPE_SHIELD)
 	{
-		m_moveObject[i].icon = table_shield[m_moveObject[i].phase / 2 % 16];
+		m_moveObject[i].icon = HasFirstLook() ? table_first_shield[m_moveObject[i].phase / 2 % 14] : table_shield[m_moveObject[i].phase / 2 % 16];
 		m_moveObject[i].channel = CHELEMENT;
 	}
 	if (m_moveObject[i].type == TYPE_POWER)
@@ -1971,7 +1985,7 @@ int CDecor::MockeryDetect(POINT pos)
 			if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*MAXCELX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*MAXCELY)
 			{
 				int icon = m_decor[tinyPoint.x / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
-				if (icon == 68 || icon == 317)
+				if (icon == 68 || icon == CEL_LAVAFIRST || icon == 317)
 				{
 					return ACTION_MOCKERYi;
 				}
@@ -2119,10 +2133,10 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 				m_moveObject[i].type == TYPE_JEEP ||
 				m_moveObject[i].type == TYPE_SKATE ||
 				m_moveObject[i].type == TYPE_TANK ||
-				m_moveObject[i].type == TYPE_BOMBEUP ||
+				(m_moveObject[i].type == TYPE_BOMBEUP && !HasFirstRules()) ||
 				m_moveObject[i].type == TYPE_BOMBEFOLLOW1 ||
 				m_moveObject[i].type == TYPE_BOMBEFOLLOW2 ||
-				m_moveObject[i].type == TYPE_BOMBEMOVE) &&
+				(m_moveObject[i].type == TYPE_BOMBEMOVE && !HasFirstRules())) &&
 				m_moveObject[i].posCurrent.x == m_blupiPosHelico.x &&
 				m_moveObject[i].posCurrent.y <= m_blupiPosHelico.y &&
 				m_moveObject[i].posCurrent.y >= m_blupiPosHelico.y - 2)

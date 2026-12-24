@@ -32,6 +32,7 @@ public:
 	BOOL    RestorePalette();
 	BOOL    Cache(int channel, char *pFilename, POINT totalDim, POINT iconDim, BOOL bUsePalette);
 	BOOL    BackgroundCache(int channel, const char* pFilename, POINT totalDim, POINT iconDim, BOOL bUsePalette);
+	BOOL    CacheBack(const char* pFilename);
 	BOOL    CacheDecor(int region);
 	BOOL    CacheSmall(int channel, const char* pFilename, POINT dim);
 	BOOL    CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor, BOOL bTrueColorDecor, int mouseType, const char* pFilename, int region);
@@ -81,6 +82,8 @@ public:
 
 protected:
 	void	ReleaseAll();
+	BOOL	CacheRegion(int game);
+	void	CoverSetup();
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
 	BOOL	BltFast(int chDst, int channel, POINT dst, RECT rcRect, int mode);
 	BOOL	BltFast(CSurface* pDst,
