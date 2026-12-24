@@ -2177,7 +2177,7 @@ void CDecor::VoyageDraw()
 	POINT pos;
 	int phase; // original: 0x41a090, m_voyagePhase itself is not changed
 
-	if (m_voyageIcon != -1)
+	if (m_voyageIcon != -1 && m_voyageTotal > 0) // not in the original: the way can be too short to be seen
 	{
 		phase = m_voyagePhase;
 		if (m_voyageIcon == 40 && m_voyageChannel == 10) phase -= 30;
