@@ -94,7 +94,7 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
   way can then be a few pixels different. For example, he no longer loses some height when he touches a wall in a jump.
 - The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
   the original, and the way in between is shown in parts.
-- With the faster speed (F6), the steps are shorter, and are made in parts in the same way.
+- With the faster speeds (F6: x2, F7: x4), the steps are shorter, and are made in parts in the same way.
 - Menus and levels for several players keep the 20 steps per second.
 
 It also shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
@@ -169,6 +169,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - The game sleeps between two pictures instead of keeping a processor core busy.
 - A level is drawn with as many pictures per second as the screen can show. The original has 20, which can be chosen in
   the settings.
+- F7 and F8 play at x4 speed. In the original, they are x2 like F6. F5 is the normal speed.
 - The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
   unofficial rebuild, not the original game.
 

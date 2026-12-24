@@ -10,6 +10,7 @@ BOOL	g_bStepBegin = TRUE;
 BOOL	g_bStepEnd = TRUE;
 int		g_stepClock = 0;
 int		g_levelClock = 0;
+int		g_moveClock = 0;
 
 // Tells which part of the step is made next.
 
@@ -25,7 +26,7 @@ void StepSet(int from, int to)
 
 void StepReset()
 {
-	g_stepClock = g_levelClock = 0;
+	g_stepClock = g_levelClock = g_moveClock = 0;
 }
 
 // Returns how much of a way is gone in this part of the step. All parts together are exactly the way.
@@ -43,9 +44,11 @@ int StepWay(int way, int time, int total)
 	return (int)((LONGLONG)way * ((LONGLONG)time * STEPONE + g_stepTo) / ((LONGLONG)total * STEPONE));
 }
 
-// The same for a picture, which can be drawn at any moment.
+// The same for a picture of the level, which can be drawn at any moment. It does not go further than the end.
 
 int StepShown(int way, int time, int total)
 {
-	return (int)((LONGLONG)way * ((LONGLONG)time * STEPONE + g_stepClock) / ((LONGLONG)total * STEPONE));
+	LONGLONG all = (LONGLONG)total * STEPONE;
+
+	return (int)(way * min((LONGLONG)time * STEPONE + g_moveClock, all) / all);
 }

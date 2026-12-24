@@ -26,6 +26,7 @@ extern BOOL		g_bStepBegin;
 extern BOOL		g_bStepEnd;
 extern int		g_stepClock;	// how much of the step that is being made is already done (0 between two steps)
 extern int		g_levelClock;	// the same for the level: it can be stopped in the middle of a step, and then goes on from there
+extern int		g_moveClock;	// how much of its last step the level has made: with a faster speed it makes several of them in this time
 
 extern void		StepSet(int from, int to);
 extern void		StepReset();

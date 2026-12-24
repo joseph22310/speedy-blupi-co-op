@@ -290,9 +290,11 @@ void UpdateFrame(void)
 			if (g_bStepBegin) speed = g_pEvent->GetSpeed() * g_speedRate;
 			from = g_stepFrom * speed;
 			to = g_stepTo * speed;
+			g_moveClock = to % STEPONE;
 			if (g_pEvent->IsMulti())
 			{
 				// not in the original: several players only have whole steps
+				g_moveClock = (g_bStepBegin && g_bStepEnd) ? 0 : g_stepTo * speed;
 				if (!g_bStepBegin) return;
 				to = STEPONE * speed;
 			}

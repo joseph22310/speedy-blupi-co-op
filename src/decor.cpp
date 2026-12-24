@@ -2126,7 +2126,7 @@ void CDecor::VoyageDrawView(int phase)
 	zoomEnd = bHudEnd ? 1 : GetHudZoom();
 	start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
 	start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
-	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + (phase + (double)g_stepClock / STEPONE) * (zoomEnd - zoomStart) / m_voyageTotal);
+	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + min(phase + (double)g_moveClock / STEPONE, m_voyageTotal) * (zoomEnd - zoomStart) / m_voyageTotal);
 }
 
 void CDecor::VoyageDraw()

@@ -6382,7 +6382,7 @@ void CEvent::SetNbVies(int lives)
 
 void CEvent::SetSpeed(int speed)
 {
-	if ( speed > 2 ) speed = 2;
+	if ( speed > 4 ) speed = 4;  // original: 2
 	
 	m_speed = speed;
 }
