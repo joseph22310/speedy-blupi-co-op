@@ -30,6 +30,69 @@ void CDecor::GetMissionReadPath(char* str, int user, int mission, BOOL bUser)
 	if (!bUser && !IsFile(str)) GetWorldPath(str, mission);
 }
 
+// Not in the original: a level has just been imported. Both games write the same kind of file, but the
+// first one has another lava, other backgrounds and other rules. If the level comes from it, the file
+// gets the background of the first game, which stands for all of this (see game.h).
+// The levels on its CD have an older version number. Those from its editor have the same number as in the
+// second game: they are known by their Dream blocks, or by lava without anything that only the second
+// game has. If nothing tells the game, the level stays as it is.
+
+#define VERSION_FIRST	2		// the levels on the CD of the first game are 1.2, those of the second one 1.3
+#define MAXCEL_FIRST	237		// number of different cells in the first game
+#define FILE_GAME		1		// in DescFile::reserve2[0]: the background already tells the game
+
+void CDecor::ImportMission(char* filename)
+{
+	static DescFile		desc;
+	static Cellule		decor[MAXCELX][MAXCELY];
+	static MoveObject	moveObject[MAXMOVEOBJECT];
+	BOOL	bFirst = FALSE, bSecond = FALSE;
+	int		x, y, i;
+	FILE*	file;
+
+	if (!HasFirstGame()) return;
+	file = fopen(filename, "r+b");
+	if (file == NULL) return;
+
+	if (fread(&desc, sizeof(desc), 1, file) == 1 && desc.majRev == 1 &&
+		desc.reserve2[0] != FILE_GAME && desc.region >= 0 && desc.region < NBREGION_FIRST)
+	{
+		if (desc.minRev <= VERSION_FIRST)
+		{
+			bFirst = TRUE;
+		}
+		else if (fread(decor, sizeof(decor), 1, file) == 1 &&
+			fseek(file, sizeof(decor), SEEK_CUR) == 0 && // m_bigDecor
+			fread(moveObject, sizeof(moveObject), 1, file) == 1)
+		{
+			for (x = 0; x < MAXCELX; x++)
+			{
+				for (y = 0; y < MAXCELY; y++)
+				{
+					int icon = decor[x][y].icon;
+
+					if (icon >= Object::Dream_1 && icon <= Object::Dream_20) bFirst = TRUE;
+					if (icon == Object::Lava_1) bFirst = TRUE;
+					if (icon >= MAXCEL_FIRST || icon == CEL_LAVAFIRST) bSecond = TRUE;
+				}
+			}
+			for (i = 0; i < MAXMOVEOBJECT; i++)
+			{
+				// from here on, the types up to those of the bombs of several players are new
+				if (moveObject[i].type >= TYPE_INVERT && moveObject[i].type < TYPE_BOMBEPERSO1) bSecond = TRUE;
+			}
+		}
+	}
+
+	if (bFirst && !bSecond)
+	{
+		desc.region += REGION_FIRST;
+		fseek(file, 0, SEEK_SET);
+		fwrite(&desc, sizeof(desc), 1, file);
+	}
+	fclose(file);
+}
+
 BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 {
 	char filename[FILENAME_MAX];
@@ -56,6 +119,7 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	pBuffer->dimDecor = m_dimDecor;
 	pBuffer->music = m_music;
 	pBuffer->region = m_region;
+	pBuffer->reserve2[0] = FILE_GAME; // not in the original, see ImportMission
 	strcpy(pBuffer->name, m_missionTitle);
 
 	for (i = 0; i < MAXTEAM; i++)

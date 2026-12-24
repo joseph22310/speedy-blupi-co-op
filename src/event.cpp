@@ -7012,6 +7012,7 @@ void CEvent::ChangeButtons(int message)
 			bBuild = !m_bBuildOfficialMissions;
 			m_pDecor->GetMissionPath(out, m_gamer, GetWorld(), bBuild);
 			CopyMission(file, out);
+			m_pDecor->ImportMission(out); // not in the original
 			ChangePhase(WM_PHASE_INFO);
 		}
 		SetHide(WM_BUTTON10, m_filePageOffset == 0);

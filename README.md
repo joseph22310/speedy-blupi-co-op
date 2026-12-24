@@ -100,6 +100,8 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
 - Small repairs next to this: the small map in the list of levels no longer flashes when you go to another level, the
   lift tool of the editor can make lifts of the Dream blocks, and the sound of the doors begins again when you go to
   another hall while it can still be heard.
+- Blupi no longer gets stuck in the ground or the ceiling when he swims out of the side of the water. The original has
+  this bug too: it moves him up or down without a look at what is there.
 
 The level fills more of the screen. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
@@ -143,6 +145,9 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   the background screen leads to the first game's 24 backgrounds. The first game's lava is the last item of the sixth
   button, and looks the same on every background. The usual lava looks like that of the game that the background comes
   from. Your own levels can mix everything.
+- When you import a level of the first game from a file, it gets the first game's lava, background and rules. The files
+  don't say which game they are from, so it is known by its Dream blocks, or by lava without anything that only the
+  second game has. For other levels, choose one of the first game's backgrounds.
 - With the `xmission` cheat you can edit the levels of either game. This no longer writes over the game's own files:
   changed levels are copies in `data` (`world021-1.blp` is level 21 of the first game, `world021-2.blp` that of the
   second). When you clear one, the original level is back.

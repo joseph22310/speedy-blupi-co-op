@@ -394,6 +394,7 @@ public:
 	void	BlupiSearchIcon();
 	BOOL	BlupiIsGround();
 	RECT	BlupiRect(POINT pos);
+	int		BlupiOutWater(int dy);	// not in the original
 	void	BlupiAdjust();
 	BOOL	BlupiBloque(POINT pos, int dir);
 	void	BlupiStep();
@@ -480,6 +481,7 @@ public:
 	// DecIO.cpp
 	void	GetMissionPath(char *out, int gamer, int mission, BOOL bUser);
 	void	GetMissionReadPath(char* str, int user, int mission, BOOL bUser);	// not in the original
+	void	ImportMission(char* filename);	// not in the original
 	int		GetSavedGame(int gamer, int mission);								// not in the original
 	BOOL	Write(int gamer, int mission, BOOL bUser);
 	BOOL	Read(int gamer, int mission, BOOL bUser);

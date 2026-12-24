@@ -265,6 +265,37 @@ BOOL CDecor::HasFirstRules()
 	return GetWorldGame(m_mission) == GAME_FIRST;
 }
 
+// Not in the original: Blupi comes out of the water, and is taller on his feet than when he swims. The
+// original moves him by dy without a look at the ground, and he could get stuck in it for ever. If there
+// is no room for him, this returns the nearest move with enough room. The limits are so small that he
+// always stays on the same side of a wall.
+
+int CDecor::BlupiOutWater(int dy)
+{
+	BOOL	bNage = m_blupiNage, bSurf = m_blupiSurf;
+	int		detectIcon = m_detectIcon;
+	int		i, result = dy;
+
+	m_blupiNage = m_blupiSurf = FALSE;
+	for (i = 0; i <= 50 * 2; i++)
+	{
+		POINT pos = m_blupiPos;
+		int move = dy + (i % 2 ? -(i + 1) / 2 : i / 2);
+
+		if (move < -20 || move > 30) continue;
+		pos.y += move;
+		if (!DecorDetect(BlupiRect(pos)))
+		{
+			result = move;
+			break;
+		}
+	}
+	m_blupiNage = bNage;
+	m_blupiSurf = bSurf;
+	m_detectIcon = detectIcon;
+	return result;
+}
+
 // get Blupi's hitbox according to his state
 RECT CDecor::BlupiRect(POINT pos)
 {
@@ -3084,6 +3115,7 @@ void CDecor::BlupiStep()
 		tinyPoint4.y = m_blupiPos.y - DIMBLUPIY; // original: 0x40f6d1
 		if ((m_blupiSurf || m_blupiNage) && (m_blupiPos.y % DIMOBJY == DIMOBJY - BLUPISURF || m_blupiPos.y % DIMOBJY == DIMOBJY / 2) && IsOutWater(tinyPoint4) && m_keyPress & KEY_JUMP && g_bStepEnd)
 		{
+			m_blupiPos.y += BlupiOutWater(0); // not in the original
 			m_blupiNage = FALSE;
 			m_blupiSurf = FALSE;
 			m_blupiAir = TRUE;
@@ -3104,6 +3136,10 @@ void CDecor::BlupiStep()
 		}
 		if ((m_blupiSurf || m_blupiNage) && IsOutWater(m_blupiPos))
 		{
+			// not in the original: how far he goes down or up, see BlupiOutWater
+			int down = m_blupiVitesse.y > 0 ? BlupiOutWater(30) : 0;
+			int up = BlupiOutWater(-10);
+
 			if (m_blupiVitesse.y < 0)
 			{
 				if (m_blupiTransport == -1)
@@ -3118,21 +3154,21 @@ void CDecor::BlupiStep()
 					m_blupiAir = TRUE;
 					m_blupiAction = ACTION_AIR;
 					m_blupiPhase = 0;
-					m_blupiPos.y = m_blupiPos.y - 10;
+					m_blupiPos.y = m_blupiPos.y + up; // original: always - 10
 					m_blupiVitesse.x = 0;
 					m_blupiVitesse.y = -10;
 					PlaySound(SOUND_JUMP0, m_blupiPos);
 					m_jauges[JAUGE_AIR].SetHide(TRUE);
 				}
 			}
-			else if (m_blupiVitesse.y > 0)
+			else if (down > 0) // original: m_blupiVitesse.y > 0. With ground below, he goes out sideways.
 			{
 				m_blupiNage = FALSE;
 				m_blupiSurf = FALSE;
 				m_blupiAir = FALSE;
 				m_blupiAction = ACTION_AIR;
 				m_blupiPhase = 0;
-				m_blupiPos.y = m_blupiPos.y + 30;
+				m_blupiPos.y = m_blupiPos.y + down; // original: always + 30
 				m_blupiVitesse.x = 0;
 				m_blupiVitesse.y = 0;
 				PlaySound(SOUND_JUMP0, m_blupiPos);
@@ -3144,7 +3180,7 @@ void CDecor::BlupiStep()
 				m_blupiSurf = FALSE;
 				m_blupiAir = FALSE;
 				StopBlupi();
-				m_blupiPos.y = m_blupiPos.y - 10;
+				m_blupiPos.y = m_blupiPos.y + up; // original: always - 10
 				m_blupiVitesse.x = 0;
 				m_blupiVitesse.y = 0;
 				PlaySound(SOUND_JUMP0, m_blupiPos);
