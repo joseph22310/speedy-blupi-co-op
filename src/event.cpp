@@ -4054,7 +4054,7 @@ void CEvent::UseCheat(int cheat)
 	// editor is for the levels of the player.
 	if (CoopIsOn())
 	{
-		if (!IsLevelRunning() || cheat == 0 || cheat == 4 || cheat == 5) return;
+		if (!IsLevelRunning() || CoopGetState() != COOP_PLAY || cheat == 0 || cheat == 4 || cheat == 5) return;
 		if (!CoopCanCheat())
 		{
 			m_pDecor->CoopTell(TX_COOPNOCHEAT);
@@ -4095,7 +4095,10 @@ void CEvent::UseCheat(int cheat)
 	{
 		if (bLevel)
 		{
+			g_bShareMine = TRUE; // for the other players, see share.h
 			m_pDecor->CheatAction(cheat);
+			m_pDecor->ShareCheat();
+			g_bShareMine = FALSE;
 			bEnable = TRUE;
 		}
 	}

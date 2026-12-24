@@ -493,20 +493,23 @@ void CDecor::MoveObjectStep()
 				}
 				if (BlupiElectro(m_moveObject[i].posCurrent))
 				{
+					g_bShareMine = TRUE; // not in the original
 					POINT posCurrent = m_moveObject[i].posCurrent;
 					posCurrent.x += 2;
 					posCurrent.y += BLUPIOFFY;
 					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
 					ObjectStart(posCurrent, TYPE_ELECTRO, 55, TRUE);
 					PlaySound(SOUND_ELECTRO, posCurrent);
+					g_bShareMine = FALSE;
 				}
 			}
 			// original: 0x4161c0 - glue ball hitting an enemy
-			if (m_moveObject[i].type == TYPE_BALLE)
+			if (m_moveObject[i].type == TYPE_BALLE && !ShareIsForeign(i))
 			{
 				int num = MoveBalleDetect(m_moveObject[i].posCurrent);
 				if (num != -1)
 				{
+					g_bShareMine = ShareHit(i); // not in the original
 					if (HasFirstRules())
 					{
 						POINT posCurrent = m_moveObject[i].posCurrent;
@@ -531,6 +534,7 @@ void CDecor::MoveObjectStep()
 						pos.y += BLUPIOFFY;
 						ObjectStart(pos, TYPE_GLU, 55, TRUE);
 					}
+					g_bShareMine = FALSE;
 				}
 			}
 		}
@@ -587,7 +591,7 @@ void CDecor::MoveObjectStepLine(int i)
 		}
 	}
 	POINT posCurrent;
-	if (m_blupiFocus && !m_blupiHide && m_moveObject[i].type == TYPE_BOMBEFOLLOW2 && g_bStepEnd) // one pixel per step
+	if (m_blupiFocus && !m_blupiHide && m_moveObject[i].type == TYPE_BOMBEFOLLOW2 && g_bStepEnd && ShareIsFollower(i)) // one pixel per step
 	{
 		posCurrent = m_moveObject[i].posCurrent;
 		if (posCurrent.x < m_blupiPos.x)
@@ -1140,7 +1144,11 @@ void CDecor::MoveObjectStepIcon(int i)
 			m_moveObject[i].channel = CHOBJECT;
 			pos.x = m_moveObject[i].posStart.x / DIMOBJX;
 			pos.y = m_moveObject[i].posStart.y / DIMOBJY;
-			m_decor[pos.x][pos.y].icon = m_moveObject[i].icon;
+			// Not in the original: a damaged level can have one outside.
+			if (m_moveObject[i].posStart.x >= 0 && pos.x < MAXCELX && m_moveObject[i].posStart.y >= 0 && pos.y < MAXCELY)
+			{
+				m_decor[pos.x][pos.y].icon = m_moveObject[i].icon;
+			}
 		}
 	}
 	if (m_moveObject[i].type == TYPE_POLLUTION)
@@ -1654,8 +1662,11 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 	if (dx == 0 && dy == 0)
 	{
 		PlaySound(SOUND_BOUM, posStart);
-		m_decorAction = 1;
-		m_decorPhase = 0;
+		if (ShareIsNear(posStart)) // not in the original
+		{
+			m_decorAction = 1;
+			m_decorPhase = 0;
+		}
 	}
 	RECT src;
 	src.left = posStart.x;
@@ -1710,7 +1721,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			m_moveObject[i].type == TYPE_INVERT ||
 			m_moveObject[i].type == TYPE_GUEPE ||
 			m_moveObject[i].type == TYPE_OVER ||
-			m_moveObject[i].type == TYPE_BRIDGE ||
+			(m_moveObject[i].type == TYPE_BRIDGE && !ShareIsOn()) || // with others, it would not have fallen equally far for all
 			m_moveObject[i].type == TYPE_CREATURE ||
 			m_moveObject[i].type == TYPE_BOMBEPERSO1 ||
 			m_moveObject[i].type == TYPE_BOMBEPERSO2 ||
@@ -1880,6 +1891,8 @@ BOOL CDecor::TestPushCaisse(int i, POINT pos, BOOL bPop)
 			return FALSE;
 		}
 	}
+	if (!ShareCanPush()) return FALSE; // not in the original
+	SharePush(move.x);
 	for (j = 0; j < m_nbLinkCaisse; j++)
 	{
 		i = m_linkCaisse[j];
@@ -2000,6 +2013,7 @@ int CDecor::CaisseInFront()
 	for (int i = 0; i < m_nbRankCaisse; i++)
 	{
 		int num = m_rankCaisse[i];
+		if (ShareIsGhost(num)) continue; // not in the original
 		if (tinyPoint.x > m_moveObject[num].posCurrent.x &&
 			tinyPoint.x < m_moveObject[num].posCurrent.x + DIMOBJX &&
 			tinyPoint.y > m_moveObject[num].posCurrent.y &&
@@ -2159,7 +2173,7 @@ void CDecor::MoveObjectFollow(POINT pos)
 			src2.top = m_moveObject[i].posCurrent.y - 100;
 			src2.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY + 100;
 			RECT tinyRect = { 0, 0, 0, 0 };
-			if (IntersectRect(&tinyRect, &src2, &src))
+			if (IntersectRect(&tinyRect, &src2, &src) && ShareWake(i))
 			{
 				m_moveObject[i].type = TYPE_BOMBEFOLLOW2;
 				PlaySound(SOUND_FOLLOW, m_moveObject[i].posCurrent);
@@ -2192,6 +2206,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			((m_blupiAction != ACTION_PUSH && m_blupiAction != ACTION_POP) ||
 			m_moveObject[i].type != TYPE_CAISSE)) // original: 0x41934c..0x419360 (type 12, inside the && chain)
 		{
+			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i))) continue; // not in the original
 			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
 			if ((m_moveObject[i].type == TYPE_HELICO ||
 				m_moveObject[i].type == TYPE_OVER ||
@@ -2412,6 +2427,7 @@ int CDecor::MoveObjectFree()
 	{
 		if (m_moveObject[i].type == 0)
 		{
+			ShareFree(i); // not in the original
 			ZeroMemory(&m_moveObject[i], sizeof(MoveObject));
 			return i;
 		}
@@ -2490,6 +2506,7 @@ void CDecor::MoveObjectPriority(int rank)
 			MoveObjectCopy(&tempMob, &m_moveObject[rank]);
 			MoveObjectCopy(&m_moveObject[rank], &m_moveObject[i]);
 			MoveObjectCopy(&m_moveObject[i], &tempMob);
+			ShareSwap(rank, i); // not in the original
 			if (m_moveObject[rank].type == TYPE_CAISSE || m_moveObject[i].type == TYPE_CAISSE)
 			{
 				UpdateCaisse();

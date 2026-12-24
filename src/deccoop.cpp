@@ -102,12 +102,14 @@ void CDecor::CoopStep()
 	if (m_blupiFront) sample.flags |= COOPFLAG_FRONT;
 	sample.flags |= COOPFLAG_SAFE;
 
-	if (m_blupiTransport >= 0 && m_blupiTransport < MAXMOVEOBJECT && m_moveObject[m_blupiTransport].type != 0)
+	sample.crate = ShareGetCrate(&sample.crateX);
+
+	if (ShareGetId(m_blupiTransport) != -1)
 	{
 		pos = m_moveObject[m_blupiTransport].posCurrent;
 		if (abs(m_blupiPos.x - pos.x) < 1000 && abs(m_blupiPos.y - pos.y) < 1000)
 		{
-			sample.lift = (short)m_blupiTransport;
+			sample.lift = (short)ShareGetId(m_blupiTransport);
 			sample.liftX = (short)(m_blupiPos.x - pos.x);
 			sample.liftY = (short)(m_blupiPos.y - pos.y);
 		}
@@ -121,15 +123,15 @@ void CDecor::CoopStep()
 POINT CDecor::CoopGetPos(const CoopSample* pSample)
 {
 	POINT	pos = { pSample->x, pSample->y };
-	int		type;
+	int		type, rank = ShareGetRank(pSample->lift);
 
-	if (pSample->lift >= 0 && pSample->lift < MAXMOVEOBJECT)
+	if (rank != -1)
 	{
-		type = m_moveObject[pSample->lift].type;
+		type = m_moveObject[rank].type;
 		if (type == TYPE_ASCENSEUR || type == TYPE_ASCENSEURs || type == TYPE_ASCENSEURsi)
 		{
-			pos.x = m_moveObject[pSample->lift].posCurrent.x + pSample->liftX;
-			pos.y = m_moveObject[pSample->lift].posCurrent.y + pSample->liftY;
+			pos.x = m_moveObject[rank].posCurrent.x + pSample->liftX;
+			pos.y = m_moveObject[rank].posCurrent.y + pSample->liftY;
 		}
 	}
 	return pos;
@@ -368,6 +370,7 @@ void CDecor::CoopWarp()
 		if (m_mission == 10 && !m_bPrivate && ((m_nbTresor == 0 && pos.x > 212) || (m_nbTresor == 1 && pos.x > 788))) continue; // see DrawInfo
 		last = player;
 
+		g_bShareMine = TRUE;
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
 		m_blupiPos = m_blupiValidPos = pos;
@@ -382,6 +385,7 @@ void CDecor::CoopWarp()
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
 		PlaySound(SOUND_RESSORT, m_blupiPos);
+		g_bShareMine = FALSE;
 		return;
 	}
 	CoopTell(TX_COOPNOPLACE);

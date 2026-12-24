@@ -163,8 +163,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 ### Playing the levels together
 
 The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
-network. This is the first of several steps. For now, the players see each other in the same level, but each computer
-still has its own crates, chests, enemies and lifts.
+network. It is not finished: the players choose one level at a time, there is no shared campaign yet.
 
 - Press the multiplayer button on the player screen and choose "Play the levels together". One player makes a game (the
   host). It appears in the list of the others if they are in the same network, or they type the host's address.
@@ -174,6 +173,12 @@ still has its own crates, chests, enemies and lifts.
 - The level goes on until one player reaches the goal, then everybody is back in the lobby. Lives are not counted:
   Blupi comes back at the last safe place. Nobody's saved games, doors or lives are changed.
 - Names are above the other Blupis. Those who are out of sight have an arrow at the edge of the screen, in their color.
+- Everything in the level is shared: chests, keys, doors, crates, switches, enemies, bombs, dynamite, fans, falling
+  bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing
+  at the same moment, it counts once. If two push the same crate, the host's computer decides who has it.
+- Vehicles, shields, ammunition and the things that Blupi carries belong to the player who has taken them. A vehicle or
+  a shield in the level is there for each player once.
+- The shots of a teammate do nothing to you. Dynamite does.
 - Only the host can change the speed (F5 to F8) or pause the game, for everybody. The host's menus pause it too, those
   of the others don't.
 - The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
@@ -184,7 +189,7 @@ still has its own crates, chests, enemies and lifts.
   your own network, this port has to lead to the host's computer, which is a setting of the router. They then type the
   address that the host has on the internet. Everybody needs the same version of the game.
 
-How it works is described in [`src/coop.h`](src/coop.h) and [`src/link.h`](src/link.h). The battles of the original
+How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h). The battles of the original
 are the second choice on the same screen. They use the same new connection now, because DirectPlay is no longer a part
 of Windows.
 

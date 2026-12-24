@@ -335,6 +335,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_time = 0;
 	PictureReset();
 	m_bPause = FALSE;
+	ShareInit(); // not in the original
 }
 
 void CDecor::BuildPrepare()
@@ -368,10 +369,16 @@ static BOOL g_bQuiet = FALSE;	// not in the original: a step without sounds (see
 
 void CDecor::MoveStep()
 {
+	ShareStepBegin(); // not in the original, like all the others of share.h
 	MoveObjectStep();
+	ShareScan();
 
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
+		g_bShareMine = TRUE;
 		BlupiStep();
+		ShareScan();
+		g_bShareMine = FALSE;
+		if (g_bStepEnd) ShareStepEnd();
 		NetAdjustToLift();
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original
@@ -822,7 +829,7 @@ void CDecor::Build(RECT rect)
 			// get the winphone opacity stuff out of here
 			int channel = m_moveObject[i].channel;
 			// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
-			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4) channel = GetChannelColor(channel);
+			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
 			m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
 			// original: 0x404876, nothing more is drawn here for TYPE_DRINK
 			// original: 0x404885, the marker is also drawn outside the play phase
@@ -1402,6 +1409,7 @@ void CDecor::SetDemoPlay(BOOL param)
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
 	if (!bLocal) NetPlaySound(sound, pos);
+	if (!bLocal) ShareSound(sound, pos); // not in the original
 
 	if (!g_bQuiet) m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
 
@@ -1969,6 +1977,8 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 	int num2 = abs(end.y - start.y);
 	m_voyagePhase = 0;
 	m_voyageTotal = (num + num2) / 10;
+	// Not in the original: right after Blupi has gone to another player, the picture is still on its way to him.
+	if (CoopIsPlaying()) m_voyageTotal = min(m_voyageTotal, (LXIMAGE + LYIMAGE) / 10);
 	if (m_voyageIcon == 48 && m_voyageChannel == GetBlupiChannelStandard())
 	{
 		m_voyageTotal = 60;
@@ -2514,8 +2524,12 @@ void CDecor::OpenDoorsTresor()
 void CDecor::OpenDoor(POINT cel)
 {
 	int icon = m_decor[cel.x][cel.y].icon;
+	BOOL bMine = g_bShareMine;
+	ShareOpen(cel.x, cel.y, icon); // not in the original
+	g_bShareMine = FALSE;
 	m_decor[cel.x][cel.y].icon = -1;
 	int num = MoveObjectFree();
+	g_bShareMine = bMine;
 	if (num == -1) return; // not in the original: too many objects, the door opens without its picture
 	m_moveObject[num].type = TYPE_DOOR;
 	m_moveObject[num].stepAdvance = 50;
@@ -2532,7 +2546,9 @@ void CDecor::OpenDoor(POINT cel)
 	m_moveObject[num].phase = 0;
 	m_moveObject[num].channel = CHOBJECT;
 	m_moveObject[num].icon = icon;
+	g_bShareMine = FALSE;
 	PlaySound(SOUND_DOOR, m_moveObject[num].posStart, FALSE);
+	g_bShareMine = bMine;
 }
 
 void CDecor::OpenDoorsWin()

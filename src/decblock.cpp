@@ -162,6 +162,9 @@ void CDecor::ActiveSwitch(BOOL bState, POINT cel)
 	POINT pos;
 	pos.x = cel.x * DIMOBJX;
 	pos.y = cel.y * DIMOBJY;
+	BOOL bMine = g_bShareMine;
+	ShareSwitch(cel.x, cel.y, bState); // not in the original
+	g_bShareMine = FALSE;
 	ModifDecor(pos, bState ? 384 : 385);
 	PlaySound(bState ? 77 : 76, pos);
 	cel.x -= 20;
@@ -175,6 +178,7 @@ void CDecor::ActiveSwitch(BOOL bState, POINT cel)
 		}
 		cel.x++;
 	}
+	g_bShareMine = bMine;
 }
 
 int CDecor::GetTypeBarre(POINT pos)
@@ -542,6 +546,7 @@ void CDecor::ModifDecor(POINT pos, int icon, BOOL bMulti)
 {
 	NetMessage message;
 	m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon = icon;
+	ShareBlock(pos.x / DIMOBJX, pos.y / DIMOBJY, icon); // not in the original
 	if (bMulti)
 	{
 		message.type = PK_MODIFDECOR;

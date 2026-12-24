@@ -4742,6 +4742,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 	for (int k = 0; k < m_nbRankCaisse; k++)
 	{
 		int num8 = m_rankCaisse[k];
+		if (ShareIsGhost(num8)) continue; // not in the original
 		src.left = m_moveObject[num8].posCurrent.x;
 		src.right = m_moveObject[num8].posCurrent.x + 64;
 		src.top = m_moveObject[num8].posCurrent.y;

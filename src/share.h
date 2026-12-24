@@ -1,0 +1,69 @@
+// Share.h
+//
+
+#ifndef SHARE_H
+#define SHARE_H
+
+#include "coop.h"
+
+// Not in the original: what several players do to the same level (see coop.h).
+//
+// Every computer plays the whole level. The lifts, the enemies and their shots only depend on the clock of the
+// level, which is the same for all: nothing has to be sent about them. Only what a player does is told to
+// the others, as actions with the number of the step. They wait until the Blupi of this player has come to this
+// step on the screen of the others, so a chest disappears when he touches it.
+//
+// - Chests, keys, crates, enemies and doors are for all. When they are gone, they are gone for everybody. It
+//   doesn't matter if this is told twice, or if two players take the same chest at the same time.
+// - Vehicles, shields and the like are not shared: each player has his own ones.
+// - A crate belongs to the player who pushes it. He tells how far it is together with his own place, so
+//   both move together for the others. If two begin at the same time, the host decides who has it, and
+//   where it is in the end (g_truth).
+// - A homing bomb belongs to the player who has woken it up, and follows him.
+//
+// The number of an object is not its place in m_moveObject, which can be different on each computer.
+
+enum // CoopAction::kind
+{
+	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance: a new object
+	SHARE_REMOVE,		// id
+	SHARE_BLOCK,		// x, y (cell), type = icon
+	SHARE_SWITCH,		// x, y (cell), value = on or off
+	SHARE_OPEN,			// x, y (cell): a door
+	SHARE_KEY,			// value = color, x = how many: keys from a cheat
+	SHARE_SOUND,		// type = sound, x, y
+	SHARE_GRAB,			// id, x, value = serial: takes a crate. All that move together come one after the other
+	SHARE_PLACE,		// id, x, value = serial: leaves it there. x = -1: where it was before
+	SHARE_WAKE,			// id: a homing bomb
+	SHARE_GO,			// id, x, y: where it is
+	SHARE_SLEEP,		// id: the player has left the game (only from the host)
+	SHARE_MAX
+};
+
+extern BOOL	g_bShareMine;	// is it this player who changes the level at the moment?
+
+extern BOOL	ShareIsOn();
+extern int	ShareGetId(int rank);				// number of an object of the level, or -1
+extern int	ShareGetRank(int id);				// its place in m_moveObject, or -1
+extern void	ShareFree(int rank);				// this place of m_moveObject gets a new object
+extern void	ShareSwap(int rank1, int rank2);
+extern BOOL	ShareIsForeign(int rank);			// has another player made this object?
+extern int	ShareGetColor(int rank);			// the color of this player
+extern BOOL	ShareHit(int rank);					// a shot has hit something: is it one of this player?
+extern BOOL	ShareIsGhost(int rank);				// a crate that somebody has moved into Blupi
+extern BOOL	ShareWake(int rank);
+extern BOOL	ShareIsFollower(int rank);			// does this homing bomb follow this player?
+extern void	ShareBlock(int x, int y, int icon);
+extern void	ShareSwitch(int x, int y, BOOL bState);
+extern void	ShareOpen(int x, int y, int icon);
+extern void	ShareSound(int sound, POINT pos);
+extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
+
+// For the messages (coop.cpp).
+extern BOOL	ShareCheck(CoopAction* pAction);
+extern int	ShareAccept(int player, CoopAction* pList, int nb);	// host: returns how many are left
+extern void	ShareArrive(const CoopAction* pList, int nb);
+extern int	ShareLeft(int player, CoopAction* pList, int max);	// host: he leaves the game
+extern void	ShareReset();						// another level comes
+
+#endif

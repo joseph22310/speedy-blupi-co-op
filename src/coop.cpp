@@ -9,6 +9,7 @@
 #include "game.h"
 #include "misc.h"
 #include "network.h"
+#include "share.h"
 #include "step.h"
 
 #define MAXSAMPLE		32		// places of a player that are kept
@@ -18,6 +19,9 @@
 #define DELAYHELLO		10000	// time to say hello
 #define MAXEVENT		32
 #define MAXSPEED		32
+#define MAXACTION		1000	// actions in a message
+#define MAXWAIT			100000	// actions that wait for their time
+#define MAXFUTURE		1000	// steps that an action can wait at most
 
 // The messages.
 
@@ -28,11 +32,13 @@ enum
 	COOPMSG_CHAT,			// to the host, who sends it to everybody
 	COOPMSG_READY,			// player: has loaded the level
 	COOPMSG_FINISH,			// player: has reached the goal
+	COOPMSG_ACTION,			// player: what he has done in the level
 	COOPMSG_LOBBY = 20,		// host: all about the lobby
 	COOPMSG_LEVEL,			// host: a level, everybody must load it
 	COOPMSG_GO,				// host: everybody has it, it begins
 	COOPMSG_CLOCK,			// host: another speed, pause or end of a pause
 	COOPMSG_END,			// host: the level is over
+	COOPMSG_ACTIONS,		// host: what the others have done in the level
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -124,6 +130,14 @@ typedef struct
 {
 	BYTE	type;
 	BYTE	level;
+	WORD	nb;					// then the actions
+}
+MsgAction;
+
+typedef struct
+{
+	BYTE	type;
+	BYTE	level;
 	BYTE	nb;					// then the places, the oldest first
 }
 MsgMove;
@@ -191,6 +205,14 @@ static double		g_timeDelay;
 
 static CoopEvent	g_event[MAXEVENT];
 static int			g_nbEvent = 0;
+
+static CoopAction	g_out[MAXCOOP][MAXACTION];	// what has to be sent. A player only sends to the host
+static int			g_nbOut[MAXCOOP];
+static CoopAction*	g_pWait = NULL;		// what has arrived, until it is shown
+static int			g_nbWait = 0;
+static int			g_maxWait = 0;
+static int			g_waitFrom = 0;			// how far CoopGetAction has looked at them
+static int			g_waitKept = 0;			// how many of those have to wait longer
 
 
 static double GetTime()
@@ -377,6 +399,15 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame)
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
+static void FreeActions()
+{
+	if ( g_pWait != NULL )  free(g_pWait);
+	g_pWait = NULL;
+	g_nbWait = g_maxWait = 0;
+	g_waitFrom = g_waitKept = 0;
+	ZeroMemory(g_nbOut, sizeof(g_nbOut));
+}
+
 static void FreeLevel()
 {
 	if ( g_pLevelData != NULL )  free(g_pLevelData);
@@ -392,6 +423,7 @@ void CoopClose()
 	g_pLink->Close();
 	g_nbEvent = 0;
 	FreeLevel();
+	FreeActions();
 }
 
 int CoopGetState()
@@ -717,12 +749,12 @@ BOOL CoopIsSampleTime()
 
 static BOOL CheckSample(CoopSample* pSample)
 {
-	if ( pSample->time < 0 )  return FALSE;
+	if ( pSample->time < 0 || pSample->time > max(GetClock(), 0)+MAXFUTURE )  return FALSE;
 	if ( pSample->x < -2000 || pSample->x > 8400 )  return FALSE;
 	if ( pSample->y < -2000 || pSample->y > 8400 )  return FALSE;
 	if ( pSample->icon < -1 )  return FALSE;
 	if ( pSample->channel > CHMAX )  return FALSE;
-	if ( pSample->lift < -1 || pSample->lift >= MAXMOVEOBJECT )  return FALSE;
+	if ( pSample->lift < -1 || pSample->lift > MAXMOVEOBJECT )  return FALSE;
 	if ( pSample->validX < 0 || pSample->validX > MAXCELX*DIMOBJX-DIMBLUPIX ||
 		 pSample->validY < 0 || pSample->validY > MAXCELY*DIMOBJY-DIMBLUPIY )
 	{
@@ -782,9 +814,7 @@ static void UpdateDelay()
 	}
 }
 
-// Returns between which two places a player has to be drawn, and how far on the way (0..1).
-
-BOOL CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart)
+static BOOL FindPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart)
 {
 	Player*		pPlayer;
 	double		time;
@@ -820,11 +850,51 @@ BOOL CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart)
 				pTo->y += (short)(dy*g_speed/gap);
 				pTo->liftX += pFrom->liftX-pPlayer->sample[i-1].liftX;
 				pTo->liftY += pFrom->liftY-pPlayer->sample[i-1].liftY;
+				if ( pTo->crate == pPlayer->sample[i-1].crate )
+				{
+					pTo->crateX += (short)((pFrom->crateX-pPlayer->sample[i-1].crateX)*g_speed/gap);
+				}
 				*pPart = min((time-pFrom->time)/g_speed, 1);
 			}
 		}
 	}
-	return pFrom->icon != -1;
+	return TRUE;
+}
+
+// Returns between which two places a player has to be drawn, and how far on the way (0..1).
+
+BOOL CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart)
+{
+	return FindPlace(player, pFrom, pTo, pPart) && pFrom->icon != -1;
+}
+
+// How far has he pushed the crates that he has taken with this number? bLast: up to now, not up to the
+// moment that is shown. Returns FALSE if it is not known.
+
+BOOL CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast)
+{
+	CoopSample	from, to;
+	double		part;
+	int			i, start, end;
+
+	if ( player < 0 || player >= MAXCOOP )  return FALSE;
+	if ( bLast )
+	{
+		for ( i=g_player[player].nbSample-1 ; i>=0 ; i-- )
+		{
+			if ( g_player[player].sample[i].crate != serial )  continue;
+			*pOffset = g_player[player].sample[i].crateX;
+			return TRUE;
+		}
+		return FALSE;
+	}
+
+	if ( !FindPlace(player, &from, &to, &part) )  return FALSE;
+	if ( from.crate != serial && to.crate != serial )  return FALSE;
+	start = (from.crate == serial) ? from.crateX : 0;
+	end   = (to.crate == serial) ? to.crateX : start;
+	*pOffset = start + (int)floor((end-start)*part + 0.5);
+	return TRUE;
 }
 
 static int AddSamples(BYTE* pBuffer, Player* pPlayer)
@@ -890,6 +960,136 @@ static void SendMoves()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// What the players do in the level, see share.h
+//
+// The host tells everybody what the others have done, in the order in which it has arrived.
+
+int CoopGetStep()
+{
+	return g_step;
+}
+
+static void SendActions(int peer)
+{
+	static BYTE	buffer[sizeof(MsgAction)+sizeof(g_out[0])];
+	MsgAction	msg;
+	int			size = g_nbOut[peer]*sizeof(CoopAction);
+
+	if ( g_nbOut[peer] == 0 )  return;
+	msg.type  = g_bHost ? COOPMSG_ACTIONS : COOPMSG_ACTION;
+	msg.level = g_level;
+	msg.nb    = g_nbOut[peer];
+	memcpy(buffer, &msg, sizeof(msg));
+	memcpy(buffer+sizeof(msg), g_out[peer], size);
+	g_nbOut[peer] = 0;
+	g_pLink->Send(peer, buffer, sizeof(msg)+size, TRUE);
+}
+
+static void AddOut(int peer, const CoopAction* pAction)
+{
+	if ( g_nbOut[peer] == MAXACTION )  SendActions(peer);
+	g_out[peer][g_nbOut[peer]++] = *pAction;
+}
+
+static void AddWait(const CoopAction* pAction)
+{
+	CoopAction*	pWait;
+
+	if ( g_nbWait == g_maxWait )
+	{
+		if ( g_maxWait >= MAXWAIT )  return;
+		pWait = (CoopAction*)realloc(g_pWait, (g_maxWait+500)*sizeof(CoopAction));
+		if ( pWait == NULL )  return;
+		g_pWait = pWait;
+		g_maxWait += 500;
+	}
+	g_pWait[g_nbWait++] = *pAction;
+}
+
+// Where a crate is in the end is also told to the one who has pushed it.
+
+static void SendToAll(const CoopAction* pAction)
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( !g_player[i].bPresent )  continue;
+		if ( i != pAction->player || pAction->kind == SHARE_PLACE )  AddOut(i, pAction);
+	}
+}
+
+void CoopAct(const CoopAction* pAction)
+{
+	CoopAction	action = *pAction;
+
+	if ( g_state != COOP_PLAY )  return;
+	action.player = g_self;
+	if ( !ShareCheck(&action) )  return;
+	if ( !g_bHost )  AddOut(0, &action);
+	else if ( ShareAccept(0, &action, 1) == 1 )  SendToAll(&action);
+}
+
+void CoopAnswer(int player, const CoopAction* pAction)
+{
+	if ( g_bHost && player > 0 && player < MAXCOOP )  AddOut(player, pAction);
+}
+
+// Is called until there are no more: only then, those that have to wait longer are together again.
+
+BOOL CoopGetAction(CoopAction* pAction)
+{
+	double	clock = GetOwnClock();
+	int		i;
+
+	while ( g_waitFrom < g_nbWait )
+	{
+		i = g_waitFrom ++;
+		// He is shown as he was a moment ago: what he does must not come before him.
+		if ( g_pWait[i].player != g_self && clock-g_player[g_pWait[i].player].delay < g_pWait[i].step )
+		{
+			g_pWait[g_waitKept++] = g_pWait[i];
+			continue;
+		}
+		*pAction = g_pWait[i];
+		return TRUE;
+	}
+	g_nbWait = g_waitKept;
+	g_waitFrom = g_waitKept = 0;
+	return FALSE;
+}
+
+static void ReceiveActions(int peer, const BYTE* pData, int size)
+{
+	static CoopAction	list[MAXACTION];
+	CoopAction			action;
+	MsgAction			msg;
+	int					i, nb = 0;
+
+	if ( size < sizeof(msg) )  return;
+	memcpy(&msg, pData, sizeof(msg));
+	if ( msg.level != g_level || !CoopIsPlaying() || (g_bHost && g_state != COOP_PLAY) )  return;
+	if ( msg.nb > MAXACTION || size != sizeof(msg)+msg.nb*sizeof(CoopAction) )  return;
+
+	for ( i=0 ; i<msg.nb ; i++ )
+	{
+		memcpy(&action, pData+sizeof(msg)+i*sizeof(CoopAction), sizeof(CoopAction));
+		if ( g_bHost )  action.player = peer;
+		if ( action.player >= MAXCOOP || !ShareCheck(&action) )  continue;
+		action.step = min(action.step, (int)max(GetClock(), 0)+MAXFUTURE);
+		list[nb++] = action;
+	}
+	if ( g_bHost )  nb = ShareAccept(peer, list, nb);
+	else            ShareArrive(list, nb);
+
+	for ( i=0 ; i<nb ; i++ )
+	{
+		if ( g_bHost )  SendToAll(&list[i]);
+		AddWait(&list[i]);
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // The level
 
 // The level begins again at 0 for everybody.
@@ -904,6 +1104,8 @@ static void InitLevel()
 	g_bClock  = FALSE;
 	g_bPause  = FALSE;
 	g_bFinish = FALSE;
+	FreeActions();
+	ShareReset();
 	g_timeSend = g_timeDelay = g_timeLevel = GetTime();
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
@@ -1207,6 +1409,11 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		chat.text[COOP_TEXT] = 0;
 		SendChat(peer, chat.text);
 	}
+	if ( pData[0] == COOPMSG_ACTION )
+	{
+		ReceiveActions(peer, pData, size);
+		return;
+	}
 
 	if ( size != sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
@@ -1264,6 +1471,10 @@ static void ReceivePlayer(const BYTE* pData, int size)
 			if ( clock.level == g_level && g_state == COOP_PLAY )  ReceiveClock(&clock.clock);
 			break;
 
+		case COOPMSG_ACTIONS:
+			ReceiveActions(0, pData, size);
+			break;
+
 		case COOPMSG_END:
 			if ( size != sizeof(end) )  break;
 			memcpy(&end, pData, sizeof(end));
@@ -1310,8 +1521,9 @@ static void ReceiveFast(int peer, const BYTE* pData, int size)
 
 static void PeerLeave(int peer)
 {
-	char	name[COOP_NAME+1];
-	int		end;
+	CoopAction	list[MAXMOVEOBJECT];
+	char		name[COOP_NAME+1];
+	int			end, i, nb;
 
 	if ( !g_bHost )
 	{
@@ -1324,7 +1536,14 @@ static void PeerLeave(int peer)
 	g_timeHello[peer] = 0;
 	if ( !g_player[peer].bPresent )  return;
 	strcpy(name, g_player[peer].name);
+	nb = ShareLeft(peer, list, MAXMOVEOBJECT);
 	ClearPlayer(peer);
+	g_nbOut[peer] = 0;
+	for ( i=0 ; i<nb ; i++ )
+	{
+		SendToAll(&list[i]);
+		AddWait(&list[i]);
+	}
 	PushEvent(COOPEVENT_LEAVE, peer, 0, name);
 	SendLobby();
 }
@@ -1373,6 +1592,7 @@ void CoopUpdate()
 	UpdateDelay();
 	if ( g_state == COOP_PLAY )
 	{
+		for ( i=0 ; i<MAXCOOP ; i++ )  SendActions(i);
 		if ( g_bHost )  SendMoves();
 		else            SendMove();
 	}

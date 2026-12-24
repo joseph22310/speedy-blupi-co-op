@@ -207,6 +207,7 @@
     <ClCompile Include="src\colors.cpp" />
     <ClCompile Include="src\coop.cpp" />
     <ClCompile Include="src\deccoop.cpp" />
+    <ClCompile Include="src\decshare.cpp" />
     <ClCompile Include="src\evcoop.cpp" />
     <ClCompile Include="src\decblock.cpp" />
     <ClCompile Include="src\decblupi.cpp" />
@@ -259,6 +260,7 @@
     <ClInclude Include="src\step.h" />
     <ClInclude Include="src\colors.h" />
     <ClInclude Include="src\coop.h" />
+    <ClInclude Include="src\share.h" />
     <ClInclude Include="src\link.h" />
     <ClInclude Include="src\view.h" />
     <ClInclude Include="src\settings.h" />

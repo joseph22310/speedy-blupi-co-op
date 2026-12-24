@@ -18,7 +18,7 @@
 // host also decides about the speed and the pause.
 //
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
-// and what is in the level is in deccoop.cpp.
+// what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
 
 #define MAXCOOP			LINK_MAXPEER	// players in a game. The host is number 0
 #define COOP_NAME		20				// longest name
@@ -76,11 +76,26 @@ typedef struct				// a Blupi at the end of a step, as it is sent
 	BYTE	channel;
 	BYTE	sec;			// SEC_SHIELD...
 	BYTE	flags;
-	short	lift;			// the object that carries him, or -1
+	short	lift;			// the object that carries him (ShareGetId), or -1
 	short	liftX, liftY;	// his place on it
 	short	validX, validY;	// the last place where he was safe
+	BYTE	crate;			// the crates that he pushes (SHARE_GRAB), or 0
+	short	crateX;			// how far they are from where he has taken them
 }
 CoopSample;
+
+typedef struct				// what a player has done in the level, see share.h
+{
+	int		step;			// when
+	BYTE	player;
+	BYTE	kind;
+	short	id;
+	short	type;
+	short	x, y;
+	short	endX, endY;
+	short	value;
+}
+CoopAction;
 
 #pragma pack(pop)
 
@@ -135,5 +150,11 @@ extern int		CoopStepTime(int time, BOOL bWhole);
 extern void		CoopStepDone(const CoopSample* pSample);
 extern BOOL		CoopIsSampleTime();
 extern BOOL		CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart);
+
+extern int		CoopGetStep();			// steps that the level of this computer has made
+extern void		CoopAct(const CoopAction* pAction);		// this player has done something, all the others must know it
+extern void		CoopAnswer(int player, const CoopAction* pAction);	// host: only for this player
+extern BOOL		CoopGetAction(CoopAction* pAction);		// what the others have done until now
+extern BOOL		CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast = FALSE);
 
 #endif

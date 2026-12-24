@@ -8,6 +8,7 @@
 #include "sound.h"
 #include "pixmap.h"
 #include "network.h"
+#include "share.h"
 #include "step.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -473,6 +474,26 @@ public:
 	void	CoopTell(int text, const char* pName = "");
 	void	CoopWarp();
 	void	CoopFall();
+
+	// DecShare.cpp (not in the original)
+	void	ShareInit();
+	void	ShareStepBegin();
+	void	ShareStepEnd();
+	void	ShareScan();
+	void	ShareApply(const CoopAction* pAction);
+	void	ShareShow();
+	int		ShareFindPlace(BOOL bNeeded);
+	void	SharePlace(int rank, POINT pos);
+	void	ShareCheat();
+	int		ShareGetNb(int type);
+	void	ShareCount();
+	BOOL	ShareIsNear(POINT pos);
+	void	SharePlay(int sound, POINT pos);
+	BOOL	ShareCanPush();
+	void	SharePush(int move);
+	void	ShareRelease(BOOL bBack);
+	void	ShareSetCrate(int id, int x);
+	BOOL	ShareIntersect(int rank);
 
 	// DecNet.cpp
 	void	NetStopCloud(int rank);
