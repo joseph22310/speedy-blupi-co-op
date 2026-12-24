@@ -195,8 +195,12 @@ has not been played over the internet yet.
 - Everything in the level is shared: chests, keys, doors, crates, switches, enemies, bombs, dynamite, fans, falling
   bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing
   at the same moment, it counts once. If two push the same crate, the host's computer decides who has it.
-- Vehicles, shields, ammunition and the things that Blupi carries belong to the player who has taken them. A vehicle or
-  a shield in the level is there for each player once.
+- Shields, ammunition and the things that Blupi carries belong to the player who has taken them. A shield in the level is
+  there for each player once.
+- The vehicles of the level (jeeps, tanks, helicopters, hovercrafts and skateboards) stay at their places, so that every
+  player can take one, as often as needed. A vehicle that somebody leaves within five blocks of such a place goes away.
+  Further off, it stays there, and the next player who takes it has it. There are never more than about 20 of these: the
+  one that is furthest away goes first.
 - The shots of a teammate do nothing to you. Dynamite does.
 - Only the host can change the speed (F5 to F8) or pause the game, for everybody. The host's menus pause it too, those
   of the others don't.

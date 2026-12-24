@@ -1734,7 +1734,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			src2.top = m_moveObject[i].posCurrent.y;
 			src2.bottom = m_moveObject[i].posCurrent.y + 60; // original: 0x41861d (+0x3c)
 			RECT tinyRect = { 0, 0, 0, 0 };
-			if (IntersectRect(&tinyRect, &src2, &src))
+			if (IntersectRect(&tinyRect, &src2, &src) && !ShareIsEndless(i))
 			{
 				if (m_moveObject[i].type == TYPE_CAISSE)
 				{
@@ -2207,6 +2207,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			m_moveObject[i].type != TYPE_CAISSE)) // original: 0x41934c..0x419360 (type 12, inside the && chain)
 		{
 			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i))) continue; // not in the original
+			if (ShareIsEndless(i) && (IsBlupiVehicle() || ShareIsJustOut(i))) continue; // it is still there after he has taken it
 			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
 			if ((m_moveObject[i].type == TYPE_HELICO ||
 				m_moveObject[i].type == TYPE_OVER ||

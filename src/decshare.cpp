@@ -26,6 +26,8 @@
 #define NBEARLY			32
 #define MAXEARLY		200					// steps
 #define MAXADVANCE		5000				// steps of the longest way of an object
+#define VEHICLENEAR		(5 * DIMOBJX)		// from the place of a vehicle: one that is left here is not needed
+#define MAXVEHICLE		20					// vehicles that the players have left somewhere
 #define KEEPFREE		10					// places in m_moveObject that the effects of the others leave free
 
 typedef struct
@@ -61,6 +63,7 @@ static int		g_serial;
 static BOOL		g_bCancel;						// somebody else was faster
 static BOOL		g_bGhost[NBLEVEL];
 static POINT	g_target[NBLEVEL];				// where a homing bomb of another player goes
+static int		g_justOut;						// the number of the vehicle where Blupi has got out, or -1
 static POINT	g_blupi;						// where Blupi was at the end of the last step
 
 // The first one who has reached the goal, or -1. The others look at him.
@@ -143,9 +146,14 @@ static BOOL IsPerso(int type)
 	return type >= TYPE_BOMBEPERSO1 && type <= TYPE_BOMBEPERSO4;
 }
 
+static BOOL IsVehicle(int type)
+{
+	return type == TYPE_HELICO || type == TYPE_OVER || type == TYPE_JEEP || type == TYPE_TANK || type == TYPE_SKATE;
+}
+
 static BOOL IsShared(int id, int type)
 {
-	if (id >= IDPLAYER) return IsPerso(type) || type == TYPE_BALLE;
+	if (id >= IDPLAYER) return IsPerso(type) || IsVehicle(type) || type == TYPE_BALLE;
 
 	switch (type)
 	{
@@ -171,11 +179,11 @@ static BOOL IsShared(int id, int type)
 	return FALSE;
 }
 
-// What the others see when a player makes it. Vehicles are missing: he only gets out of his own one.
+// What the others see when a player makes it.
 
 static BOOL IsSent(int type)
 {
-	if (IsPerso(type)) return TRUE;
+	if (IsPerso(type) || IsVehicle(type)) return TRUE;
 
 	switch (type)
 	{
@@ -565,6 +573,61 @@ void CDecor::ShareGoToDoor(int door, int player, POINT pos)
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Vehicles
+//
+// Those of the level stay at their places, so that each player can take one, as often as he wants. One that is left
+// somewhere else can be taken by anybody, but only once. Close to its place it is not needed, and goes away.
+
+BOOL ShareIsEndless(int rank)
+{
+	return ShareIsOn() && IsLevelId(g_id[rank]) && IsVehicle(g_type[rank]);
+}
+
+BOOL ShareIsJustOut(int rank)
+{
+	return ShareIsOn() && g_justOut != -1 && g_id[rank] == g_justOut;
+}
+
+// Blupi gets out of his vehicle.
+
+void CDecor::ShareGetOut(POINT pos, int type)
+{
+	int		i, dx, dy, dist, nb = 0, place = -1, far_ = -1, most = -1, least = VEHICLENEAR * VEHICLENEAR + 1;
+
+	if (ShareIsOn())
+	{
+		for (i = 0; i < MAXMOVEOBJECT; i++)
+		{
+			if (m_moveObject[i].type == 0 || !IsVehicle(m_moveObject[i].type)) continue;
+			dx = m_moveObject[i].posCurrent.x - pos.x;
+			dy = m_moveObject[i].posCurrent.y - pos.y;
+			dist = dx * dx + dy * dy;
+			if (!ShareIsEndless(i))
+			{
+				nb++;
+				if (dist <= most) continue;
+				most = dist;
+				far_ = i;
+			}
+			else if (m_moveObject[i].type == type && dist < least)
+			{
+				least = dist;
+				place = i;
+			}
+		}
+		if (place != -1)
+		{
+			g_justOut = g_id[place]; // ShareScan forgets it if he does not stand there
+			ObjectStart(pos, TYPE_MAGICTRACK, 20);
+			ObjectStart(pos, TYPE_MAGICTRACK, -20);
+			return;
+		}
+		if (nb >= MAXVEHICLE) m_moveObject[far_].type = 0; // the others need places too
+	}
+	ObjectStart(pos, type, 0, TRUE);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // Homing bombs
 
 BOOL ShareWake(int rank)
@@ -735,6 +798,7 @@ void CDecor::ShareInit()
 	g_nbSwitch = 0;
 	ZeroMemory(g_early, sizeof(g_early));
 	g_nextEarly = 0;
+	g_justOut = -1;
 	g_blupi = m_blupiPos;
 	m_team = 0; // there can have been a battle before
 	for (i = 0; i < MAXMOVEOBJECT; i++)
@@ -753,6 +817,8 @@ void CDecor::ShareScan()
 	int		i, type, id;
 
 	if (!ShareIsOn()) return;
+	i = (g_justOut == -1) ? -1 : Find(g_justOut);
+	if (i == -1 || abs(m_blupiPos.x - m_moveObject[i].posCurrent.x) > 30 || abs(m_blupiPos.y - m_moveObject[i].posCurrent.y) > 30) g_justOut = -1; // as m_blupiPosHelico
 	for (i = 0; i < MAXMOVEOBJECT; i++)
 	{
 		type = m_moveObject[i].type;
@@ -773,7 +839,7 @@ void CDecor::ShareScan()
 		g_type[i] = type;
 		if (!IsSent(type)) continue;
 		id = 0;
-		if (IsPerso(type) || type == TYPE_BALLE || type == TYPE_DYNAMITEf)
+		if (IsPerso(type) || IsVehicle(type) || type == TYPE_BALLE || type == TYPE_DYNAMITEf)
 		{
 			do
 			{
@@ -797,7 +863,7 @@ int CDecor::ShareFindPlace(BOOL bNeeded)
 	for (i = 0; i < MAXMOVEOBJECT; i++)
 	{
 		if (m_moveObject[i].type == 0) nb++;
-		else if (g_id[i] == ID_LOCAL && IsSent(m_moveObject[i].type) && m_moveObject[i].type != TYPE_BALLE && m_moveObject[i].type != TYPE_BRIDGE) old = i;
+		else if (g_id[i] == ID_LOCAL && IsSent(m_moveObject[i].type) && m_moveObject[i].type != TYPE_BALLE && m_moveObject[i].type != TYPE_BRIDGE && !IsVehicle(m_moveObject[i].type)) old = i;
 	}
 	if (!bNeeded && nb < KEEPFREE) return -1;
 	if (nb == 0 && old != -1) m_moveObject[old].type = 0;
@@ -1123,7 +1189,8 @@ BOOL ShareCheck(CoopAction* pAction)
 		if (pAction->value > MAXADVANCE) return FALSE;
 		if (pAction->x < -2 * DIMOBJX || pAction->x >= MAXCELX * DIMOBJX || pAction->y < -2 * DIMOBJY || pAction->y >= MAXCELY * DIMOBJY) return FALSE;
 		if (pAction->endX < -2 * DIMOBJX || pAction->endX >= MAXCELX * DIMOBJX || pAction->endY < -2 * DIMOBJY || pAction->endY >= MAXCELY * DIMOBJY) return FALSE;
-		return id == 0 || (id >= IDPLAYER && GetMaker(id) == pAction->player);
+		if (id == 0) return !IsVehicle(pAction->type);
+		return id >= IDPLAYER && GetMaker(id) == pAction->player;
 
 	case SHARE_REMOVE:
 		return IsLevelId(id) || (id >= IDPLAYER && GetMaker(id) < MAXCOOP);

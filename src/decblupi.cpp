@@ -1559,7 +1559,7 @@ void CDecor::BlupiStep()
 			{
 				tinyPoint.x = m_blupiPos.x;
 				tinyPoint.y = m_blupiPos.y - BLUPIFLOOR;
-				ObjectStart(tinyPoint, TYPE_HELICO, 0, TRUE); // original: 0x40cb3b
+				ShareGetOut(tinyPoint, TYPE_HELICO); // original: 0x40cb3b
 				m_blupiHelico = FALSE;
 				StopBlupi(TRUE);
 				m_blupiPosHelico = m_blupiPos;
@@ -1704,7 +1704,7 @@ void CDecor::BlupiStep()
 			{
 				tinyPoint.x = m_blupiPos.x;
 				tinyPoint.y = m_blupiPos.y - BLUPIFLOOR;
-				ObjectStart(tinyPoint, TYPE_OVER, 0, TRUE); // original: 0x40cf15
+				ShareGetOut(tinyPoint, TYPE_OVER); // original: 0x40cf15
 				m_blupiOver = FALSE;
 				StopBlupi(TRUE);
 				m_blupiPosHelico = m_blupiPos;
@@ -1972,7 +1972,7 @@ void CDecor::BlupiStep()
 		{
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = m_blupiPos.y - BLUPIFLOOR;
-			ObjectStart(tinyPoint, TYPE_JEEP, 0, TRUE);
+			ShareGetOut(tinyPoint, TYPE_JEEP);
 			m_blupiJeep = FALSE;
 			StopBlupi();
 			m_blupiPosHelico = m_blupiPos;
@@ -2125,7 +2125,7 @@ void CDecor::BlupiStep()
 			
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = m_blupiPos.y;
-			ObjectStart(tinyPoint, TYPE_TANK, 0, TRUE); // original: 0x40d86e
+			ShareGetOut(tinyPoint, TYPE_TANK); // original: 0x40d86e
 			m_blupiTank = FALSE;
 			StopBlupi();
 			m_blupiPosHelico = m_blupiPos;
@@ -2202,7 +2202,7 @@ void CDecor::BlupiStep()
 		if (g_bStepEnd && m_blupiPhase == 8)
 		{
 			num = MoveObjectDetect(m_blupiPos, &bNear);
-			if (num != -1)
+			if (num != -1 && (!ShareIsOn() || m_moveObject[num].type == TYPE_SKATE)) // an endless one is not found any more
 			{
 				ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			}
@@ -2218,7 +2218,7 @@ void CDecor::BlupiStep()
 		{
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = m_blupiPos.y - BLUPIFLOOR + 1;
-			ObjectStart(tinyPoint, TYPE_SKATE, 0, TRUE); // original: 0x40daac
+			ShareGetOut(tinyPoint, TYPE_SKATE); // original: 0x40daac
 		}
 		if (g_bStepEnd && m_blupiPhase == 20)
 		{
@@ -3423,7 +3423,7 @@ void CDecor::BlupiStep()
 			m_blupiFocus &&
 			m_blupiPosHelico.x == -1)
 		{
-			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
+			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
 			m_blupiAir = FALSE;
@@ -3448,7 +3448,7 @@ void CDecor::BlupiStep()
 			m_blupiFocus &&
 			m_blupiPosHelico.x == -1)
 		{
-			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
+			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
 			m_blupiAir = FALSE;
@@ -3473,7 +3473,7 @@ void CDecor::BlupiStep()
 			m_blupiFocus &&
 			m_blupiPosHelico.x == -1)
 		{
-			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
+			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
 			StopBlupi();
@@ -3499,7 +3499,7 @@ void CDecor::BlupiStep()
 			m_blupiPosHelico.x == -1)
 		{
 			
-			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
+			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
 			StopBlupi();

@@ -52,6 +52,8 @@ extern int	ShareGetRank(int id);				// its place in m_moveObject, or -1
 extern void	ShareFree(int rank);				// this place of m_moveObject gets a new object
 extern void	ShareSwap(int rank1, int rank2);
 extern BOOL	ShareIsForeign(int rank);			// has another player made this object?
+extern BOOL	ShareIsJustOut(int rank);			// Blupi has got out of one here, and has not gone away since then
+extern BOOL	ShareIsEndless(int rank);			// is this a vehicle that stays at its place for the next player?
 extern int	ShareGetColor(int rank);			// the color of this player
 extern BOOL	ShareHit(int rank);					// a shot has hit something: is it one of this player?
 extern BOOL	ShareIsGhost(int rank);				// a crate that somebody has moved into Blupi
