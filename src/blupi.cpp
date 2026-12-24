@@ -266,7 +266,8 @@ static BOOL IsLevel(UINT phase);
 
 void UpdateFrame(void)
 {
-	int phase, term, speed;
+	static int speed = 1;
+	int phase, term, from, to, part;
 
 	g_pEvent->ReadInput();
 	phase = g_pEvent->GetPhase();
@@ -283,19 +284,28 @@ void UpdateFrame(void)
 		if (g_bStepBegin) g_pDecor->PictureNext(); // not in the original
 		if (!g_pDecor->GetPause())
 		{
+			// The level makes more than one step in the time of a step if the speed is higher. This time can
+			// be in parts, so another speed only begins with the next one.
 			g_levelClock = g_stepTo % STEPONE;
-			speed = g_pEvent->GetSpeed() * g_speedRate;
-			if (speed > 1 || g_pEvent->IsMulti())
+			if (g_bStepBegin) speed = g_pEvent->GetSpeed() * g_speedRate;
+			from = g_stepFrom * speed;
+			to = g_stepTo * speed;
+			if (g_pEvent->IsMulti())
 			{
-				// not in the original: these only have whole steps
+				// not in the original: several players only have whole steps
 				if (!g_bStepBegin) return;
-				StepSet(0, STEPONE);
+				to = STEPONE * speed;
 			}
-			for (int i = 0; i < speed; i++)
+			while (from < to)
 			{
+				part = min(to - from, STEPONE - from % STEPONE);
+				StepSet(from % STEPONE, from % STEPONE + part);
+				from += part;
+
 				if (g_pEvent->IsDemo()) g_pDecor->MoveStepDemo();
 				else g_pDecor->MoveStep();
 				if (g_bStepEnd) g_pEvent->DemoStep();
+				if (g_levelClock == 0 && to % (STEPONE * speed) != 0) return; // the next demo has begun
 			}
 			if (g_pEvent->IsDemo() && !g_bStepEnd) return; // the end of a level only counts for the whole step
 		}

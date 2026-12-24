@@ -94,7 +94,8 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
   way can then be a few pixels different. For example, he no longer loses some height when he touches a wall in a jump.
 - The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
   the original, and the way in between is shown in parts.
-- Menus, levels for several players and the faster speeds of the game keep the 20 steps per second.
+- With the faster speed (F6), the steps are shorter, and are made in parts in the same way.
+- Menus and levels for several players keep the 20 steps per second.
 
 It also shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
