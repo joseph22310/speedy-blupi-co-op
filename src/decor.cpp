@@ -1225,27 +1225,38 @@ void CDecor::DrawInfo()
 	}
 }
 
-// Not in the original: returns where a shake has moved the picture. A step moves it to the next place of
-// table_decor_action (pTable, with total places); the pictures between two steps show it on its way.
+// Not in the original: the sway after the sting of a wasp follows the speed of the game, so that it does
+// not go on when the sting is over. Returns how many places of table_decor_action it goes in a step. The
+// other shakes always go to the next place, like everything in the original.
 
-static POINT GetShake(int* pTable, int phase, int total)
+static int GetShakeSpeed(int action)
 {
-	POINT	last = { 0, 0 }, pos = { 0, 0 };
+	return (action == DECOR_BALLOON) ? g_levelSpeed : 1;
+}
 
-	if (phase < total)
+// Not in the original: returns where a shake has moved the picture. A step moves it on by speed places of
+// table_decor_action (pTable, with total places), and phase is the first one of them; the pictures between
+// two steps show it on its way.
+
+static POINT GetShake(int* pTable, int phase, int total, int speed)
+{
+	POINT	place[2] = { { 0, 0 }, { 0, 0 } };
+	int		way, i, n;
+
+	// Counted from the place before the first one, where the picture has not moved yet.
+	way = speed * (g_levelClock == 0 ? STEPONE : g_levelClock); // 0: the step is finished
+	phase += way / STEPONE;
+	way %= STEPONE;
+	for (i = 0; i < 2; i++)
 	{
-		pos.x = 3 * pTable[phase * 2];
-		pos.y = 3 * pTable[phase * 2 + 1];
+		n = phase - 1 + i;
+		if (n < 0 || n >= total) continue;
+		place[i].x = 3 * pTable[n * 2];
+		place[i].y = 3 * pTable[n * 2 + 1];
 	}
-	if (g_levelClock == 0) return pos; // the step is finished
-	if (phase > 0)
-	{
-		last.x = 3 * pTable[phase * 2 - 2];
-		last.y = 3 * pTable[phase * 2 - 1];
-	}
-	pos.x = last.x + (pos.x - last.x) * g_levelClock / STEPONE;
-	pos.y = last.y + (pos.y - last.y) * g_levelClock / STEPONE;
-	return pos;
+	place[0].x += (place[1].x - place[0].x) * way / STEPONE;
+	place[0].y += (place[1].y - place[0].y) * way / STEPONE;
+	return place[0];
 }
 
 POINT CDecor::DecorNextAction()
@@ -1264,7 +1275,7 @@ POINT CDecor::DecorNextAction()
 			if (m_decorPhase < table_decor_action[num + 1] ||
 				(m_decorPhase == table_decor_action[num + 1] && g_levelClock != 0))
 			{
-				POINT shake = GetShake(&table_decor_action[num + 2], m_decorPhase, table_decor_action[num + 1]);
+				POINT shake = GetShake(&table_decor_action[num + 2], m_decorPhase, table_decor_action[num + 1], GetShakeSpeed(m_decorAction));
 
 				posDecor.x += shake.x;
 				posDecor.y += shake.y;
@@ -1320,11 +1331,16 @@ void CDecor::DecorEndAction()
 	int num = 0;
 
 	if (m_decorAction == 0 || m_bPause) return;
+	if (m_decorAction == DECOR_BALLOON && !m_blupiBalloon)
+	{
+		m_decorAction = 0; // the sting is over, whatever has ended it
+		return;
+	}
 	while (table_decor_action[num] != 0)
 	{
 		if (m_decorAction == table_decor_action[num])
 		{
-			if (m_decorPhase < table_decor_action[num + 1]) m_decorPhase++;
+			if (m_decorPhase < table_decor_action[num + 1]) m_decorPhase += GetShakeSpeed(m_decorAction);
 			else m_decorAction = 0;
 			return;
 		}

@@ -180,6 +180,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - A level is drawn with as many pictures per second as the screen can show. The original has 20, which can be chosen in
   the settings.
 - F7 and F8 play at x4 speed. In the original, they are x2 like F6. F5 is the normal speed.
+- The swaying of the picture after the sting of a wasp follows the speed of the game, and ends with the sting. In the
+  original, it always takes about 10 seconds: at x2 speed it goes on for 5 seconds after the sting.
 - The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
   unofficial rebuild, not the original game.
 
