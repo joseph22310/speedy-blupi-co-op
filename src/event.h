@@ -178,6 +178,11 @@ protected:
 	void	AddressDraw();
 	BOOL	AddressJoin();
 	BOOL	CoopCreate();
+	void	CoopInternetStep();
+	void	CoopCopyCode();
+	BOOL	CoopGetTraffic(int line, char* pText);
+	void	CoopLogTraffic();
+	void	PasteText();
 	void	CoopInit();
 	void	CoopKeepCheats(BOOL bBegin);
 	void	CoopPushChat(const char* pText);

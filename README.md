@@ -66,7 +66,8 @@ to different machine code.
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
-| Multiplayer between two PCs, or over the internet | **Not tested yet** |
+| Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do |
+| Multiplayer between two PCs, or over the real internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
 | The steps of this branch at 20 FPS, compared with this branch before the rules were changed for any frame rate: 63 levels with random key presses | No differences in 221,548 steps |
@@ -163,12 +164,12 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 ### Playing the levels together
 
 The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
-network. They can go through a whole game together, or play one level that the host chooses. It is not finished: it
-has not been played over the internet yet.
+network or the internet. They can go through a whole game together, or play one level that the host chooses. The part
+for the internet is new and was only tested with a simulated router: nobody has played with it over the real internet yet.
 
 - Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
-  player makes a game (the host). It appears in the list of the others if they are in the same network, or they type
-  the host's address.
+  player makes a game (the host). It appears in the list of the others if they are in the same network. For all others,
+  see [over the internet](#over-the-internet).
 - The others see the name of your saved game. If none of yours has a name yet, the game asks for one first, and gives it
   to the first saved game.
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
@@ -208,13 +209,31 @@ has not been played over the internet yet.
   of only the host. The cheat that opens all doors does it for everybody, but not in the saved game.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
-- The host needs the UDP port 47620. Windows asks once whether the game may use the network. For players outside of
-  your own network, this port has to lead to the host's computer, which is a setting of the router. They then type the
-  address that the host has on the internet. Everybody needs the same version of the game.
+- Everybody needs the same version of the game.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h). The battles of the original
 are the second choice on the same screen. They use the same new connection now, because DirectPlay is no longer a part
 of Windows.
+
+#### Over the internet
+
+- When a player makes a game, it asks the router to open a port (UDP 47620), so that others can come in. Most routers do
+  this for programs (UPnP or NAT-PMP). The lobby then shows a code like `FW00-00GH`. The host sends it to friends (the
+  button with the disk copies it), and they type or paste it with "Type the code of a game".
+- The port is closed again when the game ends. If the program is stopped by force, most routers close it within an hour.
+  The button with the globe in the lobby switches all this off, and the game remembers it.
+- Only the host needs an open port. Windows may ask the host whether the game may use the network: without a yes, nobody
+  can come in.
+- **The code contains the internet address of the host**, it is not encrypted. Give it only to people who may know the
+  address, and don't show it in a video. No server is used: the game only talks to the router and to the other players.
+- If the router doesn't open the port, the lobby says so. Then it can be opened by hand in the settings of the router, or
+  another player can be the host. With some providers, many customers share one address, and nobody can come in there.
+  To ask the router again and see the explanation once more, press the button with the globe twice.
+- The host's line has to send more than the others: about 4 KB a second with two players, 36 KB with five and 100 KB
+  with eight (0.8 Mbit/s). Everybody else sends about 3 KB a second.
+- The cheat `znetdebug`, typed in a level, shows what goes over the network: packets and KB per second, and for each
+  connection the delay and how much is lost. Everybody can use it, and the numbers also go to the file `debug.txt`. The
+  cheats `netpacked` and `ynosmooth` are only for the battles and do nothing here.
 
 ### Intended differences from the original
 

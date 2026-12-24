@@ -6,6 +6,7 @@
 #include <windows.h>
 #include "def.h"
 #include "link.h"
+#include "router.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -73,6 +74,8 @@ public:
 	int GetKind();
 	void SetPlaying(BOOL bPlaying);
 	void UpdateInfo(int nbPlayer, BOOL bOpen);
+	void SetInternet(BOOL bOpen);
+	int GetInternet(char* pCode);
 	BOOL JoinAddress(const char* pAddress);
 	int JoinStep();
 	BOOL IsJoining();
@@ -86,6 +89,7 @@ protected:
 	int GetSession(int index);
 
 	CLink			m_link;
+	CRouter			m_router;		// lets the others in, if they are not in the same network
 	int				m_kind;
 	BOOL			m_bBattle;		// has a battle begun, or its lobby?
 	BOOL			m_bPlaying;

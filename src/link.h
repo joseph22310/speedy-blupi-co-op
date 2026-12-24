@@ -65,6 +65,22 @@ typedef struct
 }
 LinkFound;
 
+typedef struct
+{
+	int		sentPackets, sentBytes;	// in the last second, with the 28 bytes that each packet needs for its address
+	int		gotPackets, gotBytes;
+	int		lost;					// how many of 100 packets from there didn't arrive in the last seconds
+}
+LinkTraffic;
+
+// An address as a short code that can be told to a friend, like "ABCD-EFGH". With a port that isn't near
+// LINK_PORT, it has 12 letters. pText needs room for 15. The address is in the order of the network.
+
+#define LINK_NBPORT		8
+
+extern void	LinkWriteCode(char* pText, DWORD ip, int port);
+extern BOOL	LinkReadCode(const char* pText, DWORD* pIp, int* pPort);
+
 struct LinkData;
 
 class CLink
@@ -75,7 +91,7 @@ public:
 
 	// bLocal: only for this computer, so Windows doesn't ask whether the game may use the network (for tests).
 	BOOL	Host(int port, int maxPeer, BOOL bLocal = FALSE);
-	BOOL	Join(const char* pAddress, BOOL bLocal = FALSE);	// "address" or "address:port"
+	BOOL	Join(const char* pAddress, BOOL bLocal = FALSE);	// "address", "address:port" or a code
 	void	Close();						// says goodbye to the others
 	void	Update();
 
@@ -84,6 +100,7 @@ public:
 	int		GetSelf();						// number of this computer, 0 for the host, -1 while it's not connected
 	BOOL	IsPeer(int peer);				// is there a direct connection to this one?
 	int		GetPing(int peer);				// there and back, in milliseconds (a mean value), -1 if not known yet
+	BOOL	GetTraffic(int peer, LinkTraffic* pTraffic);	// peer -1: of all together
 
 	// peer -1: to all that are connected. For everybody but the host, 0 is the only one.
 	BOOL	Send(int peer, const void* pData, int size, BOOL bSure);

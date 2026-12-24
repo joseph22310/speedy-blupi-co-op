@@ -27,6 +27,7 @@ static BYTE		g_doors[200];			// host: the doors in his save, for the game that t
 static char		g_save[150] = "";		// host: what the lobby tells about it
 static char		g_address[41] = "";		// the last one that was typed
 static BOOL		g_bTalk = FALSE;		// he is typing a message in a level
+static int		g_internet = ROUTER_OFF;	// what the lobby has told about it
 
 // In a game with others, the levels change the doors of nobody: they are read again from the file of the
 // player when he goes back to his own game. Until then, WriteInfo must not write anything.
@@ -74,6 +75,8 @@ void CEvent::NetStep()
 	CoopUpdate();
 	if (m_phase == WM_PHASE_SESSION) SessionStep();
 	while (CoopGetEvent(&event)) TreatCoop(&event);
+	CoopInternetStep();
+	CoopLogTraffic();
 	m_pNetwork->Update(); // what is new goes out at once
 
 	bStep = FALSE;
@@ -216,6 +219,8 @@ void CEvent::AddressDraw()
 	LoadString(TX_NETADDRESS, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 190), text, FONTWHITE);
 	PutTextInputBox(POINT(LXIMAGE / 2, 232));
+	LoadString(TX_NETPASTE, text, 100);
+	DrawText(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text, FONTLITTLE) / 2, 262), text, FONTLITTLE);
 	SetEnable(WM_PHASE_DOADDRESS, m_textInput[0] != '\0');
 }
 
@@ -225,6 +230,172 @@ BOOL CEvent::AddressJoin()
 	strncpy(g_address, m_textInput, sizeof(g_address) - 1);
 	m_pNetwork->JoinAddress(g_address);
 	return ChangePhase(WM_PHASE_SESSION); // it shows how it goes on
+}
+
+// Ctrl+V: a code from a friend is often in a message.
+
+void CEvent::PasteText()
+{
+	HANDLE	hData;
+	char*	pData;
+	char	text[41];
+	int		i, nb = 0;
+
+	if (!OpenClipboard(m_hWnd)) return;
+	hData = GetClipboardData(CF_TEXT);
+	pData = (hData == NULL) ? NULL : (char*)GlobalLock(hData);
+	if (pData != NULL)
+	{
+		while (*pData != 0 && (BYTE)*pData <= ' ') pData++;
+		while (nb < 40 && (BYTE)pData[nb] >= ' ')
+		{
+			text[nb] = pData[nb];
+			nb++;
+		}
+		GlobalUnlock(hData);
+	}
+	CloseClipboard();
+	for (i = 0; i < nb; i++) TreatTextInput(WM_CHAR, (BYTE)text[i], 0);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Internet
+
+// The router has answered, or not: the lobby tells what this means.
+
+void CEvent::CoopInternetStep()
+{
+	char	code[16], res[250], text[300];
+	char	(*pList)[32];
+	int		state;
+
+	if (m_phase != WM_PHASE_COOP || !CoopIsHost()) return;
+	state = m_pNetwork->GetInternet(code);
+	if (state == g_internet) return;
+	g_internet = state;
+
+	if (state == ROUTER_CLOSED)
+	{
+		pList = (char(*)[32])calloc(1, 32);
+		if (pList != NULL)
+		{
+			m_pNetwork->GetLink()->GetAddresses(pList, 1);
+			LoadString(TX_NETHELP_CLOSED, res, sizeof(res));
+			sprintf(text, res, LINK_PORT, pList[0]);
+			CoopPushChat(text);
+			free(pList);
+		}
+		LoadString((code[0] != 0) ? TX_NETHELP_CODE : TX_NETHELP_ADDRESS, text, sizeof(text));
+		CoopPushChat(text);
+	}
+	if (state == ROUTER_SHARED)
+	{
+		LoadString(TX_NETHELP_SHARED, text, sizeof(text));
+		CoopPushChat(text);
+	}
+	CoopChange();
+}
+
+// The title of the lobby. For the host, it is the code of his game.
+
+static void GetLobbyTitle(CNetwork* pNetwork, char* pText)
+{
+	char	code[16], res[100];
+	int		state = CoopIsHost() ? pNetwork->GetInternet(code) : ROUTER_OFF;
+
+	if (state == ROUTER_OFF) LoadString(TX_COOPTITLE, pText, 100);
+	else if (state == ROUTER_WAIT) LoadString(TX_NETASKS, pText, 100);
+	else if (code[0] == 0) LoadString(TX_NETCLOSED, pText, 100);
+	else
+	{
+		LoadString((state == ROUTER_OPEN) ? TX_NETCODE : TX_NETCODECLOSED, res, 100);
+		sprintf(pText, res, code);
+	}
+}
+
+// Puts the code on the clipboard.
+
+void CEvent::CoopCopyCode()
+{
+	char	code[16], text[100];
+	HGLOBAL	hData;
+	BOOL	bOK = FALSE;
+
+	if (!CoopIsHost()) return;
+	m_pNetwork->GetInternet(code);
+	if (code[0] == 0) return;
+
+	hData = GlobalAlloc(GMEM_MOVEABLE, strlen(code) + 1);
+	if (hData == NULL) return;
+	strcpy((char*)GlobalLock(hData), code);
+	GlobalUnlock(hData);
+	if (OpenClipboard(m_hWnd))
+	{
+		EmptyClipboard();
+		bOK = (SetClipboardData(CF_TEXT, hData) != NULL);
+		CloseClipboard();
+	}
+	if (!bOK)
+	{
+		GlobalFree(hData);
+		return;
+	}
+	LoadString(TX_NETCOPIED, text, 100);
+	CoopPushChat(text);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Traffic
+
+// The cheat ZNETDEBUG shows in a game with others what goes over the network, for each second. The first line
+// is for all together. The next ones are for each connection: the host has one to every player, and the others
+// only have one to the host. Returns FALSE if there is no such line.
+
+BOOL CEvent::CoopGetTraffic(int line, char* pText)
+{
+	CLink*		pLink = m_pNetwork->GetLink();
+	LinkTraffic	traffic;
+	char		name[COOP_NAME + 1];
+	int			i, ping;
+
+	if (!m_pDecor->GetNetDebug() || !CoopIsOn()) return FALSE;
+
+	if (line == 0)
+	{
+		if (!pLink->GetTraffic(-1, &traffic)) return FALSE;
+		sprintf(pText, "snd=%d (%.1f KB) rcv=%d (%.1f KB) per second", traffic.sentPackets, traffic.sentBytes / 1024.0, traffic.gotPackets, traffic.gotBytes / 1024.0);
+		return TRUE;
+	}
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!CoopIsPlayer(i) || !pLink->GetTraffic(i, &traffic) || --line > 0) continue;
+		strncpy(name, CoopGetName(i), COOP_NAME);
+		name[COOP_NAME] = 0;
+		ping = max(pLink->GetPing(i), 0);
+		sprintf(pText, "%s: snd=%d (%.1f KB) rcv=%d (%.1f KB) ping=%d ms lost=%d%%", name, traffic.sentPackets, traffic.sentBytes / 1024.0, traffic.gotPackets, traffic.gotBytes / 1024.0, ping, traffic.lost);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+// The same lines go to the file debug.txt, where the original writes about the battles.
+
+void CEvent::CoopLogTraffic()
+{
+	static DWORD	last = 0;
+	SYSTEMTIME		time;
+	char			text[100], out[130];
+	int				i;
+
+	if (!m_pDecor->GetNetDebug() || !CoopIsOn() || GetTickCount() - last < 1000) return;
+	last = GetTickCount();
+	GetLocalTime(&time);
+	for (i = 0; CoopGetTraffic(i, text); i++)
+	{
+		if (i == 0) sprintf(out, "%02d:%02d:%02d %s\r\n", time.wHour, time.wMinute, time.wSecond, text);
+		else sprintf(out, "  %s\r\n", text);
+		OutputNetDebug(out);
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -241,6 +412,7 @@ BOOL CEvent::CoopCreate()
 	if (!m_pNetwork->CreateSession(GetNetName(), GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
 
 	m_pNetwork->FreeSessionList();
+	m_pNetwork->SetInternet(GetSetting(SET_COOPNET) != 0);
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame());
 	CoopSetMission(GAME_SECOND, COOP_HUB);
 	CoopSetOption(COOPOPTION_WARP, GetSetting(SET_COOPWARP) == 1);
@@ -275,12 +447,9 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 	m_pDecor->SetBuildOfficialMissions(m_bBuildOfficialMissions);
 	m_pDecor->SetSuperBlupi(bBegin ? FALSE : keep[2]);
 	m_pDecor->SetDrawSecret(bBegin ? FALSE : keep[3]);
-	if (!bBegin)
-	{
-		m_pDecor->SetNetPacked(keep[4]);
-		m_pDecor->SetNetMovePredict(keep[5]);
-		m_pDecor->SetNetDebug(keep[6]);
-	}
+	m_pDecor->SetNetPacked(bBegin ? FALSE : keep[4]); // these two only do something in the battles
+	m_pDecor->SetNetMovePredict(bBegin ? TRUE : keep[5]);
+	if (!bBegin && m_pDecor->GetNetDebug() != keep[6]) m_pDecor->SetNetDebug(keep[6]);
 }
 
 // The cheat that opens all doors. With others, one of them can have used it for everybody.
@@ -312,7 +481,7 @@ static const char* GetLine(const char* pText, char* pLine, int width, int font)
 
 // Adds a message to the chat.
 
-#define CHATWIDTH	312
+#define CHATWIDTH	278
 
 void CEvent::CoopPushChat(const char* pText)
 {
@@ -336,6 +505,7 @@ void CEvent::CoopInit()
 	{
 		g_bNewGame = FALSE;
 		g_bColor = FALSE;
+		g_internet = ROUTER_OFF;
 		CoopKeepCheats(TRUE);
 		ChatFlush();
 		if (CoopIsHost())
@@ -370,9 +540,9 @@ void CEvent::CoopInit()
 
 void CEvent::CoopChange()
 {
-	static int	tips[2];
-	int			i, map, icon, nb, lg;
-	char		res[100], name[100];
+	static int	tips[3];
+	int			i, map, icon, nb, lg, net;
+	char		res[100], name[100], code[16];
 	BOOL		bHost = CoopIsHost();
 
 	if (g_bColor)
@@ -429,6 +599,13 @@ void CEvent::CoopChange()
 	m_buttons[GetButtonIndex(WM_BUTTON16)].SetToolTips(&tips[0], 1);
 	tips[1] = CoopGetOption(COOPOPTION_CHEAT) ? TX_BUTTON_CHEATON : TX_BUTTON_CHEATOFF;
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
+	net = m_pNetwork->GetInternet(code);
+	SetHide(WM_BUTTON19, !bHost);
+	SetState(WM_BUTTON19, net != ROUTER_OFF);
+	tips[2] = (net != ROUTER_OFF) ? TX_BUTTON_NETON : TX_BUTTON_NETOFF;
+	m_buttons[GetButtonIndex(WM_BUTTON19)].SetToolTips(&tips[2], 1);
+	SetHide(WM_BUTTON21, !bHost);
+	SetEnable(WM_BUTTON21, code[0] != 0);
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
@@ -477,7 +654,7 @@ void CEvent::CoopDrawLobby()
 	POINT	pos;
 	int		i, ping, lg;
 
-	LoadString(TX_COOPTITLE, text, 100);
+	GetLobbyTitle(m_pNetwork, text);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 32), text, FONTGOLD);
 	LoadString(TX_COOPPLAYERS, res, 100);
 	sprintf(text, res, CoopGetNbPlayer(), MAXCOOP);
@@ -661,9 +838,19 @@ void CEvent::CoopButton(int message)
 		SetSetting(setting, bOn);
 		CoopSetOption(option, bOn);
 	}
+	if (message == WM_BUTTON19)
+	{
+		bOn = (m_pNetwork->GetInternet(text) == ROUTER_OFF);
+		SetSetting(SET_COOPNET, bOn);
+		m_pNetwork->SetInternet(bOn);
+	}
 	if (message == WM_BUTTON20)
 	{
 		CoopSendChat();
+	}
+	if (message == WM_BUTTON21)
+	{
+		CoopCopyCode();
 	}
 }
 

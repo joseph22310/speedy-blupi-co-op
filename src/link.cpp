@@ -127,6 +127,19 @@ typedef struct LinkPart						// a sure message is cut into parts, that have cons
 }
 LinkPart;
 
+#define NBLOST	5							// seconds
+
+typedef struct								// see GetTraffic
+{
+	LinkTraffic	last;						// the last whole second
+	LinkTraffic	now;
+	int			got[NBLOST];				// packets of a peer that have arrived in each of the last seconds...
+	int			all[NBLOST];				// ...and that he has sent
+	int			nbGot;
+	DWORD		number;						// number of the newest packet at the beginning of the second
+}
+LinkCount;
+
 typedef struct
 {
 	BOOL		bUsed;
@@ -179,6 +192,8 @@ typedef struct
 	int			nbAck;						// parts that the other side doesn't know about yet
 	BOOL		bAckNow;
 	DWORD		timeAck;
+
+	LinkCount	count;
 }
 LinkPeer;
 
@@ -227,6 +242,9 @@ struct LinkData
 	BOOL		bStop;						// the game was stopped before this Update
 	DWORD		timeStop;
 
+	LinkCount	count;						// all packets, also those that don't belong to a peer
+	DWORD		timeCount;
+
 	// For the host.
 	int			maxPeer;
 	BOOL		bOpen;
@@ -234,6 +252,8 @@ struct LinkData
 	int			infoSize;
 	DWORD		idGame;						// for a search that hears us in several ways
 	ULONGLONG	secret[2];
+	DWORD		own[MAXCARD];				// addresses of this computer
+	int			nbOwn;
 	LinkGone	gone[MAXGONE];				// the last connections that have ended
 	int			nextGone;
 
@@ -425,6 +445,48 @@ static void PutCheck(LinkPacket* pPacket)
 
 /////////////////////////////////////////////////////////////////////////////
 
+// The traffic, as the line sees it.
+
+#define HEADSIZE	28						// what comes before each packet: IP and UDP
+
+static void CountSent(LinkCount* pCount, int size)
+{
+	pCount->now.sentPackets ++;
+	pCount->now.sentBytes += size + HEADSIZE;
+}
+
+static void CountGot(LinkCount* pCount, int size)
+{
+	pCount->now.gotPackets ++;
+	pCount->now.gotBytes += size + HEADSIZE;
+}
+
+// Another second is over, time is how long it was in milliseconds. inPacket: number of the newest packet.
+
+static void CountSecond(LinkCount* pCount, DWORD time, DWORD inPacket)
+{
+	int*	pNow = (int*)&pCount->now;
+	int*	pLast = (int*)&pCount->last;
+	int		got = 0, all = 0;
+	int		i;
+
+	for ( i=0 ; i<4 ; i++ )  pLast[i] = (int)((double)pNow[i]*1000/time + 0.5);
+
+	memmove(&pCount->got[1], &pCount->got[0], (NBLOST-1)*sizeof(int));
+	memmove(&pCount->all[1], &pCount->all[0], (NBLOST-1)*sizeof(int));
+	pCount->got[0] = pCount->nbGot;
+	pCount->all[0] = (int)(inPacket - pCount->number);
+	pCount->number = inPacket;
+	pCount->nbGot = 0;
+	for ( i=0 ; i<NBLOST ; i++ )
+	{
+		got += pCount->got[i];
+		all += pCount->all[i];
+	}
+	pCount->last.lost = (all > got) ? (int)((double)(all-got)*100/all + 0.5) : 0;	// some arrive two times
+	ZeroMemory(&pCount->now, sizeof(pCount->now));
+}
+
 // What can't be sent is lost, like on the way.
 
 static void SendNow(SOCKET s, const SOCKADDR_IN* pAddress, const BYTE* pData, int size)
@@ -452,6 +514,7 @@ static void SendPacket(LinkData* p, SOCKET s, const SOCKADDR_IN* pAddress, LinkP
 	int				nb = 1;
 
 	PutCheck(pPacket);
+	CountSent(&p->count, pPacket->size);
 
 	if ( p->loss > 0 && GetTrouble(100) < p->loss )  return;
 	if ( p->twice > 0 && GetTrouble(100) < p->twice )  nb = 2;
@@ -739,6 +802,7 @@ static void AddPeer(LinkData* p, int index, const SOCKADDR_IN* pAddress, DWORD i
 	pPeer->inFast = FIRSTNUMBER - 1;
 	pPeer->inPart = FIRSTNUMBER;
 	pPeer->inHigh = FIRSTNUMBER;
+	pPeer->count.number = FIRSTNUMBER - 1;
 	AddEvent(p, NewEvent(LINKEVENT_JOIN, index, 0));
 }
 
@@ -1014,6 +1078,7 @@ static BOOL ReadData(LinkData* p, int index, LinkReader* pReader)
 	if ( pReader->left < 0 )  return TRUE;
 
 	pPeer->timeHeard = p->now;
+	pPeer->count.nbGot ++;
 	if ( (LONG)(packet - pPeer->inPacket) > 0 )
 	{
 		pPeer->inPacket = packet;
@@ -1142,6 +1207,7 @@ static void NeedRoom(LinkData* p, LinkPeer* pPeer, LinkPacket* pPacket, int size
 	if ( pPacket->size > 0 )
 	{
 		if ( pPacket->size + size <= MAXPACKET )  return;
+		CountSent(&pPeer->count, pPacket->size);
 		SendPacket(p, p->socket, &pPeer->address, pPacket);
 	}
 	BeginData(p, pPeer, pPacket);
@@ -1203,7 +1269,11 @@ static void SendPeer(LinkData* p, LinkPeer* pPeer)
 	{
 		NeedRoom(p, pPeer, &packet, 0);
 	}
-	if ( packet.size > 0 )  SendPacket(p, p->socket, &pPeer->address, &packet);
+	if ( packet.size > 0 )
+	{
+		CountSent(&pPeer->count, packet.size);
+		SendPacket(p, p->socket, &pPeer->address, &packet);
+	}
 }
 
 static BOOL QueueSure(LinkPeer* pPeer, const BYTE* pData, int size)
@@ -1400,12 +1470,41 @@ static void ReadJoin(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 	}
 }
 
+// Is this an address that is only used inside of a network, and never on the internet?
+
+static BOOL IsInside(DWORD address)
+{
+	DWORD	ip = ntohl(address);
+
+	if ( (ip >> 24) == 127 || (ip >> 24) == 10 )  return TRUE;
+	if ( (ip >> 20) == 0xAC1 || (ip >> 16) == 0xC0A8 )  return TRUE;	// 172.16.0.0/12, 192.168.0.0/16
+	return (ip >> 16) == 0xA9FE || (ip >> 22) == 0x191;					// 169.254.0.0/16, 100.64.0.0/10
+}
+
+// Is this address in the network of this computer? Programs that make one over the internet use addresses
+// that don't look like it, but then this computer has a similar one.
+
+static BOOL IsNear(LinkData* p, DWORD address)
+{
+	int		i;
+
+	if ( IsInside(address) )  return TRUE;
+	for ( i=0 ; i<p->nbOwn ; i++ )
+	{
+		if ( !IsInside(p->own[i]) && (ntohl(address) >> 24) == (ntohl(p->own[i]) >> 24) )  return TRUE;
+	}
+	return FALSE;
+}
+
+// The port may be open to the internet: a stranger who searches there gets no answer.
+
 static void ReadQuery(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 {
 	LinkPacket	packet;
 	DWORD		version, id, time;
 
 	if ( !p->bOpen || pReader->left < QUERYSIZE-5 )  return;
+	if ( !IsNear(p, pFrom->sin_addr.s_addr) )  return;
 	version = Get(pReader, 2);
 	id = Get(pReader, 4);
 	time = Get(pReader, 2);
@@ -1424,7 +1523,9 @@ static void ReadQuery(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader
 static void HostRead(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 {
 	LinkPeer*	pPeer;
+	LinkReader	next;
 	DWORD		idHost, idGuest;
+	int			size = pReader->left + 4;
 	int			kind, index, i, reason;
 
 	kind = Get(pReader, 1);
@@ -1436,21 +1537,25 @@ static void HostRead(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 	idGuest = Get(pReader, 4);
 	if ( pReader->left < 0 )  return;
 
+	// A guest is known by the two numbers. His address may change during the game: his router can give him
+	// another port, or his computer goes to another network. Only a new packet shows where he is now.
 	index = FindPeer(p, pFrom);
-	pPeer = &p->peer[max(index, 0)];
-	if ( index != -1 && pPeer->idGuest == idGuest )
+	for ( i=1 ; i<LINK_MAXPEER ; i++ )
 	{
+		pPeer = &p->peer[i];
+		if ( !pPeer->bUsed || pPeer->idGuest != idGuest )  continue;
 		if ( kind == KIND_BYE )
 		{
 			// A guest who gives up before the welcome doesn't know the number of the host.
-			if ( idHost == pPeer->idHost || idHost == 0 )  RemovePeer(p, index, LINKEND_LEFT);
+			if ( i == index && (idHost == pPeer->idHost || idHost == 0) )  RemovePeer(p, i, LINKEND_LEFT);
 			return;
 		}
-		if ( idHost == pPeer->idHost )
-		{
-			if ( !ReadData(p, index, pReader) )  EndPeer(p, index, LINKEND_LOST);
-			return;
-		}
+		if ( idHost != pPeer->idHost )  continue;
+		next = *pReader;
+		if ( i != index && (LONG)(Get(&next, 4) - pPeer->inPacket) > 0 && next.left >= 0 )  pPeer->address = *pFrom;
+		CountGot(&pPeer->count, size);
+		if ( !ReadData(p, i, pReader) )  EndPeer(p, i, LINKEND_LOST);
+		return;
 	}
 	if ( kind == KIND_BYE )  return;
 
@@ -1495,6 +1600,7 @@ static void GuestRead(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader
 {
 	LinkPeer*	pPeer = &p->peer[0];
 	DWORD		idHost, idGuest, cookie[2];
+	int			size = pReader->left + 4;
 	int			kind, value;
 
 	if ( !IsSameAddress(pFrom, &p->host) )  return;
@@ -1508,6 +1614,7 @@ static void GuestRead(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader
 		if ( pReader->left < 0 || idHost != pPeer->idHost || idGuest != pPeer->idGuest )  return;
 		if ( kind == KIND_DATA )
 		{
+			CountGot(&pPeer->count, size);
 			if ( !ReadData(p, 0, pReader) )  EndPeer(p, 0, LINKEND_LOST);
 			return;
 		}
@@ -1687,12 +1794,105 @@ BOOL CLink::Host(int port, int maxPeer, BOOL bLocal)
 	p->maxPeer = min(max(maxPeer, 1), LINK_MAXPEER);
 	p->bOpen = TRUE;
 	p->idGame = GetRandomId();
+	p->nbOwn = bLocal ? 0 : GetOwnAddresses(p->own, MAXCARD);
 	GetRandom(p->secret, sizeof(p->secret));
 	ZeroMemory(p->gone, sizeof(p->gone));
 	return TRUE;
 }
 
-// Finds the address for "address" or "address:port".
+/////////////////////////////////////////////////////////////////////////////
+
+// The letters of a code: those that look like a number are missing.
+
+static const char	table_code[33] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+// The last letter of a code is chosen so that this is 0 for all of them. With one wrong letter, or two that
+// have changed places, it's never 0. The multiplication by 2 is one without carry (x^5 = x^2 + 1).
+
+static int CodeCheck(const int* pCode, int nb)
+{
+	int		check = 0;
+
+	while ( nb -- > 0 )
+	{
+		check <<= 1;
+		if ( check & 32 )  check ^= 0x25;
+		check ^= *pCode++;
+	}
+	return check;
+}
+
+void LinkWriteCode(char* pText, DWORD ip, int port)
+{
+	ULONGLONG	value = ntohl(ip);
+	int			code[12];
+	int			nb = 8;
+	int			i;
+
+	if ( port >= LINK_PORT && port < LINK_PORT+LINK_NBPORT )
+	{
+		value = (value << 3) | (port-LINK_PORT);
+	}
+	else
+	{
+		value = (value << 16) | (port & 0xFFFF);
+		nb = 12;
+	}
+	for ( i=nb-2 ; i>=0 ; i-- )
+	{
+		code[i] = (int)(value & 31);
+		value >>= 5;
+	}
+	code[nb-1] = 0;
+	code[nb-1] = CodeCheck(code, nb);
+
+	for ( i=0 ; i<nb ; i++ )
+	{
+		if ( i > 0 && i%4 == 0 )  *pText++ = '-';
+		*pText++ = table_code[code[i]];
+	}
+	*pText = 0;
+}
+
+// Small letters are as good as large ones, and it doesn't matter where there are spaces and dashes.
+
+BOOL LinkReadCode(const char* pText, DWORD* pIp, int* pPort)
+{
+	ULONGLONG	value = 0;
+	const char*	pFound;
+	int			code[12];
+	int			nb = 0, i;
+	char		c;
+
+	while ( (c = *pText++) != 0 )
+	{
+		if ( c == ' ' || c == '-' )  continue;
+		if ( c >= 'a' && c <= 'z' )  c -= 'a'-'A';
+		if ( c == 'O' )  c = '0';
+		if ( c == 'I' || c == 'L' )  c = '1';
+		pFound = strchr(table_code, c);
+		if ( pFound == NULL || nb == 12 )  return FALSE;
+		code[nb++] = (int)(pFound - table_code);
+	}
+	if ( (nb != 8 && nb != 12) || CodeCheck(code, nb) != 0 )  return FALSE;
+
+	for ( i=0 ; i<nb-1 ; i++ )  value = (value << 5) | code[i];
+	if ( nb == 8 )
+	{
+		*pPort = LINK_PORT + (int)(value & 7);
+		value >>= 3;
+	}
+	else
+	{
+		*pPort = (int)(value & 0xFFFF);
+		value >>= 16;
+		if ( *pPort == 0 || (value >> 32) != 0 )  return FALSE;
+	}
+	*pIp = htonl((DWORD)value);
+	return TRUE;
+}
+
+// Finds the address for "address", "address:port" or a code.
 
 static BOOL ReadAddress(const char* pText, SOCKADDR_IN* pAddress)
 {
@@ -1722,7 +1922,15 @@ static BOOL ReadAddress(const char* pText, SOCKADDR_IN* pAddress)
 	}
 	if ( text[0] == 0 )  return FALSE;
 
-	if ( text[strspn(text, "0123456789.")] == 0 )
+	if ( pPort == NULL && LinkReadCode(text, &address, &port) )
+	{
+		// it is one
+	}
+	else if ( pPort == NULL && (size == 9 || (size == 14 && text[9] == '-')) && text[4] == '-' )
+	{
+		return FALSE;	// a code with a mistake: to look for a computer with this name would take a long time
+	}
+	else if ( text[strspn(text, "0123456789.")] == 0 )
 	{
 		for ( i=0, nbDots=0 ; text[i]!=0 ; i++ )  nbDots += (text[i] == '.');
 		address = inet_addr(text);
@@ -1828,6 +2036,7 @@ void CLink::Update()
 	nb = 0;
 	while ( ReadPacket(p->socket, &from, buffer, &reader, &nb) )
 	{
+		CountGot(&p->count, reader.left+4);
 		if ( p->state == LINK_HOSTING )  HostRead(p, &from, &reader);
 		else                             GuestRead(p, &from, &reader);
 	}
@@ -1842,6 +2051,17 @@ void CLink::Update()
 	{
 		if ( p->now - p->timeJoin >= TIMEJOIN )        EndJoin(p, LINKEND_NOANSWER);
 		else if ( p->now - p->timeTry >= TIMERETRY )   SendJoin(p);
+	}
+
+	time = p->now - p->timeCount;
+	if ( time >= 1000 )
+	{
+		p->timeCount = p->now;
+		CountSecond(&p->count, time, 0);
+		for ( i=0 ; i<LINK_MAXPEER ; i++ )
+		{
+			if ( p->peer[i].bUsed )  CountSecond(&p->peer[i].count, time, p->peer[i].inPacket);
+		}
 	}
 
 	for ( i=0 ; i<LINK_MAXPEER ; i++ )
@@ -1880,6 +2100,14 @@ int CLink::GetPing(int peer)
 {
 	if ( !IsPeer(peer) || !m_p->peer[peer].bPing )  return -1;
 	return (int)(m_p->peer[peer].ping + 0.5);
+}
+
+BOOL CLink::GetTraffic(int peer, LinkTraffic* pTraffic)
+{
+	ZeroMemory(pTraffic, sizeof(LinkTraffic));
+	if ( m_p == NULL || (peer != -1 && !IsPeer(peer)) )  return FALSE;
+	*pTraffic = (peer == -1) ? m_p->count.last : m_p->peer[peer].count.last;
+	return TRUE;
 }
 
 BOOL CLink::Send(int peer, const void* pData, int size, BOOL bSure)

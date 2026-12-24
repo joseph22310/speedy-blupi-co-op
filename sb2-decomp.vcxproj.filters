@@ -98,6 +98,9 @@
     <ClInclude Include="src\link.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\router.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\screen_ps.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -192,6 +195,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\link.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\router.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\screen.cpp">

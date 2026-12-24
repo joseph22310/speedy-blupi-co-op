@@ -25,6 +25,7 @@ enum
 	SET_COOPCHEAT,		// 1 -> everybody can cheat in it, and not only the host
 	SET_COOPCOLOR,		// the color of the player in it (0..MAXCOLOR - 1)
 	SET_COOPDOORS,		// how many players a door needs in it (1..MAXCOOP, MAXCOOP = all)
+	SET_COOPNET,		// is the port of the router opened for the others?
 	SET_MAX
 };
 

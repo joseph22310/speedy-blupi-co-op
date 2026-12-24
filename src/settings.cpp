@@ -33,6 +33,7 @@ g_setting[SET_MAX] =
 	{ "CoopCheat=",		NOSETTING },
 	{ "CoopColor=",		NOSETTING },
 	{ "CoopDoors=",		NOSETTING },
+	{ "CoopInternet=",	NOSETTING },
 };
 
 void ReadSettings()

@@ -249,6 +249,27 @@ void CNetwork::UpdateInfo(int nbPlayer, BOOL bOpen)
 	m_link.SetOpen(bOpen);
 }
 
+// For the host: shall players from the internet be able to come in? The router needs a moment for it.
+
+void CNetwork::SetInternet(BOOL bOpen)
+{
+	if (bOpen && IsHost()) m_router.Open(LINK_PORT);
+	else m_router.Close();
+}
+
+// Returns a ROUTER, and the code of this game for the others (room for 15 letters), empty if it's not known.
+
+int CNetwork::GetInternet(char* pCode)
+{
+	DWORD	address;
+	int		state, port;
+
+	state = m_router.GetState(&address, &port);
+	pCode[0] = 0;
+	if (address != 0 && state != ROUTER_SHARED) LinkWriteCode(pCode, address, port);
+	return state;
+}
+
 // Sends a message of a battle to all the others. Those of the players go to the host, who gives them
 // to the others.
 
@@ -371,6 +392,7 @@ BOOL CNetwork::IsHost()
 void CNetwork::Update()
 {
 	m_link.Update();
+	if (!IsHost()) m_router.Close(); // whatever has ended the game
 }
 
 // Is there a connection, or is one being made?

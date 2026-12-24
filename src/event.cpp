@@ -2462,6 +2462,18 @@ static Phase table[] =
 				{ 1, TX_BUTTON_CHEATOFF }
 			},
 			{
+				WM_BUTTON19,
+				0,{ 1, IC_BT_MULTI },
+				364, 296,
+				{ 1, TX_BUTTON_NETOFF }
+			},
+			{
+				WM_BUTTON21,
+				0,{ 1, IC_BT_WRITE },
+				364, 337,
+				{ 1, TX_BUTTON_COPYCODE }
+			},
+			{
 				WM_BUTTON20,
 				0,{ 1, 94 },
 				404, 388,
@@ -3188,7 +3200,7 @@ BOOL CEvent::DrawButtons()
 	int         types[2];
 	int         world, time, lg, volume;
 	char        res[100];
-	char        text[100];
+	char        text[300]; // original: 100, the cheats and their numbers can be longer
 	POINT       pos;
 	RECT        rect;
 	BOOL		bEnable;
@@ -3239,7 +3251,15 @@ BOOL CEvent::DrawButtons()
 		{
 			AddCheatCode(text, cheat_code[21]);
 		}
-		m_pDecor->OutputNetDebug(text);
+		if (CoopIsOn()) // not in the original
+		{
+			if (CoopGetTraffic(0, res))
+			{
+				if (text[0] != 0) strcat(text, " / ");
+				strcat(text, res);
+			}
+		}
+		else m_pDecor->OutputNetDebug(text);
 
 		if (m_phase != WM_PHASE_PLAY &&
 			m_phase != WM_PHASE_PLAYTEST &&
@@ -3249,6 +3269,10 @@ BOOL CEvent::DrawButtons()
 		}
 		m_pPixmap->HudBegin();
 		DrawTextLeft(m_pPixmap, HudPos(2, 2), text, FONTLITTLE);
+		for (i = 1; m_phase == WM_PHASE_PLAY && CoopGetTraffic(i, text); i++) // not in the original
+		{
+			DrawTextLeft(m_pPixmap, HudPos(2, 2 + i * DIMLITTLEY), text, FONTLITTLE);
+		}
 		m_pPixmap->HudEnd();
 	}
 
@@ -3971,6 +3995,17 @@ BOOL CEvent::TreatTextInput(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	int len, i;
 
+	if (message == WM_CHAR && wParam == 0x16 && m_phase == WM_PHASE_ADDRESS) // not in the original: Ctrl+V
+	{
+		PasteText();
+		return TRUE;
+	}
+	if (message == WM_CHAR && wParam == 0x03 && m_phase == WM_PHASE_COOP) // not in the original: Ctrl+C
+	{
+		CoopCopyCode();
+		return TRUE;
+	}
+
 	if (message == WM_CHAR)
 	{
 		TextInputDelete();
@@ -4094,7 +4129,8 @@ void CEvent::UseCheat(int cheat)
 	if (CoopIsOn())
 	{
 		if (!IsLevelRunning() || CoopGetState() != COOP_PLAY || cheat == 0 || cheat == 4 || cheat == 5) return;
-		if (!CoopCanCheat())
+		if (cheat == 19 || cheat == 21) return; // these two are only for the battles
+		if (!CoopCanCheat() && cheat != 20) // to look at the traffic changes nothing
 		{
 			m_pDecor->CoopTell(TX_COOPNOCHEAT);
 			return;
@@ -4268,7 +4304,7 @@ void CEvent::UpdateCheats()
 		if (cheat == 20) state = m_pDecor->GetNetDebug() != FALSE;
 		if (cheat == 21) state = m_pDecor->GetNetMovePredict() == FALSE;
 
-		if (CoopIsOn() && (cheat == 0 || cheat == 4 || cheat == 5)) state = -1; // see UseCheat
+		if (CoopIsOn() && (cheat == 0 || cheat == 4 || cheat == 5 || cheat == 19 || cheat == 21)) state = -1; // see UseCheat
 		SetEnable(button, state != -1);
 		if (state == -1) state = 0;
 		if (GetState(button) != state) SetState(button, state);

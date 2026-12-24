@@ -224,6 +224,7 @@
     <ClCompile Include="src\misc.cpp" />
     <ClCompile Include="src\movie.cpp" />
     <ClCompile Include="src\network.cpp" />
+    <ClCompile Include="src\router.cpp" />
     <ClCompile Include="src\obstacle.cpp" />
     <ClCompile Include="src\pixmap.cpp" />
     <ClCompile Include="src\screen.cpp" />
@@ -263,6 +264,7 @@
     <ClInclude Include="src\coop.h" />
     <ClInclude Include="src\share.h" />
     <ClInclude Include="src\link.h" />
+    <ClInclude Include="src\router.h" />
     <ClInclude Include="src\view.h" />
     <ClInclude Include="src\settings.h" />
     <ClInclude Include="src\sound.h" />
