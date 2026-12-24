@@ -313,6 +313,7 @@ CSound::~CSound()
 	{
 		InitMidiVolume(15);  // remet un volume moyen !
 	}
+	StopAllOther(TRUE); // not in the original
 
 	for (i = 0; i<MAXSOUND; i++)
 	{

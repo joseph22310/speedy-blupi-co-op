@@ -144,20 +144,26 @@ static Phase table[] =
 			{
 				WM_PHASE_GAMER,
 				0,{ 1, 48 },
-				65, 410,		// original: 86, without the settings button
+				44, 410,		// original: 86, without the two next buttons
 				{ 1, 109 }
 			},
 			{
 				WM_PHASE_DEMO,
 				0,{ 1, 84 },
-				107, 410,		// original: 128
+				86, 410,		// original: 128
 				{ 1, 212 }
 			},
 			{
 				WM_PHASE_SETUP,		// not in the original
 				0,{ 1, 47 },
-				149, 410,
+				128, 410,
 				{ 1, 128 }
+			},
+			{
+				WM_PHASE_SERVICE,	// not in the original
+				0,{ 1, 83 },
+				170, 410,
+				{ 1, 196 }
 			},
 			{
 				WM_PHASE_BYE,
@@ -2469,6 +2475,21 @@ static Phase table[] =
 			{ 0 }
 		},
 	},
+	{
+		WM_PHASE_NETNAME, // not in the original
+		"name.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_PHASE_DONETNAME,
+				0,{ 1, 18 },
+				222, 326,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
 	{ 0 }
 };
 
@@ -3285,7 +3306,9 @@ BOOL CEvent::DrawButtons()
 		SetEnable(WM_PHASE_DP_DOCREATE, m_textInput[0] != 0);
 	}
 
-	if (m_phase == WM_PHASE_NAMEGAMER)
+	if (m_phase == WM_PHASE_NETNAME) SetEnable(WM_PHASE_DONETNAME, IsRealName(m_textInput)); // not in the original
+	if (m_phase == WM_PHASE_NAMEGAMER ||
+		m_phase == WM_PHASE_NETNAME) // not in the original
 	{
 		// original: 0x41db16 (x = 320 - width / 2)
 		LoadString(TX_CHOOSEGAMER, res, 100);
@@ -3458,6 +3481,7 @@ BOOL CEvent::DrawButtons()
 			DrawTextLeft(m_pPixmap, HudPos(64, LYIMAGE - DIMTEXTY + 1), res, FONTWHITE);
 		}
 	}
+	if (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) TalkDraw();
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
 	{
 		if (GetViewText(text))
@@ -4041,6 +4065,14 @@ POINT CEvent::GetLastMousePos()
 	return m_oldMousePos;
 }
 
+// Not in the original: the letter that would go on with the word of a cheat, or 0.
+
+char CEvent::GetCheatLetter()
+{
+	if (m_posCheat == 0 || m_rankCheat == -1) return 0;
+	return cheat_code[m_rankCheat][m_posCheat] + (m_rankCheat == 0 ? 1 : 0);
+}
+
 // Uses a cheat, whether its word has been typed or its button pressed. In the original, this is a part of
 // TreatEventBase, and there is no WM_PHASE_CHEAT.
 
@@ -4421,7 +4453,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	switch (message)
 	{
 	case WM_KEYDOWN:
+		if (TalkKey(wParam, lParam)) return TRUE; // not in the original
 		if (m_phase == WM_PHASE_NAMEGAMER ||
+			  m_phase == WM_PHASE_NETNAME || // not in the original
 			  m_phase == WM_PHASE_NAMEDESIGN ||
 			  m_phase == WM_PHASE_WRITEDESIGN ||
 			  m_phase == WM_PHASE_CREATE ||
@@ -4535,6 +4569,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					ChangePhase(WM_PHASE_INIT);
 					return TRUE;
 				case WM_PHASE_SERVICE:
+				case WM_PHASE_NETNAME: // not in the original
 					ChangePhase(WM_PHASE_DP_CANCELSERVICE);
 					return TRUE;
 				case WM_PHASE_SESSION:
@@ -4579,6 +4614,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			case WM_PHASE_NAMEGAMER:
 				strcpy(m_name, m_textInput);
 				ChangePhase(WM_PHASE_GAMER);
+				return TRUE;
+			case WM_PHASE_NETNAME: // not in the original
+				ChangePhase(WM_PHASE_DONETNAME);
 				return TRUE;
 			case WM_PHASE_NAMEDESIGN:
 				m_pDecor->SetMissionTitle(m_textInput);
@@ -4829,7 +4867,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		break;
 	case WM_CHAR:
+		if (TalkChar(wParam, lParam)) return TRUE; // not in the original
 		if (m_phase == WM_PHASE_NAMEGAMER ||
+			m_phase == WM_PHASE_NETNAME ||
 			m_phase == WM_PHASE_NAMEDESIGN ||
 			m_phase == WM_PHASE_WRITEDESIGN ||
 			m_phase == WM_PHASE_CREATE ||
@@ -4879,6 +4919,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_ADDRESS: // not in the original, like the next ones
 	case WM_PHASE_DOADDRESS:
 	case WM_PHASE_CANCELADDRESS:
+	case WM_PHASE_DONETNAME:
 	case WM_PHASE_COOPSTART:
 	case WM_PHASE_COOPLEAVE:
 	case WM_PHASE_CREATE:
@@ -5600,6 +5641,20 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
 
+	// Not in the original: the title screen has the button for several players too. Without a name, the player
+	// must type one first.
+	static BOOL bNetFromTitle = FALSE;
+	if (phase == WM_PHASE_DONETNAME)
+	{
+		if (!SetNetName()) return FALSE;
+		phase = WM_PHASE_SERVICE;
+	}
+	if (phase == WM_PHASE_SERVICE && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER))
+	{
+		bNetFromTitle = (m_phase == WM_PHASE_INIT);
+		if (GetNetName() == NULL) phase = WM_PHASE_NETNAME;
+	}
+
 	// Not in the original: the backgrounds of both games are on two screens.
 	if (phase == WM_PHASE_REGION && m_phase == WM_PHASE_INFO &&
 		m_pDecor->GetRegion() >= REGION_FIRST && HasFirstGame()) phase = WM_PHASE_REGIONFIRST;
@@ -5721,10 +5776,16 @@ BOOL CEvent::ChangePhase(UINT phase)
 		return ChangePhase(WM_PHASE_SERVICE);
 	case WM_PHASE_DP_CANCELSERVICE:
 		m_pNetwork->FreeProviderList();
+		if (bNetFromTitle) // not in the original
+		{
+			WriteInfo(m_gamer);
+			ReadInfo(m_gamer); // like in WM_PHASE_GAMER: a game with others has changed the doors in memory
+			return ChangePhase(WM_PHASE_INIT);
+		}
 		return ChangePhase(WM_PHASE_GAMER);
 	case WM_PHASE_DP_JOIN:
 		// original: waits for the host here, and goes on to WM_PHASE_MULTI. See SessionStep.
-		return m_pNetwork->JoinSession(m_fileIndex, m_name);
+		return m_pNetwork->JoinSession(m_fileIndex, GetNetName());
 	case WM_PHASE_DOADDRESS: // not in the original
 		return AddressJoin();
 	case WM_PHASE_CANCELADDRESS:
@@ -5753,7 +5814,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	case WM_PHASE_DP_DOCREATE:
 		if (m_textInput[0] == '\0') return FALSE;
 		m_pNetwork->FreeSessionList();
-		if (m_pNetwork->CreateSession(m_textInput, m_name))
+		if (m_pNetwork->CreateSession(m_textInput, GetNetName())) // original: m_name, like the next ones
 			return ChangePhase(WM_PHASE_MULTI);
 		else if (NetEnumSessions())
 			return ChangePhase(WM_PHASE_SESSION);
@@ -6046,7 +6107,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 		ReadInfo(m_gamer);
 	}
-	if (m_phase == WM_PHASE_NAMEGAMER)
+	if (m_phase == WM_PHASE_NAMEGAMER ||
+		m_phase == WM_PHASE_NETNAME) // not in the original
 	{
 		strcpy(m_textInput, m_name);
 		m_textHiliStart = 0;
@@ -6177,7 +6239,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 			m_pNetwork->m_players[0].ready = FALSE;
 			m_pNetwork->m_players[0].dpid = m_pNetwork->m_dpid;
 			m_pNetwork->m_players[0].team = 0;
-			strncpy(m_pNetwork->m_players[0].name, m_name, 20);
+			strncpy(m_pNetwork->m_players[0].name, GetNetName(), 20);
 			m_pNetwork->m_players[0].name[19] = '\0';
 		}
 		else
@@ -6186,7 +6248,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 			data[0] = 28;
 			data[1] = MESS_JOIN;
 			*(DPID*)&data[4] = m_pNetwork->m_dpid; // original: 0x420fa3 stores all 4 bytes
-			strncpy(data + 8, m_name, 20);
+			strncpy(data + 8, GetNetName(), 20);
 			data[27] = '\0'; // original: 0x420fb3
 			m_pNetwork->Send(data, 28, 1);
 		}
@@ -6868,6 +6930,27 @@ const char* CEvent::GetMovieFolder()
 {
 	if (GetGame() == GAME_FIRST && !m_bMulti && (!m_bPrivate || m_bBuildOfficialMissions)) return "game1\\movie";
 	return "movie";
+}
+
+// Not in the original: only the name of a save (pName: 100 characters).
+
+BOOL CEvent::ReadName(int gamer, char* pName)
+{
+	char		filename[MAX_PATH];
+	DescInfo	info;
+	FILE*		file;
+	size_t		nb;
+
+	sprintf(filename, "data\\info%.3d.blp", gamer);
+	AddUserPath(filename);
+	file = fopen(filename, "rb");
+	if (file == NULL) return FALSE;
+	nb = fread(&info, sizeof(info), 1, file);
+	fclose(file);
+	if (nb != 1) return FALSE;
+	memcpy(pName, info.name, sizeof(info.name));
+	pName[sizeof(info.name) - 1] = 0;
+	return TRUE;
 }
 
 BOOL CEvent::WriteInfo(int gamer)

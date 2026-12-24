@@ -46,6 +46,8 @@ typedef struct
 DemoEvent;
 
 
+extern BOOL IsRealName(const char* pName); // not in the original, in evcoop.cpp
+
 class CEvent
 {
 public:
@@ -111,6 +113,7 @@ public:
 
 	void	NetStep();			// not in the original, like the next one
 	BOOL	IsLevelRunning();
+	BOOL	IsTalking();
 
 	void	SetSpeed(int speed);
 	int		GetSpeed();
@@ -166,6 +169,9 @@ protected:
 	UINT	GetLevelPhase();
 	void	SessionStep();
 	void	SessionDraw();
+	BOOL	ReadName(int gamer, char* pName);
+	char*	GetNetName();
+	BOOL	SetNetName();
 	void	AddressInit();
 	void	AddressDraw();
 	BOOL	AddressJoin();
@@ -177,6 +183,13 @@ protected:
 	int		CoopFindLevel(int step);
 	void	CoopDrawLobby();
 	void	CoopSendChat();
+	void	CoopDrawKeys();
+	BOOL	TalkKey(WPARAM wParam, LPARAM lParam);
+	BOOL	TalkChar(WPARAM wParam, LPARAM lParam);
+	void	TalkOpen(BOOL bOpen);
+	void	TalkPush(const char* pText);
+	void	TalkDraw();
+	char	GetCheatLetter();
 	void	CoopButton(int message);
 	BOOL	CoopBegin();
 	BOOL	CoopLeave();

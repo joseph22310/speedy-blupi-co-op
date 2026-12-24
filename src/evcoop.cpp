@@ -15,6 +15,7 @@
 #include "settings.h"
 #include "sound.h"
 #include "text.h"
+#include "view.h"
 
 // Not in the original: the screens for several players in the levels for one player, see coop.h.
 
@@ -23,6 +24,7 @@ static BOOL		g_bNewGame = FALSE;		// the lobby appears for the first time
 static BOOL		g_bColor = FALSE;		// the player has asked for another color
 static int		g_map = 0;				// the level that the lobby shows
 static char		g_address[41] = "";		// the last one that was typed
+static BOOL		g_bTalk = FALSE;		// he is typing a message in a level
 
 // In a game with others, the levels change the doors of nobody: they are read again from the file of the
 // player when he goes back to his own game. Until then, WriteInfo must not write anything.
@@ -76,6 +78,63 @@ void CEvent::NetStep()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Name of the player
+
+// The others see the name of the player's save. As long as nobody has typed one there, it is only
+// "Player #1", which would be the same for everybody.
+
+BOOL IsRealName(const char* pName)
+{
+	char	res[100], text[110];
+	int		i;
+
+	for (i = 0; pName[i] == ' '; i++);
+	if (pName[i] == 0) return FALSE;
+
+	LoadString(TX_READINFO, res, 100);
+	for (i = 0; i < 100; i++)
+	{
+		sprintf(text, res, i);
+		if (_stricmp(pName, text) == 0) return FALSE;
+	}
+	return TRUE;
+}
+
+// Returns the name that the others see, or NULL if the player has never typed one: the name of his save, or
+// the first one of his other saves.
+
+char* CEvent::GetNetName()
+{
+	static char	name[100];
+	int			i;
+
+	if (IsRealName(m_name)) return m_name;
+	for (i = 1; i <= 8; i++)
+	{
+		if (ReadName(i, name) && IsRealName(name)) return name;
+	}
+	return NULL;
+}
+
+// The player has typed his name. It is the name of his first save, the one that he plays with stays the same.
+
+BOOL CEvent::SetNetName()
+{
+	int		gamer = m_gamer;
+
+	if (!IsRealName(m_textInput)) return FALSE;
+	if (gamer != 1)
+	{
+		WriteInfo(gamer);
+		ReadInfo(1);
+	}
+	strcpy(m_name, m_textInput);
+	WriteInfo(1);
+	if (gamer != 1) ReadInfo(gamer);
+	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // List of the games
 
 // The games come and go in the list while the player looks at it.
@@ -93,7 +152,7 @@ void CEvent::SessionStep()
 			ChangePhase(WM_PHASE_MULTI);
 			return;
 		}
-		if (CoopJoin(m_pNetwork->GetLink(), m_name, max(GetSetting(SET_COOPCOLOR), 0), HasFirstGame()))
+		if (CoopJoin(m_pNetwork->GetLink(), GetNetName(), max(GetSetting(SET_COOPCOLOR), 0), HasFirstGame()))
 		{
 			g_bNewGame = TRUE;
 			ChangePhase(WM_PHASE_COOP);
@@ -177,10 +236,10 @@ BOOL CEvent::CoopCreate()
 
 	if (color == NOSETTING) color = max(GetSetting(SET_BLUPICOLOR), 0);
 
-	if (!m_pNetwork->CreateSession(m_name, m_name)) return ChangePhase(WM_PHASE_SESSION); // it shows why
+	if (!m_pNetwork->CreateSession(GetNetName(), GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
 
 	m_pNetwork->FreeSessionList();
-	CoopHost(m_pNetwork->GetLink(), m_name, color, HasFirstGame());
+	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame());
 	CoopSetMission(GAME_SECOND, 10);
 	CoopSetOption(COOPOPTION_WARP, GetSetting(SET_COOPWARP) == 1);
 	CoopSetOption(COOPOPTION_CHEAT, GetSetting(SET_COOPCHEAT) == 1);
@@ -221,29 +280,38 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 	}
 }
 
-// Adds a message to the chat. A long one gets several lines, if possible where there is a space.
+// Takes the next line of a long message, if possible until a space. Returns what remains.
+
+static const char* GetLine(const char* pText, char* pLine, int width, int font)
+{
+	int		len, space;
+
+	for (len = 0, space = 0; pText[len] != 0 && len < 99; len++)
+	{
+		pLine[len] = pText[len];
+		pLine[len + 1] = 0;
+		if (len > 0 && GetTextWidth(pLine, font) > width) break;
+		if (pText[len] == ' ') space = len;
+	}
+	if (pText[len] != 0 && space > len / 2) len = space;
+	pLine[len] = 0;
+	pText += len;
+	while (*pText == ' ') pText++;
+	return pText;
+}
+
+// Adds a message to the chat.
 
 #define CHATWIDTH	312
 
 void CEvent::CoopPushChat(const char* pText)
 {
 	char	line[100];
-	int		len, space;
 
 	while (*pText != 0)
 	{
-		for (len = 0, space = 0; pText[len] != 0 && len < sizeof(line) - 1; len++)
-		{
-			line[len] = pText[len];
-			line[len + 1] = 0;
-			if (len > 0 && GetTextWidth(line, FONTLITTLE) > CHATWIDTH) break;
-			if (pText[len] == ' ') space = len;
-		}
-		if (pText[len] != 0 && space > len / 2) len = space;
-		line[len] = 0;
+		pText = GetLine(pText, line, CHATWIDTH, FONTLITTLE);
 		ChatPush(line);
-		pText += len;
-		while (*pText == ' ') pText++;
 	}
 }
 
@@ -277,9 +345,13 @@ void CEvent::CoopInit()
 	m_bPrivate = FALSE;
 	m_pDecor->SetBuildOfficialMissions(FALSE);
 
-	m_textInput[0] = 0;
-	m_textHiliStart = m_textHiliEnd = 0;
-	m_textCursorIndex = 0;
+	if (!g_bTalk) // what he was typing in the level is not lost
+	{
+		m_textInput[0] = 0;
+		m_textHiliStart = m_textHiliEnd = 0;
+		m_textCursorIndex = 0;
+	}
+	g_bTalk = FALSE;
 	g_map = 0;
 	CoopChange();
 }
@@ -339,18 +411,18 @@ void CEvent::CoopChange()
 
 int CEvent::CoopFindLevel(int step)
 {
-	int		mission = CoopGetMission(), last = GetLastWorld();
+	int		mission = CoopGetMission(), last = GetLastWorld(), found = 0;
+	int		dir = (step < 0) ? -1 : 1;
 
 	if (!CoopIsHost() || mission == 0) return 0;
-	do
+	for (step = abs(step), mission += dir; mission >= 2 && mission <= last; mission += dir)
 	{
-		mission += (step < 0) ? -1 : 1;
-		if (mission < 2 || mission > last) return 0;
-		if (step < 0) step++;
-		else if (step > 0) step--;
+		if (step > 0) step--;
+		if (!m_pDecor->CoopIsLevel(m_gamer, mission)) continue;
+		found = mission;
+		if (step == 0) break;
 	}
-	while (step != 0 || !m_pDecor->CoopIsLevel(m_gamer, mission));
-	return mission;
+	return found; // with a big step, the last one that there is in this direction
 }
 
 void CEvent::CoopDrawLobby()
@@ -422,6 +494,47 @@ void CEvent::CoopDrawLobby()
 	}
 	PutTextInputBox(POINT(221, 418));
 	SetEnable(WM_BUTTON20, m_textInput[0] != '\0');
+	CoopDrawKeys();
+}
+
+// Draws the keys for the level. Each text has two parts: the key, and what it does. With more than four
+// players, there is no place next to them, and the keys are in two lines below everything.
+
+void CEvent::CoopDrawKeys()
+{
+	char	text[100];
+	char*	pWhat;
+	POINT	pos;
+	BOOL	bList = TRUE;
+	int		i;
+
+	for (i = 4; i < MAXCOOP; i++)
+	{
+		if (CoopIsPlayer(i)) bList = FALSE;
+	}
+
+	pos = bList ? POINT(204, 78) : POINT(48, 454);
+	for (i = TX_COOPKEY_MOVE; i <= TX_COOPKEY_FULL; i++)
+	{
+		if (i == TX_COOPKEY_WARP && !CoopGetOption(COOPOPTION_WARP)) continue;
+		LoadString(i, text, 100);
+		pWhat = strchr(text, '|');
+		if (pWhat == NULL) continue;
+		*pWhat++ = 0;
+		if (bList)
+		{
+			DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
+			DrawTextLeft(m_pPixmap, POINT(pos.x + GetTextWidth(text) + 6, pos.y), pWhat, FONTWHITE);
+			pos.y += DIMTEXTY - 1;
+			continue;
+		}
+		pWhat[-1] = ':';
+		memmove(pWhat + 1, pWhat, strlen(pWhat) + 1);
+		*pWhat = ' ';
+		DrawText(m_pPixmap, pos, text, FONTLITTLE);
+		pos.x += GetTextWidth(text, FONTLITTLE) + 14;
+		if (i == TX_COOPKEY_HELP) pos = POINT(48, pos.y + DIMLITTLEY);
+	}
 }
 
 void CEvent::CoopSendChat()
@@ -473,6 +586,117 @@ void CEvent::CoopButton(int message)
 	if (message == WM_BUTTON20)
 	{
 		CoopSendChat();
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Chat in a level
+
+// The key T opens a line below the picture to type a message. As long as it is there, the keys are for the
+// text, also T, and not for Blupi. Enter sends the message, and Esc or Enter without a text only close the line.
+// The messages of the others appear above it and vanish after a while, but while he types, he sees all again.
+
+#define MAXTALK		6
+#define TALKTIME	10000	// ms
+#define TALKWIDTH	330
+
+typedef struct
+{
+	char	text[100];
+	DWORD	time;
+}
+Talk;
+
+static Talk		g_talk[MAXTALK];
+static int		g_nbTalk = 0;
+static BOOL		g_bTalkKey = FALSE;		// the key T that has opened the line is still down: it is not a text
+
+BOOL CEvent::IsTalking()
+{
+	return g_bTalk && m_phase == WM_PHASE_PLAY && CoopIsPlaying();
+}
+
+void CEvent::TalkOpen(BOOL bOpen)
+{
+	g_bTalk = bOpen;
+	g_bTalkKey = bOpen;
+	m_textInput[0] = 0;
+	m_textHiliStart = m_textHiliEnd = 0;
+	m_textCursorIndex = 0;
+	m_keyPress = 0;
+	m_pDecor->KeyChange(0);
+}
+
+BOOL CEvent::TalkKey(WPARAM wParam, LPARAM lParam)
+{
+	BOOL	bRepeat = (lParam & 0x40000000) != 0;
+
+	if (m_phase != WM_PHASE_PLAY || !CoopIsPlaying()) return FALSE;
+
+	if (!g_bTalk)
+	{
+		if (wParam != 'T' || bRepeat) return FALSE;
+		if (GetCheatLetter() == 'T') return FALSE;
+		m_rankCheat = -1;
+		m_posCheat = 0;
+		TalkOpen(TRUE);
+		return TRUE;
+	}
+
+	if (!bRepeat) g_bTalkKey = FALSE;
+	if (wParam == VK_RETURN)
+	{
+		if (bRepeat) return TRUE;
+		if (m_textInput[0] != 0) CoopChat(m_textInput);
+		TalkOpen(FALSE);
+		return TRUE;
+	}
+	if (wParam == VK_ESCAPE)
+	{
+		TalkOpen(FALSE);
+		return TRUE;
+	}
+	if (wParam >= VK_F1 && wParam <= VK_F12) return FALSE;
+	if (wParam == VK_PAUSE) return FALSE;
+	TreatTextInput(WM_KEYDOWN, wParam, lParam);
+	return TRUE;
+}
+
+BOOL CEvent::TalkChar(WPARAM wParam, LPARAM lParam)
+{
+	if (!IsTalking()) return FALSE;
+	if (!g_bTalkKey) TreatTextInput(WM_CHAR, wParam, lParam);
+	return TRUE;
+}
+
+void CEvent::TalkPush(const char* pText)
+{
+	if (g_nbTalk == MAXTALK)
+	{
+		memmove(&g_talk[0], &g_talk[1], (MAXTALK - 1) * sizeof(Talk));
+		g_nbTalk--;
+	}
+	strcpy(g_talk[g_nbTalk].text, pText);
+	g_talk[g_nbTalk++].time = GetTickCount();
+}
+
+void CEvent::TalkDraw()
+{
+	char	text[100];
+	POINT	pos = POINT(10, 424);
+	int		i;
+
+	if (IsTalking())
+	{
+		LoadString(TX_COOPTALK, text, 100);
+		DrawTextLeft(m_pPixmap, HudPos(pos.x, pos.y), text, FONTGOLD);
+		PutTextInputBox(HudPos(pos.x + GetTextWidth(text) + 6 + GetTextWidth(m_textInput) / 2, pos.y));
+	}
+	for (i = g_nbTalk - 1; i >= 0; i--)
+	{
+		if (!IsTalking() && GetTickCount() - g_talk[i].time > TALKTIME) break;
+		pos.y -= DIMTEXTY;
+		DrawTextLeft(m_pPixmap, HudPos(pos.x, pos.y), g_talk[i].text, FONTWHITE);
 	}
 }
 
@@ -533,6 +757,7 @@ void CEvent::CoopPause()
 void CEvent::TreatCoop(CoopEvent* pEvent)
 {
 	char	res[100], text[200];
+	const char*	pNext;
 	int		mission;
 
 	text[0] = 0;
@@ -545,6 +770,11 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 	case COOPEVENT_CHAT:
 		sprintf(text, "<%s> %s", CoopGetName(pEvent->player), pEvent->text);
 		text[99] = 0;
+		for (pNext = text; *pNext != 0; )
+		{
+			pNext = GetLine(pNext, res, TALKWIDTH, FONTWHITE);
+			TalkPush(res);
+		}
 		break;
 
 	case COOPEVENT_JOIN:
@@ -564,6 +794,8 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		m_mission = CoopGetMission();
 		m_pDecor->SetDoors((BYTE*)CoopGetDoors());
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
+		g_bTalk = FALSE;
+		g_nbTalk = 0;
 		ChangePhase(WM_PHASE_PLAY);
 		if (m_phase == WM_PHASE_PLAY) CoopReady();
 		else CoopLeave();

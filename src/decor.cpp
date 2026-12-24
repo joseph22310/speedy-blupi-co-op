@@ -375,9 +375,11 @@ void CDecor::MoveStep()
 
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
 		g_bShareMine = TRUE;
+		if (ShareIsWatching()) m_keyPress = 0;
 		BlupiStep();
 		ShareScan();
 		g_bShareMine = FALSE;
+		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
 		NetAdjustToLift();
 		if (g_bStepEnd) NotifStep();
@@ -1427,6 +1429,7 @@ void CDecor::PlaySound(int sound, POINT pos)
 void CDecor::StopSound(int sound)
 {
 	if (!g_bQuiet) m_pSound->StopSound(sound);
+	ShareStopSound(sound); // not in the original
 
 	switch (sound) {
 	case SOUND_HELICOHIGH:
@@ -1472,6 +1475,7 @@ void CDecor::ChangePhase(int phase)
 		if (m_bHelicoStop && !g_bQuiet) m_pSound->StopSound(SOUND_HELICOLOW);
 		if (m_bJeepMarch && !g_bQuiet) m_pSound->StopSound(SOUND_JEEPHIGH);
 		if (m_bJeepStop && !g_bQuiet) m_pSound->StopSound(SOUND_JEEPLOW);
+		m_pSound->StopAllOther(FALSE); // not in the original: the level is over
 	}
 }
 
@@ -1984,10 +1988,12 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 		m_voyageTotal = 60;
 		m_nbVies--;
 		if (!g_bQuiet) m_pSound->PlayImage(SOUND_NEW, end, -1);
+		ShareSound(SOUND_NEW, m_blupiPos); // not in the original, like the next ones
 	}
 	if (m_voyageIcon == 21 && m_voyageChannel == CHELEMENT)
 	{
 		if (!g_bQuiet) m_pSound->PlayImage(SOUND_EGG, start, -1);
+		ShareSound(SOUND_EGG, m_blupiPos);
 	}
 	if (m_voyageIcon == 6 && m_voyageChannel == CHELEMENT)
 	{
@@ -2015,14 +2021,17 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 	if (m_voyageIcon == GetIconPerso() && m_voyageChannel == CHBUTTON) // original: 0x419d00 calls GetIconPerso (0x403e80)
 	{
 		if (!g_bQuiet) m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
+		ShareSound(SOUND_PERSOTAKE, m_blupiPos);
 	}
 	if (m_voyageIcon == 252 && m_voyageChannel == CHELEMENT)
 	{
 		if (!g_bQuiet) m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
+		ShareSound(SOUND_PERSOTAKE, m_blupiPos);
 	}
 	if (m_voyageIcon == 177 && m_voyageChannel == CHELEMENT)
 	{
 		if (!g_bQuiet) m_pSound->PlayImage(SOUND_TAKEGLU, start, -1);
+		ShareSound(SOUND_TAKEGLU, m_blupiPos);
 	}
 	if (m_voyageIcon == 230 && m_voyageChannel == CHELEMENT)
 	{
@@ -2217,7 +2226,7 @@ void CDecor::VoyageDraw()
 	POINT pos;
 	int phase; // original: 0x41a090, m_voyagePhase itself is not changed
 
-	if (m_voyageIcon != -1 && m_voyageTotal > 0) // not in the original: the way can be too short to be seen
+	if (m_voyageIcon != -1 && m_voyageTotal > 0 && !ShareIsWatching()) // not in the original: the way can be too short to be seen
 	{
 		phase = m_voyagePhase;
 		if (m_voyageIcon == 40 && m_voyageChannel == 10) phase -= 30;
@@ -2418,6 +2427,11 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 	POINT newPosBlupi;
 	BOOL bFirstDoor = TRUE;
 
+	// not in the original: a level keeps the place where the editor was when it was saved, and the camera is
+	// still there. A door is heard from where the level begins, otherwise it can be too far away.
+	POINT oldPosDecor = m_posDecor;
+	m_posDecor = GetPosDecor(m_blupiStartPos[0]);
+
 	m_bPrivate = bPrivate;
 	m_mission = mission;
 	if (bPrivate == FALSE)
@@ -2432,7 +2446,11 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 					{
 						m_decor[cel.x][cel.y].icon = -1;
 						index = MoveObjectFree();
-						if (index == -1) continue; // not in the original, see OpenDoor
+						if (index == -1) // not in the original, see OpenDoor
+						{
+							PlaySound(SOUND_DOOR, POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), FALSE);
+							continue;
+						}
 						m_moveObject[index].type = TYPE_DOOR;
 						m_moveObject[index].stepAdvance = 50;
 						m_moveObject[index].stepRecede = 1;
@@ -2500,6 +2518,7 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 			}
 		}
 	}
+	m_posDecor = oldPosDecor;
 }
 
 void CDecor::OpenDoorsTresor()
@@ -2530,7 +2549,13 @@ void CDecor::OpenDoor(POINT cel)
 	m_decor[cel.x][cel.y].icon = -1;
 	int num = MoveObjectFree();
 	g_bShareMine = bMine;
-	if (num == -1) return; // not in the original: too many objects, the door opens without its picture
+	if (num == -1) // not in the original: the level is full, the door opens without its picture
+	{
+		g_bShareMine = FALSE;
+		PlaySound(SOUND_DOOR, POINT(DIMOBJX * cel.x, DIMOBJY * cel.y), FALSE);
+		g_bShareMine = bMine;
+		return;
+	}
 	m_moveObject[num].type = TYPE_DOOR;
 	m_moveObject[num].stepAdvance = 50;
 	m_moveObject[num].stepRecede = 1;

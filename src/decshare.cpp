@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include <math.h>
 #include "dectables.h"
 #include "decor.h"
 #include "share.h"
@@ -58,6 +59,11 @@ static BOOL		g_bGhost[NBLEVEL];
 static POINT	g_target[NBLEVEL];				// where a homing bomb of another player goes
 static POINT	g_blupi;						// where Blupi was at the end of the last step
 
+// The first one who has reached the goal, or -1. The others look at him.
+static int		g_winner;
+static int		g_watchTime;					// since when, in parts of a step, or -1
+static POINT	g_watchFrom, g_watchPos;
+
 // The bombs that were taken away here before the one who has put them down is seen doing it.
 static int		g_early[NBEARLY], g_earlyStep[NBEARLY], g_nextEarly;
 
@@ -88,6 +94,8 @@ void ShareReset()
 	g_bShare = FALSE;
 	g_bShareMine = FALSE;
 	g_bCancel = FALSE;
+	g_winner = -1;
+	g_watchTime = -1;
 	for (i = 0; i < NBLEVEL; i++) g_holder[i] = g_truth[i] = -1;
 	ZeroMemory(g_holderSerial, sizeof(g_holderSerial));
 	ZeroMemory(g_holderX, sizeof(g_holderX));
@@ -339,7 +347,16 @@ void ShareSound(int sound, POINT pos)
 	if (g_bShareMine && ShareIsOn()) Act(SHARE_SOUND, 0, sound, pos.x, pos.y);
 }
 
-// What another player does far away can't be heard: it would end the same sound of this player.
+// The engines are not told like this, see CDecor::CoopSounds.
+
+void ShareStopSound(int sound)
+{
+	if (!g_bShareMine || !ShareIsOn()) return;
+	if (sound == SOUND_HELICOHIGH || sound == SOUND_HELICOLOW || sound == SOUND_JEEPHIGH || sound == SOUND_JEEPLOW) return;
+	Act(SHARE_SOUND, 0, sound, 0, 0, 1);
+}
+
+// Is it so near that the picture shakes?
 
 BOOL CDecor::ShareIsNear(POINT pos)
 {
@@ -348,9 +365,46 @@ BOOL CDecor::ShareIsNear(POINT pos)
 	return pos.x > -LXIMAGE / 2 && pos.x < LXIMAGE * 3 / 2 && pos.y > -LYIMAGE / 2 && pos.y < LYIMAGE * 3 / 2;
 }
 
-void CDecor::SharePlay(int sound, POINT pos)
+/////////////////////////////////////////////////////////////////////////////
+// The goal
+
+// As soon as a player has reached the goal, the level is won. While he is glad about it, all the others look
+// at him: their cameras go there, but their Blupis stay where they are, and don't obey any more. When he is
+// ready, the level ends for everybody (CoopFinish).
+
+#define WATCHSTEPS	16		// until the camera is there
+#define WATCHMAX	160		// he should be ready long before: his computer doesn't answer any more
+
+BOOL ShareIsWatching()
 {
-	if (ShareIsNear(pos)) m_pSound->PlayImage(sound, GetPosSound(pos), -1);
+	return ShareIsOn() && g_winner != -1 && g_winner != CoopGetSelf() && CoopIsPlayer(g_winner) && g_watchTime < WATCHMAX * STEPONE;
+}
+
+void CDecor::ShareWatch()
+{
+	CoopSample	sample;
+	POINT		pos;
+	double		part;
+
+	if (g_winner != -1 && g_winner != CoopGetSelf() && !CoopIsPlayer(g_winner))
+	{
+		g_winner = -1; // he has left the game: it goes on without him
+		g_watchTime = -1;
+	}
+	if (!ShareIsWatching() || m_blupiAction == ACTION_WIN) return; // both can reach it at the same time
+	if (g_watchTime == -1)
+	{
+		g_watchTime = 0;
+		g_watchFrom = m_posDecor;
+	}
+	g_watchTime += g_stepTo - g_stepFrom;
+	if (CoopGetBlupi(g_winner, &pos, &sample)) g_watchPos = pos;
+
+	part = min((double)g_watchTime / (WATCHSTEPS * STEPONE), 1);
+	part = part * part * (3 - 2 * part);
+	pos = GetPosDecor(g_watchPos);
+	m_posDecor.x = g_watchFrom.x + (int)floor((pos.x - g_watchFrom.x) * part + 0.5);
+	m_posDecor.y = g_watchFrom.y + (int)floor((pos.y - g_watchFrom.y) * part + 0.5);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -647,7 +701,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		if (i == -1 || !IsShared(id, g_type[i])) break;
 		if (g_type[i] == TYPE_TRESOR || g_type[i] == TYPE_CLE1 || g_type[i] == TYPE_CLE2 || g_type[i] == TYPE_CLE3)
 		{
-			SharePlay(SOUND_TRESOR, m_moveObject[i].posCurrent);
+			m_pSound->PlayOther(pAction->player, SOUND_TRESOR, GetPosSound(m_moveObject[i].posCurrent));
 		}
 		g_id[i] = ID_NONE;
 		m_moveObject[i].type = 0;
@@ -674,7 +728,15 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_SOUND:
-		SharePlay(pAction->type, pos);
+		if (pAction->value != 0) m_pSound->StopOther(pAction->player, pAction->type);
+		else if (pAction->type != SOUND_ENDOK) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN
+		break;
+
+	case SHARE_WIN:
+		if (g_winner != -1) break; // somebody else was faster
+		g_winner = pAction->player;
+		g_watchPos = pos;
+		m_pSound->PlayOther(pAction->player, SOUND_ENDOK, POINT(LXIMAGE / 2, LYIMAGE / 2));
 		break;
 
 	case SHARE_GRAB:
@@ -754,6 +816,7 @@ void CDecor::ShareStepBegin()
 	g_bCancel = FALSE;
 	while (CoopGetAction(&action)) ShareApply(&action);
 	ShareShow();
+	CoopSounds();
 
 	if (!g_bStepEnd) return;
 	for (i = 0; i < MAXMOVEOBJECT; i++)
@@ -816,6 +879,12 @@ void CDecor::ShareStepEnd()
 	if (!ShareIsOn()) return;
 
 	ShareCount();
+
+	if (m_blupiAction == ACTION_WIN && g_winner == -1)
+	{
+		g_winner = CoopGetSelf();
+		Act(SHARE_WIN, 0, 0, m_blupiPos.x, m_blupiPos.y);
+	}
 
 	// Has a teleporter brought him here?
 	bFar = (abs(m_blupiPos.x - g_blupi.x) > DIMOBJX || abs(m_blupiPos.y - g_blupi.y) > DIMOBJY);
@@ -894,7 +963,10 @@ BOOL ShareCheck(CoopAction* pAction)
 		return pAction->value >= 0 && pAction->value < 3 && pAction->x > 0 && pAction->x <= MAXMOVEOBJECT;
 
 	case SHARE_SOUND:
-		return pAction->type >= 0 && pAction->type < MAXSOUND;
+		return pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * MAXCELX * DIMOBJX && abs(pAction->y) < 4 * MAXCELY * DIMOBJY;
+
+	case SHARE_WIN:
+		return pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:

@@ -263,6 +263,9 @@
     <ClCompile Include="src\sound_dx.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\soundcoop.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\sound_bass.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

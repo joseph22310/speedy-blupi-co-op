@@ -31,12 +31,13 @@ enum // CoopAction::kind
 	SHARE_SWITCH,		// x, y (cell), value = on or off
 	SHARE_OPEN,			// x, y (cell): a door
 	SHARE_KEY,			// value = color, x = how many: keys from a cheat
-	SHARE_SOUND,		// type = sound, x, y
+	SHARE_SOUND,		// type = sound, x, y, value = 1: it stops
 	SHARE_GRAB,			// id, x, value = serial: takes a crate. All that move together come one after the other
 	SHARE_PLACE,		// id, x, value = serial: leaves it there. x = -1: where it was before
 	SHARE_WAKE,			// id: a homing bomb
 	SHARE_GO,			// id, x, y: where it is
 	SHARE_SLEEP,		// id: the player has left the game (only from the host)
+	SHARE_WIN,			// x, y: he has reached the goal
 	SHARE_MAX
 };
 
@@ -57,6 +58,8 @@ extern void	ShareBlock(int x, int y, int icon);
 extern void	ShareSwitch(int x, int y, BOOL bState);
 extern void	ShareOpen(int x, int y, int icon);
 extern void	ShareSound(int sound, POINT pos);
+extern void	ShareStopSound(int sound);
+extern BOOL	ShareIsWatching();					// does this player only look at the one who has reached the goal?
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
 
 // For the messages (coop.cpp).

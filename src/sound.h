@@ -44,6 +44,13 @@ public:
 	BOOL StopSound(int channel);
 	BOOL PlayImage(int channel, POINT pos, int rank = -1, BOOL bLoop = FALSE);
 	BOOL PosImage(int channel, POINT pos);
+
+	// Not in the original, see soundcoop.cpp.
+	void PlayOther(int player, int channel, POINT pos);
+	void LoopOther(int player, int channel, BOOL bOn, POINT pos);
+	void StopOther(int player, int channel);
+	void StopAllOther(BOOL bExit);
+
 	BOOL PlayMusic(HWND hWnd, int music);
 	BOOL RestartMusic();
 	void SuspendMusic();
@@ -60,6 +67,8 @@ protected:
 	BOOL CreateBufferFromWaveFile(int dwBuf, char *pFileName);
 	BOOL StopAllSounds();
 	BOOL PlaySoundDS(DWORD dwSound, DWORD dwFlags);
+	BOOL GetOther(POINT pos, int* pVolume, int* pPan);
+	void StartOther(int player, int channel, int volume, int pan, BOOL bLoop);
 
 protected:
 	HWND                    m_hWnd;

@@ -101,6 +101,10 @@ void CDecor::CoopStep()
 	}
 	if (m_blupiFront) sample.flags |= COOPFLAG_FRONT;
 	sample.flags |= COOPFLAG_SAFE;
+	if (m_bHelicoMarch) sample.flags |= COOPFLAG_ENGINE;
+	if (m_bHelicoStop) sample.flags |= COOPFLAG_ENGINE << 1;
+	if (m_bJeepMarch) sample.flags |= COOPFLAG_ENGINE << 2;
+	if (m_bJeepStop) sample.flags |= COOPFLAG_ENGINE << 3;
 
 	sample.crate = ShareGetCrate(&sample.crateX);
 
@@ -115,6 +119,25 @@ void CDecor::CoopStep()
 		}
 	}
 	CoopStepDone(&sample);
+}
+
+// The engines of the others. Each one tells together with his place if he hears his own one.
+
+static const int engine[4] = { SOUND_HELICOHIGH, SOUND_HELICOLOW, SOUND_JEEPHIGH, SOUND_JEEPLOW };
+
+void CDecor::CoopSounds()
+{
+	CoopSample	sample;
+	POINT		pos;
+	int			i, j, flags;
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (i == CoopGetSelf()) continue;
+		pos = POINT(0, 0);
+		flags = CoopGetBlupi(i, &pos, &sample) ? sample.flags : 0;
+		for (j = 0; j < 4; j++) m_pSound->LoopOther(i, engine[j], (flags & (COOPFLAG_ENGINE << j)) != 0, GetPosSound(pos));
+	}
 }
 
 // Where he was when he told his place. If a lift carries him, he goes with this lift as it is here and

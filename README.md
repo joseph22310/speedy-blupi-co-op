@@ -165,13 +165,21 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
 network. It is not finished: the players choose one level at a time, there is no shared campaign yet.
 
-- Press the multiplayer button on the player screen and choose "Play the levels together". One player makes a game (the
-  host). It appears in the list of the others if they are in the same network, or they type the host's address.
+- Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
+  player makes a game (the host). It appears in the list of the others if they are in the same network, or they type
+  the host's address.
+- The others see the name of your saved game. If none of yours has a name yet, the game asks for one first, and gives it
+  to the first saved game.
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
   new: the game makes them from its own yellow Blupi when it starts. The host chooses the game (first or second) and
-  the level, and starts it.
-- The level goes on until one player reaches the goal, then everybody is back in the lobby. Lives are not counted:
-  Blupi comes back at the last safe place. Nobody's saved games, doors or lives are changed.
+  the level, and starts it. The lobby also shows all keys for the level.
+- The level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
+  (their Blupis stay where they are), then everybody is back in the lobby. Lives are not counted: Blupi comes back at the
+  last safe place. Nobody's saved games, doors or lives are changed.
+- T opens a line to write to the others during a level. Enter sends it, Esc closes it. The last messages are shown for ten
+  seconds, and again while you write.
+- You hear what the others do from the direction where they are, less and less the further away they are, like the other
+  sounds of the game: jumps, steps, chests, shots, vehicles.
 - Names are above the other Blupis. Those who are out of sight have an arrow at the edge of the screen, in their color.
 - Everything in the level is shared: chests, keys, doors, crates, switches, enemies, bombs, dynamite, fans, falling
   bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing

@@ -101,6 +101,7 @@ CoopAction;
 
 #define COOPFLAG_FRONT	1	// he is in front of everything
 #define COOPFLAG_SAFE	2	// validX, validY can be used
+#define COOPFLAG_ENGINE	4	// 4, 8, 16, 32: which engine is heard, see CDecor::CoopSounds
 
 extern BOOL		CoopHost(CLink* pLink, const char* pName, int color, BOOL bFirstGame);
 extern BOOL		CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame);

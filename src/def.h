@@ -641,7 +641,9 @@ enum {
 	WM_PHASE_CANCELADDRESS,
 	WM_PHASE_COOP,			// lobby for several players in the levels for one player, see coop.h
 	WM_PHASE_COOPSTART,
-	WM_PHASE_COOPLEAVE
+	WM_PHASE_COOPLEAVE,
+	WM_PHASE_NETNAME,		// the name of the player, before the first game with others
+	WM_PHASE_DONETNAME
 };
 
 // Types de gestion de la souris.

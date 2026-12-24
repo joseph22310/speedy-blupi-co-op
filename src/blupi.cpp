@@ -677,6 +677,7 @@ static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
 {
 	if (!IsLevel(g_pEvent->GetPhase()) || g_pEvent->IsMovie()) return FALSE;
 	if (key != VK_ADD && key != VK_OEM_PLUS && key != VK_SUBTRACT && key != VK_OEM_MINUS && key != VK_F9) return FALSE;
+	if (g_pEvent->IsTalking() && key != VK_F9) return FALSE; // he is typing them
 
 	if (message == WM_KEYDOWN)
 	{

@@ -470,6 +470,7 @@ public:
 	POINT	CoopGetPos(const CoopSample* pSample);
 	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample);
 	void	CoopDraw(POINT posDecor, BOOL bFront);
+	void	CoopSounds();
 	void	CoopDrawNames();
 	void	CoopTell(int text, const char* pName = "");
 	void	CoopWarp();
@@ -488,7 +489,7 @@ public:
 	int		ShareGetNb(int type);
 	void	ShareCount();
 	BOOL	ShareIsNear(POINT pos);
-	void	SharePlay(int sound, POINT pos);
+	void	ShareWatch();
 	BOOL	ShareCanPush();
 	void	SharePush(int move);
 	void	ShareRelease(BOOL bBack);
