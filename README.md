@@ -1,6 +1,7 @@
-# sb2-decomp (AI-assisted fork)
+# Speedy Blupi Co-op (AI-assisted fork)
 
-A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platform game for Windows.
+A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platform game for Windows, with co-op for up
+to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp).
 
 > [!IMPORTANT]
 > **AI was used to finish this project.** Every code change in this fork was written by
