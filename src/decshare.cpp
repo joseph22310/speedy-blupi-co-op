@@ -6,6 +6,7 @@
 #include <math.h>
 #include "dectables.h"
 #include "decor.h"
+#include "resource.h"
 #include "share.h"
 #include "step.h"
 #include "view.h"
@@ -19,6 +20,8 @@
 #define ID_NEW			-2					// just made by this player
 #define CRATEHOLD		8					// steps until a crate is given back after it was pushed
 #define FOLLOWSEND		4					// steps between two places of a homing bomb
+#define DOORTELL		100					// steps until the others are told again that somebody is at a door
+#define MAXDOOR			199					// see CDecor::IsWorld
 #define NBEARLY			32
 #define MAXEARLY		200					// steps
 #define MAXADVANCE		5000				// steps of the longest way of an object
@@ -64,6 +67,11 @@ static int		g_winner;
 static int		g_watchTime;					// since when, in parts of a step, or -1
 static POINT	g_watchFrom, g_watchPos;
 
+// The door where each player is, or -1. All go through g_leave.
+static int		g_door[MAXCOOP];
+static int		g_doorStep[MAXCOOP];			// when the others were told about it
+static int		g_leave;
+
 // The bombs that were taken away here before the one who has put them down is seen doing it.
 static int		g_early[NBEARLY], g_earlyStep[NBEARLY], g_nextEarly;
 
@@ -96,6 +104,12 @@ void ShareReset()
 	g_bCancel = FALSE;
 	g_winner = -1;
 	g_watchTime = -1;
+	g_leave = -1;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		g_door[i] = -1;
+		g_doorStep[i] = -DOORTELL;
+	}
 	for (i = 0; i < NBLEVEL; i++) g_holder[i] = g_truth[i] = -1;
 	ZeroMemory(g_holderSerial, sizeof(g_holderSerial));
 	ZeroMemory(g_holderX, sizeof(g_holderX));
@@ -405,6 +419,61 @@ void CDecor::ShareWatch()
 	pos = GetPosDecor(g_watchPos);
 	m_posDecor.x = g_watchFrom.x + (int)floor((pos.x - g_watchFrom.x) * part + 0.5);
 	m_posDecor.y = g_watchFrom.y + (int)floor((pos.y - g_watchFrom.y) * part + 0.5);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Doors to other levels
+//
+// Usually, the first player at a door takes all the others along. If the host has chosen that they stay together
+// (COOPOPTION_TOGETHER), Blupi waits there and can go away again. As soon as all are at the same door, the host
+// sends them through it.
+
+static BOOL IsTogether()
+{
+	return ShareIsOn() && CoopIsHub() && CoopGetOption(COOPOPTION_TOGETHER);
+}
+
+int ShareGetDoor(int door)
+{
+	return IsTogether() ? g_leave : door;
+}
+
+int ShareCountDoor(int* pNb)
+{
+	int		i, nb = 0;
+
+	*pNb = CoopGetNbPlayer();
+	if (!IsTogether() || g_leave != -1 || g_door[CoopGetSelf()] == -1) return 0;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (CoopIsPlayer(i) && g_door[i] == g_door[CoopGetSelf()]) nb++;
+	}
+	return nb;
+}
+
+void ShareAllDoors(BOOL bOpen)
+{
+	if (ShareIsOn() && CoopIsHub()) Act(SHARE_ALLDOORS, 0, 0, 0, 0, bOpen != FALSE);
+}
+
+// At the end of a step.
+
+void CDecor::ShareLeave()
+{
+	int		nb, door = -1;
+
+	if (!CoopIsHub()) return;
+	if (m_blupiFocus || m_blupiAction == ACTION_BYE) door = IsWorld(m_blupiPos);
+	if (door != g_door[CoopGetSelf()])
+	{
+		g_door[CoopGetSelf()] = door;
+		Act(SHARE_DOOR, 0, 0, 0, 0, door);
+	}
+	if (CoopIsHost() && ShareCountDoor(&nb) == nb)
+	{
+		g_leave = door;
+		Act(SHARE_LEAVE, 0, 0, 0, 0, door);
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -739,6 +808,21 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		m_pSound->PlayOther(pAction->player, SOUND_ENDOK, POINT(LXIMAGE / 2, LYIMAGE / 2));
 		break;
 
+	case SHARE_DOOR:
+		g_door[pAction->player] = pAction->value;
+		if (pAction->value == -1 || CoopGetStep() - g_doorStep[pAction->player] < DOORTELL * CoopGetSpeed()) break;
+		g_doorStep[pAction->player] = CoopGetStep();
+		CoopTell(IsTogether() ? TX_COOPATDOOR : TX_COOPGOES, CoopGetName(pAction->player));
+		break;
+
+	case SHARE_LEAVE:
+		g_leave = pAction->value;
+		break;
+
+	case SHARE_ALLDOORS:
+		SetAllMissions(pAction->value);
+		break;
+
 	case SHARE_GRAB:
 		if (pGrab->nb == 0 || pGrab->serial != pAction->value)
 		{
@@ -885,6 +969,7 @@ void CDecor::ShareStepEnd()
 		g_winner = CoopGetSelf();
 		Act(SHARE_WIN, 0, 0, m_blupiPos.x, m_blupiPos.y);
 	}
+	ShareLeave();
 
 	// Has a teleporter brought him here?
 	bFar = (abs(m_blupiPos.x - g_blupi.x) > DIMOBJX || abs(m_blupiPos.y - g_blupi.y) > DIMOBJY);
@@ -967,6 +1052,15 @@ BOOL ShareCheck(CoopAction* pAction)
 
 	case SHARE_WIN:
 		return pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+
+	case SHARE_DOOR:
+		return pAction->value == -1 || (pAction->value > 0 && pAction->value <= MAXDOOR);
+
+	case SHARE_LEAVE:
+		return pAction->player == 0 && pAction->value > 0 && pAction->value <= MAXDOOR;
+
+	case SHARE_ALLDOORS:
+		return pAction->value == FALSE || pAction->value == TRUE;
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:

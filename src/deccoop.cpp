@@ -11,6 +11,7 @@
 #include "game.h"
 #include "misc.h"
 #include "resource.h"
+#include "share.h"
 #include "step.h"
 #include "text.h"
 #include "view.h"
@@ -346,6 +347,16 @@ void CDecor::CoopDrawNames()
 		DrawText(m_pPixmap, pos, text, FONTLITTLE);
 	}
 
+	// He waits at a door until all are there.
+	if ((i = ShareCountDoor(&j)) > 0 && !CoopGetPause())
+	{
+		char	res[100], str[100];
+
+		LoadString(TX_COOPWAITDOOR, res, 100);
+		sprintf(str, res, i, j);
+		DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 150), str, FONTGOLD);
+	}
+
 	// Why does nothing move?
 	if (CoopGetState() == COOP_WAIT || CoopGetPause())
 	{
@@ -412,6 +423,41 @@ void CDecor::CoopWarp()
 		return;
 	}
 	CoopTell(TX_COOPNOPLACE);
+}
+
+// How has Blupi left the level? For the host, who looks for the next one.
+
+void CDecor::CoopGetEnd(int* pWay, int* pNumber)
+{
+	*pNumber = 0;
+	if (m_blupiAction == ACTION_BYE)
+	{
+		*pWay = COOPWAY_DOOR;
+		*pNumber = ShareGetDoor(IsWorld(m_blupiPos));
+	}
+	else
+	{
+		*pWay = m_bFoundCle ? COOPWAY_KEY : COOPWAY_GOAL;
+	}
+}
+
+// The small picture in the lobby shows the place where the players begin, and not the one where the editor was.
+
+void CDecor::CoopLookAtStart()
+{
+	m_posDecor = GetPosDecor(m_blupiStartPos[0]);
+}
+
+// The cheat that opens all doors, for the level that comes next (CDecor::SetAllMissions is for the one that runs).
+
+void CDecor::CoopSetAllDoors(BOOL bOpen)
+{
+	m_bCheatDoors = bOpen;
+}
+
+BOOL CDecor::CoopGetAllDoors()
+{
+	return m_bCheatDoors;
 }
 
 // Blupi has fallen out of the level. This is the end of a level for one player, but the others are still

@@ -268,7 +268,7 @@ static BOOL IsRunning(UINT phase);
 
 void UpdateFrame(void)
 {
-	int phase, term, from, to, part;
+	int phase, term, from, to, part, way, number;
 
 	g_pEvent->ReadInput();
 	if (g_bStepBegin) g_bStepPicture = TRUE; // not in the original
@@ -335,7 +335,11 @@ void UpdateFrame(void)
 
 	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody
 	{
-		if (CoopIsPlaying() && g_pDecor->IsTerminated() != 0) CoopFinish();
+		if (CoopIsPlaying() && g_pDecor->IsTerminated() != 0)
+		{
+			g_pDecor->CoopGetEnd(&way, &number);
+			CoopFinish(way, number);
+		}
 		return;
 	}
 

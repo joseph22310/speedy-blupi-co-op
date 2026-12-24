@@ -475,6 +475,10 @@ public:
 	void	CoopTell(int text, const char* pName = "");
 	void	CoopWarp();
 	void	CoopFall();
+	void	CoopGetEnd(int* pWay, int* pNumber);
+	void	CoopLookAtStart();
+	void	CoopSetAllDoors(BOOL bOpen);
+	BOOL	CoopGetAllDoors();
 
 	// DecShare.cpp (not in the original)
 	void	ShareInit();
@@ -486,6 +490,7 @@ public:
 	int		ShareFindPlace(BOOL bNeeded);
 	void	SharePlace(int rank, POINT pos);
 	void	ShareCheat();
+	void	ShareLeave();
 	int		ShareGetNb(int type);
 	void	ShareCount();
 	BOOL	ShareIsNear(POINT pos);

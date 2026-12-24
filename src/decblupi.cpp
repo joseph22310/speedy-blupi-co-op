@@ -3246,7 +3246,7 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiAction != ACTION_BYE && m_blupiFocus) // original: 0x40fc38
 	{
-		num = IsWorld(m_blupiPos);
+		num = ShareGetDoor(IsWorld(m_blupiPos)); // original: IsWorld
 		if (num != -1)
 		{
 			StopVehicleSound();
@@ -4427,7 +4427,7 @@ void CDecor::BlupiStep()
 	}
 	if (g_bStepEnd && m_blupiAction == ACTION_BYE && m_blupiPhase == 50)
 	{
-		num = IsWorld(m_blupiPos);
+		num = ShareGetDoor(IsWorld(m_blupiPos)); // original: IsWorld
 		if (num != -1)
 		{
 			if (m_mission == 1)

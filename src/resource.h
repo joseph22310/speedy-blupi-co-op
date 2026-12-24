@@ -210,6 +210,17 @@
 #define TX_COOPKEY_VIEW                 578
 #define TX_COOPKEY_FULL                 579
 #define TX_COOPTALK                     580
+#define TX_COOPFIRSTHUB                 581
+#define TX_COOPSECONDHUB                582
+#define TX_COOPSAVE                     583
+#define TX_BUTTON_TOGETHERON            584
+#define TX_BUTTON_TOGETHEROFF           585
+#define TX_COOPTOGETHERON               586
+#define TX_COOPGOES                     587
+#define TX_COOPATDOOR                   588
+#define TX_COOPWAITDOOR                 589
+#define TX_COOPNOLEVEL                  590
+#define TX_COOPALL                      591
 #define TX_BUTTON_RATEDOWN              496
 #define TX_BUTTON_RATEUP                497
 #define TX_CHOOSEGAME                   321

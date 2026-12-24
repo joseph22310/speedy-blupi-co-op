@@ -65,7 +65,7 @@ to different machine code.
 | 433 functions compared one at a time | 409 identical in every trial; the others differ in known ways that are harmless or intended |
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
-| Up to 8 players in one level, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
+| Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
 | Multiplayer between two PCs, or over the internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
@@ -163,7 +163,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 ### Playing the levels together
 
 The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
-network. It is not finished: the players choose one level at a time, there is no shared campaign yet.
+network. They can go through a whole game together, or play one level that the host chooses. It is not finished: it
+has not been played over the internet yet.
 
 - Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
   player makes a game (the host). It appears in the list of the others if they are in the same network, or they type
@@ -172,10 +173,18 @@ network. It is not finished: the players choose one level at a time, there is no
   to the first saved game.
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
   new: the game makes them from its own yellow Blupi when it starts. The host chooses the game (first or second) and
-  the level, and starts it. The lobby also shows all keys for the level.
-- The level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
-  (their Blupis stay where they are), then everybody is back in the lobby. Lives are not counted: Blupi comes back at the
-  last safe place. Nobody's saved games, doors or lives are changed.
+  where to begin: in the hub, with the doors to all areas, or in one of the levels. The lobby also shows all keys for
+  the level.
+- From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
+  doors are those of the host's saved game, the one that is chosen on the player screen. What the players win together is
+  kept there. The saved games of the others are not changed, and neither are the lives of the host.
+- The first player who goes through a door takes all the others along. The host has a button (the hand) to change that:
+  then a player waits at the door, and can go away again, until all players are at the same one.
+- "Quit" in the host's menu leads everybody from a level back to the area, from there to the hub, and then to the lobby.
+  The others leave the game with it. Nobody can come in while the others play, only in the lobby.
+- A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
+  (their Blupis stay where they are). After a single level, everybody is back in the lobby, and nothing is kept. Lives are
+  not counted: Blupi comes back at the last safe place.
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. The last messages are shown for ten
   seconds, and again while you write.
 - You hear what the others do from the direction where they are, less and less the further away they are, like the other
@@ -190,7 +199,7 @@ network. It is not finished: the players choose one level at a time, there is no
 - Only the host can change the speed (F5 to F8) or pause the game, for everybody. The host's menus pause it too, those
   of the others don't.
 - The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
-  of only the host.
+  of only the host. The cheat that opens all doors does it for everybody, but not in the saved game.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
 - The host needs the UDP port 47620. Windows asks once whether the game may use the network. For players outside of

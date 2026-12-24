@@ -17,6 +17,10 @@
 // the level: CoopStepTime makes the level of each computer a little faster or slower to stay with it. The
 // host also decides about the speed and the pause.
 //
+// The host can choose one level, or the hub of a game. There, all players go through the doors together, as in a
+// game for one player: from the hub to the areas, and from there to the levels. Each time, the host sends the
+// next level, with the doors that are open in his own save. The levels that they win are kept in it.
+//
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
 // what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
 
@@ -36,7 +40,8 @@ enum
 enum // CoopSetOption, the choices of the host
 {
 	COOPOPTION_WARP = 1,	// is there a key to go to the others?
-	COOPOPTION_CHEAT = 2	// may all players cheat, or only the host?
+	COOPOPTION_CHEAT = 2,	// may all players cheat, or only the host?
+	COOPOPTION_TOGETHER = 4	// do they only go through a door when all of them are there?
 };
 
 enum // CoopGetEvent
@@ -45,6 +50,7 @@ enum // CoopGetEvent
 	COOPEVENT_LOBBY,		// something has changed in the lobby
 	COOPEVENT_CHAT,			// player, text
 	COOPEVENT_LEVEL,		// a level begins: load it (CoopGetLevel), then call CoopReady
+	COOPEVENT_NEXT,			// host, with the hub: a player leaves the level. value = a COOPWAY, number = the door
 	COOPEVENT_END,			// the level is over for everybody: value = a COOPEND
 	COOPEVENT_JOIN,			// player
 	COOPEVENT_LEAVE,		// player, text = his name
@@ -54,14 +60,25 @@ enum // CoopGetEvent
 enum
 {
 	COOPEND_WIN,			// a player has reached the goal
-	COOPEND_HOST			// the host doesn't want to go on
+	COOPEND_HOST,			// the host doesn't want to go on
+	COOPEND_ALL				// that was the last level of the game
 };
+
+enum // CoopFinish
+{
+	COOPWAY_GOAL,			// he has reached the goal
+	COOPWAY_KEY,			// it was the golden key of an area
+	COOPWAY_DOOR			// he has gone through a door
+};
+
+#define COOP_HUB	1		// the level with the doors to all areas
 
 typedef struct
 {
 	int		event;
 	int		player;
 	int		value;
+	int		number;
 	char	text[COOP_TEXT + 1];
 }
 CoopEvent;
@@ -136,12 +153,14 @@ extern void		CoopSetOption(int option, BOOL bOn);		// host
 extern BOOL		CoopHasFirstGame();		// do all players have it?
 extern BOOL		CoopCanCheat();
 
-extern BOOL		CoopStart(const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors);	// host
+extern BOOL		CoopIsHub();			// do they go from level to level, beginning at the hub?
+extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors);	// host
+extern BOOL		CoopGetAllDoors();		// has a cheat opened all doors? They stay open in the next level
 extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
 extern void		CoopReady();
-extern void		CoopFinish();			// this player has reached the goal
-extern void		CoopStop();				// host: back to the lobby
+extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
+extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby
 
 extern int		CoopGetSpeed();
 extern void		CoopSetSpeed(int speed);	// host

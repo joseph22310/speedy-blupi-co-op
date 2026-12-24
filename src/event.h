@@ -170,6 +170,8 @@ protected:
 	void	SessionStep();
 	void	SessionDraw();
 	BOOL	ReadName(int gamer, char* pName);
+	BOOL	ReadDoors(int gamer, int game, BYTE* pDoors);
+	BOOL	WriteDoors(int gamer, int game, const BYTE* pDoors);
 	char*	GetNetName();
 	BOOL	SetNetName();
 	void	AddressInit();
@@ -188,9 +190,15 @@ protected:
 	BOOL	TalkChar(WPARAM wParam, LPARAM lParam);
 	void	TalkOpen(BOOL bOpen);
 	void	TalkPush(const char* pText);
+	void	TalkTell(int text);
 	void	TalkDraw();
 	char	GetCheatLetter();
 	void	CoopButton(int message);
+	BOOL	HasAllMissions();
+	void	CoopTakeSave();
+	BOOL	CoopGo(int mission);
+	void	CoopNext(int way, int number);
+	void	CoopBack();
 	BOOL	CoopBegin();
 	BOOL	CoopLeave();
 	void	CoopSpeed(int speed);

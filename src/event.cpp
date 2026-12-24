@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <stdio.h>
 //#include <ddraw.h>
@@ -2443,6 +2444,12 @@ static Phase table[] =
 				{ 1, 108 }
 			},
 			{
+				WM_BUTTON18,
+				0,{ 1, IC_BT_HALT },
+				551, 249,
+				{ 1, TX_BUTTON_TOGETHEROFF }
+			},
+			{
 				WM_BUTTON16,
 				0,{ 1, IC_BT_TELEPORTER },
 				405, 296,
@@ -3212,7 +3219,7 @@ BOOL CEvent::DrawButtons()
 		{
 			AddCheatCode(text, cheat_code[0]);
 		}
-		if (m_bAllMissions)
+		if (HasAllMissions()) // original: m_bAllMissions
 		{
 			AddCheatCode(text, cheat_code[1]);
 		}
@@ -4104,8 +4111,9 @@ void CEvent::UseCheat(int cheat)
 	}
 	if (cheat == 1)
 	{
-		m_bAllMissions = !m_bAllMissions;
+		m_bAllMissions = !HasAllMissions(); // original: !m_bAllMissions
 		m_pDecor->SetAllMissions(m_bAllMissions);
+		ShareAllDoors(m_bAllMissions); // for the other players
 		bEnable = m_bAllMissions;
 	}
 	if (cheat == 2 ||
@@ -4253,7 +4261,7 @@ void CEvent::UpdateCheats()
 		int state = m_pDecor->GetCheatState(cheat);
 
 		if (cheat == 0) state = m_bBuildOfficialMissions != FALSE;
-		if (cheat == 1) state = m_bAllMissions != FALSE;
+		if (cheat == 1) state = HasAllMissions() != FALSE;
 		if (cheat == 3) state = m_pDecor->GetSuperBlupi() != FALSE;
 		if (cheat == 11) state = m_pDecor->GetDrawSecret() != FALSE;
 		if (cheat == 19) state = m_pDecor->GetNetPacked() != FALSE;
@@ -5659,6 +5667,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_REGION && m_phase == WM_PHASE_INFO &&
 		m_pDecor->GetRegion() >= REGION_FIRST && HasFirstGame()) phase = WM_PHASE_REGIONFIRST;
 
+	// not in the original: they have finished the game together
+	if (m_phase == WM_PHASE_WIN && CoopIsOn()) phase = WM_PHASE_COOP;
+
 #if BYE_SCREEN
 	if (phase == WM_PHASE_DOQUIT)
 #else
@@ -5737,7 +5748,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (CoopIsPlaying()) // not in the original
 		{
 			if (!CoopIsHost()) return CoopLeave();
-			CoopStop(); // back to the lobby, with all the others
+			if (CoopIsHub() && m_mission != COOP_HUB) CoopBack(); // like with one player
+			else CoopStop(); // back to the lobby, with all the others
 			return TRUE;
 		}
 		if (m_bPrivate && !m_bMulti)
@@ -6951,6 +6963,43 @@ BOOL CEvent::ReadName(int gamer, char* pName)
 	memcpy(pName, info.name, sizeof(info.name));
 	pName[sizeof(info.name) - 1] = 0;
 	return TRUE;
+}
+
+// Not in the original: only the doors of a game in a save (200 of them). Everything else in it stays as it is.
+
+static FILE* OpenDoors(int gamer, int game, const char* pMode)
+{
+	char		filename[MAX_PATH];
+	FILE*		file;
+
+	if (game == GAME_FIRST) GetProgressPath(filename, gamer);
+	else sprintf(filename, "data\\info%.3d.blp", gamer);
+	AddUserPath(filename);
+	file = fopen(filename, pMode);
+	if (file != NULL) fseek(file, offsetof(DescInfo, doors), SEEK_SET);
+	return file;
+}
+
+BOOL CEvent::ReadDoors(int gamer, int game, BYTE* pDoors)
+{
+	FILE*		file = OpenDoors(gamer, game, "rb");
+	BOOL		bOK;
+
+	if (file == NULL) return FALSE;
+	bOK = (fread(pDoors, sizeof(DescInfo::doors), 1, file) == 1);
+	fclose(file);
+	return bOK;
+}
+
+BOOL CEvent::WriteDoors(int gamer, int game, const BYTE* pDoors)
+{
+	FILE*		file = OpenDoors(gamer, game, "r+b");
+	BOOL		bOK;
+
+	if (file == NULL) return FALSE;
+	bOK = (fwrite(pDoors, sizeof(DescInfo::doors), 1, file) == 1);
+	if (fclose(file) != 0) bOK = FALSE;
+	return bOK;
 }
 
 BOOL CEvent::WriteInfo(int gamer)

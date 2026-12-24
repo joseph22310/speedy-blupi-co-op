@@ -23,6 +23,8 @@ static BOOL		g_bProgress = FALSE;	// the doors and lives in memory are not those
 static BOOL		g_bNewGame = FALSE;		// the lobby appears for the first time
 static BOOL		g_bColor = FALSE;		// the player has asked for another color
 static int		g_map = 0;				// the level that the lobby shows
+static BYTE		g_doors[200];			// host: the doors in his save, for the game that they play
+static char		g_save[150] = "";		// host: what the lobby tells about it
 static char		g_address[41] = "";		// the last one that was typed
 static BOOL		g_bTalk = FALSE;		// he is typing a message in a level
 
@@ -240,9 +242,10 @@ BOOL CEvent::CoopCreate()
 
 	m_pNetwork->FreeSessionList();
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame());
-	CoopSetMission(GAME_SECOND, 10);
+	CoopSetMission(GAME_SECOND, COOP_HUB);
 	CoopSetOption(COOPOPTION_WARP, GetSetting(SET_COOPWARP) == 1);
 	CoopSetOption(COOPOPTION_CHEAT, GetSetting(SET_COOPCHEAT) == 1);
+	CoopSetOption(COOPOPTION_TOGETHER, GetSetting(SET_COOPTOGETHER) == 1);
 	g_bNewGame = TRUE;
 	return ChangePhase(WM_PHASE_COOP);
 }
@@ -278,6 +281,13 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 		m_pDecor->SetNetMovePredict(keep[5]);
 		m_pDecor->SetNetDebug(keep[6]);
 	}
+}
+
+// The cheat that opens all doors. With others, one of them can have used it for everybody.
+
+BOOL CEvent::HasAllMissions()
+{
+	return CoopIsOn() ? m_pDecor->CoopGetAllDoors() : m_bAllMissions;
 }
 
 // Takes the next line of a long message, if possible until a space. Returns what remains.
@@ -360,8 +370,9 @@ void CEvent::CoopInit()
 
 void CEvent::CoopChange()
 {
-	static int	tips[2];
-	int			i, map, icon;
+	static int	tips[3];
+	int			i, map, icon, nb, lg;
+	char		res[100], name[100];
 	BOOL		bHost = CoopIsHost();
 
 	if (g_bColor)
@@ -379,7 +390,23 @@ void CEvent::CoopChange()
 		SetGame(CoopGetGame());
 		m_mission = CoopGetMission();
 		m_bDrawMap = m_pDecor->Read(m_gamer, m_mission, FALSE);
+		if (m_bDrawMap && m_mission == COOP_HUB) m_pDecor->CoopLookAtStart();
 		if (m_bDrawMap) m_pDecor->DrawMap(TRUE, -1);
+
+		g_save[0] = 0;
+		if (bHost && m_mission == COOP_HUB)
+		{
+			if (!ReadDoors(m_gamer, GetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors)); // a new save
+			for (i = 0, nb = 0; i < sizeof(g_doors); i++)
+			{
+				if (g_doors[i] == 0) nb++;
+			}
+			LoadString(TX_COOPSAVE, res, 100);
+			strcpy(name, m_name);
+			lg = strlen(name);
+			while (lg > 2 && GetTextWidth(name) > 80) strcpy(name + --lg - 2, "..");
+			sprintf(g_save, res, m_gamer, name, nb);
+		}
 	}
 
 	for (i = 0; i < MAXCOOP; i++)
@@ -402,12 +429,16 @@ void CEvent::CoopChange()
 	m_buttons[GetButtonIndex(WM_BUTTON16)].SetToolTips(&tips[0], 1);
 	tips[1] = CoopGetOption(COOPOPTION_CHEAT) ? TX_BUTTON_CHEATON : TX_BUTTON_CHEATOFF;
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
+	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
+	SetState(WM_BUTTON18, CoopGetOption(COOPOPTION_TOGETHER));
+	tips[2] = CoopGetOption(COOPOPTION_TOGETHER) ? TX_BUTTON_TOGETHERON : TX_BUTTON_TOGETHEROFF;
+	m_buttons[GetButtonIndex(WM_BUTTON18)].SetToolTips(&tips[2], 1);
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
 }
 
-// Returns the next level that can be played together, or 0: those that only have doors to other levels
-// are not useful as long as each level is chosen here.
+// Returns the next one that can be chosen, or 0: the hub, or a level with a goal. The areas only have doors, they
+// come after the hub.
 
 int CEvent::CoopFindLevel(int step)
 {
@@ -415,10 +446,10 @@ int CEvent::CoopFindLevel(int step)
 	int		dir = (step < 0) ? -1 : 1;
 
 	if (!CoopIsHost() || mission == 0) return 0;
-	for (step = abs(step), mission += dir; mission >= 2 && mission <= last; mission += dir)
+	for (step = abs(step), mission += dir; mission >= COOP_HUB && mission <= last; mission += dir)
 	{
 		if (step > 0) step--;
-		if (!m_pDecor->CoopIsLevel(m_gamer, mission)) continue;
+		if (mission != COOP_HUB && !m_pDecor->CoopIsLevel(m_gamer, mission)) continue;
 		found = mission;
 		if (step == 0) break;
 	}
@@ -462,25 +493,35 @@ void CEvent::CoopDrawLobby()
 	if (CoopGetMission() != 0)
 	{
 		if (m_bDrawMap) m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(377, 75));
-		LoadString((CoopGetGame() == GAME_FIRST) ? TX_COOPFIRST : TX_COOPSECOND, res, 100);
-		sprintf(text, res, CoopGetMission());
-		DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, 217), text, FONTWHITE);
+		if (CoopGetMission() == COOP_HUB)
+		{
+			LoadString((CoopGetGame() == GAME_FIRST) ? TX_COOPFIRSTHUB : TX_COOPSECONDHUB, text, 100);
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, (g_save[0] != 0) ? 201 : 217), text, FONTWHITE);
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(g_save) / 2, 217), g_save, FONTGOLD);
+		}
+		else
+		{
+			LoadString((CoopGetGame() == GAME_FIRST) ? TX_COOPFIRST : TX_COOPSECOND, res, 100);
+			sprintf(text, res, CoopGetMission());
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, 217), text, FONTWHITE);
+		}
 	}
 
 	// The others only see what the host has chosen.
 	if (!CoopIsHost())
 	{
-		static const int	lines[3] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON };
+		static const int	lines[4] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON, TX_COOPTOGETHERON };
 
-		pos.y = 252;
-		for (i = 0; i < 3; i++)
+		pos.y = 246;
+		for (i = 0; i < 4; i++)
 		{
 			if (i == 1 && !CoopGetOption(COOPOPTION_WARP)) continue;
 			if (i == 2 && !CoopGetOption(COOPOPTION_CHEAT)) continue;
+			if (i == 3 && (!CoopGetOption(COOPOPTION_TOGETHER) || CoopGetMission() != COOP_HUB)) continue;
 			LoadString(lines[i], text, 100);
 			pos.x = 479 - GetTextWidth(text, FONTLITTLE) / 2;
 			DrawText(m_pPixmap, pos, text, FONTLITTLE);
-			pos.y += DIMLITTLEY + 2;
+			pos.y += DIMLITTLEY;
 		}
 	}
 
@@ -561,7 +602,7 @@ void CEvent::CoopButton(int message)
 	{
 		if (CoopHasFirstGame())
 		{
-			CoopSetMission((CoopGetGame() == GAME_FIRST) ? GAME_SECOND : GAME_FIRST, 10);
+			CoopSetMission((CoopGetGame() == GAME_FIRST) ? GAME_SECOND : GAME_FIRST, (CoopGetMission() == COOP_HUB) ? COOP_HUB : 10);
 		}
 		else
 		{
@@ -575,10 +616,10 @@ void CEvent::CoopButton(int message)
 		mission = CoopFindLevel((message == WM_PREV) ? -step : step);
 		if (mission != 0) CoopSetMission(CoopGetGame(), mission);
 	}
-	if (message == WM_BUTTON16 || message == WM_BUTTON17)
+	if (message >= WM_BUTTON16 && message <= WM_BUTTON18)
 	{
-		option = (message == WM_BUTTON16) ? COOPOPTION_WARP : COOPOPTION_CHEAT;
-		setting = (message == WM_BUTTON16) ? SET_COOPWARP : SET_COOPCHEAT;
+		option = (message == WM_BUTTON16) ? COOPOPTION_WARP : (message == WM_BUTTON17) ? COOPOPTION_CHEAT : COOPOPTION_TOGETHER;
+		setting = (message == WM_BUTTON16) ? SET_COOPWARP : (message == WM_BUTTON17) ? SET_COOPCHEAT : SET_COOPTOGETHER;
 		bOn = !CoopGetOption(option);
 		SetSetting(setting, bOn);
 		CoopSetOption(option, bOn);
@@ -680,6 +721,14 @@ void CEvent::TalkPush(const char* pText)
 	g_talk[g_nbTalk++].time = GetTickCount();
 }
 
+void CEvent::TalkTell(int text)
+{
+	char	res[100];
+
+	LoadString(text, res, 100);
+	TalkPush(res);
+}
+
 void CEvent::TalkDraw()
 {
 	char	text[100];
@@ -707,21 +756,87 @@ void CEvent::TalkDraw()
 
 BOOL CEvent::CoopBegin()
 {
-	BYTE	doors[200];
+	if (!CoopIsHost() || CoopGetNbPlayer() < 2) return FALSE;
+
+	if (CoopGetMission() == COOP_HUB) CoopTakeSave();
+	else if (!ReadDoors(m_gamer, CoopGetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors));
+	return CoopGo(CoopGetMission());
+}
+
+// The game that begins at the hub goes on where the host is in his save (the one that is chosen on the
+// screen of the players). After each level that they win, its doors are written: CoopNext.
+
+void CEvent::CoopTakeSave()
+{
+	ReadInfo(m_gamer);
+	ChooseGame(CoopGetGame());
+	m_pDecor->GetDoors(g_doors);
+	WriteInfo(m_gamer); // a new save has no file yet
+	CoopSetProgress(TRUE);
+	m_bBuildOfficialMissions = FALSE; // see CoopKeepCheats
+	m_pDecor->SetBuildOfficialMissions(FALSE);
+}
+
+// Sends a level to everybody. COOPEVENT_LEVEL comes next, for the host like for the others.
+
+BOOL CEvent::CoopGo(int mission)
+{
 	BYTE*	pLevel;
 	int		size;
 	BOOL	bOriginal, bOK = FALSE;
 
-	if (!CoopIsHost() || CoopGetNbPlayer() < 2) return FALSE;
-
 	SetGame(CoopGetGame());
-	pLevel = m_pDecor->CoopReadLevel(m_gamer, CoopGetMission(), &size, &bOriginal);
+	pLevel = m_pDecor->CoopReadLevel(m_gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return FALSE;
 
-	m_pDecor->GetDoors(doors);
-	if (CoopCheckLevel(pLevel, size)) bOK = CoopStart(pLevel, size, bOriginal, doors);
+	if (CoopCheckLevel(pLevel, size)) bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors());
 	free(pLevel);
-	return bOK; // COOPEVENT_LEVEL comes next, for the host like for the others
+	return bOK;
+}
+
+// A player has left the level (COOPWAY): opens the doors in the save of the host, like CDecor::BlupiStep with one
+// player, and goes on with the next level.
+
+void CEvent::CoopNext(int way, int number)
+{
+	int		mission = CoopGetMission(), world = mission / 10, next;
+
+	if (way == COOPWAY_DOOR)
+	{
+		if (mission == COOP_HUB) next = number * 10;
+		else next = (number == 199) ? COOP_HUB : world * 10 + number;
+	}
+	else if (mission == COOP_HUB)
+	{
+		next = GetLastWorld();
+	}
+	else if (mission == GetLastWorld())
+	{
+		CoopStop(COOPEND_ALL);
+		return;
+	}
+	else
+	{
+		next = (way == COOPWAY_KEY) ? COOP_HUB : world * 10;
+		g_doors[(way == COOPWAY_KEY) ? 180 + world : mission + 1] = 0;
+		WriteDoors(m_gamer, GetGame(), g_doors);
+	}
+
+	if (CoopGo(next)) return;
+	TalkTell(TX_COOPNOLEVEL);
+	if (!CoopGo(mission)) CoopStop();
+}
+
+// The host has pressed the button to leave the level: everybody goes back to the area, or from there to the hub.
+
+void CEvent::CoopBack()
+{
+	int		mission = CoopGetMission();
+
+	if (mission == GetLastWorld() || mission % 10 == 0 || !CoopGo(mission / 10 * 10))
+	{
+		if (!CoopGo(COOP_HUB)) CoopStop();
+	}
 }
 
 // Leaves the game. For the others, it is over if the host does it.
@@ -759,6 +874,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 	char	res[100], text[200];
 	const char*	pNext;
 	int		mission;
+	BOOL	bGoesOn;
 
 	text[0] = 0;
 	switch (pEvent->event)
@@ -789,16 +905,25 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 
 	case COOPEVENT_LEVEL:
 		if (!CoopIsPlaying()) return; // it is already over
+		bGoesOn = (m_phase != WM_PHASE_COOP && m_phase != WM_PHASE_WIN); // what is said and typed stays
 		SetGame(CoopGetGame());
 		m_bPrivate = FALSE;
 		m_mission = CoopGetMission();
 		m_pDecor->SetDoors((BYTE*)CoopGetDoors());
+		m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
-		g_bTalk = FALSE;
-		g_nbTalk = 0;
+		if (!bGoesOn)
+		{
+			g_bTalk = FALSE;
+			g_nbTalk = 0;
+		}
 		ChangePhase(WM_PHASE_PLAY);
 		if (m_phase == WM_PHASE_PLAY) CoopReady();
 		else CoopLeave();
+		return;
+
+	case COOPEVENT_NEXT:
+		if (CoopIsHub()) CoopNext(pEvent->value, pEvent->number);
 		return;
 
 	case COOPEVENT_END:
@@ -809,8 +934,12 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			if (mission != 0) CoopSetMission(CoopGetGame(), mission);
 		}
 		FlushInput();
-		ChangePhase(WM_PHASE_COOP);
-		if (pEvent->value == COOPEND_WIN)
+		ChangePhase((pEvent->value == COOPEND_ALL) ? WM_PHASE_WIN : WM_PHASE_COOP);
+		if (pEvent->value == COOPEND_ALL)
+		{
+			LoadString(TX_COOPALL, text, 100);
+		}
+		else if (pEvent->value == COOPEND_WIN)
 		{
 			LoadString((pEvent->player == CoopGetSelf()) ? TX_COOPWINSELF : TX_COOPWIN, res, 100);
 			sprintf(text, res, CoopGetName(pEvent->player));

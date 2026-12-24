@@ -31,7 +31,7 @@ enum
 	COOPMSG_COLOR,			// player: another color, please
 	COOPMSG_CHAT,			// to the host, who sends it to everybody
 	COOPMSG_READY,			// player: has loaded the level
-	COOPMSG_FINISH,			// player: has reached the goal
+	COOPMSG_FINISH,			// player: has reached the goal, or goes through a door
 	COOPMSG_ACTION,			// player: what he has done in the level
 	COOPMSG_LOBBY = 20,		// host: all about the lobby
 	COOPMSG_LEVEL,			// host: a level, everybody must load it
@@ -60,6 +60,15 @@ typedef struct
 	BYTE	value;				// the color, or the number of the level
 }
 MsgByte;
+
+typedef struct
+{
+	BYTE	type;
+	BYTE	level;
+	BYTE	way;				// COOPWAY
+	BYTE	number;				// of the door
+}
+MsgFinish;
 
 typedef struct
 {
@@ -103,6 +112,8 @@ typedef struct
 	short	mission;
 	BYTE	options;
 	BYTE	bOriginal;			// is it as it comes with the game?
+	BYTE	bHub;				// do they go from level to level?
+	BYTE	bAllDoors;			// see CoopGetAllDoors
 	BYTE	speed;
 	BYTE	doors[200];
 	int		size;				// the level comes behind
@@ -192,6 +203,9 @@ static BOOL			g_bLevelOriginal = FALSE;
 static BYTE			g_doors[200];
 static double		g_timeLevel;		// when the host has sent it
 static BOOL			g_bFinish;			// this player has already said that he is at the goal
+static BOOL			g_bHub = FALSE;		// do they go from level to level?
+static BOOL			g_bAllDoors = FALSE;
+static BOOL			g_bNext;			// host: somebody has left this level, the next one comes
 
 static double		g_clock;			// the clock of the host, in steps
 static double		g_clockTime;		// when it was right, in milliseconds
@@ -236,7 +250,7 @@ static void CopyText(char* pDst, const char* pSrc, int max)
 	pDst[i] = 0;
 }
 
-static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "")
+static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "", int number = 0)
 {
 	CoopEvent*	pEvent;
 	int			i;
@@ -248,7 +262,7 @@ static void PushEvent(int event, int player = 0, int value = 0, const char* pTex
 	// the end of a level.
 	if ( g_nbEvent == MAXEVENT )
 	{
-		for ( i=0 ; i<MAXEVENT-1 && (g_event[i].event == COOPEVENT_LEVEL || g_event[i].event == COOPEVENT_END || g_event[i].event == COOPEVENT_LOST) ; i++ );
+		for ( i=0 ; i<MAXEVENT-1 && (g_event[i].event == COOPEVENT_LEVEL || g_event[i].event == COOPEVENT_NEXT || g_event[i].event == COOPEVENT_END || g_event[i].event == COOPEVENT_LOST) ; i++ );
 		memmove(&g_event[i], &g_event[i+1], (MAXEVENT-1-i)*sizeof(CoopEvent));
 		g_nbEvent --;
 	}
@@ -256,6 +270,7 @@ static void PushEvent(int event, int player = 0, int value = 0, const char* pTex
 	pEvent->event  = event;
 	pEvent->player = player;
 	pEvent->value  = value;
+	pEvent->number = number;
 	CopyText(pEvent->text, pText, COOP_TEXT);
 }
 
@@ -310,7 +325,7 @@ static void CheckGame()
 {
 	if ( !g_bHost || g_state != COOP_LOBBY || g_game != GAME_FIRST || CoopHasFirstGame() )  return;
 	g_game    = GAME_SECOND;	// somebody doesn't have the pictures of the first game
-	g_mission = 10;
+	g_mission = (g_mission == COOP_HUB) ? COOP_HUB : 10;
 }
 
 static void SendLobby()
@@ -360,6 +375,7 @@ static void Reset(CLink* pLink)
 	g_speed   = 1;
 	g_bPause  = FALSE;
 	g_bClock  = FALSE;
+	g_bHub    = FALSE;
 	g_bSendLobby = FALSE;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
@@ -1104,6 +1120,7 @@ static void InitLevel()
 	g_bClock  = FALSE;
 	g_bPause  = FALSE;
 	g_bFinish = FALSE;
+	g_bNext   = FALSE;
 	FreeActions();
 	ShareReset();
 	g_timeSend = g_timeDelay = g_timeLevel = GetTime();
@@ -1127,20 +1144,38 @@ static BOOL SetLevel(const void* pData, int size)
 	return TRUE;
 }
 
-BOOL CoopStart(const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors)
+BOOL CoopIsHub()
+{
+	return CoopIsPlaying() && g_bHub;
+}
+
+BOOL CoopGetAllDoors()
+{
+	return g_bAllDoors;
+}
+
+// From the lobby, or with the hub also from another level.
+
+BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors)
 {
 	MsgLevel	msg;
 	BYTE*		pBuffer;
 	int			i;
 
-	if ( !CoopIsHost() || g_state != COOP_LOBBY )  return FALSE;
+	if ( !CoopIsHost() || (g_state != COOP_LOBBY && !CoopIsHub()) )  return FALSE;
 	if ( size <= 0 || size+sizeof(msg) > LINK_MAXSURE )  return FALSE;
-	if ( !SetLevel(pLevel, size) )  return FALSE;
-
 	pBuffer = (BYTE*)malloc(sizeof(msg)+size);
 	if ( pBuffer == NULL )  return FALSE;
+	if ( !SetLevel(pLevel, size) )
+	{
+		free(pBuffer);
+		return FALSE;
+	}
 
 	SendLobbyNow();
+	if ( g_state == COOP_LOBBY )  g_bHub = (mission == COOP_HUB);
+	g_mission = mission;
+	g_bAllDoors = bAllDoors;
 	g_level ++;
 	g_bLevelOriginal = bOriginal;
 	memcpy(g_doors, pDoors, sizeof(g_doors));
@@ -1152,6 +1187,8 @@ BOOL CoopStart(const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors)
 	msg.mission   = g_mission;
 	msg.options   = g_options;
 	msg.bOriginal = bOriginal != FALSE;
+	msg.bHub      = g_bHub != FALSE;
+	msg.bAllDoors = bAllDoors != FALSE;
 	msg.speed     = g_speed;
 	msg.size      = size;
 	memcpy(msg.doors, pDoors, sizeof(msg.doors));
@@ -1231,24 +1268,41 @@ static void End(int reason, int player)
 	}
 	g_state  = COOP_LOBBY;
 	g_bPause = FALSE;
+	if ( g_bHub )  g_mission = COOP_HUB;
+	g_bHub   = FALSE;
 	CheckGame();
 	PushEvent(COOPEVENT_END, player, reason);
 	SendLobby();
 }
 
-void CoopFinish()
+// With the hub, the host looks for the next level (COOPEVENT_NEXT). If two players leave at the same time, the
+// first one decides where they go.
+
+static void Finish(int player, int way, int number)
 {
-	MsgByte		msg = { COOPMSG_FINISH, g_level };
+	if ( !g_bHub )
+	{
+		End(COOPEND_WIN, player);
+		return;
+	}
+	if ( g_bNext )  return;
+	g_bNext = TRUE;
+	PushEvent(COOPEVENT_NEXT, player, way, "", number);
+}
+
+void CoopFinish(int way, int number)
+{
+	MsgFinish	msg = { COOPMSG_FINISH, g_level, (BYTE)way, (BYTE)number };
 
 	if ( g_state != COOP_PLAY || g_bFinish )  return;
 	g_bFinish = TRUE;
-	if ( g_bHost )  End(COOPEND_WIN, 0);
+	if ( g_bHost )  Finish(0, way, number);
 	else            g_pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
-void CoopStop()
+void CoopStop(int reason)
 {
-	if ( CoopIsHost() && CoopIsPlaying() )  End(COOPEND_HOST, 0);
+	if ( CoopIsHost() && CoopIsPlaying() )  End(reason, 0);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1341,6 +1395,8 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	g_options = msg.options;
 	g_speed   = min(max(msg.speed, 1), MAXSPEED);
 	g_bLevelOriginal = msg.bOriginal != 0;
+	g_bHub    = msg.bHub != 0;
+	g_bAllDoors = msg.bAllDoors != 0;
 	memcpy(g_doors, msg.doors, sizeof(g_doors));
 	InitLevel();
 	PushEvent(COOPEVENT_LEVEL);
@@ -1389,6 +1445,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 {
 	MsgHello	hello;
 	MsgChat		chat;
+	MsgFinish	finish;
 	MsgByte		msg;
 
 	if ( pData[0] == COOPMSG_HELLO && size == sizeof(hello) && !g_player[peer].bPresent )
@@ -1414,6 +1471,13 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		ReceiveActions(peer, pData, size);
 		return;
 	}
+	if ( pData[0] == COOPMSG_FINISH && size == sizeof(finish) )
+	{
+		memcpy(&finish, pData, sizeof(finish));
+		if ( finish.level != g_level || g_state != COOP_PLAY || finish.way > COOPWAY_DOOR )  return;
+		Finish(peer, finish.way, finish.number);
+		return;
+	}
 
 	if ( size != sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
@@ -1424,10 +1488,6 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 	if ( msg.type == COOPMSG_READY && msg.value == g_level )
 	{
 		g_player[peer].bReady = TRUE;
-	}
-	if ( msg.type == COOPMSG_FINISH && msg.value == g_level && g_state == COOP_PLAY )
-	{
-		End(COOPEND_WIN, peer);
 	}
 }
 
