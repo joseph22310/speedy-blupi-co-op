@@ -2378,6 +2378,11 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 	POINT newPosBlupi;
 	BOOL bFirstDoor = TRUE;
 
+	// not in the original: a level keeps the place where the editor was when it was saved, and the camera is
+	// still there. A door is heard from where the level begins, otherwise it can be too far away.
+	POINT oldPosDecor = m_posDecor;
+	m_posDecor = GetPosDecor(m_blupiStartPos[0]);
+
 	m_bPrivate = bPrivate;
 	m_mission = mission;
 	if (bPrivate == FALSE)
@@ -2464,6 +2469,7 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 			}
 		}
 	}
+	m_posDecor = oldPosDecor;
 }
 
 void CDecor::OpenDoorsTresor()
