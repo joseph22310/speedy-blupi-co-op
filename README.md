@@ -21,7 +21,7 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 77% of the source lines in this branch are
+This fork starts from the 166 commits in their repository, and about 60% of the source lines in this branch are
 unchanged from it (92% in `main`).
 
 Thanks also to:
@@ -41,7 +41,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 8,600 added and 3,100 removed lines in 49 source files, the tools
+  (August 4, 2026). In this branch that is about 19,500 added and 3,600 removed lines in 62 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -79,8 +79,8 @@ is not included here. The tools in [`util/verify`](util/verify) cover the functi
 
 ### This branch
 
-`widescreen` runs at any frame rate and shows more of the level. The original game moves everything 20
-times per second, in steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any
+`co-op` runs at any frame rate, shows more of the level, and lets up to 8 players
+[play the levels together](#playing-the-levels-together). The original game moves everything 20 times per second, in steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any
 length ([`src/step.h`](src/step.h)): before each picture, the game goes on for exactly the time since the last one.
 
 - "FPS" in the settings screens chooses the pictures per second: 20 to 360, or as many as the screen can show, which is
@@ -163,7 +163,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 
 ### Playing the levels together
 
-The branch `coop` adds something that the original does not have: up to 8 players in the levels for one player, over a
+This branch adds something that the original does not have: up to 8 players in the levels for one player, over a
 network or the internet. They can go through a whole game together, or play one level that the host chooses. The part
 for the internet is new and was only tested with a simulated router: nobody has played with it over the real internet yet.
 
