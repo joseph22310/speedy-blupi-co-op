@@ -8,7 +8,29 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
 > started and largely written by **HMVocaloid** and **jummy**. They were not involved in this fork and have
 > not endorsed it, so please don't blame them for its mistakes. [Details below.](#how-ai-was-used)
 
-![The screen that asks "First or second game?", with the menus of the first game](screenshot.png)
+<p align="center">
+  <img src="screenshot-coop.png" width="49%" alt="The lobby of a co-op game with two players and a join code, with the menus of the first game">
+  <img src="screenshot-settings.png" width="49%" alt="The settings, with zoom, original view, full screen, fixed 4:3, integer scaling, FPS and Blupi's color">
+</p>
+
+## Main differences from the original
+
+- **[Co-op](#playing-the-levels-together):** up to 8 players go through the levels together, in one network or
+  [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
+  shared, vehicles never run out, and there is a chat.
+- **[Both games in one](#adding-the-first-game):** the first *Speedy Blupi* can be played here too, with its own levels,
+  rules, menus and demos. This needs your own copy of its files.
+- **[Uncapped FPS](#this-branch):** everything moves as smoothly as your screen can show, without extra delay. The
+  original always runs at 20 FPS.
+- **[Widescreen](#this-branch):** the level fills the window or the whole screen in any shape, with five zooms and sharp
+  integer scaling. F9 brings the original 4:3 view back.
+- **More settings:** full screen (Alt+Enter), Blupi's color, and everything is kept for the next start.
+- **Cheats menu:** all 25 built-in cheats are in a menu of the pause screen.
+- **Level editor:** it has the items of both games, and never writes over the game's own levels.
+- **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
+
+With the original view and 20 FPS, the levels look and play like in the original. All of this is in the branch `co-op`;
+`main` has the decompilation without the additions.
 
 ## Credits
 
@@ -66,7 +88,7 @@ to different machine code.
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
-| Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do |
+| Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
 | Multiplayer between two PCs, or over the real internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
@@ -80,8 +102,9 @@ is not included here. The tools in [`util/verify`](util/verify) cover the functi
 ### This branch
 
 `co-op` runs at any frame rate, shows more of the level, and lets up to 8 players
-[play the levels together](#playing-the-levels-together). The original game moves everything 20 times per second, in steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any
-length ([`src/step.h`](src/step.h)): before each picture, the game goes on for exactly the time since the last one.
+[play the levels together](#playing-the-levels-together). The original game moves everything 20 times per second, in
+steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any length
+([`src/step.h`](src/step.h)): before each picture, the game goes on for exactly the time since the last one.
 
 - "FPS" in the settings screens chooses the pictures per second: 20 to 360, or as many as the screen can show, which is
   the default. More than the screen can show are not made, because nobody would see them.
@@ -165,7 +188,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 
 This branch adds something that the original does not have: up to 8 players in the levels for one player, over a
 network or the internet. They can go through a whole game together, or play one level that the host chooses. The part
-for the internet is new and was only tested with a simulated router: nobody has played with it over the real internet yet.
+for the internet is new. It was mostly tested with a simulated router, and not yet by players in different places.
 
 - Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
   player makes a game (the host). It appears in the list of the others if they are in the same network. For all others,
