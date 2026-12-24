@@ -118,6 +118,8 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_WIN32;WIN32;_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <UseFullPaths>false</UseFullPaths>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>dxsdk3\sdk\inc;bass\inc;src</AdditionalIncludeDirectories>
       <UndefinePreprocessorDefinitions>UNICODE;_UNICODE</UndefinePreprocessorDefinitions>
@@ -129,7 +131,7 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalLibraryDirectories>dxsdk3\sdk\lib;bass\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <ForceFileOutput>MultiplyDefinedSymbolOnly</ForceFileOutput>
-      <AdditionalOptions>/DYNAMICBASE "legacy_stdio_definitions.lib" %(AdditionalOptions) /VERBOSE</AdditionalOptions>
+      <AdditionalOptions>/DYNAMICBASE /PDBALTPATH:%_PDB% "legacy_stdio_definitions.lib" %(AdditionalOptions) /VERBOSE</AdditionalOptions>
       <LinkTimeCodeGeneration>Default</LinkTimeCodeGeneration>
       <AdditionalDependencies>dxsdk3/sdk/lib/*.lib;bass/lib/*.lib;winmm.lib;wsock32.lib;kernel32.lib;user32.lib;gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
@@ -165,6 +167,7 @@
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>_WIN32;WIN32;_CRT_SECURE_NO_WARNINGS;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>dxsdk3\sdk\inc;bass\inc;src</AdditionalIncludeDirectories>
       <UndefinePreprocessorDefinitions>UNICODE;_UNICODE</UndefinePreprocessorDefinitions>
@@ -236,6 +239,9 @@
     <ClCompile Include="src\view.cpp" />
     <ClCompile Include="src\settings.cpp" />
     <ClCompile Include="src\game.cpp" />
+    <ClCompile Include="src\gamefile.cpp" />
+    <ClCompile Include="src\setup.cpp" />
+    <ClCompile Include="src\winfont.cpp" />
     <ClCompile Include="src\text.cpp" />
     <ClCompile Include="src\wave.cpp" />
   </ItemGroup>
@@ -267,6 +273,9 @@
     <ClInclude Include="src\router.h" />
     <ClInclude Include="src\view.h" />
     <ClInclude Include="src\settings.h" />
+    <ClInclude Include="src\gamefile.h" />
+    <ClInclude Include="src\setup.h" />
+    <ClInclude Include="src\winfont.h" />
     <ClInclude Include="src\sound.h" />
     <ClInclude Include="src\text.h" />
     <ClInclude Include="src\texttables.h" />

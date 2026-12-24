@@ -430,6 +430,17 @@
 #define TX_LASTWIN2                     3201
 #define TX_LASTWIN3                     3202
 #define TX_BUTTON_CREATE                6900
+#define IDD_SETUP                       201
+#define IDC_SETUP_PATH1                 1101
+#define IDC_SETUP_PATH2                 1102
+#define IDC_SETUP_IMAGE1                1103
+#define IDC_SETUP_IMAGE2                1104
+#define IDC_SETUP_FOLDER1               1105
+#define IDC_SETUP_FOLDER2               1106
+#define IDC_SETUP_LINK1                 1107
+#define IDC_SETUP_LINK2                 1108
+#define IDC_SETUP_STATE                 1109
+#define IDC_SETUP_PROGRESS              1110
 #define IDM_EXIT                        40001
 
 // Next default values for new objects

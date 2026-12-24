@@ -12,6 +12,7 @@
 #include "resource.h"
 #include "bass.h"
 #include "bassmidi.h"
+#include "winfont.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -626,14 +627,27 @@ static BOOL FontLinkDrums()
 	return TRUE;
 }
 
-// Uses the soundfont with the links added, for all the music. The file itself is not changed.
+// Uses the soundfont in memory for all the music.
 
-static BOOL UseLinkedFont()
+static BOOL UseFontFile()
 {
 	BASS_FILEPROCS	procs = { FontClose, FontLength, FontRead, FontSeek };
 	BASS_MIDI_FONT	font = { 0, -1, 0 };
-	BOOL			bOK = FALSE;
-	long			size;
+
+	g_fontFile.pos = 0;
+	font.font = BASS_MIDI_FontInitUser(&procs, NULL, 0);
+	if (font.font != 0 && BASS_MIDI_StreamSetFonts(0, &font, 1))  return TRUE;
+	if (font.font != 0)  BASS_MIDI_FontFree(font.font);
+	FontClose(NULL);
+	return FALSE;
+}
+
+// Uses the soundfont with the links added. The file itself is not changed.
+
+static BOOL UseLinkedFont()
+{
+	BOOL	bOK = FALSE;
+	long	size;
 
 	FILE*	file = fopen(FONTNAME, "rb");
 	if (file == NULL)  return FALSE;
@@ -643,19 +657,23 @@ static BOOL UseLinkedFont()
 	if (size > 0 && size <= FONTMAXSIZE && (g_fontFile.pData = (BYTE*)malloc(size)) != NULL)
 	{
 		g_fontFile.size = size;
-		g_fontFile.pos = 0;
 		bOK = (fread(g_fontFile.pData, 1, size, file) == (size_t)size && FontLinkDrums());
 	}
 	fclose(file);
 
-	if (bOK)
-	{
-		font.font = BASS_MIDI_FontInitUser(&procs, NULL, 0);
-		bOK = (font.font != 0 && BASS_MIDI_StreamSetFonts(0, &font, 1));
-		if (!bOK && font.font != 0)  BASS_MIDI_FontFree(font.font);
-	}
-	if (!bOK)  FontClose(NULL);
-	return bOK;
+	if (bOK)  return UseFontFile();
+	FontClose(NULL);
+	return FALSE;
+}
+
+// Without the file: uses the instruments of this Windows, which are the same ones.
+
+static BOOL UseWindowsFont()
+{
+	g_fontFile.pData = MakeWindowsFont(g_fontFile.size);
+	if (g_fontFile.pData == NULL)  return FALSE;
+	FontLinkDrums();
+	return UseFontFile();
 }
 
 // Constructeur.
@@ -674,13 +692,18 @@ CSound::CSound()
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
 	BASS_Init(-1, 22050, BASS_DEVICE_FREQ, m_hWnd, NULL);
-	// BASS has no instruments of its own: without this file every music is silent.
+	// BASS has no instruments of its own. Without this file it gets those of Windows, and
+	// if there are none, Windows plays the music (MCI).
 	HSOUNDFONT font = BASS_MIDI_FontInit(FONTNAME, 0);
 	m_bSoundFont = (font != 0);
 	if (m_bSoundFont)
 	{
 		BASS_MIDI_FontFree(font);
 		if (!UseLinkedFont())  BASS_SetConfigPtr(BASS_CONFIG_MIDI_DEFFONT, FONTNAME);
+	}
+	else
+	{
+		m_bSoundFont = UseWindowsFont();
 	}
 
 	m_lpDS = NULL;

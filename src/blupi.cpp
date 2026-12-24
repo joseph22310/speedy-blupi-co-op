@@ -25,6 +25,7 @@
 #include "event.h"
 #include "network.h"
 #include "misc.h"
+#include "setup.h"
 
 // Define Globals
 
@@ -1171,19 +1172,19 @@ static void ThreadDisplay(char* MyID)
 
 static void SetGameDirectory()
 {
-	char	path[MAX_PATH];
-	char*	pName;
+	WCHAR	path[MAX_PATH];
+	WCHAR*	pName;
 	DWORD	lg;
 
 	if ( GetFileAttributes("data\\config.def") != INVALID_FILE_ATTRIBUTES )  return;
 
-	lg = GetModuleFileName(NULL, path, MAX_PATH);
+	lg = GetModuleFileNameW(NULL, path, MAX_PATH);
 	if ( lg == 0 || lg >= MAX_PATH )  return;
 
-	pName = strrchr(path, '\\');
+	pName = wcsrchr(path, '\\');
 	if ( pName == NULL )  return;
 	pName[1] = 0;
-	SetCurrentDirectory(path);
+	SetCurrentDirectoryW(path);
 }
 
 int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
@@ -1194,6 +1195,8 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
 	SetGameDirectory();
 	InitWindowDpi();
+
+	if ( !SetupGameFiles(hInstance) )  return FALSE;	// not in the original
 
 	if ( !DoInit(hInstance, lpCmdLine, nCmdShow) )
 	{

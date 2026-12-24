@@ -19,8 +19,10 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 - **[Co-op](#playing-the-levels-together):** up to 8 players go through the levels together, in one network or
   [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
   shared, vehicles never run out, and there is a chat.
-- **[Both games in one](#adding-the-first-game):** the first *Speedy Blupi* can be played here too, with its own levels,
-  rules, menus and demos. This needs your own copy of its files.
+- **[Both games in one](#playing-the-game):** the first *Speedy Blupi* can be played here too, with its own levels,
+  rules, menus and demos.
+- **[Simple setup](#playing-the-game):** put both disc images from blupi.org next to the program, and it takes the files
+  it needs from them.
 - **[Uncapped FPS](#this-branch):** everything moves as smoothly as your screen can show, without extra delay. The
   original always runs at 20 FPS.
 - **[Widescreen](#this-branch):** the level fills the window or the whole screen in any shape, with five zooms and sharp
@@ -156,8 +158,7 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - Menus and films keep the original 640x480 picture in the middle of the window.
 - With the original view, levels are drawn exactly like before.
 
-It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*), if you add
-[your own copy of its files](#adding-the-first-game):
+It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*):
 
 - After you choose a player and press play, the game asks "First or second game?". Every player has separate doors and
   lives in each game. Old players and saved games still work, and count for the second game.
@@ -270,7 +271,8 @@ of Windows.
   10 to 12 when the level is lost.
 - Every piece of music starts again as soon as it is over. In the original, two of them (`MUSIC000` and `MUSIC006`)
   are followed by three minutes of silence, because of a mistake in the files.
-- The game CD is not needed, and saves are kept in the game's own `data` folder.
+- The game is not installed from the CD: it takes its files from a disc image or an installed game when it starts for the
+  first time. The CD is not needed afterwards, and saves are kept in the game's own `data` folder.
 - Joysticks can move diagonally.
 - The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
   are still the original 640x480 picture, enlarged to fit the window with sharp pixels.
@@ -302,32 +304,44 @@ Open `sb2-decomp.sln` and build **Release | x86**, or run this in a Developer Co
 msbuild sb2-decomp.sln /p:Configuration=Release /p:Platform=x86 /p:PlatformToolset=v143
 ```
 
-The result is `Release\sb2-decomp.exe`.
+The result is `Release\sb2-decomp.exe`, which needs no Visual C++ Redistributable. Put it in a folder with `bass.dll` and
+`bassmidi.dll` from this repository's `bass` folder, then go on with step 2 of [Playing the game](#playing-the-game).
 
-## Running
+## Playing the game
 
-This repository contains no game files. Download the Speedy Blupi 2 disc image from
-[blupi.org](https://www.blupi.org/), extract it, and put these together in one folder:
+You need Windows. This repository and its releases contain no files of the original games, only the program. The
+program gets those files from the discs, which are free on [blupi.org](https://www.blupi.org/).
 
-- `Data`, `Image08` and `Image16` from the disc
-- the `SOUND` folder from the disc's `english` folder
-- `sb2-decomp.exe`, and `bass.dll` and `bassmidi.dll` from this repository's `bass` folder
+1. Download the zip file from the [Releases](https://github.com/raindrooop/speedy-blupi-co-op/releases) page and extract
+   it into a new folder, for example in Documents.
+2. Download the disc images of both games:
+   - [Speedy Blupi](https://blupi.org/download/img/SpeedyBlupi-en.en_US.fr.de.iso.7z) (17 MB)
+   - [Speedy Blupi 2](https://blupi.org/download/img/SpeedyBlupi-2-en.en_US.fr.de.iso.7z) (25 MB)
+3. Put both files **in the same folder as `sb2-decomp.exe`**. The `.iso.7z` files can stay as you downloaded them. If you
+   unpacked them, put the two `.iso` files there instead.
+4. Start `sb2-decomp.exe`. The first time, it copies what it needs from the discs into its folder (about 150 MB), which
+   takes a few seconds. After that you can delete the disc images.
 
-Then start `sb2-decomp.exe`. Alt+Enter, or the button in the settings, switches to full screen.
+If the disc images are somewhere else, start the program anyway: a window asks for them. It can download them with your
+browser, and it also takes the folders of the installed games instead of the discs. Both games are needed, so that
+everybody has the same levels in co-op.
 
-BASS needs a General MIDI SoundFont to play the music. Save one as `Data\GM.DLS.sf2`. Without it, the game uses
-Windows' own MIDI player, which can pause briefly when music starts.
+Windows may warn about an unknown program at the first start, because the program is not signed. "More info" and "Run
+anyway" start it. You can also [build it yourself](#building).
 
-If Windows says `VCRUNTIME140.dll` is missing, install the x86 Visual C++ Redistributable from Microsoft.
+Alt+Enter, or the button in the settings, switches to full screen. Your saves are in the folder `data`: to update the
+program, replace only `sb2-decomp.exe`.
 
-### Adding the first game
+The music is played with the instruments which every Windows has (`gm.dls`). To use other ones, save a General MIDI
+SoundFont as `data\GM.DLS.sf2`.
 
-The first game's disc image is on [blupi.org](https://www.blupi.org/) too. Make a folder called `game1` next to
-`sb2-decomp.exe` and copy these three folders of the first disc into it:
+### Copying the files yourself
 
-- `Data`, `Image08` and `Image16`
+The setup window doesn't appear when all files are there already:
 
-So there is a file `game1\Data\World001.blp`, for example. The sounds and the music are those of the second game.
+- `Data`, `Image08` and `Image16` from the Speedy Blupi 2 disc, and the `SOUND` folder from the disc's `english` folder,
+  next to `sb2-decomp.exe`
+- `Data`, `Image08` and `Image16` from the first game's disc, in a folder called `game1` next to `sb2-decomp.exe`
 
 ## Licence
 
