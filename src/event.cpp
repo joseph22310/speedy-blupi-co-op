@@ -3762,7 +3762,7 @@ void CEvent::PutTextInputBox(POINT pos)
 		strcpy(textInput, m_textInput + m_textHiliEnd);
 		DrawTextLeft(m_pPixmap, pos, textInput, 0);
 	}
-	m_textCursorIndex++;
+	if (g_bStepPicture) m_textCursorIndex++; // original: always
 }
 
 BOOL CEvent::TextInputDelete()

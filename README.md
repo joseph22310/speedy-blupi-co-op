@@ -95,7 +95,11 @@ length ([`src/step.h`](src/step.h)): before each picture, the game goes on for e
 - The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
   the original, and the way in between is shown in parts.
 - With the faster speeds (F6: x2, F7: x4), the steps are shorter, and are made in parts in the same way.
-- Menus and levels for several players keep the 20 steps per second.
+- Menus and the level editor are drawn as often as the levels, so the mouse and its text stay together. The menus
+  themselves (the intro, the blinking text cursor) and levels for several players keep the 20 steps per second.
+- Small repairs next to this: the small map in the list of levels no longer flashes when you go to another level, the
+  lift tool of the editor can make lifts of the Dream blocks, and the sound of the doors begins again when you go to
+  another hall while it can still be heard.
 
 It also shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.

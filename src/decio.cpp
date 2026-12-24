@@ -178,6 +178,16 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 		if (nb < MAXMOVEOBJECT) goto error;
 	}
 
+	// not in the original: the same for a lift that is a Dream block
+	for (i = 0; i < MAXMOVEOBJECT && !HasFirstGame(); i++)
+	{
+		if (m_moveObject[i].type != 0 && m_moveObject[i].channel == CHOBJECT &&
+			m_moveObject[i].icon >= Object::Dream_1 && m_moveObject[i].icon <= Object::Dream_20)
+		{
+			m_moveObject[i].icon = Object::KidsSquare_1;
+		}
+	}
+
 	free(pBuffer);
 	fclose(file);
 	OutputDebug("CDecor::Read awesome\n");

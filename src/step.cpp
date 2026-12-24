@@ -11,6 +11,7 @@ BOOL	g_bStepEnd = TRUE;
 int		g_stepClock = 0;
 int		g_levelClock = 0;
 int		g_moveClock = 0;
+BOOL	g_bStepPicture = TRUE;
 
 // Tells which part of the step is made next.
 

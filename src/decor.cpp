@@ -2333,6 +2333,7 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 	int index;
 	int icon;
 	POINT newPosBlupi;
+	BOOL bFirstDoor = TRUE;
 
 	m_bPrivate = bPrivate;
 	m_mission = mission;
@@ -2364,6 +2365,10 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 						m_moveObject[index].phase = 0;
 						m_moveObject[index].channel = CHOBJECT;
 						m_moveObject[index].icon = 0xb7;
+						// not in the original: when Blupi comes here while the doors of another level can
+						// still be heard, the sound begins again. The original goes on with the old one.
+						if (bFirstDoor) m_pSound->StopSound(SOUND_DOOR);
+						bFirstDoor = FALSE;
 						PlaySound(SOUND_DOOR, m_moveObject[index].posStart, FALSE);
 					}
 				}
@@ -2398,6 +2403,8 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 				{
 					if (!m_doors[mission + i] || m_bCheatDoors)
 					{
+						if (bFirstDoor) m_pSound->StopSound(SOUND_DOOR); // not in the original, see above
+						bFirstDoor = FALSE;
 						OpenDoor(cel);
 						for (int j = 0; j < MAXTEAM; j++)
 						{

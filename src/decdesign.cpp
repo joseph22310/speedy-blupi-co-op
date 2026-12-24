@@ -415,6 +415,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (iconLift == 46) pTable = table_36908;
 	if (iconLift == 47) pTable = table_36928;
 	if (iconLift == 48) pTable = table_36950;
+	if (iconLift == 50) pTable = table_dream; // not in the original
 
 	nbTable = pTable[0];
 

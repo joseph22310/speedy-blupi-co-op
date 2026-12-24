@@ -608,6 +608,10 @@ BOOL CPixmap::DrawMap(int channel, RECT src, RECT dest)
 	}
 	if (m_pSurface[channel] == NULL) return FALSE;
 
+	// Not in the original: the level is now in m_pSurfaceBack, and must not come on the screen when the
+	// mouse moves before the next picture.
+	m_bBackDisplayed = FALSE;
+
 	return m_pSurface[channel]->Shrink(dest, m_pSurfaceBack, src);
 }
 

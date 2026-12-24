@@ -270,6 +270,7 @@ void UpdateFrame(void)
 	int phase, term, from, to, part;
 
 	g_pEvent->ReadInput();
+	if (g_bStepBegin) g_bStepPicture = TRUE; // not in the original
 	phase = g_pEvent->GetPhase();
 	if (!g_bStepBegin && !IsLevel(phase)) return;
 
@@ -473,12 +474,13 @@ void SetDecor()
 	}
 
 	g_pEvent->DrawButtons();
+	g_bStepPicture = FALSE; // not in the original
 	g_lastPhase = phase;
 	g_pPixmap->MouseBackDraw();
 }
 
-// Not in the original: in a level, the main loop makes as many pictures per second as the player wants,
-// and before each one the game goes on for the time since the last one.
+// Not in the original: the main loop makes as many pictures per second as the player wants, and before
+// each one the game goes on for the time since the last one.
 
 static LONGLONG		g_timeGame;			// until when the game has gone on
 static LONGLONG		g_timePicture;		// when the last picture was made
@@ -510,7 +512,7 @@ static double GetElapsed(LONGLONG start)
 static BOOL IsFreeRate()
 {
 	return g_pEvent != NULL && g_bActive && GetFrameRate() != RATE_ORIGINAL &&
-		!g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease() && IsLevel(g_pEvent->GetPhase());
+		!g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease();
 }
 
 static void NextPicture()
