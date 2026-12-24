@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdio.h>
+#include "coop.h"
 #include "game.h"
 #include "settings.h"
 
@@ -64,12 +65,18 @@ void SetDemoGame(int game)
 	g_gameDemo = game;
 }
 
-// The levels for several players always are in the second game. Those of the demos of the first game
-// have the same numbers.
+// Both games have levels for several players: in a battle, those of the first game are 201..210 here, like
+// in the second game. Those of the demos of the first game have the same numbers.
+
+static BOOL IsFirstBattle(int world)
+{
+	return g_game == GAME_FIRST && CoopIsBattle() && world > COOP_BATTLE && world <= COOP_BATTLE+NBBATTLE_FIRST;
+}
 
 int GetWorldGame(int world)
 {
 	if ( g_gameDemo == GAME_FIRST && world >= DEMO_FIRST )  return GAME_FIRST;
+	if ( IsFirstBattle(world) )  return GAME_FIRST;
 	return (g_game == GAME_FIRST && world <= 99) ? GAME_FIRST : GAME_SECOND;
 }
 
@@ -77,7 +84,10 @@ int GetWorldGame(int world)
 
 void GetWorldPath(char* pFilename, int world)
 {
-	sprintf(pFilename, (GetWorldGame(world) == GAME_FIRST) ? "game1\\data\\world%.3d.blp" : "data\\world%.3d.blp", world);
+	const char*	pFormat = (GetWorldGame(world) == GAME_FIRST) ? "game1\\data\\world%.3d.blp" : "data\\world%.3d.blp";
+
+	if ( IsFirstBattle(world) )  world += 100-COOP_BATTLE; // the files are world101..110
+	sprintf(pFilename, pFormat, world);
 }
 
 // The same level when it has been changed with the editor. The original writes over the level of the

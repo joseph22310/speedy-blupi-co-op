@@ -261,7 +261,6 @@ BOOL CDecor::HasFirstLook()
 // game has (its blocks, objects and cheats) works everywhere.
 BOOL CDecor::HasFirstRules()
 {
-	if (m_bMulti) return FALSE;
 	if (m_bPrivate) return HasFirstLook();
 	return GetWorldGame(m_mission) == GAME_FIRST;
 }

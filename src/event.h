@@ -186,7 +186,8 @@ protected:
 	BOOL	BattleCreate();
 	void	BattleInit();
 	void	BattleChange();
-	void	BattleSetLevel(int battle);
+	void	BattleSetLevel(int game, int battle);
+	void	BattleNextGame();
 	BOOL	BattleBegin();
 	BOOL	CoopCreate();
 	void	CoopInternetStep();

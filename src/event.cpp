@@ -602,7 +602,13 @@ static Phase table[] =
 				{ 1, 175 }
 			},
 			{
-				WM_BUTTON19,			// not in the original, like the next one
+				WM_BUTTON15,			// not in the original, like the next two
+				0,{ 1, IC_BT_TEAM2 },
+				556, 249,
+				{ 1, TX_BUTTON_COOPGAME }
+			},
+			{
+				WM_BUTTON19,
 				0,{ 1, IC_BT_MULTI },
 				404, 296,
 				{ 1, TX_BUTTON_NETOFF }
@@ -3655,7 +3661,8 @@ BOOL CEvent::DrawButtons()
 		{
 			m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(377, 75));
 		}
-		LoadString(0xFF, res, 100);
+		// original: always 0xFF, there was only one game
+		LoadString(!HasFirstGame() ? 0xFF : (CoopGetGame() == GAME_FIRST) ? TX_COOPFIRST : TX_COOPSECOND, res, 100);
 		sprintf(text, res, m_multi);
 		DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, 217), text, FONTWHITE);
 		pos = POINT(130, 110);
@@ -4816,7 +4823,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		i = (m_keyPress & KEY_JUMP) ? 10 : 1;
 		if (m_phase == WM_PHASE_MULTI)
 		{
-			BattleSetLevel(m_multi - i); // it comes back with COOPEVENT_LOBBY
+			BattleSetLevel(CoopGetGame(), m_multi - i); // it comes back with COOPEVENT_LOBBY
 			return TRUE;
 		}
 
@@ -4844,7 +4851,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		i = (m_keyPress & KEY_JUMP) ? 10 : 1;
 		if (m_phase == WM_PHASE_MULTI)
 		{
-			BattleSetLevel(m_multi + i); // it comes back with COOPEVENT_LOBBY
+			BattleSetLevel(CoopGetGame(), m_multi + i); // it comes back with COOPEVENT_LOBBY
 			return TRUE;
 		}
 
@@ -7094,6 +7101,7 @@ void CEvent::ChangeButtons(int message)
 		// not like the original: the host tells everybody what has changed, and all show it then (BattleChange)
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON4) CoopNextTeam();
 		if (message >= WM_BUTTON11 && message <= WM_BUTTON14) CoopTick();
+		if (message == WM_BUTTON15) BattleNextGame();
 		if (message >= WM_BUTTON19 && message <= WM_BUTTON21) CoopButton(message);
 	}
 	if (m_phase == WM_PHASE_READDESIGN)
@@ -7414,6 +7422,11 @@ void CEvent::NetAdjustLobbyButtons()
 	// not in the original: some of them can still be in the last battle
 	if (CoopGetState() != COOP_LOBBY) allReady = FALSE;
 
+	// not in the original
+	int game = (CoopGetGame() == GAME_FIRST) ? IC_BT_TEAM1 : IC_BT_TEAM2; // "1" and "2"
+	SetIconMenu(WM_BUTTON15, &game, 1);
+	SetHide(WM_BUTTON15, !m_pNetwork->IsHost() || !HasFirstGame());
+
 	if (m_pNetwork->IsHost())
 	{
 #if _DEMO || _VALUE
@@ -7421,7 +7434,8 @@ void CEvent::NetAdjustLobbyButtons()
 		SetDemo(WM_NEXT, TRUE);
 #else
 		SetEnable(WM_PREV, m_multi > 1 && !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY);
-		SetEnable(WM_NEXT, m_multi < 12 && !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY);
+		SetEnable(WM_NEXT, m_multi < CoopGetNbBattle(CoopGetGame()) && !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY); // original: 12
+		SetEnable(WM_BUTTON15, !(allReady && nbReady > 1) && CoopGetState() == COOP_LOBBY); // not in the original
 #endif
 		SetEnable(WM_PHASE_DP_STARTMULTI, allReady && nbReady > 1);
 	}

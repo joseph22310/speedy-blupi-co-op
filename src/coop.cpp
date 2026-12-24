@@ -352,7 +352,7 @@ static void CheckGame()
 {
 	if ( !g_bHost || g_state != COOP_LOBBY || g_game != GAME_FIRST || CoopHasFirstGame() )  return;
 	g_game    = GAME_SECOND;	// somebody doesn't have the pictures of the first game
-	g_mission = (g_mission == COOP_HUB) ? COOP_HUB : 10;
+	if ( !g_bBattle )  g_mission = (g_mission == COOP_HUB) ? COOP_HUB : 10;
 }
 
 static void SendLobby()
@@ -700,6 +700,11 @@ void CoopSetDoorChoice(int nb)
 	if ( !CoopIsHost() || nb < 1 || nb > MAXCOOP )  return;
 	g_options = g_options%COOPOPTION_DOORS + (nb-1)*COOPOPTION_DOORS;
 	SendLobby();
+}
+
+int CoopGetNbBattle(int game)
+{
+	return (game == GAME_FIRST) ? NBBATTLE_FIRST : NBBATTLE;
 }
 
 BOOL CoopHasFirstGame()
@@ -1571,9 +1576,9 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 	return TRUE;
 }
 
-static BOOL IsMission(int mission)
+static BOOL IsMission(int game, int mission)
 {
-	if ( g_bBattle )  return mission > COOP_BATTLE && mission <= COOP_BATTLE+NBBATTLE;
+	if ( g_bBattle )  return mission > COOP_BATTLE && mission <= COOP_BATTLE+CoopGetNbBattle(game);
 	return mission > 0 && mission < COOP_BATTLE;
 }
 
@@ -1584,7 +1589,7 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	if ( size < sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
 	if ( msg.size != size-(int)sizeof(msg) || msg.size > LINK_MAXSURE )  return;
-	if ( !IsMission(msg.mission) )  return;
+	if ( !IsMission(msg.game, msg.mission) )  return;
 	if ( !SetLevel(pData+sizeof(msg), msg.size) )  return;
 	if ( !CoopCheckLevel(g_pLevelData, g_levelSize) )
 	{
@@ -1612,7 +1617,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 
 	if ( size != sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
-	if ( !IsMission(msg.mission) )  return;
+	if ( !IsMission(msg.game, msg.mission) )  return;
 
 	g_options = msg.options;
 	if ( g_state == COOP_LOBBY )

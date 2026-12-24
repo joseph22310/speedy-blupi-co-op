@@ -129,7 +129,7 @@ to different machine code.
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
-| The 12 battle levels with four players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, giving up and leaving, also with 160 ms of delay and 5% of the messages lost | Works, and the level stays the same for all |
+| The 22 battle levels of both games with four players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, giving up and leaving, also with 160 ms of delay and 5% of the messages lost | Works, and the level stays the same for all |
 | Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
 | Multiplayer between two PCs, or over the real internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
@@ -224,7 +224,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   changes it, and `data\settings.def` keeps the choice. The first game's menus come from its own pictures; only the
   buttons that it didn't have are those of the second game.
 - The demos on the title screen are those of the game that the menus look like: the first game has 7, the second 10.
-- The battles for several players have only the second game's levels.
+- Both games have levels for battles: 10 in the first game and 12 in the second. See [Battles](#battles).
 - Without the first game's files, none of this appears.
 
 ### Playing the levels together
@@ -285,6 +285,9 @@ The battles of the original, for 2 to 4 players, are the second choice on the sa
 are those of the original: everybody has 10 lives, chooses a team and says when they are ready, and the last one who is
 left wins. The rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 
+- The host chooses the level. The button "1" or "2" next to the arrows changes between the games: the first one has 10
+  battle levels, the second one 12. The second game took over those of the first one, with small changes and level 10
+  built differently. The first game's levels have its own backgrounds, lava and rules.
 - Everybody's own Blupi moves without any delay, and the others move smoothly.
 - Friends can come in [over the internet](#over-the-internet), with a code or an address.
 - All that is taken is gone for the others, also vehicles. There are no names and arrows in the level: you have to find

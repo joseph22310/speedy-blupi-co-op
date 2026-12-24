@@ -89,6 +89,7 @@ enum // CoopFinish
 #define COOP_HUB	1		// the level with the doors to all areas
 #define COOP_BATTLE	200		// the levels of the battles are 201..212
 #define NBBATTLE	12
+#define NBBATTLE_FIRST	10	// the first game has only 201..210: its files are world101..110, see GetWorldPath
 
 typedef struct
 {
@@ -174,6 +175,7 @@ extern int		CoopGetDoorNeed();		// how many players must be at a door until all 
 extern int		CoopGetDoorChoice();	// what the host has chosen: 1..MAXCOOP, MAXCOOP = all of them
 extern void		CoopSetDoorChoice(int nb);
 extern BOOL		CoopHasFirstGame();		// do all players have it?
+extern int		CoopGetNbBattle(int game);	// how many levels for battles does this game have?
 extern BOOL		CoopCanCheat();
 
 extern BOOL		CoopIsHub();			// do they go from level to level, beginning at the hub?

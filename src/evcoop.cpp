@@ -923,16 +923,21 @@ void CEvent::CoopButton(int message)
 
 BOOL CEvent::BattleCreate()
 {
-	int		battle = GetSetting(SET_BATTLE);
+	int		game = GAME_SECOND, battle = GetSetting(SET_BATTLE);
 
-	if (battle < 1 || battle > NBBATTLE) battle = min(max(m_multi, 1), NBBATTLE);
+	if (battle > 100 && HasFirstGame())
+	{
+		game = GAME_FIRST;
+		battle -= 100;
+	}
+	if (battle < 1 || battle > CoopGetNbBattle(game)) battle = min(max(m_multi, 1), CoopGetNbBattle(game));
 
 	if (!m_pNetwork->CreateSession(m_textInput, GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
 
 	m_pNetwork->FreeSessionList();
 	m_pNetwork->SetInternet(GetSetting(SET_COOPNET) != 0);
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), 0, HasFirstGame(), TRUE);
-	CoopSetMission(GAME_SECOND, COOP_BATTLE + battle);
+	CoopSetMission(game, COOP_BATTLE + battle);
 	g_bNewGame = TRUE;
 	return ChangePhase(WM_PHASE_MULTI);
 }
@@ -945,7 +950,6 @@ void CEvent::BattleInit()
 	char	text[100];
 
 	LobbyInit();
-	SetGame(GAME_SECOND);
 	m_bDrawMap = FALSE;
 	CoopChange();
 	if (CoopIsRunning())
@@ -960,7 +964,7 @@ void CEvent::BattleInit()
 void CEvent::BattleChange()
 {
 	NetPlayer*	pPlayer;
-	int			i;
+	int			i, map;
 
 	for (i = 0; i < MAXNETPLAYER; i++)
 	{
@@ -977,8 +981,13 @@ void CEvent::BattleChange()
 	if (CoopGetMission() > COOP_BATTLE)
 	{
 		m_multi = CoopGetMission() - COOP_BATTLE;
-		if (m_multi != g_map) m_bDrawMap = m_pDecor->Read(m_gamer, CoopGetMission(), FALSE);
-		g_map = m_multi;
+		map = CoopGetMission() + CoopGetGame() * 1000;
+		if (map != g_map)
+		{
+			g_map = map;
+			SetGame(CoopGetGame());
+			m_bDrawMap = m_pDecor->Read(m_gamer, CoopGetMission(), FALSE);
+		}
 		if (m_bDrawMap) DrawMap();
 	}
 	NetAdjustLobbyButtons();
@@ -987,13 +996,28 @@ void CEvent::BattleChange()
 
 // The host chooses another level.
 
-void CEvent::BattleSetLevel(int battle)
+void CEvent::BattleSetLevel(int game, int battle)
 {
 	if (CoopGetState() != COOP_LOBBY) return;
-	battle = min(max(battle, 1), NBBATTLE);
-	SetSetting(SET_BATTLE, battle);
-	CoopSetMission(GAME_SECOND, COOP_BATTLE + battle);
+	battle = min(max(battle, 1), CoopGetNbBattle(game));
+	SetSetting(SET_BATTLE, (game == GAME_FIRST) ? 100 + battle : battle);
+	CoopSetMission(game, COOP_BATTLE + battle);
 	m_multi = battle;
+}
+
+// The levels of the other game, please. The number stays: 1 to 10 are nearly the same in both.
+
+void CEvent::BattleNextGame()
+{
+	char	text[100];
+
+	if (CoopHasFirstGame())
+	{
+		BattleSetLevel((CoopGetGame() == GAME_FIRST) ? GAME_SECOND : GAME_FIRST, m_multi);
+		return;
+	}
+	LoadString(TX_COOPNOFIRST, text, 100);
+	ChatPush(text);
 }
 
 // The host has pressed the button to begin.
