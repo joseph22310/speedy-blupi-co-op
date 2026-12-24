@@ -166,6 +166,11 @@
 #define TX_LAVAFIRST                    336
 #define TX_LOOKFIRST                    337
 #define TX_LOOKSECOND                   338
+#define TX_BLUPICOLOR                   339
+#define TX_BLUPIYELLOW                  340
+#define TX_BLUPIORANGE                  341
+#define TX_BLUPIBLUE                    342
+#define TX_BLUPIGREEN                   343
 #define TX_REPEAT_CULTIVE               500
 #define TX_REPEAT_FLEUR                 501
 #define TX_REPEAT_FLEURQ                502

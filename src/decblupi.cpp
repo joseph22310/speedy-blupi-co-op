@@ -4,6 +4,7 @@
 #include "misc.h"
 #include "decor.h"
 #include "game.h"
+#include "settings.h"
 #include "text.h" // debug
 //#include "resource.h"
 #include "obstacle.h"
@@ -16,7 +17,7 @@ int CDecor::GetBlupiChannelActual()
 	if (m_bMulti && m_blupiChannel == CHBLUPI && m_team > 0) {
 		return m_team + CHBLUPI1 - 1;
 	}
-	else return m_blupiChannel;
+	else return GetChannelColor(m_blupiChannel); // original: m_blupiChannel
 }
 
 // get the graphics channel corresponding to Blupi's team
@@ -27,6 +28,19 @@ int CDecor::GetBlupiChannelStandard()
 		return m_team + CHBLUPI1 - 1;
 	}
 	else return CHBLUPI;
+}
+
+// Not in the original: the color of Blupi with only one player, see WM_BUTTON22 in CEvent. It takes the
+// place of the usual one, and the other way round: the bombs of all players can be in the same level.
+// This is only for drawing. The channels in the level and in the saved games are the usual ones.
+int CDecor::GetChannelColor(int channel)
+{
+	int color = GetSetting(SET_BLUPICOLOR);
+
+	if (m_bMulti || m_bDemoPlay || color < 1 || color >= MAXTEAM) return channel;
+	if (channel == CHBLUPI) return CHBLUPI1 - 1 + color;
+	if (channel == CHBLUPI1 - 1 + color) return CHBLUPI;
+	return channel;
 }
 
 // get various flags relating to Blupi's current state

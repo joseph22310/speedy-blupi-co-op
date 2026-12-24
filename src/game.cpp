@@ -7,6 +7,7 @@
 #include "settings.h"
 
 static int	g_game = GAME_SECOND;	// the game that is played
+static int	g_gameDemo = GAME_SECOND;	// the game of the demo
 
 
 BOOL IsFile(const char* pFilename)
@@ -56,10 +57,19 @@ int GetLastWorld()
 	return (g_game == GAME_FIRST) ? 99 : 199;
 }
 
-// The levels for several players and those of the demos always are in the second game.
+// While a demo is played, its levels are those of this game.
+
+void SetDemoGame(int game)
+{
+	g_gameDemo = game;
+}
+
+// The levels for several players always are in the second game. Those of the demos of the first game
+// have the same numbers.
 
 int GetWorldGame(int world)
 {
+	if ( g_gameDemo == GAME_FIRST && world >= DEMO_FIRST )  return GAME_FIRST;
 	return (g_game == GAME_FIRST && world <= 99) ? GAME_FIRST : GAME_SECOND;
 }
 

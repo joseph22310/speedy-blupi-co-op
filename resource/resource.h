@@ -317,6 +317,11 @@
 #define TX_LAVAFIRST                    336
 #define TX_LOOKFIRST                    337
 #define TX_LOOKSECOND                   338
+#define TX_BLUPICOLOR                   339
+#define TX_BLUPIYELLOW                  340
+#define TX_BLUPIORANGE                  341
+#define TX_BLUPIBLUE                    342
+#define TX_BLUPIGREEN                   343
 #define IDS_STRING400                   400
 #define IDS_STRING401                   401
 #define IDS_STRING402                   402

@@ -27,6 +27,7 @@ g_setting[SET_MAX] =
 	{ "ColorDecor=",	NOSETTING },
 	{ "InputDevice=",	NOSETTING },
 	{ "MenuStyle=",		NOSETTING },
+	{ "BlupiColor=",	NOSETTING },
 };
 
 void ReadSettings()

@@ -469,6 +469,14 @@ POINT CDecor::GetPosSound(POINT pos)
 	return pos;
 }
 
+// Not in the original: what is added to GetIconPerso to have the color of Blupi (0 for the usual one).
+int CDecor::GetIconColor()
+{
+	int channel = GetChannelColor(CHBLUPI);
+
+	return (channel == CHBLUPI) ? 0 : channel - CHBLUPI1 + 1;
+}
+
 int CDecor::GetIconPerso()
 {
 	if (m_bMulti) {
@@ -691,7 +699,10 @@ void CDecor::Build(RECT rect)
 				tinyPoint.y += BLUPIOFFY;
 			}
 			// get the winphone opacity stuff out of here
-			m_pPixmap->QuickIcon(m_moveObject[i].channel, m_moveObject[i].icon, tinyPoint);
+			int channel = m_moveObject[i].channel;
+			// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
+			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4) channel = GetChannelColor(channel);
+			m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
 			// original: 0x404876, nothing more is drawn here for TYPE_DRINK
 			// original: 0x404885, the marker is also drawn outside the play phase
 			if ((m_bDrawSecret || m_phase != WM_PHASE_PLAY) && m_moveObject[i].type == TYPE_CAISSE && m_moveObject[i].icon != 32 && m_moveObject[i].icon != 33 && m_moveObject[i].icon != 34)
@@ -994,7 +1005,7 @@ void CDecor::DrawInfo()
 
 		if (m_nbVies > 0) {
 			for (int i = 0; i < m_nbVies; i++) {
-				m_pPixmap->QuickIcon(GetBlupiChannelStandard(), 48, HudPos((HasFirstRules() ? -5 : -15) + i * 16, 417));
+				m_pPixmap->QuickIcon(GetChannelColor(GetBlupiChannelStandard()), 48, HudPos((HasFirstRules() ? -5 : -15) + i * 16, 417));
 			}
 		}
 
@@ -1008,7 +1019,7 @@ void CDecor::DrawInfo()
 
 		if (m_blupiPerso > 0) {
 			pos = HudPos(HasFirstRules() ? 520 : 465, 438);
-			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso(), pos);
+			m_pPixmap->QuickIcon(CHBUTTON, GetIconPerso() + GetIconColor(), pos);
 			sprintf(text, "= %d", m_blupiPerso);
 			DrawText(m_pPixmap, POINT( pos.x + 32, pos.y + 14 ), text, FONTWHITE);
 		}
@@ -1856,6 +1867,14 @@ void CDecor::VoyageStep()
 	}
 }
 
+// Not in the original: the bomb that flies to the counter has the color of Blupi, see GetChannelColor.
+
+int CDecor::GetVoyageIcon()
+{
+	if (m_voyageChannel == CHBUTTON && m_voyageIcon == GetIconPerso()) return m_voyageIcon + GetIconColor();
+	return m_voyageIcon;
+}
+
 // Not in the original: draws m_voyageIcon with a wide view. The start and the end of its way are
 // positions on the original screen, because the time of the flight depends on them.
 
@@ -1893,7 +1912,7 @@ void CDecor::VoyageDrawView(int phase)
 	{
 		start.x += phase * (end.x - start.x) / m_voyageTotal;
 		start.y += phase * (end.y - start.y) / m_voyageTotal;
-		m_pPixmap->QuickIcon(m_voyageChannel, m_voyageIcon, start);
+		m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start);
 		return;
 	}
 
@@ -1904,7 +1923,7 @@ void CDecor::VoyageDrawView(int phase)
 	zoomEnd = bHudEnd ? 1 : GetHudZoom();
 	start.x += phase * (end.x - start.x) / m_voyageTotal;
 	start.y += phase * (end.y - start.y) / m_voyageTotal;
-	m_pPixmap->HudIconZoom(m_voyageChannel, m_voyageIcon, start, zoomStart + phase * (zoomEnd - zoomStart) / m_voyageTotal);
+	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + phase * (zoomEnd - zoomStart) / m_voyageTotal);
 }
 
 void CDecor::VoyageDraw()
@@ -1938,7 +1957,7 @@ void CDecor::VoyageDraw()
 		if (v6 != 40 || m_voyageChannel != 10 || phase)
 		{
 			if (IsHud()) VoyageDrawView(phase); // not in the original
-			else m_pPixmap->QuickIcon(m_voyageChannel, v6, v5);
+			else m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), v5);
 		}
 		if (m_voyageIcon == 40 && m_voyageChannel == 10)
 		{

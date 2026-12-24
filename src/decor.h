@@ -282,6 +282,9 @@ public:
 	int		GetBlupiChannelStandard();
 	int		GetBlupiChannelActual();
 	int		GetIconPerso();
+	int		GetChannelColor(int channel);
+	int		GetIconColor();
+	int		GetVoyageIcon();
 	void	Build(RECT rect);
 	void	DrawInfo();
 	POINT	DecorNextAction();

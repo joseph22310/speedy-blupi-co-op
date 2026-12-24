@@ -19,6 +19,11 @@
 #define REGION_FIRST	32
 #define NBREGION_FIRST	24
 
+// Numbers of the first demos and of their levels.
+
+#define DEMO_FIRST		200
+#define DEMO_SECOND		300
+
 // Beginning of the name of a picture of the first game, for CPixmap::BackgroundCache.
 
 #define PICTURE_FIRST	"game1\\"
@@ -33,6 +38,7 @@
 extern BOOL		HasFirstGame();
 extern int		GetGame();
 extern void		SetGame(int game);
+extern void		SetDemoGame(int game);
 extern int		GetLastWorld();
 extern int		GetLook();
 extern void		SetLook(int game);

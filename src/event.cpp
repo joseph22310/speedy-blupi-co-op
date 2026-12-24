@@ -64,6 +64,15 @@ Progress;
 
 static Progress g_otherGame;
 
+// Not in the original: the color of Blupi with only one player (0..3).
+
+static int GetBlupiColor()
+{
+	int	color = GetSetting(SET_BLUPICOLOR);
+
+	return (color < 0 || color > 3) ? 0 : color;
+}
+
 
 
 // Toutes les premières lettres doivent
@@ -1032,6 +1041,30 @@ static Phase table[] =
 				541, 411,
 				{ 1, 174 }
 			},
+			{
+				WM_BUTTON22,		// not in the original, like the next three
+				0,{ 1, IC_BT_BLUPI },
+				370, 330,
+				{ 1, TX_BLUPIYELLOW }
+			},
+			{
+				WM_BUTTON23,
+				0,{ 1, IC_BT_BLUPI1 },
+				410, 330,
+				{ 1, TX_BLUPIORANGE }
+			},
+			{
+				WM_BUTTON24,
+				0,{ 1, IC_BT_BLUPI2 },
+				450, 330,
+				{ 1, TX_BLUPIBLUE }
+			},
+			{
+				WM_BUTTON25,
+				0,{ 1, IC_BT_BLUPI3 },
+				490, 330,
+				{ 1, TX_BLUPIGREEN }
+			},
 			{ 0 }
 		},
 	},
@@ -1166,6 +1199,30 @@ static Phase table[] =
 				0,{ 1, 18 },
 				541, 411,
 				{ 1, 174 }
+			},
+			{
+				WM_BUTTON22,		// not in the original, like the next three
+				0,{ 1, IC_BT_BLUPI },
+				370, 330,
+				{ 1, TX_BLUPIYELLOW }
+			},
+			{
+				WM_BUTTON23,
+				0,{ 1, IC_BT_BLUPI1 },
+				410, 330,
+				{ 1, TX_BLUPIORANGE }
+			},
+			{
+				WM_BUTTON24,
+				0,{ 1, IC_BT_BLUPI2 },
+				450, 330,
+				{ 1, TX_BLUPIBLUE }
+			},
+			{
+				WM_BUTTON25,
+				0,{ 1, IC_BT_BLUPI3 },
+				490, 330,
+				{ 1, TX_BLUPIGREEN }
 			},
 			{ 0 }
 		},
@@ -3016,6 +3073,9 @@ BOOL CEvent::DrawButtons()
 		SetState(WM_BUTTON18, GetFixedRatio());
 		SetState(WM_BUTTON19, GetIntegerScale());
 		SetState(WM_BUTTON21, m_bFullScreen);
+		for (i = 0; i < 4; ++i) {
+			SetState(WM_BUTTON22 + i, GetBlupiColor() == i);
+		}
 	}
 
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
@@ -3217,6 +3277,11 @@ BOOL CEvent::DrawButtons()
 		}
 
 		// not in the original
+		if (m_nbJoy < 5)
+		{
+			LoadString(TX_BLUPICOLOR, text, 100);
+			DrawTextLeft(m_pPixmap, POINT( 370, 310 ), text, FONTWHITE);
+		}
 		static const struct { int text, key, x, y; } option[] =
 		{
 			{ TX_ZOOM,         TX_KEY_ZOOM,         60, 396 },
@@ -5691,6 +5756,10 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			SetHide(WM_BUTTON8 + i, i >= m_nbJoy);
 		}
+		for (i = 0; i < 4; ++i)
+		{
+			SetHide(WM_BUTTON22 + i, m_nbJoy >= 5); // the last joystick is at the same place
+		}
 	}
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_MUSIC) && !m_bDemoPlay)
 	{
@@ -6050,15 +6119,22 @@ BOOL CEvent::DemoPlayStart()
 	FILE* file = NULL;
 	DemoHeader	header;
 	int			nb, world, time, total, mission, music;
+	BOOL		bFirst;
 
 	m_pDemoBuffer = (DemoEvent*)malloc(MAXDEMO * sizeof(DemoEvent));
 	if (m_pDemoBuffer == NULL)  return FALSE;
 	memset(m_pDemoBuffer, 0, MAXDEMO * sizeof(DemoEvent));
 
-	sprintf(filename, "data\\demo%.3d.blp", m_demoNumber + 300);
+	// not in the original: the menus of the first game have its demos
+	bFirst = GetLook() == GAME_FIRST && IsFile("game1\\data\\demo200.blp");
+	SetDemoGame(bFirst ? GAME_FIRST : GAME_SECOND);
+	mission = m_demoNumber + (bFirst ? DEMO_FIRST : DEMO_SECOND);
+
+	sprintf(filename, bFirst ? "game1\\data\\demo%.3d.blp" : "data\\demo%.3d.blp", mission);
 	file = fopen(filename, "rb");
 	if (file == NULL)
 	{
+		SetDemoGame(GAME_SECOND);
 		return FALSE;  // original: 0x423401 (no DemoPlayStop on this path)
 	}
 
@@ -6072,7 +6148,6 @@ BOOL CEvent::DemoPlayStart()
 	m_demoEnd = fread(m_pDemoBuffer, sizeof(DemoEvent), MAXDEMO, file);
 	fclose(file);
 
-	mission = m_demoNumber + 300;
 	m_bPrivate = TRUE;
 	m_private = mission;
 
@@ -6112,6 +6187,7 @@ void CEvent::DemoPlayStop()
 	m_keyPress = KEY_NONE;
 	m_pDecor->KeyChange(KEY_NONE);
 	m_private = 1;
+	SetDemoGame(GAME_SECOND); // not in the original
 	ChangePhase(WM_PHASE_INIT);
 }
 
@@ -6754,6 +6830,7 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
 		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
+		if (message >= WM_BUTTON22 && message <= WM_BUTTON25) SetSetting(SET_BLUPICOLOR, message - WM_BUTTON22);
 
 		// not in the original: keeps what has been changed
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON4)
