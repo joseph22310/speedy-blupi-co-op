@@ -21,7 +21,7 @@ BOOL CDecor::BlitzActif(POINT cel)
 	{
 		if (m_time % 100 < 70 && cel.y > 0 && m_decor[cel.x][cel.y - 1].icon == 0x130)
 		{
-			PlaySound(SOUND_BLITZ, pos, 0);
+			if (StepSound()) PlaySound(SOUND_BLITZ, pos, 0);
 		}
 
 		for (int i = 0; table_blitz[i] != -1; i++)

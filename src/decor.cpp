@@ -4,7 +4,7 @@
 //#include <windows.h>
 //#include <stdlib.h>
 //#include <stdio.h>
-#include <math.h>
+//#include <math.h>
 #include "def.h"
 //#include "resource.h"
 #include "pixmap.h"
@@ -39,6 +39,7 @@ CDecor::CDecor()
 	m_lastRegion = -1;
 	m_iconLift = 0;
 	m_time = 0;
+	PictureReset();
 	m_bCheatDoors = FALSE;
 	m_bSuperBlupi = FALSE;
 	m_bDrawSecret = FALSE;
@@ -330,6 +331,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_bFoundCle = FALSE;
 	m_term = 0;
 	m_time = 0;
+	PictureReset();
 	m_bPause = FALSE;
 }
 
@@ -350,6 +352,7 @@ void CDecor::BuildPrepare()
 	m_posCelHili.x = -1;
 	m_liftEnd = -1;
 	m_time = 0;
+	PictureReset();
 	m_bPause = FALSE;
 	NetDataFlush();
 }
@@ -359,6 +362,8 @@ int CDecor::IsTerminated()
 	return m_term;
 }
 
+static BOOL g_bQuiet = FALSE;	// not in the original: a step without sounds (see MoveStepDemo)
+
 void CDecor::MoveStep()
 {
 	MoveObjectStep();
@@ -366,31 +371,84 @@ void CDecor::MoveStep()
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
 		BlupiStep();
 		NetAdjustToLift();
-		NotifStep();
+		if (g_bStepEnd) NotifStep();
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
 	{
 		if (m_keyPress & KEY_RIGHT)
 		{
-			ScrollView(50, 0);
+			ScrollView(StepPart(50), 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_LEFT)
 		{
-			ScrollView(-50, 0);
+			ScrollView(StepPart(-50), 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_DOWN)
 		{
-			ScrollView(0, 50);
+			ScrollView(0, StepPart(50));
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_UP)
 		{
-			ScrollView(0, -50);
+			ScrollView(0, StepPart(-50));
 			m_posCelHili.x = -1;
 		}
+	}
+}
+
+// Not in the original: a part of a step of a demo. A demo only has the keys that were pressed in whole
+// steps, and must go exactly the same way as when it was recorded. So the whole step is made first, with
+// its sounds, and is kept until the end of the step. Up to then, the parts show the way there.
+
+extern BOOL g_bBalloonEnd; // in decblupi.cpp
+
+void CDecor::MoveStepDemo()
+{
+	static char		start[sizeof(CDecor)], whole[sizeof(CDecor)];
+	static BOOL		bBalloonEnd, bWhole = FALSE;
+	unsigned int	random;
+
+	if (g_bStepBegin) bWhole = !g_bStepEnd;
+	if (!bWhole)
+	{
+		MoveStep();
+		return;
+	}
+
+	if (g_bStepBegin)
+	{
+		int to = g_stepTo;
+		BOOL bBalloonStart = g_bBalloonEnd;
+
+		memcpy(start, (void*)this, sizeof(CDecor));
+		random = rand();
+		srand(random);
+
+		StepSet(0, STEPONE);
+		MoveStep();
+
+		memcpy(whole, (void*)this, sizeof(CDecor));
+		bBalloonEnd = g_bBalloonEnd;
+
+		memcpy((void*)this, start, sizeof(CDecor));
+		g_bBalloonEnd = bBalloonStart;
+		srand(random); // the same chance for the parts
+		StepSet(0, to);
+	}
+
+	g_bQuiet = TRUE;
+	MoveStep();
+	g_bQuiet = FALSE;
+
+	if (g_bStepEnd)
+	{
+		int keyPress = m_keyPress;
+		memcpy((void*)this, whole, sizeof(CDecor));
+		g_bBalloonEnd = bBalloonEnd;
+		m_keyPress = keyPress;
 	}
 }
 
@@ -408,17 +466,11 @@ static int ViewLimit(int pos, int dimDecor, int dimWorld, int dimView)
 	return pos;
 }
 
-// The smooth camera (see BuildSmooth). These are only different from 0 while it draws.
-
-static BOOL		g_bSmoothDraw = FALSE;
-static POINT	g_smoothShift = { 0, 0 };	// how far the camera still is from its place
-static POINT	g_smoothBlupi = { 0, 0 };	// the same for Blupi
-
 // Returns the position in the level of the upper left corner of the view.
 
 POINT CDecor::GetPosView()
 {
-	return GetPosView(m_posDecor) - g_smoothShift;
+	return GetPosView(m_posDecor);
 }
 
 // The same for any position of the camera.
@@ -493,137 +545,49 @@ int CDecor::GetIconPerso()
 	}
 }
 
-// Not in the original: the smooth camera. The game still makes its 20 steps and 20 pictures per second,
-// exactly like without it. But after a step that has moved the camera, BuildSmooth draws the picture of
-// this step several times, with the camera at different points of its way. Everything else is the same
-// in all these pictures, and they never have an effect on the game.
-//
-// The camera follows Blupi, so it would look like he trembles if he was already at the end of his way
-// while the camera is still behind. That is why he goes the common part of their ways together with it.
-// This is also so for what goes with him: the lift that he is on and the cases that he pushes.
+// Not in the original: the pictures are independent of the steps. What the original does while it draws
+// the picture of a step, and that has an effect on the game, is done once per step by PictureEnd: with
+// the picture if the step is finished, otherwise before the next step begins.
 
-#define SMOOTHJUMP	200		// nobody goes that far in one step, this is a teleporter or a new life
+static BOOL g_bPictureWait = FALSE;		// PictureEnd is still to do for the last step
+static BOOL g_bPictureNew = TRUE;		// there was no picture since the last step has begun
+static BOOL g_bPictureDraw = FALSE;		// Build is drawing
 
-// What a picture depends on, and what drawing it changes.
-
-struct SMOOTHSTATE
+void CDecor::PictureNext()
 {
-	POINT		posDecor;
-	POINT		blupiPos;
-	int			time;
-	int			decorAction;
-	int			decorPhase;
-	MoveObject	moveObject[MAXMOVEOBJECT];
-};
-
-static SMOOTHSTATE	g_smoothOld;				// before the step
-static SMOOTHSTATE	g_smoothNew;				// after it, but before Build
-static BOOL			g_bSmoothBegin = FALSE;		// g_smoothOld is from the step that is being made
-static BOOL			g_bSmoothFirst = TRUE;		// no step since ChangePhase
-static BOOL			g_bSmooth = FALSE;			// the last step has moved the camera
-
-void CDecor::SmoothKeep(SMOOTHSTATE* pState)
-{
-	pState->posDecor = m_posDecor;
-	pState->blupiPos = m_blupiPos;
-	pState->time = m_time;
-	pState->decorAction = m_decorAction;
-	pState->decorPhase = m_decorPhase;
-	memcpy(pState->moveObject, m_moveObject, sizeof(m_moveObject));
-}
-
-void CDecor::SmoothUse(const SMOOTHSTATE* pState)
-{
-	m_posDecor = pState->posDecor;
-	m_blupiPos = pState->blupiPos;
-	m_time = pState->time;
-	m_decorAction = pState->decorAction;
-	m_decorPhase = pState->decorPhase;
-	memcpy(m_moveObject, pState->moveObject, sizeof(m_moveObject));
-}
-
-// Before a step of the game.
-
-void CDecor::SmoothBegin()
-{
-	SmoothKeep(&g_smoothOld);
-	g_bSmoothBegin = TRUE;
-}
-
-// After the step, whether SmoothBegin was called or not. ChangePhase stops it. The first step is never
-// smooth, because it is the one that puts the camera of a new level in its place.
-
-void CDecor::SmoothEnd()
-{
-	POINT posOld = GetPosView(g_smoothOld.posDecor);
-	POINT posNew = GetPosView();
-
-	g_bSmooth = g_bSmoothBegin && !g_bSmoothFirst && (posOld.x != posNew.x || posOld.y != posNew.y);
-	if (g_bSmoothBegin) g_bSmoothFirst = FALSE;
-	g_bSmoothBegin = FALSE;
-	if (g_bSmooth) SmoothKeep(&g_smoothNew);
-}
-
-BOOL CDecor::IsSmooth()
-{
-	return g_bSmooth;
-}
-
-// Returns how much of the way of the camera is common with the way of something else.
-
-static int SmoothCommon(int camera, int way)
-{
-	if (abs(way) >= SMOOTHJUMP) return 0;
-	if (camera > 0) return max(min(way, camera), 0);
-	return min(max(way, camera), 0);
-}
-
-// Returns what is left of a way.
-
-static int SmoothRest(int way, double part)
-{
-	return (int)floor(way * (1 - part) + 0.5);
-}
-
-// Draws the picture of the last step again. part is how much of its way the camera has gone, from 0 to 1.
-
-void CDecor::BuildSmooth(RECT rect, double part)
-{
-	SMOOTHSTATE state;
-	MoveObject* pOld = g_smoothOld.moveObject;
-	POINT way, blupi;
-	int i;
-
-	SmoothKeep(&state);
-	SmoothUse(&g_smoothNew);
-
-	way = GetPosView() - GetPosView(g_smoothOld.posDecor);
-	blupi = m_blupiPos - g_smoothOld.blupiPos;
-
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	if (g_bPictureWait)
 	{
-		if (m_moveObject[i].type == 0 || m_moveObject[i].type != pOld[i].type) continue;
-		if (i == m_blupiTransport)
-		{
-			m_moveObject[i].posCurrent.x -= SmoothRest(SmoothCommon(way.x, m_moveObject[i].posCurrent.x - pOld[i].posCurrent.x), part);
-			m_moveObject[i].posCurrent.y -= SmoothRest(SmoothCommon(way.y, m_moveObject[i].posCurrent.y - pOld[i].posCurrent.y), part);
-		}
-		if (m_moveObject[i].type == TYPE_CAISSE)
-		{
-			m_moveObject[i].posCurrent.x -= SmoothRest(SmoothCommon(way.x, m_moveObject[i].posCurrent.x - pOld[i].posCurrent.x), part);
-		}
+		int to = g_stepTo;
+		StepSet(0, STEPONE); // it belongs to the last step
+		PictureEnd();
+		StepSet(0, to);
 	}
-	g_smoothBlupi.x = SmoothRest(SmoothCommon(way.x, blupi.x), part);
-	g_smoothBlupi.y = SmoothRest(SmoothCommon(way.y, blupi.y), part);
-	g_smoothShift.x = SmoothRest(way.x, part);
-	g_smoothShift.y = SmoothRest(way.y, part);
+	g_bPictureWait = g_bPictureNew = TRUE;
+}
 
-	g_bSmoothDraw = TRUE;
-	Build(rect);
-	g_bSmoothDraw = FALSE;
+void CDecor::PictureEnd()
+{
+	g_bPictureWait = FALSE;
+	DecorEndAction();
+	VoyageSmoke();
+	m_time++;
+	if (m_time > 0x7fff) m_time = 0; // original: 0x40527b
+}
 
-	g_smoothBlupi = g_smoothShift = POINT(0, 0);
-	SmoothUse(&state);
+// A level begins, or comes back from a file.
+
+void CDecor::PictureReset()
+{
+	g_bPictureWait = FALSE;
+	g_bPictureNew = TRUE;
+	StepReset();
+}
+
+// A sound that is asked for by every part of a step, or every picture, must only be heard once per step.
+
+BOOL StepSound()
+{
+	return g_bPictureDraw ? g_bPictureNew || !g_bPictureWait : g_bStepEnd;
 }
 
 void CDecor::Build(RECT rect)
@@ -636,6 +600,7 @@ void CDecor::Build(RECT rect)
 
 	lastClip = m_pPixmap->GetClipping();
 	m_pPixmap->SetClipping(rect);
+	g_bPictureDraw = TRUE;
 
 	POINT posDecor = DecorNextAction();
 	POINT pos = { posDecor.x * 2 / 3 % DIMDECORX, posDecor.y * 2 / 3 % DIMDECORY };
@@ -761,8 +726,8 @@ void CDecor::Build(RECT rect)
 	{
 		BOOL bDrawBlupi = TRUE;
 		// original: 0x4045ca, no offset for the jeep
-		tinyPoint.x = m_blupiPos.x - posDecor.x - g_smoothBlupi.x;
-		tinyPoint.y = m_blupiPos.y - posDecor.y - g_smoothBlupi.y;
+		tinyPoint.x = m_blupiPos.x - posDecor.x;
+		tinyPoint.y = m_blupiPos.y - posDecor.y;
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
@@ -1114,14 +1079,14 @@ void CDecor::Build(RECT rect)
 	}
 	if (m_blupiFront && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
-		tinyPoint = m_blupiPos - posDecor - g_smoothBlupi;
+		tinyPoint = m_blupiPos - posDecor;
 		m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint);
 	}
 	DrawInfo();
 	VoyageDraw();
 	m_pPixmap->SetClipping(lastClip); // original: 0x405244
-	m_time++;
-	if (m_time > 0x7fff) m_time = 0; // original: 0x40527b
+	g_bPictureDraw = g_bPictureNew = FALSE;
+	if (g_stepClock == 0) PictureEnd();
 }
 
 void CDecor::DrawInfo()
@@ -1309,10 +1274,8 @@ POINT CDecor::DecorNextAction()
 				{
 					posDecor.y = num2;
 				}
-				m_decorPhase++;
 				break;
 			}
-			m_decorAction = 0;
 			break;
 		}
 		else
@@ -1321,6 +1284,25 @@ POINT CDecor::DecorNextAction()
 		}
 	}
 	return posDecor;
+}
+
+// Not in the original: the part of DecorNextAction that is for the next step.
+
+void CDecor::DecorEndAction()
+{
+	int num = 0;
+
+	if (m_decorAction == 0 || m_bPause) return;
+	while (table_decor_action[num] != 0)
+	{
+		if (m_decorAction == table_decor_action[num])
+		{
+			if (m_decorPhase < table_decor_action[num + 1]) m_decorPhase++;
+			else m_decorAction = 0;
+			return;
+		}
+		num += 2 + table_decor_action[num + 1] * 2;
+	}
 }
 
 // Action lorsqu'une touche est pressée ou relâchée 
@@ -1356,10 +1338,9 @@ void CDecor::SetDemoPlay(BOOL param)
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
-	if (g_bSmoothDraw) return; // Build plays the sound of the lightning
 	if (!bLocal) NetPlaySound(sound, pos);
 
-	m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
+	if (!g_bQuiet) m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
 
 	if (sound == SOUND_HELICOHIGH) m_bHelicoMarch = TRUE;
 	if (sound == SOUND_HELICOLOW) m_bHelicoStop = TRUE;
@@ -1374,7 +1355,7 @@ void CDecor::PlaySound(int sound, POINT pos)
 
 void CDecor::StopSound(int sound)
 {
-	m_pSound->StopSound(sound);
+	if (!g_bQuiet) m_pSound->StopSound(sound);
 
 	switch (sound) {
 	case SOUND_HELICOHIGH:
@@ -1397,17 +1378,15 @@ void CDecor::AdaptMotorVehicleSound(POINT pos)
 	POINT blupiPos = GetPosSound(pos);
 
 	// original: 0x405c00, only volume and pan are adapted, the sounds are not restarted
-	if (m_bHelicoMarch) m_pSound->PosImage(SOUND_HELICOHIGH, blupiPos);
-	if (m_bHelicoStop) m_pSound->PosImage(SOUND_HELICOLOW, blupiPos);
-	if (m_bJeepMarch)  m_pSound->PosImage(SOUND_JEEPHIGH, blupiPos);
-	if (m_bJeepStop) m_pSound->PosImage(SOUND_JEEPLOW, blupiPos);
+	if (m_bHelicoMarch && !g_bQuiet) m_pSound->PosImage(SOUND_HELICOHIGH, blupiPos);
+	if (m_bHelicoStop && !g_bQuiet) m_pSound->PosImage(SOUND_HELICOLOW, blupiPos);
+	if (m_bJeepMarch && !g_bQuiet) m_pSound->PosImage(SOUND_JEEPHIGH, blupiPos);
+	if (m_bJeepStop && !g_bQuiet) m_pSound->PosImage(SOUND_JEEPLOW, blupiPos);
 }
 
 void CDecor::ChangePhase(int phase)
 {
 	m_phase = phase;
-	g_bSmoothBegin = g_bSmooth = FALSE;
-	g_bSmoothFirst = TRUE;
 
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST) {
 		int channel = -1;
@@ -1415,13 +1394,13 @@ void CDecor::ChangePhase(int phase)
 		if (m_bHelicoStop) channel = SOUND_HELICOLOW;
 		if (m_bJeepMarch) channel = SOUND_JEEPHIGH;
 		if (m_bJeepStop) channel = SOUND_JEEPLOW;
-		if (channel != -1) m_pSound->PlayImage(channel, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1, TRUE); // original: 0x405d38
+		if (channel != -1 && !g_bQuiet) m_pSound->PlayImage(channel, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1, TRUE); // original: 0x405d38
 	}
 	else {
-		if (m_bHelicoMarch) m_pSound->StopSound(SOUND_HELICOHIGH);
-		if (m_bHelicoStop) m_pSound->StopSound(SOUND_HELICOLOW);
-		if (m_bJeepMarch) m_pSound->StopSound(SOUND_JEEPHIGH);
-		if (m_bJeepStop) m_pSound->StopSound(SOUND_JEEPLOW);
+		if (m_bHelicoMarch && !g_bQuiet) m_pSound->StopSound(SOUND_HELICOHIGH);
+		if (m_bHelicoStop && !g_bQuiet) m_pSound->StopSound(SOUND_HELICOLOW);
+		if (m_bJeepMarch && !g_bQuiet) m_pSound->StopSound(SOUND_JEEPHIGH);
+		if (m_bJeepStop && !g_bQuiet) m_pSound->StopSound(SOUND_JEEPLOW);
 	}
 }
 
@@ -1931,46 +1910,46 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 	{
 		m_voyageTotal = 60;
 		m_nbVies--;
-		m_pSound->PlayImage(SOUND_NEW, end, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_NEW, end, -1);
 	}
 	if (m_voyageIcon == 21 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_EGG, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_EGG, start, -1);
 	}
 	if (m_voyageIcon == 6 && m_voyageChannel == CHELEMENT)
 	{
 		if (m_nbTresor == m_totalTresor - 1)
 		{
-			m_pSound->PlayImage(SOUND_LASTTRESOR, start, -1);
+			if (!g_bQuiet) m_pSound->PlayImage(SOUND_LASTTRESOR, start, -1);
 		}
 		else
 		{
-			m_pSound->PlayImage(SOUND_TRESOR, start, -1);
+			if (!g_bQuiet) m_pSound->PlayImage(SOUND_TRESOR, start, -1);
 		}
 	}
 	if (m_voyageIcon == 215 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_TRESOR, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_TRESOR, start, -1);
 	}
 	if (m_voyageIcon == 222 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_TRESOR, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_TRESOR, start, -1);
 	}
 	if (m_voyageIcon == 229 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_TRESOR, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_TRESOR, start, -1);
 	}
 	if (m_voyageIcon == GetIconPerso() && m_voyageChannel == CHBUTTON) // original: 0x419d00 calls GetIconPerso (0x403e80)
 	{
-		m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
 	}
 	if (m_voyageIcon == 252 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_PERSOTAKE, start, -1);
 	}
 	if (m_voyageIcon == 177 && m_voyageChannel == CHELEMENT)
 	{
-		m_pSound->PlayImage(SOUND_TAKEGLU, start, -1);
+		if (!g_bQuiet) m_pSound->PlayImage(SOUND_TAKEGLU, start, -1);
 	}
 	if (m_voyageIcon == 230 && m_voyageChannel == CHELEMENT)
 	{
@@ -2014,13 +1993,13 @@ void CDecor::VoyageStep()
 				++m_nbVies;
 				v17.y = y;
 				v17.x = m_voyageEnd.x;
-				m_pSound->PlayImage(SOUND_JUMPEND, v17, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v17, -1);
 			}
 			if (m_voyageIcon == 6 && m_voyageChannel == 10)
 			{
 				++m_nbTresor;
 				CDecor::OpenDoorsTresor();
-				m_pSound->PlayImage(SOUND_JUMPEND, m_voyageEnd, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, m_voyageEnd, -1);
 			}
 			if (m_voyageIcon == 215 && m_voyageChannel == 10)
 			{
@@ -2029,7 +2008,7 @@ void CDecor::VoyageStep()
 				m_blupiCle |= CLE_RED;
 				v16.y = m_voyageEnd.y;
 				v16.x = x;
-				m_pSound->PlayImage(SOUND_JUMPEND, v16, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v16, -1);
 			}
 			if (m_voyageIcon == 222 && m_voyageChannel == CHELEMENT)
 			{
@@ -2037,7 +2016,7 @@ void CDecor::VoyageStep()
 				m_blupiCle |= CLE_GREEN;
 				v15.y = m_voyageEnd.y;
 				v15.x = v7;
-				m_pSound->PlayImage(SOUND_JUMPEND, v15, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v15, -1);
 			}
 			if (m_voyageIcon == 229 && m_voyageChannel == CHELEMENT)
 			{
@@ -2045,7 +2024,7 @@ void CDecor::VoyageStep()
 				m_blupiCle |= CLE_BLUE;
 				v14.y = v8;
 				v14.x = m_voyageEnd.x;
-				m_pSound->PlayImage(SOUND_JUMPEND, v14, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v14, -1);
 			}
 			if (m_voyageIcon == GetIconPerso() && m_voyageChannel == CHBUTTON)
 			{
@@ -2053,7 +2032,7 @@ void CDecor::VoyageStep()
 				++m_blupiPerso;
 				v13.y = m_voyageEnd.y;
 				v13.x = v9;
-				m_pSound->PlayImage(SOUND_JUMPEND, v13, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v13, -1);
 			}
 			if (m_voyageIcon == 252 && m_voyageChannel == CHELEMENT)
 			{
@@ -2061,11 +2040,11 @@ void CDecor::VoyageStep()
 				++m_blupiDynamite;
 				v12.y = m_voyageEnd.y;
 				v12.x = v11;
-				m_pSound->PlayImage(SOUND_JUMPEND, v12, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v12, -1);
 			}
 			if (m_voyageIcon == 177 && m_voyageChannel == CHELEMENT)
 			{
-				m_pSound->PlayImage(SOUND_JUMPEND, m_voyageEnd, -1);
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, m_voyageEnd, -1);
 			}
 			m_voyageIcon = -1;
 		}
@@ -2090,6 +2069,13 @@ int CDecor::GetVoyageIcon()
 {
 	if (m_voyageChannel == CHBUTTON && m_voyageIcon == GetIconPerso()) return m_voyageIcon + GetIconColor();
 	return m_voyageIcon;
+}
+
+// Not in the original: what comes at the position of m_voyageIcon, see StepShown.
+
+static int VoyagePos(int start, int end, int time, int total)
+{
+	return start + ((time < 0) ? 0 : StepShown(end - start, time, total));
 }
 
 // Not in the original: draws m_voyageIcon with a wide view. The start and the end of its way are
@@ -2127,8 +2113,8 @@ void CDecor::VoyageDrawView(int phase)
 
 	if (!bHudStart && !bHudEnd) // stays in the level
 	{
-		start.x += phase * (end.x - start.x) / m_voyageTotal;
-		start.y += phase * (end.y - start.y) / m_voyageTotal;
+		start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
+		start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
 		m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start);
 		return;
 	}
@@ -2138,60 +2124,55 @@ void CDecor::VoyageDrawView(int phase)
 	end = bHudEnd ? HudPos(end.x, end.y) : ViewToHud(end);
 	zoomStart = bHudStart ? 1 : GetHudZoom();
 	zoomEnd = bHudEnd ? 1 : GetHudZoom();
-	start.x += phase * (end.x - start.x) / m_voyageTotal;
-	start.y += phase * (end.y - start.y) / m_voyageTotal;
-	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + phase * (zoomEnd - zoomStart) / m_voyageTotal);
+	start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
+	start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
+	m_pPixmap->HudIconZoom(GetChannelColor(m_voyageChannel), GetVoyageIcon(), start, zoomStart + (phase + (double)g_stepClock / STEPONE) * (zoomEnd - zoomStart) / m_voyageTotal);
 }
 
 void CDecor::VoyageDraw()
 {
-	POINT v5; // ebx
-	int v6; // eax
-	int v8; // edi
-	int v9; // ebx
-	int v10; // ecx
-	POINT v11; // [esp-14h] [ebp-2Ch]
-	LONG pos; // [esp+10h] [ebp-8h]
-	const int speed[7] = {
-		-8, -6, -4, 0, 4, 6, 8
-	};
+	POINT pos;
 	int phase; // original: 0x41a090, m_voyagePhase itself is not changed
 
 	if (m_voyageIcon != -1)
 	{
 		phase = m_voyagePhase;
-		if (m_voyageIcon == 40 && m_voyageChannel == 10)
-		{
-			phase -= 30;
-			if (phase < 0)
-			{
-				phase = 0;
-			}
-		}
-		v5.x = m_voyageStart.x + phase * (m_voyageEnd.x - m_voyageStart.x) / m_voyageTotal;
-		v6 = m_voyageIcon;
-		v5.y = m_voyageStart.y + phase * (m_voyageEnd.y - m_voyageStart.y) / m_voyageTotal;
-		if (v6 != 40 || m_voyageChannel != 10 || phase)
+		if (m_voyageIcon == 40 && m_voyageChannel == 10) phase -= 30;
+		pos.x = VoyagePos(m_voyageStart.x, m_voyageEnd.x, phase, m_voyageTotal);
+		pos.y = VoyagePos(m_voyageStart.y, m_voyageEnd.y, phase, m_voyageTotal);
+		if (m_voyageIcon != 40 || m_voyageChannel != 10 || phase > 0)
 		{
 			if (IsHud()) VoyageDrawView(phase); // not in the original
-			else m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), v5);
-		}
-		if (m_voyageIcon == 40 && m_voyageChannel == 10 && !g_bSmoothDraw)
-		{
-			v8 = m_posDecor.y + v5.y;
-			pos = v5.x + m_posDecor.x - 34;
-			v9 = speed[Random(0, 6)];
-			v10 = Random(-10, 10);
-			if (!phase)
-			{
-				v9 /= 2;
-				v10 *= 4;
-			}
-			v11.y = v10 + v8;
-			v11.x = pos;
-			ObjectStart(v11, TYPE_EXPLO8, v9, TRUE);
+			else m_pPixmap->QuickIcon(GetChannelColor(m_voyageChannel), GetVoyageIcon(), pos);
 		}
 	}
+}
+
+// The smoke of the balloon, once per step. In the original, it is a part of VoyageDraw.
+
+void CDecor::VoyageSmoke()
+{
+	const int speed[7] = {
+		-8, -6, -4, 0, 4, 6, 8
+	};
+	int phase, v9, v10;
+	POINT pos;
+
+	if (m_voyageIcon != 40 || m_voyageChannel != 10) return;
+
+	phase = max(m_voyagePhase - 30, 0);
+	pos.x = m_voyageStart.x + phase * (m_voyageEnd.x - m_voyageStart.x) / m_voyageTotal;
+	pos.y = m_voyageStart.y + phase * (m_voyageEnd.y - m_voyageStart.y) / m_voyageTotal;
+	v9 = speed[Random(0, 6)];
+	v10 = Random(-10, 10);
+	if (!phase)
+	{
+		v9 /= 2;
+		v10 *= 4;
+	}
+	pos.x += m_posDecor.x - 34;
+	pos.y += m_posDecor.y + v10;
+	ObjectStart(pos, TYPE_EXPLO8, v9, TRUE);
 }
 
 BOOL CDecor::DrawMap(BOOL bPlay, int team)
@@ -2465,7 +2446,7 @@ void CDecor::OpenDoor(POINT cel)
 	m_moveObject[num].posEnd.y = DIMOBJY * (cel.y - 1);
 	m_moveObject[num].posCurrent = m_moveObject[num].posStart;
 	m_moveObject[num].step = STEP_STOPSTART;
-	m_moveObject[num].time = 0;
+	m_moveObject[num].time = g_bStepEnd ? 0 : -1; // before the end of a step: it doesn't count this one
 	m_moveObject[num].phase = 0;
 	m_moveObject[num].channel = CHOBJECT;
 	m_moveObject[num].icon = icon;

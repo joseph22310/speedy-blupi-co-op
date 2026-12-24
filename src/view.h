@@ -9,8 +9,10 @@
 // LXIMAGE x LYIMAGE pixels. The wide view fills the window, and shows more or less of the level
 // according to the zoom. With the fixed ratio, it is not wider than the 4:3 screen of the original.
 // The integer scale is for all screens: a pixel of the game is always 1, 2, 3... pixels of the
-// window, and what remains is black. With the smooth camera, the view of a level also moves between
-// two steps of the game (see CDecor::BuildSmooth). See settings.h for how they are kept.
+// window, and what remains is black. See settings.h for how they are kept.
+
+#define RATE_ORIGINAL	20		// pictures per second in the original, one for each step
+#define RATE_SCREEN		0		// as many as the screen can show
 
 #define ZOOM_FAR		1
 #define ZOOM_DEFAULT	3
@@ -28,8 +30,8 @@ extern BOOL		GetFixedRatio();
 extern void		SetFixedRatio(BOOL bFixed);
 extern BOOL		GetIntegerScale();
 extern void		SetIntegerScale(BOOL bInteger);
-extern BOOL		GetSmoothCamera();
-extern void		SetSmoothCamera(BOOL bSmooth);
+extern int		GetFrameRate();
+extern void		StepFrameRate(int step);
 
 // The wide view has two layers. The counters are above the level, and keep the size that they
 // have in the original view, whatever the zoom.

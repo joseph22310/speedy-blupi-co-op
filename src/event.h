@@ -113,6 +113,7 @@ public:
 	BOOL	GetPause();
 	void	GetDoors(int doors);
 	BOOL    IsMulti();
+	BOOL    IsDemo();
 	BOOL	IsPrivate();
 
 	void	DemoStep();

@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <d3d11.h>
+#include <dwmapi.h>
 #include "def.h"
 #include "surface.h"
 #include "screen.h"
@@ -644,13 +645,28 @@ BOOL CScreen::DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim)
 	return lines != 0;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+
 // Waits until Windows has shown the picture, which is at most once per picture of the screen.
 // Returns FALSE if it can't wait (in old versions of Windows).
 
 BOOL WaitScreen()
 {
-	static HMODULE	hDwm = LoadLibraryA("dwmapi.dll");
-	static HRESULT	(WINAPI *pFlush)() = (HRESULT (WINAPI*)())(hDwm != NULL ? GetProcAddress(hDwm, "DwmFlush") : NULL);
+	static HRESULT	(WINAPI *pFlush)() = (HRESULT (WINAPI*)())GetProcAddress(LoadLibraryA("dwmapi.dll"), "DwmFlush");
 
 	return ( pFlush != NULL && SUCCEEDED(pFlush()) );
+}
+
+// Returns how many pictures per second the screen shows. All screens of Windows have the same speed
+// for WaitScreen.
+
+double GetScreenRate()
+{
+	static HRESULT	(WINAPI *pInfo)(HWND, DWM_TIMING_INFO*) = (HRESULT (WINAPI*)(HWND, DWM_TIMING_INFO*))GetProcAddress(LoadLibraryA("dwmapi.dll"), "DwmGetCompositionTimingInfo");
+	DWM_TIMING_INFO	info;
+
+	ZeroMemory(&info, sizeof(info));
+	info.cbSize = sizeof(info);
+	if ( pInfo == NULL || FAILED(pInfo(NULL, &info)) || info.rateRefresh.uiDenominator == 0 )  return 60;
+	return max((double)info.rateRefresh.uiNumerator / info.rateRefresh.uiDenominator, 20.0);
 }

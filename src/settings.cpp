@@ -28,7 +28,7 @@ g_setting[SET_MAX] =
 	{ "InputDevice=",	NOSETTING },
 	{ "MenuStyle=",		NOSETTING },
 	{ "BlupiColor=",	NOSETTING },
-	{ "SmoothCamera=",	NOSETTING },
+	{ "FrameRate=",		NOSETTING },
 };
 
 void ReadSettings()

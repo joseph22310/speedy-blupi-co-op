@@ -10,7 +10,6 @@
 #include <stdio.h>
 #include <mmsystem.h>
 #include <time.h>
-#include <math.h>
 #include <sys/timeb.h>
 #include "def.h"
 #include "resource.h"
@@ -260,12 +259,18 @@ static void ReadPlayerSettings()
 
 // Mise à jour principale.
 
+// Not in the original: makes the part of a step that StepSet has chosen (see step.h). Without StepSet, it
+// is the whole step, like in the original.
+
+static BOOL IsLevel(UINT phase);
+
 void UpdateFrame(void)
 {
 	int phase, term, speed;
 
 	g_pEvent->ReadInput();
 	phase = g_pEvent->GetPhase();
+	if (!g_bStepBegin && !IsLevel(phase)) return;
 
 	if (phase == WM_PHASE_INTRO1 ||
 		phase == WM_PHASE_INTRO2)
@@ -275,14 +280,24 @@ void UpdateFrame(void)
 
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD)
 	{
+		if (g_bStepBegin) g_pDecor->PictureNext(); // not in the original
 		if (!g_pDecor->GetPause())
 		{
+			g_levelClock = g_stepTo % STEPONE;
 			speed = g_pEvent->GetSpeed() * g_speedRate;
+			if (speed > 1 || g_pEvent->IsMulti())
+			{
+				// not in the original: these only have whole steps
+				if (!g_bStepBegin) return;
+				StepSet(0, STEPONE);
+			}
 			for (int i = 0; i < speed; i++)
 			{
-				g_pDecor->MoveStep();
-				g_pEvent->DemoStep();
+				if (g_pEvent->IsDemo()) g_pDecor->MoveStepDemo();
+				else g_pDecor->MoveStep();
+				if (g_bStepEnd) g_pEvent->DemoStep();
 			}
+			if (g_pEvent->IsDemo() && !g_bStepEnd) return; // the end of a level only counts for the whole step
 		}
 	}
 
@@ -361,6 +376,25 @@ void UpdateFrame(void)
 }
 
 
+// Not in the original: the game goes on for a time, where STEPONE is the time of one step.
+
+void UpdateTime(int time)
+{
+	int from, to;
+
+	while (time > 0)
+	{
+		if (IsLevel(g_pEvent->GetPhase()) && !g_pDecor->GetPause()) g_stepClock = g_levelClock;
+		from = g_stepClock;
+		to = min(from + time, STEPONE);
+		time -= to - from;
+		StepSet(from, to);
+		g_stepClock = to % STEPONE; // before UpdateFrame, which can begin another level
+		UpdateFrame();
+		StepSet(0, STEPONE);
+	}
+}
+
 static BOOL IsLevel(UINT phase)
 {
 	return phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD;
@@ -402,8 +436,6 @@ void UpdateView()
 	g_pEvent->AdaptView();
 }
 
-static double g_smoothPart = -1;		// SetDecor draws a picture for the smooth camera
-
 void SetDecor()
 {
 	RECT rect;
@@ -421,8 +453,7 @@ void SetDecor()
 	if (phase == WM_PHASE_PLAY || phase == WM_PHASE_PLAYTEST || phase == WM_PHASE_BUILD)
 	{
 		rect = RECT( 0, 0, g_viewDim.x, g_viewDim.y );
-		if (g_smoothPart < 0) g_pDecor->Build(rect);
-		else g_pDecor->BuildSmooth(rect, g_smoothPart); // not in the original
+		g_pDecor->Build(rect);
 	}
 	else {
 		rect = RECT( 0, 0, LXIMAGE, LYIMAGE );
@@ -434,12 +465,12 @@ void SetDecor()
 	g_pPixmap->MouseBackDraw();
 }
 
-// Not in the original: the smooth camera. After a step that has moved the camera, the picture is drawn
-// again for every picture of the screen, until the camera has arrived (see CDecor::BuildSmooth).
+// Not in the original: in a level, the main loop makes as many pictures per second as the player wants,
+// and before each one the game goes on for the time since the last one.
 
-static volatile LONGLONG	g_timeTimer = 0;	// when the timer has asked for a step the last time
-static LONGLONG				g_timeStep;			// the same for the step that is on the screen
-static double				g_smoothLast;		// how much of its way the camera has gone there
+static LONGLONG		g_timeGame;			// until when the game has gone on
+static LONGLONG		g_timePicture;		// when the last picture was made
+static LONGLONG		g_timeNext;			// when it's time for the next one
 
 static LONGLONG GetCounter()
 {
@@ -449,36 +480,77 @@ static LONGLONG GetCounter()
 	return counter.QuadPart;
 }
 
+static LONGLONG GetFrequency()
+{
+	static LARGE_INTEGER frequency = { 0 };
+
+	if (frequency.QuadPart == 0) QueryPerformanceFrequency(&frequency);
+	return frequency.QuadPart;
+}
+
 // Returns the time since a value of GetCounter, in milliseconds.
 
 static double GetElapsed(LONGLONG start)
 {
-	LARGE_INTEGER frequency;
-
-	QueryPerformanceFrequency(&frequency);
-	return (GetCounter() - start) * 1000.0 / frequency.QuadPart;
+	return (GetCounter() - start) * 1000.0 / GetFrequency();
 }
 
-// Shows the next picture. Returns FALSE when there is nothing to do before the next step.
-
-static BOOL DisplaySmooth()
+static BOOL IsFreeRate()
 {
-	LONGLONG start = GetCounter();
-	double rest;
+	return g_pEvent != NULL && g_bActive && GetFrameRate() != RATE_ORIGINAL &&
+		!g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease() && IsLevel(g_pEvent->GetPhase());
+}
 
-	if (g_pEvent == NULL || !g_bActive || g_pEvent->IsMovie() || g_pEvent->IsMouseRelease()) return FALSE;
-	if (!g_pDecor->IsSmooth() || g_smoothLast >= 1) return FALSE;
+static void NextPicture()
+{
+	LONGLONG step = GetFrequency() * g_timerInterval / 1000;	// time of one step
+	LONGLONG now = GetCounter();
+	LONGLONG time;
 
-	g_smoothLast = min(max(GetElapsed(g_timeStep) / g_timerInterval, 0.0), 1.0);
-	g_smoothPart = g_smoothLast;
+	// If the computer is too slow, or the game was stopped, it doesn't try to catch up.
+	if (now - g_timeGame > step * 2) g_timeGame = now - step;
+	time = (now - g_timeGame) * STEPONE / step;
+	g_timeGame += time * step / STEPONE;
+	g_timePicture = now;
+
+	UpdateView(); // the sounds depend on the view
+	UpdateTime((int)time);
 	SetDecor();
-	g_smoothPart = -1;
 	g_pPixmap->Display();
+}
 
-	// Without waiting, the processor would never have a rest.
-	rest = (WaitScreen() ? 2 : 15) - GetElapsed(start);
-	if (rest > 0) MsgWaitForMultipleObjectsEx(0, NULL, (DWORD)ceil(rest), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-	return TRUE;
+// Waits until the next picture, or less if there is something else to do. Returns TRUE when it's time.
+// It follows the screen as far as possible, because then every picture is shown for the same time.
+
+static BOOL WaitPicture()
+{
+	static HANDLE hTimer = CreateWaitableTimerExW(NULL, NULL, 2, TIMER_ALL_ACCESS); // 2: high resolution
+	double rate = (GetFrameRate() == RATE_SCREEN) ? 0 : GetFrameRate();
+	double screen = GetScreenRate();
+	double rest;
+	LARGE_INTEGER due;
+
+	// More pictures than the screen can show would only be work for the processor.
+	if (rate == 0 || rate > screen - 1)
+	{
+		if (WaitScreen()) return TRUE;
+		rate = 60;
+	}
+
+	rest = -GetElapsed(g_timeNext);
+	if (rest > 750 / screen && WaitScreen()) rest = -GetElapsed(g_timeNext);
+	if (rest < 0.25 || rest > 1000)
+	{
+		g_timeNext += (LONGLONG)(GetFrequency() / rate);
+		if (GetElapsed(g_timeNext) > 0) g_timeNext = GetCounter() + (LONGLONG)(GetFrequency() / rate); // too slow
+		return TRUE;
+	}
+	if (rest > 750 / screen) return FALSE;
+
+	due.QuadPart = -(LONGLONG)(rest * 10000);
+	if (hTimer != NULL && SetWaitableTimer(hTimer, &due, 0, NULL, NULL, FALSE)) MsgWaitForMultipleObjectsEx(1, &hTimer, 100, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+	else MsgWaitForMultipleObjectsEx(0, NULL, (DWORD)rest + 1, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+	return FALSE;
 }
 
 // Restitue le jeu après une activation en mode fullScreen.
@@ -706,21 +778,18 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		if (g_pEvent != NULL && !g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease())  // pas de film en cours ?
 		{
 			g_pEvent->GetPhase(); // ?
+			if (IsFreeRate())
+			{
+				// not in the original: the main loop makes the pictures, but not while the window is moved
+				if (GetElapsed(g_timePicture) > 2 * g_timerInterval / 3) NextPicture();
+				if (g_timer > 0) g_timer--;
+				break;
+			}
 			if (g_bActive)
 			{
 				UpdateView(); // the sounds of this step depend on the view
-				if (GetSmoothCamera() && IsLevel(g_pEvent->GetPhase())) g_pDecor->SmoothBegin();
-				UpdateFrame();
-				g_pDecor->SmoothEnd();
+				UpdateTime(STEPONE - g_stepClock); // the original only has UpdateFrame here
 				SetDecor();
-				if (g_pDecor->IsSmooth()) // not in the original
-				{
-					// DisplaySmooth waits for the screen: the timer must not leave out a step because of this.
-					if (g_timer > 0) g_timer--;
-					g_timeStep = InterlockedCompareExchange64(&g_timeTimer, 0, 0);
-					g_smoothLast = 0;
-					if (DisplaySmooth()) break;
-				}
 			}
 			g_pPixmap->Display();
 		}
@@ -868,7 +937,6 @@ void CALLBACK TimerStep(UINT wTimerID, UINT msg,
 	if (g_bActive && g_timer == 0)
 	{
 		g_timer = 1;
-		InterlockedExchange64(&g_timeTimer, GetCounter());
 		PostMessage(g_hWnd, WM_UPDATE, 0, 0);
 	}
 }
@@ -1109,10 +1177,12 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
 		}
+		else if (IsFreeRate()) // not in the original
+		{
+			if (WaitPicture()) NextPicture();
+		}
 		else
 		{
-			if (DisplaySmooth()) continue; // not in the original
-
 			// make sure we go to sleep if we have nothing else to do
 			// (the original only does it when the game is not active)
 			DWORD wait = (g_pPixmap != NULL) ? g_pPixmap->DisplayMouse() : INFINITE;

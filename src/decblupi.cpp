@@ -9,6 +9,7 @@
 //#include "resource.h"
 #include "obstacle.h"
 #include "dectables.h"
+#include "step.h"
 
 // get Blupi's current graphics channel
 // (changes for certain actions such as burned or glued)
@@ -148,7 +149,7 @@ void CDecor::BlupiSearchIcon()
 		if (action == ACTION_TURN) action = ACTION_MARCHECRASE;
 	}
 
-	if (action == ACTION_STOP)
+	if (action == ACTION_STOP && g_bStepEnd)
 	{
 		phase = m_blupiPhase % 330;
 		if (phase == 125 ||
@@ -171,11 +172,11 @@ void CDecor::BlupiSearchIcon()
 			PlaySound(SOUND_PATIENT, m_blupiPos, FALSE);
 		}
 	}
-	if (action == ACTION_STOPSUSPEND && (((phase = m_blupiPhase % 328, phase == 0x76 || (phase == 0xe6)) || (phase == 0x116))))
+	if (action == ACTION_STOPSUSPEND && g_bStepEnd && (((phase = m_blupiPhase % 328, phase == 0x76 || (phase == 0xe6)) || (phase == 0x116))))
 	{
 		PlaySound(SOUND_SINGE, m_blupiPos, FALSE);
 	}
-	if ((action == ACTION_STOPSURF || action == ACTION_MARCHSURF) && m_blupiPhase % 12 == 0 && m_blupiSurf)
+	if ((action == ACTION_STOPSURF || action == ACTION_MARCHSURF) && m_blupiPhase % 12 == 0 && m_blupiSurf && g_bStepEnd)
 	{
 		MoveObjectTiplouf(m_blupiPos);
 	}
@@ -227,12 +228,12 @@ void CDecor::BlupiSearchIcon()
 		}
 	}
 	m_blupiIcon = icon;
-	m_blupiPhase++;
+	if (g_bStepEnd) m_blupiPhase++;
 }
 
 // Not in the original: Blupi just has lost his balloon, the bomb that did it leaves him alone until he is
 // away from it. The levels of the first game only have this, not the same for the vehicles.
-static BOOL g_bBalloonEnd = FALSE;
+BOOL g_bBalloonEnd = FALSE;
 
 BOOL CDecor::BlupiIsGround()
 {
@@ -430,6 +431,42 @@ BOOL CDecor::BlupiBloque(POINT pos, int dir)
 	return DecorDetect(rect);
 }
 
+// Not in the original: returns the way of a lift for the whole step.
+static POINT LiftWay(const MoveObject& lift)
+{
+	POINT way = { 0, 0 };
+
+	if (lift.step == STEP_ADVANCE && lift.time < lift.stepAdvance)
+	{
+		way = lift.posEnd - lift.posStart;
+		way = way * (lift.time + 1) / lift.stepAdvance - way * lift.time / lift.stepAdvance;
+	}
+	if (lift.step == STEP_RECEDE && lift.time < lift.stepRecede)
+	{
+		way = lift.posStart - lift.posEnd;
+		way = way * (lift.time + 1) / lift.stepRecede - way * lift.time / lift.stepRecede;
+	}
+	return way;
+}
+
+// Not in the original: Blupi has jumped from a lift at the beginning of this step. It doesn't carry him
+// anymore, but he goes its way until the end of the step, as if the step was made in one part.
+static POINT g_jumpLift = { 0, 0 };
+
+// Not in the original: how much faster than SCROLL_SPEED the camera is, if Blupi is further away from it than
+// margin (see 0x413116). from is his distance at the beginning of the step and to is the one now, both from where
+// the camera was at the beginning. Returns the way since then, STEPONE for each pixel.
+
+static LONGLONG ScrollFaster(int from, int to, int margin)
+{
+	LONGLONG dist = (LONGLONG)from * g_stepTo + (LONGLONG)(to - from) * STEPONE;
+
+	if (dist < 0) dist = -dist;
+	dist = (dist - (LONGLONG)margin * g_stepTo) / 4;
+	if (dist <= 0) return 0;
+	return g_bStepEnd ? dist / STEPONE * STEPONE : dist;
+}
+
 // handle Blupi's movement and current state.
 void CDecor::BlupiStep()
 {
@@ -437,7 +474,7 @@ void CDecor::BlupiStep()
 	int icon;
 	POINT tinyPoint;
 	POINT tinyPoint2 = m_blupiPos; // = m_blupiPos ?
-	if (!HasFirstRules()) BlupiAdjust();
+	if (g_bStepBegin && !HasFirstRules()) BlupiAdjust();
 	//m_blupiLastPos = m_blupiPos;
 	POINT end = m_blupiPos;
 	int lastBlupiAction = m_blupiAction;
@@ -448,6 +485,15 @@ void CDecor::BlupiStep()
 	int num;
 	end.x += m_blupiVector.x;
 	end.y += m_blupiVector.y;
+	if (g_bStepBegin)
+	{
+		g_jumpLift = POINT(0, 0);
+	}
+	else if (m_blupiAir && m_blupiTransport == -1)
+	{
+		end.x += StepPart(g_jumpLift.x);
+		end.y += StepPart(g_jumpLift.y);
+	}
 	RECT rect;
 	if (m_blupiVector.x != 0 || m_blupiVector.y != 0)
 	{
@@ -457,25 +503,29 @@ void CDecor::BlupiStep()
 		TestPath(rect, m_blupiPos, &end);
 	}
 	m_blupiVent = FALSE;
+	static BOOL bWasAir, bLanded; // who lands during a step stays on the ground until its end
+	if (g_bStepBegin) bLanded = FALSE;
+	else if (bWasAir && !m_blupiAir) bLanded = TRUE;
+	bWasAir = m_blupiAir;
 	if (m_blupiTransport == -1 && !m_blupiJeep && !m_blupiTank && !m_blupiSkate
 		&& m_blupiFocus)
 	{
 		num = m_decor[(end.x + DIMBLUPIX / 2) / DIMOBJX][(end.y + DIMBLUPIY / 2) / DIMOBJY].icon;
 		if (num == 110)
 		{
-			end.x -= 9;
+			end.x -= StepPart(9);
 		}
 		if (num == 114)
 		{
-			end.x += 9;
+			end.x += StepPart(9);
 		}
-		if (num == 118)
+		if (num == 118 && !bLanded)
 		{
-			end.y -= 20;
+			end.y -= StepPart(20);
 		}
 		if (num == 122)
 		{
-			end.y += 20;
+			end.y += StepPart(20);
 		}
 		if (num >= 110 && num <= 125)
 		{
@@ -503,7 +553,9 @@ void CDecor::BlupiStep()
 	rect.bottom = end.y + 20;
 	BOOL bHeadDetect = DecorDetect(rect); // original: 0x40aaca
 	int detectIcon = m_detectIcon;
-	if (!m_blupiAir &&
+	// not in the original: g_bStepBegin, because the way of a fall or a jump begins with a whole step
+	if (g_bStepBegin &&
+		!m_blupiAir &&
 		!IsBlupiMotorVehicle() &&
 		!m_blupiBalloon &&
 		!m_blupiEcrase &&
@@ -522,7 +574,8 @@ void CDecor::BlupiStep()
 		m_blupiAir = TRUE;
 		bLastBlupiAir = TRUE;
 	}
-	if (!m_blupiNage &&
+	if (g_bStepBegin &&
+		!m_blupiNage &&
 		!m_blupiSurf &&
 		!m_blupiSuspend &&
 		!m_blupiAir &&
@@ -589,8 +642,9 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_JUMP;
 			m_blupiPhase = 0;
 		}
-		if (m_blupiAction == ACTION_JUMP && m_blupiPhase == 3)
+		if (m_blupiAction == ACTION_JUMP && m_blupiPhase == 3 && g_bStepBegin)
 		{
+			if (m_blupiTransport != -1) g_jumpLift = LiftWay(m_moveObject[m_blupiTransport]);
 			m_blupiAction = ACTION_AIR;
 			m_blupiPhase = 0;
 			if (m_blupiSkate)
@@ -622,7 +676,7 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiAir)
 	{
-		if (bHeadDetect && m_blupiVitesse.y < 0)
+		if (g_bStepBegin && bHeadDetect && m_blupiVitesse.y < 0)
 		{
 			if (m_blupiVitesse.y < (HasFirstRules() ? -13 : -14) && !IsDeadAction(m_blupiAction) && !m_blupiSkate)
 			{
@@ -635,8 +689,8 @@ void CDecor::BlupiStep()
 			}
 			m_blupiVitesse.y = 1;
 		}
-		end.y += m_blupiVitesse.y * 2;
-		if (m_blupiVitesse.y < 20)
+		end.y += StepPart(m_blupiVitesse.y * 2);
+		if (g_bStepEnd && m_blupiVitesse.y < 20)
 		{
 			m_blupiVitesse.y += 2;
 		}
@@ -701,6 +755,10 @@ void CDecor::BlupiStep()
 				m_blupiPhase = 0;
 			}
 		}
+		if (!m_blupiAir && !g_bStepEnd && m_blupiVitesse.y < 20)
+		{
+			m_blupiVitesse.y += 2; // the end of the step doesn't do it anymore
+		}
 	} // if (m_blupiAir)
 
 	switch (m_blupiAction)
@@ -721,14 +779,18 @@ void CDecor::BlupiStep()
 	case ACTION_HELICOGLU:
 		if (m_blupiPhase == 8)
 		{
-			tinyPoint.x = m_blupiPos.x;
-			tinyPoint.y = m_blupiPos.y + 40;
-			if (m_blupiVitesse.y > 0)
+			static POINT posGlu; // it leaves when the helicopter is out of its way
+			if (g_bStepBegin)
 			{
-				tinyPoint.y += m_blupiVitesse.y * 4;
+				posGlu.x = m_blupiPos.x;
+				posGlu.y = m_blupiPos.y + 40;
+				if (m_blupiVitesse.y > 0)
+				{
+					posGlu.y += m_blupiVitesse.y * 4;
+				}
+				m_blupiVitesse.y -= 10;
 			}
-			m_blupiVitesse.y -= 10;
-			if (ObjectStart(tinyPoint, TYPE_BALLE, 55, TRUE)) // original: 0x40b3f9
+			if (g_bStepEnd && ObjectStart(posGlu, TYPE_BALLE, 55, TRUE)) // original: 0x40b3f9
 			{
 				PlaySound(SOUND_FIREOK, m_blupiPos);
 				m_blupiTimeFire = 10;
@@ -780,11 +842,11 @@ void CDecor::BlupiStep()
 		}
 		break;
 	case ACTION_OUF5:
-		if (m_blupiPhase == 4) PlaySound(SOUND_OUF2, m_blupiPos);
+		if (m_blupiPhase == 4 && g_bStepBegin) PlaySound(SOUND_OUF2, m_blupiPos);
 		if (m_blupiPhase == 44) StopBlupi(TRUE);
 		break;
 	case ACTION_MOCKERY:
-		if (m_blupiPhase == 1)
+		if (m_blupiPhase == 1 && g_bStepBegin)
 		{
 			PlaySound(SOUND_MOCKERY, m_blupiPos);
 			m_blupiTimeMockery = 200;
@@ -792,7 +854,7 @@ void CDecor::BlupiStep()
 		if (m_blupiPhase == 92) StopBlupi(TRUE);
 		break;
 	case ACTION_MOCKERYi:
-		if (m_blupiPhase == 6)
+		if (m_blupiPhase == 6 && g_bStepBegin)
 		{
 			PlaySound(SOUND_MOCKERY, m_blupiPos);
 			m_blupiTimeMockery = 200;
@@ -800,7 +862,7 @@ void CDecor::BlupiStep()
 		if (m_blupiPhase == 104) StopBlupi(TRUE);
 		break;
 	case ACTION_MOCKERYp:
-		if (m_blupiPhase == 4) PlaySound(SOUND_OUF2, m_blupiPos);
+		if (m_blupiPhase == 4 && g_bStepBegin) PlaySound(SOUND_OUF2, m_blupiPos);
 		if (m_blupiPhase == 60) StopBlupi(TRUE);
 		break;
 	case ACTION_NON:
@@ -813,7 +875,7 @@ void CDecor::BlupiStep()
 		if (m_blupiPhase == 5) StopBlupi();
 		break;
 	case ACTION_STOPJUMPh:
-		if (m_blupiPhase == 2)
+		if (m_blupiPhase == 2 && g_bStepEnd)
 		{
 			m_blupiAction = ACTION_AIR;
 			m_blupiPhase = 0;
@@ -904,12 +966,12 @@ void CDecor::BlupiStep()
 	{
 		StopBlupi();
 	}
-	if (m_blupiAction == ACTION_UP && m_blupiPhase == 4)
+	if (m_blupiAction == ACTION_UP && m_blupiPhase == 4 && g_bStepBegin)
 	{
 		m_scrollAdd.y = -150;
 		PlaySound(SOUND_LOOKUP, end);
 	}
-	if (m_blupiAction == ACTION_DOWN && m_blupiPhase == 4)
+	if (m_blupiAction == ACTION_DOWN && m_blupiPhase == 4 && g_bStepBegin)
 	{
 		m_scrollAdd.y = 150;
 		PlaySound(SOUND_DOWN, end);
@@ -932,7 +994,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_STOPPOP;
 			m_blupiPhase = 0;
 			m_scrollAdd.y = 0;
-			PlaySound(SOUND_POP, end);
+			if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_POP, end);
 		}
 		if (m_keyPress & (KEY_DOWN | KEY_RIGHT) && 
 			(m_keyPress & KEY_DOWN) && (m_keyPress & KEY_RIGHT) && // original: 0x40bcff
@@ -944,7 +1006,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_POP;
 			m_blupiPhase = 0;
 			m_scrollAdd.y = 0;
-			PlaySound(SOUND_POP, end);
+			if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_POP, end);
 		}
 		if (m_keyPress & KEY_DOWN &&
 			!(m_keyPress & (KEY_JUMP | KEY_LEFT | KEY_RIGHT)) &&
@@ -956,7 +1018,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_STOPPOP;
 			m_blupiPhase = 0;
 			m_scrollAdd.y = 0;
-			PlaySound(SOUND_POP, end);
+			if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_POP, end);
 		}
 		if (m_keyPress & (KEY_DOWN | KEY_LEFT) && 
 			(m_keyPress & KEY_DOWN) && (m_keyPress & KEY_LEFT) && // original: 0x40bdd4
@@ -968,7 +1030,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_POP;
 			m_blupiPhase = 0;
 			m_scrollAdd.y = 0;
-			PlaySound(SOUND_POP, end);
+			if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_POP, end);
 		}
 		if (m_blupiAction == ACTION_POP && m_blupiActionOuf != ACTION_OUF3)
 		{
@@ -1011,7 +1073,7 @@ void CDecor::BlupiStep()
 			m_blupiAction != ACTION_UP &&
 			m_blupiAction != ACTION_DOWN &&
 			m_blupiAction != ACTION_POP &&
-			((!m_blupiJeep && !m_blupiTank && !m_blupiSkate) || abs(m_blupiVitesse.x) <= 8))
+			((!m_blupiJeep && !m_blupiTank && !m_blupiSkate) || abs(m_blupiVitesse.x) <= (g_bStepBegin ? 8 : 7)))
 		{
 			if (m_blupiAir)
 			{
@@ -1022,7 +1084,7 @@ void CDecor::BlupiStep()
 			}
 			else
 			{
-				PlaySound(SOUND_TURN, end);
+				if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_TURN, end);
 				m_blupiAction = ACTION_TURN;
 				m_blupiPhase = 0;
 			}
@@ -1054,7 +1116,7 @@ void CDecor::BlupiStep()
 		{
 			if (m_blupiAction == ACTION_PUSH)
 			{
-				end.x -= CaisseGetMove(5);
+				end.x -= StepPart(CaisseGetMove(5));
 			}
 			else
 			{
@@ -1069,12 +1131,12 @@ void CDecor::BlupiStep()
 					num4 *= 3;
 					num4 /= 2;
 				}
-				end.x -= num4;
+				end.x -= StepPart(num4);
 			}
 		}
 		if (m_blupiDir == DIR_RIGHT && m_blupiAction == ACTION_POP)
 		{
-			end.x -= CaisseGetMove(3);
+			end.x -= StepPart(CaisseGetMove(3));
 		}
 	} // if (m_keyPress & KEY_LEFT && m_blupiFocus)
 
@@ -1086,7 +1148,7 @@ void CDecor::BlupiStep()
 			m_blupiAction != ACTION_UP &&
 			m_blupiAction != ACTION_DOWN &&
 			m_blupiAction != ACTION_POP &&
-			((!m_blupiJeep && !m_blupiTank && !m_blupiSkate) || abs(m_blupiVitesse.x) <= 8))
+			((!m_blupiJeep && !m_blupiTank && !m_blupiSkate) || abs(m_blupiVitesse.x) <= (g_bStepBegin ? 8 : 7)))
 		{
 			if (m_blupiAir)
 			{
@@ -1097,7 +1159,7 @@ void CDecor::BlupiStep()
 			}
 			else
 			{
-				PlaySound(SOUND_TURN, end);
+				if (g_bStepBegin || lastBlupiAction != ACTION_OUF3) PlaySound(SOUND_TURN, end);
 				m_blupiAction = ACTION_TURN;
 				m_blupiPhase = 0;
 			}
@@ -1129,7 +1191,7 @@ void CDecor::BlupiStep()
 		{
 			if (m_blupiAction == ACTION_PUSH)
 			{
-				end.x += CaisseGetMove(5);
+				end.x += StepPart(CaisseGetMove(5));
 			}
 			else
 			{
@@ -1144,18 +1206,18 @@ void CDecor::BlupiStep()
 					num4 *= 3;
 					num4 /= 2;
 				}
-				end.x += num4;
+				end.x += StepPart(num4);
 			}
 		}
 		if (m_blupiDir == DIR_LEFT && m_blupiAction == ACTION_POP)
 		{
-			end.x += CaisseGetMove(3);
+			end.x += StepPart(CaisseGetMove(3));
 		}
 	} // if (m_keyPress & KEY_RIGHT && m_blupiFocus)
 
 	if (m_blupiHelico)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
 		{
 			m_blupiAction = ACTION_MARCH;
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1164,7 +1226,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiOver)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 7)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 7)
 		{
 			m_blupiAction = ACTION_MARCH;
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1173,7 +1235,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiJeep)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 7)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 7)
 		{
 			StopBlupi();
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1182,7 +1244,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiTank)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 12)
+		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 12 && (g_bStepEnd || m_keyPress & KEY_FIRE)) // it can fire at once
 		{
 			StopBlupi();
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1191,7 +1253,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiSkate)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 7) // original: 0x40c433
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 7) // original: 0x40c433
 		{
 			StopBlupi();
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1200,7 +1262,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiNage || m_blupiSurf)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
 		{
 			m_blupiAction = ACTION_MARCH;
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1209,7 +1271,7 @@ void CDecor::BlupiStep()
 	}
 	else if (m_blupiSuspend)
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 10)
 		{
 			StopBlupi();
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
@@ -1218,20 +1280,20 @@ void CDecor::BlupiStep()
 	}
 	else
 	{
-		if (m_blupiAction == ACTION_TURN && m_blupiPhase == 6)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURN && m_blupiPhase == 6)
 		{
 			StopBlupi();
 			if (m_blupiDir == DIR_LEFT) m_blupiDir = DIR_RIGHT;
 			else m_blupiDir = DIR_LEFT;
 		}
-		if (m_blupiAction == ACTION_TURNAIR && m_blupiPhase == 6)
+		if (g_bStepEnd && m_blupiAction == ACTION_TURNAIR && m_blupiPhase == 6)
 		{
 			m_blupiAction = ACTION_AIR;
 			m_blupiPhase = 0;
 		}
 	}
 
-	if (!m_blupiSuspend && m_blupiAction == ACTION_JUMP && m_blupiPhase == 3)
+	if (g_bStepEnd && !m_blupiSuspend && m_blupiAction == ACTION_JUMP && m_blupiPhase == 3)
 	{
 		StopBlupi();
 	}
@@ -1282,37 +1344,38 @@ void CDecor::BlupiStep()
 		!m_blupiSkate &&
 		!m_blupiNage &&
 		!m_blupiSurf &&
+		(m_blupiPhase > 0 || g_bStepBegin) && // an edge found in this step counts from the next one
 		m_blupiFocus)
 	{
 		if (m_blupiAction == ACTION_RECEDE && m_blupiDir == DIR_LEFT)
 		{
-			end.x += 4;
+			end.x += StepPart(4);
 		}
 		if (m_blupiAction == ACTION_RECEDE && m_blupiDir == DIR_RIGHT)
 		{
-			end.x -= 4;
+			end.x -= StepPart(4);
 		}
 		if (m_blupiAction == ACTION_ADVANCE && m_blupiDir == DIR_LEFT)
 		{
-			end.x -= 4;
+			end.x -= StepPart(4);
 		}
 		if (m_blupiAction == ACTION_ADVANCE && m_blupiDir == DIR_RIGHT)
 		{
-			end.x += 4;
+			end.x += StepPart(4);
 		}
 	}
 
 	if (!(m_keyPress & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN | KEY_JUMP)))
 	{
-		if ((m_blupiJeep || m_blupiTank || m_blupiSkate) && m_blupiFocus)
+		if ((m_blupiJeep || m_blupiTank || m_blupiSkate) && m_blupiFocus && (m_blupiPhase > 0 || g_bStepBegin))
 		{
 			if (m_blupiAction == ACTION_ADVANCE && m_blupiDir == DIR_LEFT)
 			{
-				end.x -= 5;
+				end.x -= StepPart(5);
 			}
 			if (m_blupiAction == ACTION_ADVANCE && m_blupiDir == DIR_RIGHT)
 			{
-				end.x += 5;
+				end.x += StepPart(5);
 			}
 		}
 		if ((m_blupiNage || m_blupiSurf) &&
@@ -1322,6 +1385,12 @@ void CDecor::BlupiStep()
 			StopBlupi();
 		}
 	}
+	// The speed changes once per step; but to the sides, a key begins at once when there is no speed.
+	BOOL bSpeed = g_bStepBegin || (m_blupiVitesse.x == 0 && m_keyPress & ~m_lastKeyPress & (KEY_LEFT | KEY_RIGHT));
+	// What flies sees at the beginning of a step if it is on the ground, but goes away from an edge until the end.
+	BOOL bGround = m_blupiAction == ACTION_RECEDE || m_blupiAction == ACTION_ADVANCE ?
+		g_bStepEnd && (g_bStepBegin || m_blupiPhase > 0) :
+		g_bStepBegin || m_blupiAction != lastBlupiAction;
 	if (m_blupiHelico && (m_blupiFocus || m_blupiAction == ACTION_HELICOGLU))
 	{
 		if (m_keyPress & KEY_FIRE &&
@@ -1332,7 +1401,7 @@ void CDecor::BlupiStep()
 		{
 			if (m_blupiBullet == 0)
 			{
-				PlaySound(SOUND_FIREKO, m_blupiPos);
+				if (g_bStepBegin || !(m_lastKeyPress & KEY_FIRE) || lastBlupiAction == ACTION_TURN) PlaySound(SOUND_FIREKO, m_blupiPos);
 			}
 			else
 			{
@@ -1342,23 +1411,26 @@ void CDecor::BlupiStep()
 			}
 		}
 		// original: 0x40c8ae
-		if (bAirStart)
+		if (g_bStepBegin)
 		{
-			if (m_bHelicoStop)
+			if (bAirStart)
 			{
-				StopSound(SOUND_HELICOLOW);
-				PlaySound(SOUND_HELICOHIGH, m_blupiPos, TRUE);
+				if (m_bHelicoStop)
+				{
+					StopSound(SOUND_HELICOLOW);
+					PlaySound(SOUND_HELICOHIGH, m_blupiPos, TRUE);
+				}
+			}
+			else
+			{
+				if (m_bHelicoMarch)
+				{
+					StopSound(SOUND_HELICOHIGH);
+					PlaySound(SOUND_HELICOLOW, m_blupiPos, TRUE);
+				}
 			}
 		}
-		else
-		{
-			if (m_bHelicoMarch)
-			{
-				StopSound(SOUND_HELICOHIGH);
-				PlaySound(SOUND_HELICOLOW, m_blupiPos, TRUE);
-			}
-		}
-		if (m_blupiAction != ACTION_TURN && m_blupiAction != ACTION_HELICOGLU)
+		if (bGround && m_blupiAction != ACTION_TURN && m_blupiAction != ACTION_HELICOGLU)
 		{
 			if (bAirStart)
 			{
@@ -1367,69 +1439,78 @@ void CDecor::BlupiStep()
 			else
 			{
 				StopBlupi();
-				m_blupiVitesse.y = 0;
 			}
+		}
+		if (g_bStepBegin && !bAirStart && m_blupiAction != ACTION_HELICOGLU && (m_blupiAction != ACTION_TURN || m_blupiPhase == 10))
+		{
+			m_blupiVitesse.y = 0;
 		}
 		
-		if (m_keyPress & (KEY_UP | KEY_JUMP))
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.y > -10) m_blupiVitesse.y -= 1; // original: 0x40c981
+			if (m_keyPress & (KEY_UP | KEY_JUMP))
+			{
+				if (m_blupiVitesse.y > -10) m_blupiVitesse.y -= 1; // original: 0x40c981
+			}
+			else if (m_keyPress & KEY_DOWN)
+			{
+				if (m_blupiVitesse.y < 12) m_blupiVitesse.y += 1; // original: 0x40c959
+			}
+			else
+			{
+				if (m_blupiVitesse.y > 1) m_blupiVitesse.y -= 1;
+				if (m_blupiVitesse.y < 1) m_blupiVitesse.y += 1;
+			}
 		}
-		else if (m_keyPress & KEY_DOWN)
-		{
-			if (m_blupiVitesse.y < 12) m_blupiVitesse.y += 1; // original: 0x40c959
-		}
-		else
-		{
-			if (m_blupiVitesse.y > 1) m_blupiVitesse.y -= 1;
-			if (m_blupiVitesse.y < 1) m_blupiVitesse.y += 1;
-		}
-		end.y += m_blupiVitesse.y;
 
-		if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT)) // original: 0x40c9a0
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.x > -16)
+			if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT)) // original: 0x40c9a0
 			{
-				m_blupiVitesse.x -= 1;
+				if (m_blupiVitesse.x > -16)
+				{
+					m_blupiVitesse.x -= 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (!HasFirstRules() && BlupiBloque(tinyPoint, -1))
+				{
+					m_blupiVitesse.x = 0;
+				}
 			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (!HasFirstRules() && BlupiBloque(tinyPoint, -1))
+			else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT)) // original: 0x40c9d7
 			{
-				m_blupiVitesse.x = 0;
+				if (m_blupiVitesse.x < 16)
+				{
+					m_blupiVitesse.x += 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (!HasFirstRules() && BlupiBloque(tinyPoint, 1))
+				{
+					m_blupiVitesse.x = 0;
+				}
+			}
+			else
+			{
+				if (m_blupiVitesse.x > 0)
+				{
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0) m_blupiVitesse.x = 0;
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0) m_blupiVitesse.x = 0;
+				}
 			}
 		}
-		else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT)) // original: 0x40c9d7
-		{
-			if (m_blupiVitesse.x < 16)
-			{
-				m_blupiVitesse.x += 1;
-			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (!HasFirstRules() && BlupiBloque(tinyPoint, 1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0) m_blupiVitesse.x = 0;
-			}
-			if (m_blupiVitesse.x < 0)
-			{
-				m_blupiVitesse.x += 2;
-				if (m_blupiVitesse.x > 0) m_blupiVitesse.x = 0;
-			}
-		}
-		end.x += m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
+		end.y += StepPart(m_blupiVitesse.y);
 
 		MoveObjectPollution();
 
-		if ( m_keyPress & KEY_DOWN && !bAirStart && m_blupiTransport == -1)
+		if (g_bStepEnd && m_keyPress & KEY_DOWN && !bAirStart && m_blupiTransport == -1)
 		{
 			
 			rect.left = m_blupiPos.x + 20;
@@ -1475,7 +1556,7 @@ void CDecor::BlupiStep()
 				PlaySound(SOUND_HELICOLOW, m_blupiPos, TRUE);
 			}
 		}
-		if (m_blupiAction != ACTION_TURN)
+		if (bGround && m_blupiAction != ACTION_TURN)
 		{
 			if (bAirStart)
 			{
@@ -1485,11 +1566,15 @@ void CDecor::BlupiStep()
 			{
 				if (m_blupiAction != 1)
 				{
+					BOOL bSound = g_bStepBegin || lastBlupiAction == ACTION_TURN || lastBlupiAction == m_blupiAction;
 					StopBlupi();
-					PlaySound(SOUND_OVERSTOP, m_blupiPos); // original: 0x40cc64
+					if (bSound) PlaySound(SOUND_OVERSTOP, m_blupiPos); // original: 0x40cc64
 				}
-				m_blupiVitesse.y = 0;
 			}
+		}
+		if (g_bStepBegin && !bAirStart && (m_blupiAction != ACTION_TURN || m_blupiPhase == 7))
+		{
+			m_blupiVitesse.y = 0;
 		}
 		rect = BlupiRect(end);
 		rect.top = end.y + 60 - 2;
@@ -1500,71 +1585,77 @@ void CDecor::BlupiStep()
 		{
 			bOverOpen = FALSE;
 		}
-		if (m_keyPress & (KEY_JUMP | KEY_UP) && !bOverOpen)
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.y == 0 && num != -1)
+			if (m_keyPress & (KEY_JUMP | KEY_UP) && !bOverOpen)
 			{
-				m_blupiVitesse.y = -5;
+				if (m_blupiVitesse.y == 0 && num != -1)
+				{
+					m_blupiVitesse.y = -5;
+				}
+				else if (m_blupiVitesse.y > -5)
+				{
+					m_blupiVitesse.y -= 1;
+				}
 			}
-			else if (m_blupiVitesse.y > -5)
+			else if (m_keyPress & KEY_DOWN)
 			{
-				m_blupiVitesse.y -= 1;
+				if (m_blupiVitesse.y < 12)
+				{
+					m_blupiVitesse.y += 5;
+				}
+			}
+			else if (m_blupiVitesse.y < 12 && m_time % 2 == 0)
+			{
+				m_blupiVitesse.y += 1;
 			}
 		}
-		else if (m_keyPress & KEY_DOWN)
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.y < 12)
+			if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT) && bAirStart) // original: 0x40cd74
 			{
-				m_blupiVitesse.y += 5;
+				if (m_blupiVitesse.x > -12)
+				{
+					m_blupiVitesse.x -= 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, -1))
+				{
+					m_blupiVitesse.x = 0;
+				}
+			}
+			else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT) && bAirStart)
+			{
+				if (m_blupiVitesse.x < 12)
+				{
+					m_blupiVitesse.x += 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, 1))
+				{
+					m_blupiVitesse.x = 0;
+				}
+			}
+			else
+			{
+				if (m_blupiVitesse.x > 0)
+				{
+					m_blupiVitesse.x -= 1;
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 1;
+				}
 			}
 		}
-		else if (m_blupiVitesse.y < 12 && m_time % 2 == 0)
-		{
-			m_blupiVitesse.y += 1;
-		}
-		end.y += m_blupiVitesse.y;
-		if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT) && bAirStart) // original: 0x40cd74
-		{
-			if (m_blupiVitesse.x > -12)
-			{
-				m_blupiVitesse.x -= 1;
-			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, -1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT) && bAirStart)
-		{
-			if (m_blupiVitesse.x < 12)
-			{
-				m_blupiVitesse.x += 1;
-			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, 1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 1;
-			}
-			if (m_blupiVitesse.x < 0)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		end.x += m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
+		end.y += StepPart(m_blupiVitesse.y);
 
 		MoveObjectPollution();
 
-		if (m_keyPress & KEY_DOWN && !bAirStart && m_blupiTransport == -1) // original: 0x40ce45
+		if (g_bStepEnd && m_keyPress & KEY_DOWN && !bAirStart && m_blupiTransport == -1) // original: 0x40ce45
 		{
 			
 			rect.left = m_blupiPos.x + 20;
@@ -1593,86 +1684,100 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiBalloon && m_blupiFocus)
 	{
-		if (m_keyPress & (KEY_JUMP | KEY_UP))
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.y > -5 && m_time % 6 == 0)
+			if (m_keyPress & (KEY_JUMP | KEY_UP))
+			{
+				if (m_blupiVitesse.y > -5 && m_time % 6 == 0)
+				{
+					m_blupiVitesse.y -= 1;
+				}
+			}
+			else if (m_keyPress & KEY_DOWN)
+			{
+				if (m_blupiVitesse.y < 0 && m_time % 6 == 0)
+				{
+					m_blupiVitesse.y += 1;
+				}
+			}
+			else if (m_blupiVitesse.y > -3 && m_time % 6 == 0)
 			{
 				m_blupiVitesse.y -= 1;
 			}
 		}
-		else if (m_keyPress & KEY_DOWN)
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.y < 0 && m_time % 6 == 0)
+			if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT)) // original: 0x40d00a
 			{
-				m_blupiVitesse.y += 1;
-			}
-		}
-		else if (m_blupiVitesse.y > -3 && m_time % 6 == 0)
-		{
-			m_blupiVitesse.y -= 1;
-		}
-		end.y += (int)m_blupiVitesse.y;
-		if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT)) // original: 0x40d00a
-		{
-			if (m_blupiVitesse.x > -10)
-			{
-				m_blupiVitesse.x -= 1;
-			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, -1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT))
-		{
-			if (m_blupiVitesse.x < 10)
-			{
-				m_blupiVitesse.x += 1;
-			}
-			tinyPoint.x = end.x + m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, 1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > -10)
+				{
+					m_blupiVitesse.x -= 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, -1))
 				{
 					m_blupiVitesse.x = 0;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if (m_keyPress & KEY_RIGHT && !(m_keyPress & KEY_LEFT))
 			{
-				m_blupiVitesse.x += 2;
+				if (m_blupiVitesse.x < 10)
+				{
+					m_blupiVitesse.x += 1;
+				}
+				tinyPoint.x = end.x + m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, 1))
+				{
+					m_blupiVitesse.x = 0;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
-		end.x += (int)m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
+		end.y += StepPart(m_blupiVitesse.y);
 	}
 	if (m_blupiEcrase && m_blupiFocus)
 	{
-		if (bAirStart)
+		// A spring throws him up in this step (see m_blupiAir), but the speed ends with it.
+		BOOL bSpring = m_blupiVitesse.y < -2 && (!g_bStepBegin || (!bAirStart && !g_bStepEnd));
+		if (bSpring)
 		{
-			if (m_blupiVitesse.y < 2)
+			if (g_bStepEnd) m_blupiVitesse.y = 0;
+		}
+		else if (g_bStepBegin)
+		{
+			if (bAirStart)
 			{
-				m_blupiVitesse.y += 1;
+				if (m_blupiVitesse.y < 2)
+				{
+					m_blupiVitesse.y += 1;
+				}
+			}
+			else
+			{
+				m_blupiVitesse.y = 0;
 			}
 		}
-		else
-		{
-			m_blupiVitesse.y = 0;
-		}
-		end.y += (int)m_blupiVitesse.y;
 		if (bAirStart)
 		{
 			num3 = 7;
@@ -1682,60 +1787,64 @@ void CDecor::BlupiStep()
 			num3 = 4;
 		}
 		if (m_keyPress & KEY_LEFT) num3 = -num3;
-		if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT)) // original: 0x40d11c (left+right together = no key)
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.x > num3)
+			if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT)) // original: 0x40d11c (left+right together = no key)
 			{
-				m_blupiVitesse.x -= 1;
-			}
-			tinyPoint.x = end.x + (int)m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, -1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT)) // original: 0x40d16e
-		{
-			if (m_blupiVitesse.x < num3)
-			{
-				m_blupiVitesse.x += 1;
-			}
-			tinyPoint.x = end.x + (int)m_blupiVitesse.x;
-			tinyPoint.y = end.y;
-			if (BlupiBloque(tinyPoint, 1))
-			{
-				m_blupiVitesse.x = 0;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > num3)
+				{
+					m_blupiVitesse.x -= 1;
+				}
+				tinyPoint.x = end.x + (int)m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, -1))
 				{
 					m_blupiVitesse.x = 0;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT)) // original: 0x40d16e
 			{
-				m_blupiVitesse.x += 2;
+				if (m_blupiVitesse.x < num3)
+				{
+					m_blupiVitesse.x += 1;
+				}
+				tinyPoint.x = end.x + (int)m_blupiVitesse.x;
+				tinyPoint.y = end.y + m_blupiVitesse.y;
+				if (BlupiBloque(tinyPoint, 1))
+				{
+					m_blupiVitesse.x = 0;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
-		if (m_blupiVitesse.x == 0 && !bAirStart)
+		if (m_blupiVitesse.x == 0 && !bAirStart && (m_blupiAction != ACTION_TURN || g_bStepEnd))
 		{
 			StopBlupi();
 		}
-		end.x += (int)m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
+		if (!bSpring) end.y += StepPart(m_blupiVitesse.y);
 	}
 	if (m_blupiJeep && m_blupiFocus)
 	{
-		if (m_blupiVitesse.x == 0 && m_blupiAction == 2)
+		if (m_blupiAction == 2 && (g_bStepBegin ? m_blupiVitesse.x == 0 : lastBlupiAction == ACTION_STOP))
 		{
 			StopBlupi();
 		}
@@ -1750,24 +1859,27 @@ void CDecor::BlupiStep()
 			StopSound(SOUND_JEEPHIGH);
 			PlaySound(SOUND_JEEPLOW, m_blupiPos, TRUE);
 		}
-		if (bAirStart)
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.y < 50)
+			if (bAirStart)
 			{
-				m_blupiVitesse.y += 5;
+				if (m_blupiVitesse.y < 50)
+				{
+					m_blupiVitesse.y += 5;
+				}
+			}
+			else
+			{
+				if (m_blupiVitesse.y != 0)
+				{
+					PlaySound(SOUND_JUMPEND, m_blupiPos);
+				}
+				m_blupiVitesse.y = 0;
 			}
 		}
-		else
-		{
-			if (m_blupiVitesse.y != 0)
-			{
-				PlaySound(SOUND_JUMPEND, m_blupiPos);
-			}
-			m_blupiVitesse.y = 0;
-		}
-		end.y += (int)m_blupiVitesse.y;
 		if (m_blupiTransport == -1)
 		{
+			end.y += StepPart(m_blupiVitesse.y);
 			rect.left = end.x + 20;
 			rect.right = end.x + 60 - 20;
 			rect.top = end.y + 60 - 35;
@@ -1782,46 +1894,49 @@ void CDecor::BlupiStep()
 			}
 		}
 		// original: 0x40d3a5 (no edge detection for the jeep; left+right together = no key)
-		if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.x > -20)
+			if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
 			{
-				m_blupiVitesse.x -= 1;
-			}
-		}
-		else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
-		{
-			if (m_blupiVitesse.x < 20)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > -20)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 1;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
 			{
-				m_blupiVitesse.x += 2;
+				if (m_blupiVitesse.x < 20)
+				{
+					m_blupiVitesse.x += 1;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
-		if (m_blupiAction == 3)
+		if (m_blupiAction == 3 && m_blupiPhase != 7)
 		{
 			m_blupiVitesse.x = 0;
 		}
-		end.x += (int)m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
 		MoveObjectPollution();
-		if (m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && m_blupiTransport == -1) // original: 0x40d446
+		if (g_bStepEnd && m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && m_blupiTransport == -1) // original: 0x40d446
 		{
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = m_blupiPos.y - BLUPIFLOOR;
@@ -1836,6 +1951,11 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiTank && m_blupiFocus)
 	{
+		if (m_blupiAction == ACTION_MARCH && lastBlupiAction == 53 && !g_bStepBegin) // the shot is seen until the end of the step
+		{
+			m_blupiAction = 53;
+			m_blupiPhase = 0;
+		}
 		if (m_blupiAction == 53 && m_blupiPhase == 6)
 		{
 			StopBlupi();
@@ -1844,7 +1964,7 @@ void CDecor::BlupiStep()
 		{
 			if (m_blupiBullet == 0)
 			{
-				PlaySound(SOUND_FIREKO, m_blupiPos);
+				if (g_bStepBegin || !(m_lastKeyPress & KEY_FIRE)) PlaySound(SOUND_FIREKO, m_blupiPos);
 			}
 			else
 			{
@@ -1870,9 +1990,13 @@ void CDecor::BlupiStep()
 					m_blupiTimeFire = 10;
 					m_blupiBullet--;
 				}
+				else if (!g_bStepBegin) // no bullet, but only one push per step
+				{
+					m_blupiVitesse.x += num4 < 0 ? -12 : 12;
+				}
 			}
 		}
-		if (m_blupiVitesse.x == 0 && m_blupiAction == 2)
+		if (m_blupiAction == 2 && (g_bStepBegin ? m_blupiVitesse.x == 0 : lastBlupiAction == ACTION_STOP))
 		{
 			StopBlupi();
 		}
@@ -1887,24 +2011,27 @@ void CDecor::BlupiStep()
 			StopSound(SOUND_JEEPHIGH);
 			PlaySound(SOUND_JEEPLOW, m_blupiPos, TRUE);
 		}
-		if (bAirStart)
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.y < 50)
+			if (bAirStart)
 			{
-				m_blupiVitesse.y += 5;
+				if (m_blupiVitesse.y < 50)
+				{
+					m_blupiVitesse.y += 5;
+				}
+			}
+			else
+			{
+				if (m_blupiVitesse.y != 0)
+				{
+					PlaySound(SOUND_JUMPEND, m_blupiPos);
+				}
+				m_blupiVitesse.y = 0;
 			}
 		}
-		else
-		{
-			if (m_blupiVitesse.y != 0)
-			{
-				PlaySound(SOUND_JUMPEND, m_blupiPos);
-			}
-			m_blupiVitesse.y = 0;
-		}
-		end.y += (int)m_blupiVitesse.y;
 		if (m_blupiTransport == -1)
 		{
+			end.y += StepPart(m_blupiVitesse.y);
 			rect.left = end.x + 20;
 			rect.right = end.x + 60 - 20;
 			rect.top = end.y + 60 - 35;
@@ -1919,46 +2046,49 @@ void CDecor::BlupiStep()
 			}
 		}
 		// original: 0x40d792 (left+right together = no key)
-		if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.x > -12)
+			if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
 			{
-				m_blupiVitesse.x -= 1;
-			}
-		}
-		else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
-		{
-			if (m_blupiVitesse.x < 12)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 3;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > -12)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 1;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
 			{
-				m_blupiVitesse.x += 3;
+				if (m_blupiVitesse.x < 12)
+				{
+					m_blupiVitesse.x += 1;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 3;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 3;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
-		if (m_blupiAction == 3)
+		if (m_blupiAction == 3 && m_blupiPhase != 12)
 		{
 			m_blupiVitesse.x = 0;
 		}
-		end.x += (int)m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
 		MoveObjectPollution();
-		if (m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && m_blupiTransport == -1) // original: 0x40d833
+		if (g_bStepEnd && m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && m_blupiTransport == -1) // original: 0x40d833
 		{
 			
 			tinyPoint.x = m_blupiPos.x;
@@ -1980,44 +2110,47 @@ void CDecor::BlupiStep()
 			m_blupiPhase = 130;
 		}
 		// original: 0x40d913 (left+right together = no key)
-		if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
+		if (bSpeed)
 		{
-			if (m_blupiVitesse.x > -15)
+			if ((m_keyPress & KEY_LEFT) && !(m_keyPress & KEY_RIGHT))
 			{
-				m_blupiVitesse.x -= 1;
-			}
-		}
-		else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
-		{
-			if (m_blupiVitesse.x < 15)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 1;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > -15)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 1;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if ((m_keyPress & KEY_RIGHT) && !(m_keyPress & KEY_LEFT))
 			{
-				m_blupiVitesse.x += 1;
+				if (m_blupiVitesse.x < 15)
+				{
+					m_blupiVitesse.x += 1;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 1;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 1;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
-		if (m_blupiAction == 3)
+		if (m_blupiAction == 3 && m_blupiPhase != 7)
 		{
 			m_blupiVitesse.x = 0;
 		}
-		end.x += (int)m_blupiVitesse.x;
+		end.x += StepPart(m_blupiVitesse.x);
 		if (m_keyPress & (KEY_UP | KEY_DOWN) && !bAirStart && (!m_blupiAir || HasFirstRules()) && m_blupiTransport == -1 && m_blupiVitesse.x < 8) // original: 0x40d9a9
 		{
 			
@@ -2028,9 +2161,13 @@ void CDecor::BlupiStep()
 			m_blupiPosHelico = m_blupiPos;
 		}
 	}
+	else if (m_blupiAction == 43 && m_blupiPhase == 0) // just got off: slides until the end of the step
+	{
+		end.x += StepPart(m_blupiVitesse.x);
+	}
 	if (m_blupiAction == 42)
 	{
-		if (m_blupiPhase == 8)
+		if (g_bStepEnd && m_blupiPhase == 8)
 		{
 			num = MoveObjectDetect(m_blupiPos, &bNear);
 			if (num != -1)
@@ -2038,20 +2175,20 @@ void CDecor::BlupiStep()
 				ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			}
 		}
-		if (m_blupiPhase == 20)
+		if (g_bStepEnd && m_blupiPhase == 20)
 		{
 			StopBlupi(TRUE);
 		}
 	}
 	if (m_blupiAction == 43)
 	{
-		if (m_blupiPhase == 12)
+		if (g_bStepEnd && m_blupiPhase == 12)
 		{
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = m_blupiPos.y - BLUPIFLOOR + 1;
 			ObjectStart(tinyPoint, TYPE_SKATE, 0, TRUE); // original: 0x40daac
 		}
-		if (m_blupiPhase == 20)
+		if (g_bStepEnd && m_blupiPhase == 20)
 		{
 			StopBlupi(TRUE);
 		}
@@ -2060,83 +2197,89 @@ void CDecor::BlupiStep()
 	{
 		if (m_blupiTransport == -1)
 		{
-			if (m_keyPress & (KEY_JUMP | KEY_UP))
+			if (g_bStepBegin)
 			{
-				if (m_blupiVitesse.y > -5)
+				if (m_keyPress & (KEY_JUMP | KEY_UP))
 				{
-					m_blupiVitesse.y -= 1;
+					if (m_blupiVitesse.y > -5)
+					{
+						m_blupiVitesse.y -= 1;
+					}
+				}
+				else if (m_keyPress & KEY_DOWN)
+				{
+					if (m_blupiVitesse.y < 5)
+					{
+						m_blupiVitesse.y += 1;
+					}
+				}
+				else
+				{
+					if (m_blupiAction == 1)
+					{
+						num3 = -1;
+					}
+					else
+					{
+						num3 = 0;
+					}
+					if (m_blupiVitesse.y > num3)
+					{
+						m_blupiVitesse.y -= 1;
+					}
+					if (m_blupiVitesse.y < num3)
+					{
+						m_blupiVitesse.y += 1;
+					}
 				}
 			}
-			else if (m_keyPress & KEY_DOWN)
+			end.y += StepPart((int)m_blupiVitesse.y);
+		}
+		if (g_bStepBegin)
+		{
+			if (m_keyPress & KEY_LEFT)
 			{
-				if (m_blupiVitesse.y < 5)
+				if (m_blupiVitesse.x > -8)
 				{
-					m_blupiVitesse.y += 1;
+					m_blupiVitesse.x -= 1;
+				}
+			}
+			else if (m_keyPress & KEY_RIGHT)
+			{
+				if (m_blupiVitesse.x < 8)
+				{
+					m_blupiVitesse.x += 1;
 				}
 			}
 			else
 			{
-				if (m_blupiAction == 1)
-				{
-					num3 = -1;
-				}
-				else
-				{
-					num3 = 0;
-				}
-				if (m_blupiVitesse.y > num3)
-				{
-					m_blupiVitesse.y -= 1;
-				}
-				if (m_blupiVitesse.y < num3)
-				{
-					m_blupiVitesse.y += 1;
-				}
-			}
-			end.y += (int)m_blupiVitesse.y;
-		}
-		if (m_keyPress & KEY_LEFT)
-		{
-			if (m_blupiVitesse.x > -8)
-			{
-				m_blupiVitesse.x -= 1;
-			}
-		}
-		else if (m_keyPress & KEY_RIGHT)
-		{
-			if (m_blupiVitesse.x < 8)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0)
-				{
-					m_blupiVitesse.x = 0;
-				}
-			}
-			if (m_blupiVitesse.x < 0)
-			{
-				m_blupiVitesse.x += 2;
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
 		num = table_vitesse_nage[m_blupiPhase % 14 / 2];
-		end.x += (int)(m_blupiVitesse.x * num / 7);
-		if (m_time % 70 == 0 || m_time % 70 == 28)
+		end.x += StepPart((int)(m_blupiVitesse.x * num / 7));
+		if (g_bStepEnd && (m_time % 70 == 0 || m_time % 70 == 28))
 		{
 			MoveObjectBlup(end);
 		}
 		if (m_time % 5 == 0)
 		{
-			if (!m_blupiShield && !m_bSuperBlupi) // original: 0x40dc50
+			if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi) // original: 0x40dc50
 			{
 				m_blupiLevel--;
 			}
@@ -2145,7 +2288,7 @@ void CDecor::BlupiStep()
 				m_jauges[JAUGE_AIR].SetType(1);
 			}
 			m_jauges[JAUGE_AIR].SetLevel(m_blupiLevel);
-			if (m_blupiLevel == 0)
+			if (g_bStepEnd && m_blupiLevel == 0)
 			{
 				m_blupiAction = ACTION_DROWN;
 				m_blupiPhase = 0;
@@ -2179,32 +2322,35 @@ void CDecor::BlupiStep()
 	{
 		if (m_blupiTransport == -1)
 		{
-			if (m_keyPress & (KEY_JUMP | KEY_UP))
+			if (g_bStepBegin)
 			{
-				if (m_blupiVitesse.y > -5)
+				if (m_keyPress & (KEY_JUMP | KEY_UP))
 				{
-					m_blupiVitesse.y -= 1;
+					if (m_blupiVitesse.y > -5)
+					{
+						m_blupiVitesse.y -= 1;
+					}
+				}
+				else if (m_keyPress & KEY_DOWN)
+				{
+					if (m_blupiVitesse.y < 5)
+					{
+						m_blupiVitesse.y += 1;
+					}
+				}
+				else
+				{
+					if (m_blupiVitesse.y > -2)
+					{
+						m_blupiVitesse.y -= 1;
+					}
+					if (m_blupiVitesse.y < -2)
+					{
+						m_blupiVitesse.y += 1;
+					}
 				}
 			}
-			else if (m_keyPress & KEY_DOWN)
-			{
-				if (m_blupiVitesse.y < 5)
-				{
-					m_blupiVitesse.y += 1;
-				}
-			}
-			else
-			{
-				if (m_blupiVitesse.y > -2)
-				{
-					m_blupiVitesse.y -= 1;
-				}
-				if (m_blupiVitesse.y < -2)
-				{
-					m_blupiVitesse.y += 1;
-				}
-			}
-			end.y += (int)m_blupiVitesse.y;
+			end.y += StepPart((int)m_blupiVitesse.y);
 			end.y += BLUPISURF;
 			if (end.y % 64 > 30)
 			{
@@ -2212,55 +2358,59 @@ void CDecor::BlupiStep()
 			}
 			end.y -= BLUPISURF;
 		}
-		if (m_keyPress & KEY_LEFT)
+		if (g_bStepBegin)
 		{
-			if (m_blupiVitesse.x > -8)
+			if (m_keyPress & KEY_LEFT)
 			{
-				m_blupiVitesse.x -= 1;
-			}
-		}
-		else if (m_keyPress & KEY_RIGHT)
-		{
-			if (m_blupiVitesse.x < 8)
-			{
-				m_blupiVitesse.x += 1;
-			}
-		}
-		else
-		{
-			if (m_blupiVitesse.x > 0)
-			{
-				m_blupiVitesse.x -= 2;
-				if (m_blupiVitesse.x < 0)
+				if (m_blupiVitesse.x > -8)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 1;
 				}
 			}
-			if (m_blupiVitesse.x < 0)
+			else if (m_keyPress & KEY_RIGHT)
 			{
-				m_blupiVitesse.x += 2;
+				if (m_blupiVitesse.x < 8)
+				{
+					m_blupiVitesse.x += 1;
+				}
+			}
+			else
+			{
 				if (m_blupiVitesse.x > 0)
 				{
-					m_blupiVitesse.x = 0;
+					m_blupiVitesse.x -= 2;
+					if (m_blupiVitesse.x < 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
+				}
+				if (m_blupiVitesse.x < 0)
+				{
+					m_blupiVitesse.x += 2;
+					if (m_blupiVitesse.x > 0)
+					{
+						m_blupiVitesse.x = 0;
+					}
 				}
 			}
 		}
 		num = table_vitesse_surf[m_blupiPhase % 12 / 2];
-		end.x += (int)(m_blupiVitesse.x * num / 10);
+		end.x += StepPart((int)(m_blupiVitesse.x * num / 10));
 	}
 	POINT tinyPoint4;
 	if (m_blupiSuspend && m_blupiFocus)
 	{
-		if (m_keyPress & KEY_LEFT && m_blupiAction == 2)
+		BOOL bMarch = m_blupiAction == 2 || (m_blupiAction == 4 && m_blupiPhase == 0); // also if he has just begun to jump
+		if (m_keyPress & KEY_LEFT && bMarch)
 		{
-			end.x -= 5;
+			end.x -= StepPart(5);
 		}
-		if (m_keyPress & KEY_RIGHT && m_blupiAction == 2)
+		if (m_keyPress & KEY_RIGHT && bMarch)
 		{
-			end.x += 5;
+			end.x += StepPart(5);
 		}
 		num = GetTypeBarre(end);
-		if (num == 2)
+		if (g_bStepEnd && num == 2)
 		{
 			tinyPoint4.x = end.x;
 			tinyPoint4.y = end.y / 64 * 64 + BLUPIOFFY;
@@ -2273,7 +2423,7 @@ void CDecor::BlupiStep()
 				m_blupiPos = end;
 			}
 		}
-		if ((m_keyPress & KEY_DOWN && m_blupiPhase > 5) || num == 0)
+		if ((m_keyPress & KEY_DOWN && m_blupiPhase > 5) || (g_bStepEnd && num == 0))
 		{
 			m_blupiSuspend = FALSE;
 			m_blupiAir = TRUE;
@@ -2289,11 +2439,11 @@ void CDecor::BlupiStep()
 			m_blupiAction = 4;
 			m_blupiPhase = 0;
 		}
-		if (!(m_keyPress & (KEY_JUMP | KEY_UP)) && m_blupiAction == 4) // original: 0x40e01f
+		if (g_bStepEnd && !(m_keyPress & (KEY_JUMP | KEY_UP)) && m_blupiAction == 4) // original: 0x40e01f
 		{
 			StopBlupi();
 		}
-		if (m_blupiAction == 4 && m_blupiPhase == 10)
+		if (g_bStepEnd && m_blupiAction == 4 && m_blupiPhase == 10)
 		{
 			m_blupiSuspend = FALSE;
 			m_blupiAir = TRUE;
@@ -2305,6 +2455,11 @@ void CDecor::BlupiStep()
 			PlaySound(SOUND_SUSPENDJUMP, end);
 		}
 	}
+	else if (g_bStepEnd && m_blupiAir && m_blupiNoBarre == 5)
+	{
+		m_blupiVitesse.y = 0; // the bar was left in this step, the fall begins with the next one
+	}
+	BOOL bFireSound = g_bStepBegin || lastBlupiAction != ACTION_OUF3; // once per step
 	if (m_keyPress & KEY_FIRE &&
 		!m_blupiHelico &&
 		!m_blupiOver &&
@@ -2342,7 +2497,7 @@ void CDecor::BlupiStep()
 			{
 				m_blupiAction = ACTION_OUF3;
 				m_blupiPhase = 0;
-				PlaySound(SOUND_ERROR, end);
+				if (bFireSound) PlaySound(SOUND_ERROR, end);
 			}
 		}
 		else if (m_blupiPerso > 0)
@@ -2374,14 +2529,14 @@ void CDecor::BlupiStep()
 			{
 				m_blupiAction = ACTION_OUF3;
 				m_blupiPhase = 0;
-				PlaySound(SOUND_ERROR, end);
+				if (bFireSound) PlaySound(SOUND_ERROR, end);
 			}
 		}
 		else // original: 0x40e356
 		{
 			m_blupiAction = ACTION_OUF3;
 			m_blupiPhase = 0;
-			PlaySound(SOUND_FIREKO, m_blupiPos);
+			if (bFireSound) PlaySound(SOUND_FIREKO, m_blupiPos);
 		}
 	}
 	rect = BlupiRect(m_blupiPos);
@@ -2389,6 +2544,22 @@ void CDecor::BlupiStep()
 	{
 		rect.top = m_blupiPos.y + 15;
 		rect.bottom = m_blupiPos.y + DIMBLUPIY - 10;
+	}
+	if (!(g_bStepBegin && g_bStepEnd) && m_blupiTransport == -1 && (m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase || m_blupiJeep || m_blupiTank || m_blupiSkate || m_blupiNage || m_blupiSurf))
+	{
+		// In a whole step, he only goes along a floor or a ceiling that he is pressed against if his way
+		// is longer in x than in y. The ways of a small part don't tell this.
+		tinyPoint4 = m_blupiVitesse;
+		if (m_blupiNage) tinyPoint4.x = tinyPoint4.x * table_vitesse_nage[m_blupiPhase % 14 / 2] / 7;
+		if (m_blupiSkate) tinyPoint4.y = m_blupiAir ? tinyPoint4.y * 2 : 0;
+		POINT contact = m_blupiPos;
+		if (tinyPoint4.y > 0) contact.y++;
+		if (tinyPoint4.y < 0 && !m_blupiSurf) contact.y--;
+		if (!TestPath(rect, m_blupiPos, &contact))
+		{
+			end.y = m_blupiPos.y;
+			if (m_blupiSurf || (!m_blupiVent && abs(tinyPoint4.x) <= abs(tinyPoint4.y))) end.x = m_blupiPos.x;
+		}
 	}
 	tinyPoint4 = end;
 	TestPath(rect, m_blupiPos, &end);
@@ -2422,7 +2593,8 @@ void CDecor::BlupiStep()
 	}
 	POINT blupiPos = m_blupiPos;
 	m_blupiPos = end;
-	if ((m_blupiAction == ACTION_STOP ||
+	if (g_bStepEnd &&
+		(m_blupiAction == ACTION_STOP ||
 		m_blupiAction == ACTION_STOPMARCH ||
 		m_blupiAction == ACTION_UP ||
 		m_blupiAction == ACTION_DOWN) &&
@@ -2494,7 +2666,8 @@ void CDecor::BlupiStep()
 			m_blupiPhase = 0;
 		}
 	}
-	if (m_blupiAction == ACTION_STOP &&
+	if (g_bStepEnd &&
+		m_blupiAction == ACTION_STOP &&
 		m_blupiJeep &&
 		!m_blupiHelico &&
 		!m_blupiOver &&
@@ -2533,7 +2706,8 @@ void CDecor::BlupiStep()
 			m_blupiPhase = 0;
 		}
 	}
-	if (m_blupiAction == ACTION_STOP &&
+	if (g_bStepEnd &&
+		m_blupiAction == ACTION_STOP &&
 		m_blupiTank &&
 		!m_blupiHelico &&
 		!m_blupiOver &&
@@ -2572,7 +2746,8 @@ void CDecor::BlupiStep()
 			m_blupiPhase = 0;
 		}
 	}
-	if (m_blupiAction == ACTION_STOP &&
+	if (g_bStepEnd &&
+		m_blupiAction == ACTION_STOP &&
 		m_blupiSkate &&
 		!m_blupiHelico &&
 		!m_blupiOver &&
@@ -2611,7 +2786,7 @@ void CDecor::BlupiStep()
 			m_blupiPhase = 0;
 		}
 	}
-	if (m_blupiFocus)
+	if (g_bStepEnd && m_blupiFocus)
 	{
 		if (m_blupiAction == ACTION_VERTIGO && m_blupiPhase == 16)
 		{
@@ -2641,8 +2816,11 @@ void CDecor::BlupiStep()
 			StopBlupi();
 		}
 	}
+	static int timeShield;
+	if (g_bStepBegin) timeShield = m_blupiTimeShield;
+	BOOL bTimeShield = g_bStepEnd && m_blupiTimeShield == timeShield; // not for what has begun during this step
 	BlupiSearchIcon();
-	if (m_blupiShield)
+	if (bTimeShield && m_blupiShield)
 	{
 		if (m_blupiTimeShield == 10)
 		{
@@ -2659,7 +2837,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiPower)
+	if (bTimeShield && m_blupiPower)
 	{
 		if (m_blupiTimeShield == 20)
 		{
@@ -2676,7 +2854,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiCloud)
+	if (bTimeShield && m_blupiCloud)
 	{
 		if (m_blupiTimeShield == 25)
 		{
@@ -2693,7 +2871,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiHide)
+	if (bTimeShield && m_blupiHide)
 	{
 		if (m_blupiTimeShield == 20)
 		{
@@ -2710,7 +2888,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiInvert)
+	if (bTimeShield && m_blupiInvert)
 	{
 		if (m_blupiTimeShield == 0)
 		{
@@ -2736,7 +2914,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiBalloon)
+	if (bTimeShield && m_blupiBalloon)
 	{
 		if (m_blupiTimeShield == 0)
 		{
@@ -2753,7 +2931,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiEcrase)
+	if (bTimeShield && m_blupiEcrase)
 	{
 		if (m_blupiTimeShield == 0)
 		{
@@ -2776,7 +2954,7 @@ void CDecor::BlupiStep()
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
 		}
 	}
-	if (m_blupiPower && abs(m_blupiPos.x - m_blupiPosMagic.x) + abs(m_blupiPos.y - m_blupiPosMagic.y) >= 40)
+	if (g_bStepEnd && m_blupiPower && abs(m_blupiPos.x - m_blupiPosMagic.x) + abs(m_blupiPos.y - m_blupiPosMagic.y) >= 40)
 	{
 		num = MoveObjectFree();
 		if (num != -1)
@@ -2792,7 +2970,7 @@ void CDecor::BlupiStep()
 			m_blupiPosMagic = m_blupiPos;
 		}
 	}
-	if (m_blupiShield && abs(m_blupiPos.x - m_blupiPosMagic.x) + abs(m_blupiPos.y - m_blupiPosMagic.y) >= 40)
+	if (g_bStepEnd && m_blupiShield && abs(m_blupiPos.x - m_blupiPosMagic.x) + abs(m_blupiPos.y - m_blupiPosMagic.y) >= 40)
 	{
 		num = MoveObjectFree();
 		if (num != -1)
@@ -2828,7 +3006,7 @@ void CDecor::BlupiStep()
 		}
 	}
 	*/
-	if (m_blupiTimeNoAsc > 0)
+	if (g_bStepEnd && m_blupiTimeNoAsc > 0)
 	{
 		m_blupiTimeNoAsc--;
 	}
@@ -2852,7 +3030,10 @@ void CDecor::BlupiStep()
 	}
 	if (!m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && m_blupiFocus)
 	{
-		if (!m_blupiNage && !m_blupiSurf && IsSurfWater(m_blupiPos))
+		// From the air, he only comes into the water where a step ends: how deep depends on how fast he falls. And
+		// not if he just begins to jump out of it.
+		BOOL bWater = !m_blupiAir || (g_bStepEnd && (m_blupiVitesse.y >= 0 || StepPart(m_blupiVitesse.y * 2) != 0));
+		if (!m_blupiNage && !m_blupiSurf && bWater && IsSurfWater(m_blupiPos))
 		{
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
@@ -2874,7 +3055,7 @@ void CDecor::BlupiStep()
 				m_jauges[JAUGE_POWER].SetHide(TRUE);
 			}
 		}
-		if (!m_blupiNage && !IsSurfWater(m_blupiPos) && IsDeepWater(m_blupiPos))
+		if (!m_blupiNage && (m_blupiSurf || bWater) && !IsSurfWater(m_blupiPos) && IsDeepWater(m_blupiPos))
 		{
 			if (!m_blupiSurf)
 			{
@@ -2901,7 +3082,7 @@ void CDecor::BlupiStep()
 		}
 		tinyPoint4.x = m_blupiPos.x;
 		tinyPoint4.y = m_blupiPos.y - DIMBLUPIY; // original: 0x40f6d1
-		if ((m_blupiSurf || m_blupiNage) && (m_blupiPos.y % DIMOBJY == DIMOBJY - BLUPISURF || m_blupiPos.y % DIMOBJY == DIMOBJY / 2) && IsOutWater(tinyPoint4) && m_keyPress & KEY_JUMP)
+		if ((m_blupiSurf || m_blupiNage) && (m_blupiPos.y % DIMOBJY == DIMOBJY - BLUPISURF || m_blupiPos.y % DIMOBJY == DIMOBJY / 2) && IsOutWater(tinyPoint4) && m_keyPress & KEY_JUMP && g_bStepEnd)
 		{
 			m_blupiNage = FALSE;
 			m_blupiSurf = FALSE;
@@ -3008,7 +3189,7 @@ void CDecor::BlupiStep()
 			PlaySound(SOUND_SUSPENDTOC, m_blupiPos);
 		}
 	}
-	if (m_blupiNoBarre > 0)
+	if (m_blupiNoBarre > 0 && g_bStepEnd)
 	{
 		m_blupiNoBarre--;
 	}
@@ -3087,7 +3268,8 @@ void CDecor::BlupiStep()
 			m_blupiAir = TRUE;
 		}
 		// original: 0x40fef4
-		if (IsSwitch(m_blupiPos, &tinyPoint) && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
+		// Only where a step ends, like in the original: Blupi can run over a switch or through a teleporter.
+		if (g_bStepEnd && IsSwitch(m_blupiPos, &tinyPoint) && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
 		{
 			
 			ActiveSwitch(m_decor[tinyPoint.x][tinyPoint.y].icon == 385, tinyPoint);
@@ -3145,7 +3327,7 @@ void CDecor::BlupiStep()
 			m_decorAction = 2;
 			m_decorPhase = 0;
 		}
-		if (IsTeleporte(m_blupiPos) != -1 && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiAir && m_blupiFocus && m_blupiPosHelico.x == -1)
+		if (g_bStepEnd && IsTeleporte(m_blupiPos) != -1 && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiAir && m_blupiFocus && m_blupiPosHelico.x == -1)
 		{
 			m_blupiAction = ACTION_TELEPORTE;
 			m_blupiPhase = 0;
@@ -3178,7 +3360,7 @@ void CDecor::BlupiStep()
 	}
 	if (!m_blupiHelico && (!m_blupiSuspend || HasFirstRules()) && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiSkate && !m_blupiJeep && !m_blupiTank && !m_blupiJeep && m_blupiFocus)
 	{
-		num = MockeryDetect(m_blupiPos);
+		num = g_bStepEnd ? MockeryDetect(m_blupiPos) : 0;
 		if (num != 0)
 		{
 			m_blupiActionOuf = num;
@@ -3187,7 +3369,7 @@ void CDecor::BlupiStep()
 	}
 	MoveObjectFollow(m_blupiPos);
 	num = MoveObjectDetect(m_blupiPos, &bNear); // original: 0x4104b2
-	if (num != -1 && !bNear && m_moveObject[num].type == TYPE_BOMBEDOWN && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && !m_blupiSuspend && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
+	if (g_bStepEnd && num != -1 && !bNear && m_moveObject[num].type == TYPE_BOMBEDOWN && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && !m_blupiSuspend && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 	{
 		m_blupiActionOuf = 48;
 		m_blupiTimeOuf = 0;
@@ -3829,17 +4011,17 @@ void CDecor::BlupiStep()
 				}
 				m_goalPhase = 50;
 			}
-			else
+			else if (g_bStepEnd)
 			{
 				m_goalPhase--;
 			}
 		}
-		else
+		else if (g_bStepEnd)
 		{
 			m_goalPhase = 0;
 		}
 	}
-	else
+	else if (g_bStepEnd)
 	{
 		m_goalPhase = 0;
 	}
@@ -3988,7 +4170,7 @@ void CDecor::BlupiStep()
 			}
 			m_blupiActionOuf = 0;
 		}
-		if (m_blupiAction == ACTION_OUF1b && m_blupiPhase == ACTION_JUMP)
+		if (g_bStepEnd && m_blupiAction == ACTION_OUF1b && m_blupiPhase == ACTION_JUMP)
 		{
 			PlaySound(SOUND_OUF1, m_blupiPos);
 		}
@@ -4043,11 +4225,11 @@ void CDecor::BlupiStep()
 	{
 		m_blupiActionOuf = 0;
 	}
-	if (m_blupiActionOuf != 0)
+	if (m_blupiActionOuf != 0 && g_bStepEnd)
 	{
 		m_blupiTimeOuf++;
 	}
-	if (m_blupiTimeMockery > 0)
+	if (m_blupiTimeMockery > 0 && g_bStepEnd)
 	{
 		m_blupiTimeMockery--;
 	}
@@ -4057,11 +4239,11 @@ void CDecor::BlupiStep()
 		m_blupiPosHelico.x = -1;
 		g_bBalloonEnd = FALSE;
 	}
-	if (m_blupiTimeFire > 0)
+	if (m_blupiTimeFire > 0 && g_bStepEnd)
 	{
 		m_blupiTimeFire--;
 	}
-	if (m_blupiAction == ACTION_TELEPORTE && m_blupiPhase == 128)
+	if (g_bStepEnd && m_blupiAction == ACTION_TELEPORTE && m_blupiPhase == 128)
 	{
 		POINT blupiPos2;
 		if (SearchTeleporte(m_blupiPos, &blupiPos2))
@@ -4073,7 +4255,7 @@ void CDecor::BlupiStep()
 		m_blupiFocus = TRUE;
 		m_blupiPosHelico = m_blupiPos;
 	}
-	if (m_blupiAction == ACTION_SWITCH && m_blupiPhase == 10)
+	if (g_bStepEnd && m_blupiAction == ACTION_SWITCH && m_blupiPhase == 10)
 	{
 		StopBlupi(TRUE);
 	}
@@ -4084,7 +4266,8 @@ void CDecor::BlupiStep()
 	//	m_blupiPhase = 0;
 	//	PlaySound(SOUND_ERROR, m_blupiPos);
 	//}
-	if ((m_blupiAction == ACTION_CLEAR1 && m_blupiPhase == 70) ||
+	if (g_bStepEnd &&
+		((m_blupiAction == ACTION_CLEAR1 && m_blupiPhase == 70) ||
 		(m_blupiAction == ACTION_CLEAR2 && m_blupiPhase == 100) ||
 		(m_blupiAction == ACTION_CLEAR3 && m_blupiPhase == 70) ||
 		(m_blupiAction == ACTION_CLEAR4 && m_blupiPhase == 110) ||
@@ -4094,7 +4277,7 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_CLEAR8 && m_blupiPhase == 90) ||
 		(m_blupiAction == ACTION_DROWN && m_blupiPhase == 90) ||
 		(m_blupiAction == ACTION_GLU && m_blupiPhase == (HasFirstRules() ? 90 : 100)) ||
-		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90))
+		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90)))
 	{
 		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
 		if (m_nbVies > 0)
@@ -4166,17 +4349,17 @@ void CDecor::BlupiStep()
 	{
 		num3 = DIMOBJY * MAXCELY;
 	}
-	if (m_blupiPos.y >= num3 + 1 && m_blupiPos.y <= num3 + 40)
+	if (g_bStepEnd && m_blupiPos.y >= num3 + 1 && m_blupiPos.y <= num3 + 40)
 	{
 		PlaySound(SOUND_FALL, m_blupiPos);
 	}
-	if (m_blupiPos.y > num3 + 1000)
+	if (g_bStepEnd && m_blupiPos.y > num3 + 1000)
 	{
 		m_term = -1;
 		DoorsLost();
 		NetSendBarePacket(PK_LOST, 0); // original: 0x412d98
 	}
-	if (m_blupiAction == ACTION_WIN && m_blupiPhase == 70)
+	if (g_bStepEnd && m_blupiAction == ACTION_WIN && m_blupiPhase == 70)
 	{
 		if (m_bPrivate)
 		{
@@ -4201,7 +4384,7 @@ void CDecor::BlupiStep()
 			m_term = m_mission / 10 * 10;
 		}
 	}
-	if (m_blupiAction == ACTION_BYE && m_blupiPhase == 50)
+	if (g_bStepEnd && m_blupiAction == ACTION_BYE && m_blupiPhase == 50)
 	{
 		num = IsWorld(m_blupiPos);
 		if (num != -1)
@@ -4237,7 +4420,7 @@ void CDecor::BlupiStep()
 	}
 	if (HasFirstRules())
 	{
-		if (m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
+		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
 			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
 			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint)) // what the first game doesn't have
 		{
@@ -4248,7 +4431,8 @@ void CDecor::BlupiStep()
 			BlupiAddFifo(m_blupiPos);
 		}
 	}
-	else if (m_blupiFocus &&
+	else if (g_bStepEnd &&
+		m_blupiFocus &&
 		!m_blupiAir &&
 		(!m_blupiHelico || BlupiIsGround()) &&
 		(!m_blupiOver || BlupiIsGround()) &&
@@ -4277,62 +4461,34 @@ void CDecor::BlupiStep()
 		BlupiAddFifo(m_blupiPos);
 	}
 	// original: 0x413116
-	end.x = m_blupiPos.x + m_scrollAdd.x;
-	end.y = m_blupiPos.y + m_scrollAdd.y;
-	int num28 = abs(m_scrollPoint.x - end.x);
-	int num29 = abs(m_scrollPoint.y - end.y);
-	num4 = SCROLL_SPEED;
-	if (num28 > SCROLL_MARGX * 2)
+	// Not in the original: the camera goes from where it was at the beginning of the step. If Blupi begins or
+	// ends to look up or down in the middle of a step, it follows with the next one.
+	static POINT scrollStart, scrollBlupi, scrollAdd;
+	if (g_bStepBegin)
 	{
-		num4 += (num28 - SCROLL_MARGX * 2) / 4;
+		scrollStart = m_scrollPoint;
+		scrollBlupi = blupiPos;
+		scrollAdd = m_scrollAdd;
 	}
-	if (num29 > SCROLL_MARGY * 2)
-	{
-		num4 += (num29 - SCROLL_MARGY * 2) / 4;
-	}
-	if (m_scrollPoint.x < end.x)
-	{
-		m_scrollPoint.x = m_scrollPoint.x + num4;
-		if (m_scrollPoint.x >= end.x)
-		{
-			m_scrollPoint.x = end.x;
-		}
-	}
-	if (m_scrollPoint.x > end.x)
-	{
-		m_scrollPoint.x = m_scrollPoint.x - num4;
-		if (m_scrollPoint.x <= end.x)
-		{
-			m_scrollPoint.x = end.x;
-		}
-	}
-	if (m_scrollPoint.y < end.y)
-	{
-		m_scrollPoint.y = m_scrollPoint.y + num4;
-		if (m_scrollPoint.y >= end.y)
-		{
-			m_scrollPoint.y = end.y;
-		}
-	}
-	if (m_scrollPoint.y > end.y)
-	{
-		m_scrollPoint.y = m_scrollPoint.y - num4;
-		if (m_scrollPoint.y <= end.y)
-		{
-			m_scrollPoint.y = end.y;
-		}
-	}
+	end.x = m_blupiPos.x + scrollAdd.x;
+	end.y = m_blupiPos.y + scrollAdd.y;
+	LONGLONG way = (LONGLONG)SCROLL_SPEED * g_stepTo;
+	way += ScrollFaster(scrollBlupi.x + scrollAdd.x - scrollStart.x, end.x - scrollStart.x, SCROLL_MARGX * 2);
+	way += ScrollFaster(scrollBlupi.y + scrollAdd.y - scrollStart.y, end.y - scrollStart.y, SCROLL_MARGY * 2);
+	num4 = (int)(way / STEPONE);
+	m_scrollPoint.x = scrollStart.x + max(-num4, min(num4, end.x - scrollStart.x));
+	m_scrollPoint.y = scrollStart.y + max(-num4, min(num4, end.y - scrollStart.y));
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) &&
 		m_blupiAction != ACTION_CLEAR2 &&
 		m_blupiAction != ACTION_CLEAR3)
 	{
 		m_posDecor = GetPosDecor(m_scrollPoint);
 	}
-	if (m_time % 4 == 0)
+	if (m_time % 4 == 0 && g_bStepEnd)
 	{
 		AdaptMotorVehicleSound(m_blupiPos);
 	}
-	VoyageStep();
+	if (g_bStepEnd) VoyageStep();
 
 	m_lastKeyPress = m_keyPress;
 

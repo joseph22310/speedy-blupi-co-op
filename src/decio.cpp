@@ -418,6 +418,7 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	m_music = pBuffer->music;
 	m_region = pBuffer->region;
 	m_time = pBuffer->time;
+	PictureReset();
 	memcpy(m_missionTitle, pBuffer->missionTitle, sizeof(m_missionTitle));
 	m_nbRankCaisse = pBuffer->nbRankCaisse;
 	memcpy(m_rankCaisse, pBuffer->rankCaisse, sizeof(m_rankCaisse));

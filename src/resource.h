@@ -148,6 +148,10 @@
 #define TX_KEY_ZOOM                     318
 #define TX_KEY_ORIGINALVIEW             319
 #define TX_KEY_FULLSCREEN               320
+#define TX_FRAMERATE                    498
+#define TX_RATESCREEN                   499
+#define TX_BUTTON_RATEDOWN              496
+#define TX_BUTTON_RATEUP                497
 #define TX_CHOOSEGAME                   321
 #define TX_SAVEDGAME                    322
 #define TX_GAMEFIRST                    323
@@ -171,8 +175,6 @@
 #define TX_BLUPIORANGE                  341
 #define TX_BLUPIBLUE                    342
 #define TX_BLUPIGREEN                   343
-#define TX_SMOOTHCAMERA                 498
-#define TX_BUTTON_SMOOTHCAMERA          499
 #define TX_CHEATS                       344
 #define TX_CHEATONCE                    345
 #define TX_CHEATSWITCH                  346

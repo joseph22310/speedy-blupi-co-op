@@ -21,11 +21,15 @@
 
 static const int table_zoom[ZOOM_NEAR] = { 1080, 864, 720, 540, 480 };
 
+// The choices for the pictures per second.
+
+static const int table_rate[] = { RATE_ORIGINAL, 30, 40, 60, 75, 90, 120, 144, 165, 240, 360 };
+
 static int		g_zoom = ZOOM_DEFAULT;
+static int		g_frameRate = RATE_SCREEN;
 static BOOL		g_bOriginalView = FALSE;
 static BOOL		g_bFixedRatio = FALSE;
 static BOOL		g_bIntegerScale = FALSE;
-static BOOL		g_bSmoothCamera = FALSE;
 static BOOL		g_bViewText = FALSE;
 static DWORD	g_timeViewText;
 
@@ -46,7 +50,8 @@ void ReadView()
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
 	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) == 1);
-	g_bSmoothCamera = (GetSetting(SET_SMOOTHCAMERA) == 1);
+	g_frameRate     = max(GetSetting(SET_FRAMERATE), RATE_SCREEN);
+	if ( g_frameRate != RATE_SCREEN )  g_frameRate = min(max(g_frameRate, RATE_ORIGINAL), 1000);
 }
 
 int GetZoom()
@@ -94,15 +99,29 @@ void SetIntegerScale(BOOL bInteger)
 	SetSetting(SET_INTEGERSCALE, bInteger);
 }
 
-BOOL GetSmoothCamera()
+int GetFrameRate()
 {
-	return g_bSmoothCamera;
+	return g_frameRate;
 }
 
-void SetSmoothCamera(BOOL bSmooth)
+// Takes the next higher or lower rate. The one of the screen comes after the last number.
+
+void StepFrameRate(int step)
 {
-	g_bSmoothCamera = bSmooth;
-	SetSetting(SET_SMOOTHCAMERA, bSmooth);
+	int		nb = sizeof(table_rate) / sizeof(table_rate[0]);
+	int		i = 0;
+
+	while ( i < nb && (g_frameRate == RATE_SCREEN || table_rate[i] < g_frameRate) )  i ++;
+	if ( step < 0 )
+	{
+		if ( i > 0 )  g_frameRate = table_rate[i-1];
+	}
+	else
+	{
+		if ( i < nb && table_rate[i] == g_frameRate )  i ++;
+		g_frameRate = (i < nb) ? table_rate[i] : RATE_SCREEN;
+	}
+	SetSetting(SET_FRAMERATE, g_frameRate);
 }
 
 /////////////////////////////////////////////////////////////////////////////

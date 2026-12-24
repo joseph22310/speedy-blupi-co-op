@@ -7,6 +7,7 @@
 #include "sound.h"
 #include "pixmap.h"
 #include "network.h"
+#include "step.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -261,8 +262,6 @@ DescGameFile;
 // Size of the part of the level that is drawn (LXIMAGE x LYIMAGE in the original).
 extern POINT g_viewDim;
 
-struct SMOOTHSTATE; // see decor.cpp
-
 class CDecor
 {
 public:
@@ -281,6 +280,7 @@ public:
 	void	BuildPrepare();
 	int		IsTerminated();
 	void	MoveStep();
+	void	MoveStepDemo();
 	int		GetBlupiChannelStandard();
 	int		GetBlupiChannelActual();
 	int		GetIconPerso();
@@ -288,14 +288,13 @@ public:
 	int		GetIconColor();
 	int		GetVoyageIcon();
 	void	Build(RECT rect);
-	void	SmoothKeep(SMOOTHSTATE* pState);
-	void	SmoothUse(const SMOOTHSTATE* pState);
-	void	SmoothBegin();
-	void	SmoothEnd();
-	BOOL	IsSmooth();
-	void	BuildSmooth(RECT rect, double part);
 	void	DrawInfo();
 	POINT	DecorNextAction();
+	void	DecorEndAction();
+	void	PictureNext();
+	void	PictureEnd();
+	void	PictureReset();
+	void	VoyageSmoke();
 	void	KeyChange(int keys);
 	void	SetJoystickEnable(BOOL bJoystick);
 	void	SetDemoPlay(BOOL param_1);

@@ -21,7 +21,7 @@ A decompilation of **Speedy Blupi 2** (*Speedy Eggbert 2*), Epsitec's 2001 platf
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 80% of the source lines in this branch are
+This fork starts from the 166 commits in their repository, and about 77% of the source lines in this branch are
 unchanged from it (92% in `main`).
 
 Thanks also to:
@@ -41,7 +41,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 7,700 added and 2,600 removed lines in 47 source files, the tools
+  (August 4, 2026). In this branch that is about 8,600 added and 3,100 removed lines in 49 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -68,13 +68,35 @@ to different machine code.
 | Multiplayer between two PCs | **Not tested** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 169,889 pictures (demos, levels, menus, editor) |
+| The steps of this branch at 20 FPS, compared with the `widescreen` branch: 63 levels with random key presses | No differences in 221,548 steps |
+| 50 scenes (walking, jumps, vehicles, swimming, lifts, wind, springs...) at 30, 50, 60, 75, 144 and 240 FPS, compared with 20 FPS | Same heights and distances within a few pixels, except after touching a wall in a jump (see below) |
+| The 17 demos of both games in steps of 2 to 12 and changing numbers of parts | Same end of every step |
 
 The comparisons with the original ran the original's machine code in a small simulator written for the purpose, which
 is not included here. The tools in [`util/verify`](util/verify) cover the function matching.
 
 ### This branch
 
-`widescreen` shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
+`any-fps` is the `widescreen` branch with rules that work at any frame rate. The original game moves everything 20
+times per second, in steps of 50 milliseconds, and draws one picture per step. Here a step can be made in parts of any
+length ([`src/step.h`](src/step.h)): before each picture, the game goes on for exactly the time since the last one.
+
+- "FPS" in the settings screens chooses the pictures per second: 20 to 360, or as many as the screen can show, which is
+  the default. More than the screen can show are not made, because nobody would see them.
+- This is not a smoothing of finished steps. Keys, movements and collisions are calculated anew for every picture, so
+  there is no extra delay: walking, turning, jumping and shooting begin with the next picture instead of the next step.
+- With 20 FPS every step is made in one part, and the game is exactly the original again.
+- Things that move go their way for the time of the part. What the original counts in steps (timers, animations,
+  changes of a speed, chance) is still counted once per 50 milliseconds, so jumps have the same height, and the game
+  the same speed, at every frame rate. The animations are drawn pictures made for this speed: they still change at most
+  20 times per second, only the movements get smoother.
+- Between two steps things can meet a little earlier than in the original, which only looks at whole steps. Blupi's
+  way can then be a few pixels different. For example, he no longer loses some height when he touches a wall in a jump.
+- The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
+  the original, and the way in between is shown in parts.
+- Menus, levels for several players and the faster speeds of the game keep the 20 steps per second.
+
+It also shows more of the level. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
 
 - The level fills the window. How much of it you see depends on the zoom, from 1 (1080 lines) to 5 (480 lines, as high
@@ -83,9 +105,6 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
   remains of the window is black. Some zooms are then the same, so only those that are different get a number.
-- "Smooth camera" moves the view of a level with every picture of the screen instead of 20 times per second. It is off
-  by default. Only the camera gets smoother: the game, all animations and all other movements keep their 20 steps per
-  second. Blupi, a lift that he is on and a crate that he pushes go along with the camera, otherwise they would tremble.
 - All of these are at the bottom of the settings screens, with their keys and a full screen button (Alt+Enter).
   The title screen has a settings button too.
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
@@ -147,6 +166,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - The window can be resized and maximised, and Alt+Enter switches to fullscreen and back. Fullscreen covers the
   desktop without changing the screen's resolution.
 - The game sleeps between two pictures instead of keeping a processor core busy.
+- A level is drawn with as many pictures per second as the screen can show. The original has 20, which can be chosen in
+  the settings.
 - The "decompilation" label that jummy added to the corner of the screen has been removed. This is still an
   unofficial rebuild, not the original game.
 

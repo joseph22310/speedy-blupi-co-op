@@ -20,7 +20,7 @@ enum
 	SET_INPUT,			// 0 -> keyboard, otherwise the number of the joystick in Windows + 1
 	SET_LOOK,			// 1 -> menus of the first game, 2 -> of the second one
 	SET_BLUPICOLOR,		// 0 -> yellow, 1 -> orange, 2 -> blue, 3 -> green
-	SET_SMOOTHCAMERA,
+	SET_FRAMERATE,		// pictures per second in a level, 0 -> like the screen
 	SET_MAX
 };
 

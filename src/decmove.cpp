@@ -6,6 +6,7 @@
 #include "misc.h"
 #include "dectables.h"
 #include "game.h"
+#include "step.h"
 
 void CDecor::MoveObjectPollution()
 {
@@ -13,6 +14,14 @@ void CDecor::MoveObjectPollution()
 	POINT offset = { 0, 0 };
 	BOOL bPollution = FALSE;
 	int speed = 20;
+
+	// Once per step, at its beginning. An action can also begin later in a step, so its phase 0 is for the end.
+	if ((m_blupiJeep || m_blupiTank) && m_blupiPhase == 0)
+	{
+		if (!g_bStepEnd) return;
+		pos.x -= m_blupiVitesse.x * g_stepFrom / STEPONE; // where the step has begun
+	}
+	else if (!g_bStepBegin) return;
 
 	if (m_blupiAction == ACTION_TURN) return;
 
@@ -208,7 +217,7 @@ void CDecor::MoveObjectBlup(POINT pos)
 	m_moveObject[num2].posEnd.y = pos.y - num * DIMOBJY;
 	m_moveObject[num2].timeStopStart = 0;
 	m_moveObject[num2].stepAdvance = num * 10;
-	m_moveObject[num2].step = STEP_ADVANCE;
+	m_moveObject[num2].step = g_bStepEnd ? STEP_ADVANCE : STEP_STOPSTART; // see ObjectStart
 	m_moveObject[num2].time = 0;
 	MoveObjectStepIcon(num2);
 }
@@ -401,7 +410,8 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 			m_moveObject[index].posEnd = tinyPoint;
 			m_moveObject[index].timeStopStart = 0;
 			m_moveObject[index].stepAdvance = abs(dist * num2 / DIMOBJX);
-			m_moveObject[index].step = STEP_ADVANCE;
+			// Before the end of a step, it waits: its first step is the next one, like in the original.
+			m_moveObject[index].step = g_bStepEnd ? STEP_ADVANCE : STEP_STOPSTART;
 			m_moveObject[index].time = 0;
 		}
 	}
@@ -442,8 +452,11 @@ BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 	return TRUE;
 }
 
+static int g_liftBegin = -1;	// the lift that Blupi was on when the step has begun
+
 void CDecor::MoveObjectStep()
 {
+	if (g_bStepBegin) g_liftBegin = -1;
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
 	for (int i = 0; i < MAXMOVEOBJECT; i++)
@@ -451,7 +464,7 @@ void CDecor::MoveObjectStep()
 		if (m_moveObject[i].type != 0)
 		{
 			MoveObjectStepLine(i);
-			MoveObjectStepIcon(i);
+			if (g_bStepEnd) MoveObjectStepIcon(i);
 			if (m_moveObject[i].type == TYPE_BULLDOZER ||
 				m_moveObject[i].type == TYPE_BLUPITANK ||
 				m_moveObject[i].type == TYPE_BLUPIHELICO)
@@ -519,11 +532,21 @@ void CDecor::MoveObjectStep()
 	}
 }
 
+// Returns where something is that needs total steps from start to end, and has already made time steps.
+
+static POINT MoveWay(POINT start, POINT end, int time, int total)
+{
+	start.x += StepWay(end.x - start.x, time, total);
+	start.y += StepWay(end.y - start.y, time, total);
+	return start;
+}
+
 void CDecor::MoveObjectStepLine(int i)
 {
 	MoveObject moveObject;
 	POINT tinyPoint;
 	BOOL flag = FALSE;
+	BOOL bLeave = FALSE;
 	RECT tinyRect = { 0, 0, 0, 0 };
 	if ((m_moveObject[i].type == TYPE_ASCENSEUR ||
 		m_moveObject[i].type == TYPE_ASCENSEURs ||
@@ -542,9 +565,19 @@ void CDecor::MoveObjectStepLine(int i)
 		RECT tinyRect2;
 		flag = IntersectRect(&tinyRect2, &tinyRect, &src);
 		tinyPoint = m_moveObject[i].posCurrent;
+		if (g_bStepBegin)
+		{
+			if (flag) g_liftBegin = i;
+		}
+		else if (m_blupiVitesse.y < 0 && (m_blupiAir || m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiNage || m_blupiSurf))
+		{
+			// Blupi goes up: only the lift that he leaves in this step still takes him along.
+			bLeave = TRUE;
+			flag = (i == g_liftBegin && !m_blupiNage && !m_blupiSurf);
+		}
 	}
 	POINT posCurrent;
-	if (m_blupiFocus && !m_blupiHide && m_moveObject[i].type == TYPE_BOMBEFOLLOW2)
+	if (m_blupiFocus && !m_blupiHide && m_moveObject[i].type == TYPE_BOMBEFOLLOW2 && g_bStepEnd) // one pixel per step
 	{
 		posCurrent = m_moveObject[i].posCurrent;
 		if (posCurrent.x < m_blupiPos.x)
@@ -586,7 +619,8 @@ void CDecor::MoveObjectStepLine(int i)
 	}
 	if (m_moveObject[i].posStart.x != m_moveObject[i].posEnd.x || m_moveObject[i].posStart.y != m_moveObject[i].posEnd.y)
 	{
-		if (m_moveObject[i].step == STEP_STOPSTART)
+		// The next state begins with the next step.
+		if (m_moveObject[i].step == STEP_STOPSTART && g_bStepEnd)
 		{
 			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
 			{
@@ -611,12 +645,15 @@ void CDecor::MoveObjectStepLine(int i)
 		{
 			if (m_moveObject[i].posCurrent.x != m_moveObject[i].posEnd.x || m_moveObject[i].posCurrent.y != m_moveObject[i].posEnd.y)
 			{
-				m_moveObject[i].time ++;
 				if (m_moveObject[i].stepAdvance != 0)
 				{
-					m_moveObject[i].posCurrent = (m_moveObject[i].posEnd - m_moveObject[i].posStart) * m_moveObject[i].time / m_moveObject[i].stepAdvance + m_moveObject[i].posStart;
+					m_moveObject[i].posCurrent = MoveWay(m_moveObject[i].posStart, m_moveObject[i].posEnd, m_moveObject[i].time, m_moveObject[i].stepAdvance);
 				}
-
+				if (g_bStepEnd) m_moveObject[i].time ++;
+			}
+			else if (!g_bStepEnd)
+			{
+				// waits for the end of the step
 			}
 			else if (m_moveObject[i].type == TYPE_BLUP || m_moveObject[i].type == TYPE_BALLE)
 			{
@@ -635,7 +672,7 @@ void CDecor::MoveObjectStepLine(int i)
 				m_moveObject[i].time = 0;
 			}
 		}
-		else if (m_moveObject[i].step == STEP_STOPEND)
+		else if (m_moveObject[i].step == STEP_STOPEND && g_bStepEnd)
 		{
 			if (m_moveObject[i].time == 0 && m_pNetwork->IsHost())
 			{
@@ -660,13 +697,13 @@ void CDecor::MoveObjectStepLine(int i)
 		{
 			if (m_moveObject[i].posCurrent.x != m_moveObject[i].posStart.x || m_moveObject[i].posCurrent.y != m_moveObject[i].posStart.y)
 			{
-				m_moveObject[i].time ++;
 				if (m_moveObject[i].stepRecede != 0)
 				{
-					m_moveObject[i].posCurrent = (m_moveObject[i].posStart - m_moveObject[i].posEnd) * m_moveObject[i].time / m_moveObject[i].stepRecede + m_moveObject[i].posEnd;
+					m_moveObject[i].posCurrent = MoveWay(m_moveObject[i].posEnd, m_moveObject[i].posStart, m_moveObject[i].time, m_moveObject[i].stepRecede);
 				}
+				if (g_bStepEnd) m_moveObject[i].time ++;
 			}
-			else
+			else if (g_bStepEnd)
 			{
 				m_moveObject[i].step = STEP_STOPSTART;
 				m_moveObject[i].time = 0;
@@ -686,20 +723,22 @@ void CDecor::MoveObjectStepLine(int i)
 	}
 	posCurrent.x = (posCurrent.x + DIMOBJX / 2) / DIMOBJX;
 	posCurrent.y = (posCurrent.y + DIMOBJY / 2) / DIMOBJY;
-	SetMoveTraj(posCurrent);
+	if (g_bStepEnd) SetMoveTraj(posCurrent);
 	if (flag)
 	{
 		m_blupiVector.x = m_moveObject[i].posCurrent.x - tinyPoint.x;
-		m_blupiVector.y = m_moveObject[i].posCurrent.y - (m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
+		// Once per step he is put on the lift, for the other parts he goes with it.
+		m_blupiVector.y = m_moveObject[i].posCurrent.y - (g_bStepBegin ? m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR : tinyPoint.y);
 		if (m_moveObject[i].type == TYPE_ASCENSEURs)
 		{
-			m_blupiVector.x += 2;
+			m_blupiVector.x += StepPart(2);
 		}
 		if (m_moveObject[i].type == TYPE_ASCENSEURsi)
 		{
-			m_blupiVector.x -= 2;
+			m_blupiVector.x -= StepPart(2);
 		}
-		if (m_blupiTimeNoAsc == 0)
+		// With 10, AscenseurVertigo has just set it: he only leaves the lift with the next step.
+		if (!bLeave && (m_blupiTimeNoAsc == 0 || (m_blupiTimeNoAsc == 10 && !g_bStepBegin)))
 		{
 			m_blupiTransport = i;
 		}
@@ -1058,7 +1097,7 @@ void CDecor::MoveObjectStepIcon(int i)
 	}
 	if (m_moveObject[i].type == TYPE_BRIDGE)
 	{
-		if (m_moveObject[i].phase == 0)
+		if (m_moveObject[i].phase == 0 && g_bStepEnd)
 		{
 			PlaySound(SOUND_BRIDGE1, m_moveObject[i].posStart);
 		}
@@ -1571,7 +1610,8 @@ void CDecor::MoveObjectStepIcon(int i)
 		m_moveObject[i].icon = 178;
 		m_moveObject[i].channel = CHELEMENT;
 	}
-	m_moveObject[i].phase ++;
+	// An object that is made before the end of a step still has the phase 0 at its end.
+	if (g_bStepEnd) m_moveObject[i].phase ++;
 	if (m_moveObject[i].phase > 32700)
 	{
 		m_moveObject[i].phase = 0;
@@ -2079,7 +2119,7 @@ BOOL CDecor::BlupiElectro(POINT pos)
 
 void CDecor::MoveObjectFollow(POINT pos)
 {
-	if (m_blupiHide) return;
+	if (m_blupiHide || !g_bStepEnd) return;
 
 	RECT src = BlupiRect(pos);
 	src.left = pos.x + 16;
