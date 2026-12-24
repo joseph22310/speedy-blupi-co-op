@@ -18,7 +18,7 @@
 // Nothing here ever waits: Update must be called for every picture, and does all of the work.
 
 #define LINK_PORT		47620		// the UDP port of the host
-#define LINK_VERSION	4			// must be the same for all players: it changes with the messages of the game
+#define LINK_VERSION	5			// must be the same for all players: it changes with the messages of the game
 #define LINK_MAXPEER	8			// players in a game, with the host
 #define LINK_MAXSURE	200000		// longest message that is sure
 #define LINK_MAXFAST	1100		// longest message that is fast

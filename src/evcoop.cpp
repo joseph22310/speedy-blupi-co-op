@@ -245,7 +245,7 @@ BOOL CEvent::CoopCreate()
 	CoopSetMission(GAME_SECOND, COOP_HUB);
 	CoopSetOption(COOPOPTION_WARP, GetSetting(SET_COOPWARP) == 1);
 	CoopSetOption(COOPOPTION_CHEAT, GetSetting(SET_COOPCHEAT) == 1);
-	CoopSetOption(COOPOPTION_TOGETHER, GetSetting(SET_COOPTOGETHER) == 1);
+	CoopSetDoorChoice(max(GetSetting(SET_COOPDOORS), 1));
 	g_bNewGame = TRUE;
 	return ChangePhase(WM_PHASE_COOP);
 }
@@ -370,7 +370,7 @@ void CEvent::CoopInit()
 
 void CEvent::CoopChange()
 {
-	static int	tips[3];
+	static int	tips[2];
 	int			i, map, icon, nb, lg;
 	char		res[100], name[100];
 	BOOL		bHost = CoopIsHost();
@@ -430,9 +430,6 @@ void CEvent::CoopChange()
 	tips[1] = CoopGetOption(COOPOPTION_CHEAT) ? TX_BUTTON_CHEATON : TX_BUTTON_CHEATOFF;
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
-	SetState(WM_BUTTON18, CoopGetOption(COOPOPTION_TOGETHER));
-	tips[2] = CoopGetOption(COOPOPTION_TOGETHER) ? TX_BUTTON_TOGETHERON : TX_BUTTON_TOGETHEROFF;
-	m_buttons[GetButtonIndex(WM_BUTTON18)].SetToolTips(&tips[2], 1);
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
 }
@@ -454,6 +451,24 @@ int CEvent::CoopFindLevel(int step)
 		if (step == 0) break;
 	}
 	return found; // with a big step, the last one that there is in this direction
+}
+
+// How many players a door needs, like "3/4".
+
+static const char* GetDoorText()
+{
+	static char	text[100];
+	char		res[100];
+	int			nb = CoopGetNbPlayer(), need = CoopGetDoorChoice();
+
+	if (need >= max(nb, 2))
+	{
+		LoadString(TX_COOPNEEDALL, text, 100);
+		return text;
+	}
+	LoadString(TX_COOPNEED, res, 100);
+	sprintf(text, res, need, nb);
+	return text;
 }
 
 void CEvent::CoopDrawLobby()
@@ -507,18 +522,30 @@ void CEvent::CoopDrawLobby()
 		}
 	}
 
+	// How many players a door needs, on the button for it.
+	if (CoopIsHost() && CoopGetMission() == COOP_HUB)
+	{
+		strcpy(text, GetDoorText());
+		DrawTextLeft(m_pPixmap, POINT(571 - GetTextWidth(text) / 2, 261), text, FONTWHITE);
+	}
+
 	// The others only see what the host has chosen.
 	if (!CoopIsHost())
 	{
-		static const int	lines[4] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON, TX_COOPTOGETHERON };
+		static const int	lines[4] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON, TX_COOPDOORS };
 
 		pos.y = 246;
 		for (i = 0; i < 4; i++)
 		{
 			if (i == 1 && !CoopGetOption(COOPOPTION_WARP)) continue;
 			if (i == 2 && !CoopGetOption(COOPOPTION_CHEAT)) continue;
-			if (i == 3 && (!CoopGetOption(COOPOPTION_TOGETHER) || CoopGetMission() != COOP_HUB)) continue;
+			if (i == 3 && (CoopGetDoorNeed() == 1 || CoopGetMission() != COOP_HUB)) continue;
 			LoadString(lines[i], text, 100);
+			if (i == 3)
+			{
+				strcpy(res, text);
+				sprintf(text, res, GetDoorText());
+			}
 			pos.x = 479 - GetTextWidth(text, FONTLITTLE) / 2;
 			DrawText(m_pPixmap, pos, text, FONTLITTLE);
 			pos.y += DIMLITTLEY;
@@ -589,7 +616,7 @@ void CEvent::CoopSendChat()
 
 void CEvent::CoopButton(int message)
 {
-	int		mission, step, option, setting;
+	int		mission, step, option, setting, nb, need;
 	BOOL	bOn;
 	char	text[100];
 
@@ -616,10 +643,20 @@ void CEvent::CoopButton(int message)
 		mission = CoopFindLevel((message == WM_PREV) ? -step : step);
 		if (mission != 0) CoopSetMission(CoopGetGame(), mission);
 	}
-	if (message >= WM_BUTTON16 && message <= WM_BUTTON18)
+	if (message == WM_BUTTON18)
 	{
-		option = (message == WM_BUTTON16) ? COOPOPTION_WARP : (message == WM_BUTTON17) ? COOPOPTION_CHEAT : COOPOPTION_TOGETHER;
-		setting = (message == WM_BUTTON16) ? SET_COOPWARP : (message == WM_BUTTON17) ? SET_COOPCHEAT : SET_COOPTOGETHER;
+		// Each time one more player, up to all of them. Then one is enough again.
+		nb = max(CoopGetNbPlayer(), 2);
+		need = min(CoopGetDoorChoice(), nb);
+		if (need == nb) need = 1;
+		else need = (need + 1 == nb) ? MAXCOOP : need + 1;
+		CoopSetDoorChoice(need);
+		SetSetting(SET_COOPDOORS, need);
+	}
+	if (message == WM_BUTTON16 || message == WM_BUTTON17)
+	{
+		option = (message == WM_BUTTON16) ? COOPOPTION_WARP : COOPOPTION_CHEAT;
+		setting = (message == WM_BUTTON16) ? SET_COOPWARP : SET_COOPCHEAT;
 		bOn = !CoopGetOption(option);
 		SetSetting(setting, bOn);
 		CoopSetOption(option, bOn);
@@ -911,6 +948,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		m_mission = CoopGetMission();
 		m_pDecor->SetDoors((BYTE*)CoopGetDoors());
 		m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
+		m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
 		if (!bGoesOn)
 		{

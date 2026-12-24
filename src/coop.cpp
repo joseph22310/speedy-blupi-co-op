@@ -571,6 +571,23 @@ void CoopSetOption(int option, BOOL bOn)
 	SendLobby();
 }
 
+int CoopGetDoorChoice()
+{
+	return g_options/COOPOPTION_DOORS%MAXCOOP + 1;
+}
+
+int CoopGetDoorNeed()
+{
+	return max(min(CoopGetDoorChoice(), CoopGetNbPlayer()), 1);
+}
+
+void CoopSetDoorChoice(int nb)
+{
+	if ( !CoopIsHost() || nb < 1 || nb > MAXCOOP )  return;
+	g_options = g_options%COOPOPTION_DOORS + (nb-1)*COOPOPTION_DOORS;
+	SendLobby();
+}
+
 BOOL CoopHasFirstGame()
 {
 	int		i;
@@ -1286,6 +1303,7 @@ static void Finish(int player, int way, int number)
 		return;
 	}
 	if ( g_bNext )  return;
+	if ( way == COOPWAY_DOOR && !ShareAcceptDoor(number) )  return; // the group goes somewhere else
 	g_bNext = TRUE;
 	PushEvent(COOPEVENT_NEXT, player, way, "", number);
 }

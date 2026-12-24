@@ -178,8 +178,10 @@ has not been played over the internet yet.
 - From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
   doors are those of the host's saved game, the one that is chosen on the player screen. What the players win together is
   kept there. The saved games of the others are not changed, and neither are the lives of the host.
-- The first player who goes through a door takes all the others along. The host has a button (the hand) to change that:
-  then a player waits at the door, and can go away again, until all players are at the same one.
+- One player at a door is enough to open it for everybody: all Blupis are brought there, wave together and go through it.
+  The host can change how many players a door needs, with the number in the lobby: from one to all of them, for example
+  3 of 4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the
+  game that the number cannot be reached, all who are left are enough.
 - "Quit" in the host's menu leads everybody from a level back to the area, from there to the hub, and then to the lobby.
   The others leave the game with it. Nobody can come in while the others play, only in the lobby.
 - A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level

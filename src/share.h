@@ -38,8 +38,8 @@ enum // CoopAction::kind
 	SHARE_GO,			// id, x, y: where it is
 	SHARE_SLEEP,		// id: the player has left the game (only from the host)
 	SHARE_WIN,			// x, y: he has reached the goal
-	SHARE_DOOR,			// value: he is at this door, or -1
-	SHARE_LEAVE,		// value: all go through this door now (only from the host)
+	SHARE_DOOR,			// value: he is at this door, or -1. x, y: his place
+	SHARE_LEAVE,		// value: all go through this door now (only from the host). id, x, y: a player who is there
 	SHARE_ALLDOORS,		// value: a cheat opens all doors
 	SHARE_MAX
 };
@@ -65,6 +65,7 @@ extern void	ShareStopSound(int sound);
 extern BOOL	ShareIsWatching();					// does this player only look at the one who has reached the goal?
 extern int	ShareGetDoor(int door);				// Blupi is at this door: which one does he go through now?
 extern int	ShareCountDoor(int* pNb);			// how many wait where this player waits, or 0
+extern BOOL	ShareAcceptDoor(int door);			// host: may the group go through it?
 extern void	ShareAllDoors(BOOL bOpen);
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
 

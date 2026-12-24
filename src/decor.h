@@ -491,6 +491,7 @@ public:
 	void	SharePlace(int rank, POINT pos);
 	void	ShareCheat();
 	void	ShareLeave();
+	void	ShareGoToDoor(int door, int player, POINT pos);
 	int		ShareGetNb(int type);
 	void	ShareCount();
 	BOOL	ShareIsNear(POINT pos);

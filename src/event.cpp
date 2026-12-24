@@ -2445,9 +2445,9 @@ static Phase table[] =
 			},
 			{
 				WM_BUTTON18,
-				0,{ 1, IC_BT_HALT },
+				0,{ 0 }, // the number is written on it: CoopDrawLobby
 				551, 249,
-				{ 1, TX_BUTTON_TOGETHEROFF }
+				{ 1, TX_BUTTON_DOORS }
 			},
 			{
 				WM_BUTTON16,

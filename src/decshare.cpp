@@ -20,6 +20,7 @@
 #define ID_NEW			-2					// just made by this player
 #define CRATEHOLD		8					// steps until a crate is given back after it was pushed
 #define FOLLOWSEND		4					// steps between two places of a homing bomb
+#define DOORWIDTH		36					// between the first and the last Blupi at a door
 #define DOORTELL		100					// steps until the others are told again that somebody is at a door
 #define MAXDOOR			199					// see CDecor::IsWorld
 #define NBEARLY			32
@@ -69,6 +70,7 @@ static POINT	g_watchFrom, g_watchPos;
 
 // The door where each player is, or -1. All go through g_leave.
 static int		g_door[MAXCOOP];
+static POINT	g_doorPos[MAXCOOP];
 static int		g_doorStep[MAXCOOP];			// when the others were told about it
 static int		g_leave;
 
@@ -424,31 +426,38 @@ void CDecor::ShareWatch()
 /////////////////////////////////////////////////////////////////////////////
 // Doors to other levels
 //
-// Usually, the first player at a door takes all the others along. If the host has chosen that they stay together
-// (COOPOPTION_TOGETHER), Blupi waits there and can go away again. As soon as all are at the same door, the host
-// sends them through it.
-
-static BOOL IsTogether()
-{
-	return ShareIsOn() && CoopIsHub() && CoopGetOption(COOPOPTION_TOGETHER);
-}
+// As soon as there are enough players at a door (CoopGetDoorNeed), the host tells it to all. Then everybody is
+// brought there, and all their Blupis wave before they go through it together. Until then, those who are there
+// wait, and can go away again. If one player is enough, he begins at once.
 
 int ShareGetDoor(int door)
 {
-	return IsTogether() ? g_leave : door;
+	if (!ShareIsOn() || !CoopIsHub()) return door;
+	if (g_leave != -1) return g_leave;
+	return (CoopGetDoorNeed() == 1) ? door : -1;
+}
+
+static int CountDoor(int door)
+{
+	int		i, nb = 0;
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (CoopIsPlayer(i) && g_door[i] == door) nb++;
+	}
+	return nb;
 }
 
 int ShareCountDoor(int* pNb)
 {
-	int		i, nb = 0;
+	*pNb = CoopGetDoorNeed();
+	if (!ShareIsOn() || !CoopIsHub() || *pNb == 1 || g_leave != -1 || g_door[CoopGetSelf()] == -1) return 0;
+	return CountDoor(g_door[CoopGetSelf()]);
+}
 
-	*pNb = CoopGetNbPlayer();
-	if (!IsTogether() || g_leave != -1 || g_door[CoopGetSelf()] == -1) return 0;
-	for (i = 0; i < MAXCOOP; i++)
-	{
-		if (CoopIsPlayer(i) && g_door[i] == g_door[CoopGetSelf()]) nb++;
-	}
-	return nb;
+BOOL ShareAcceptDoor(int door)
+{
+	return (g_leave != -1) ? (door == g_leave) : (g_winner == -1);
 }
 
 void ShareAllDoors(BOOL bOpen)
@@ -460,20 +469,99 @@ void ShareAllDoors(BOOL bOpen)
 
 void CDecor::ShareLeave()
 {
-	int		nb, door = -1;
+	int		i, door = -1;
 
 	if (!CoopIsHub()) return;
 	if (m_blupiFocus || m_blupiAction == ACTION_BYE) door = IsWorld(m_blupiPos);
 	if (door != g_door[CoopGetSelf()])
 	{
 		g_door[CoopGetSelf()] = door;
-		Act(SHARE_DOOR, 0, 0, 0, 0, door);
+		g_doorPos[CoopGetSelf()] = m_blupiPos;
+		Act(SHARE_DOOR, 0, 0, m_blupiPos.x, m_blupiPos.y, door);
 	}
-	if (CoopIsHost() && ShareCountDoor(&nb) == nb)
+
+	if (!CoopIsHost() || g_leave != -1 || g_winner != -1) return;
+	for (i = 0; i < MAXCOOP; i++)
 	{
-		g_leave = door;
-		Act(SHARE_LEAVE, 0, 0, 0, 0, door);
+		if (!CoopIsPlayer(i) || g_door[i] == -1 || CountDoor(g_door[i]) < CoopGetDoorNeed()) continue;
+		Act(SHARE_LEAVE, i, 0, g_doorPos[i].x, g_doorPos[i].y, g_door[i]);
+		ShareGoToDoor(g_door[i], i, g_doorPos[i]);
+		return;
 	}
+}
+
+// All go through this door, where this player is. Those who are not there yet stand next to him, each one at
+// another place, whatever they were doing.
+
+void CDecor::ShareGoToDoor(int door, int player, POINT pos)
+{
+	POINT	center;
+	int		i, rank = 0, nb = 0, offset;
+	BOOL	bMine = g_bShareMine;
+
+	if (player != CoopGetSelf() && CoopGetDoorNeed() == 1) CoopTell(TX_COOPGOES, CoopGetName(player));
+	g_leave = door;
+	g_winner = -1;
+	g_watchTime = -1;
+	if (IsWorld(m_blupiPos) == door)
+	{
+		if (m_blupiAction == ACTION_BYE) return; // he has already begun
+		StopVehicleSound();
+	}
+	if (IsWorld(m_blupiPos) != door || !m_blupiFocus)
+	{
+		for (i = 0; i < MAXCOOP; i++)
+		{
+			if (!CoopIsPlayer(i) || i == player) continue;
+			if (i < CoopGetSelf()) rank++;
+			nb++;
+		}
+
+		g_bShareMine = TRUE; // the others see it too
+		StopVehicleSound();
+		if (m_blupiFocus)
+		{
+			ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
+			ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
+		}
+		if (m_voyageIcon == 48) m_voyageIcon = -1; // the life that brings him back
+		m_blupiFifoNb = 0;
+		m_blupiVitesse = POINT(0, 0);
+		m_blupiTransport = -1;
+		m_blupiAir = FALSE;
+		m_blupiHelico = FALSE;
+		m_blupiOver = FALSE;
+		m_blupiJeep = FALSE;
+		m_blupiTank = FALSE;
+		m_blupiSkate = FALSE;
+		m_blupiNage = FALSE;
+		m_blupiSurf = FALSE;
+		m_blupiSuspend = FALSE;
+		m_blupiJumpAie = FALSE;
+		m_blupiBalloon = FALSE;
+		m_blupiEcrase = FALSE;
+		m_blupiHide = FALSE;
+
+		center.x = (pos.x + 30) / DIMOBJX * DIMOBJX + 2; // see IsWorld
+		center.y = (pos.y + 30) / DIMOBJY * DIMOBJY + 6;
+		offset = (nb < 2) ? 0 : rank * DOORWIDTH / (nb - 1) - DOORWIDTH / 3;
+		if (pos.x > center.x) offset = -offset;
+		center.x += offset;
+		// Not in a wall, and not beside the ground.
+		for (; offset != 0 && (DecorDetect(BlupiRect(center)) || !DecorDetect(BlupiRect(POINT(center.x, center.y + 4)))); offset += (offset < 0) ? 1 : -1)
+		{
+			center.x += (offset < 0) ? 1 : -1;
+		}
+		m_blupiPos = m_blupiValidPos = center;
+		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
+		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
+		g_bShareMine = bMine;
+	}
+	PlaySound(SOUND_BYE, m_blupiPos); // like in BlupiStep
+	m_blupiAction = ACTION_BYE;
+	m_blupiPhase = 0;
+	m_blupiFocus = FALSE;
+	m_blupiFront = TRUE;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -798,11 +886,11 @@ void CDecor::ShareApply(const CoopAction* pAction)
 
 	case SHARE_SOUND:
 		if (pAction->value != 0) m_pSound->StopOther(pAction->player, pAction->type);
-		else if (pAction->type != SOUND_ENDOK) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN
+		else if (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN and ShareGoToDoor
 		break;
 
 	case SHARE_WIN:
-		if (g_winner != -1) break; // somebody else was faster
+		if (g_winner != -1 || g_leave != -1) break; // somebody else was faster
 		g_winner = pAction->player;
 		g_watchPos = pos;
 		m_pSound->PlayOther(pAction->player, SOUND_ENDOK, POINT(LXIMAGE / 2, LYIMAGE / 2));
@@ -810,13 +898,15 @@ void CDecor::ShareApply(const CoopAction* pAction)
 
 	case SHARE_DOOR:
 		g_door[pAction->player] = pAction->value;
-		if (pAction->value == -1 || CoopGetStep() - g_doorStep[pAction->player] < DOORTELL * CoopGetSpeed()) break;
+		g_doorPos[pAction->player] = pos;
+		if (pAction->value == -1 || g_leave != -1 || CoopGetDoorNeed() == 1) break;
+		if (CoopGetStep() - g_doorStep[pAction->player] < DOORTELL * CoopGetSpeed()) break;
 		g_doorStep[pAction->player] = CoopGetStep();
-		CoopTell(IsTogether() ? TX_COOPATDOOR : TX_COOPGOES, CoopGetName(pAction->player));
+		CoopTell(TX_COOPATDOOR, CoopGetName(pAction->player));
 		break;
 
 	case SHARE_LEAVE:
-		g_leave = pAction->value;
+		ShareGoToDoor(pAction->value, id, pos);
 		break;
 
 	case SHARE_ALLDOORS:
@@ -1054,10 +1144,11 @@ BOOL ShareCheck(CoopAction* pAction)
 		return pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
 
 	case SHARE_DOOR:
-		return pAction->value == -1 || (pAction->value > 0 && pAction->value <= MAXDOOR);
-
+		if (pAction->value == -1) return TRUE;
 	case SHARE_LEAVE:
-		return pAction->player == 0 && pAction->value > 0 && pAction->value <= MAXDOOR;
+		if (pAction->x < -30 || pAction->x >= MAXCELX * DIMOBJX - 30 || pAction->y < -30 || pAction->y >= MAXCELY * DIMOBJY - 30) return FALSE; // see IsWorld
+		if (pAction->kind == SHARE_LEAVE && (pAction->player != 0 || id < 0 || id >= MAXCOOP)) return FALSE;
+		return pAction->value > 0 && pAction->value <= MAXDOOR;
 
 	case SHARE_ALLDOORS:
 		return pAction->value == FALSE || pAction->value == TRUE;

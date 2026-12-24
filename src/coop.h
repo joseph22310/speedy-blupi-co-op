@@ -41,7 +41,7 @@ enum // CoopSetOption, the choices of the host
 {
 	COOPOPTION_WARP = 1,	// is there a key to go to the others?
 	COOPOPTION_CHEAT = 2,	// may all players cheat, or only the host?
-	COOPOPTION_TOGETHER = 4	// do they only go through a door when all of them are there?
+	COOPOPTION_DOORS = 4	// this bit and the next two: how many players a door needs, see CoopGetDoorNeed
 };
 
 enum // CoopGetEvent
@@ -150,6 +150,9 @@ extern int		CoopGetMission();
 extern void		CoopSetMission(int game, int mission);		// host
 extern BOOL		CoopGetOption(int option);
 extern void		CoopSetOption(int option, BOOL bOn);		// host
+extern int		CoopGetDoorNeed();		// how many players must be at a door until all go through it (not more than there are)
+extern int		CoopGetDoorChoice();	// what the host has chosen: 1..MAXCOOP, MAXCOOP = all of them
+extern void		CoopSetDoorChoice(int nb);
 extern BOOL		CoopHasFirstGame();		// do all players have it?
 extern BOOL		CoopCanCheat();
 

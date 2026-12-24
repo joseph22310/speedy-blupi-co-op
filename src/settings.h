@@ -24,7 +24,7 @@ enum
 	SET_COOPWARP,		// 1 -> a game for several players has a key to go to the others
 	SET_COOPCHEAT,		// 1 -> everybody can cheat in it, and not only the host
 	SET_COOPCOLOR,		// the color of the player in it (0..MAXCOLOR - 1)
-	SET_COOPTOGETHER,	// 1 -> they only go through a door when all are there
+	SET_COOPDOORS,		// how many players a door needs in it (1..MAXCOOP, MAXCOOP = all)
 	SET_MAX
 };
 
