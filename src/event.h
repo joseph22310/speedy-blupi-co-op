@@ -190,6 +190,16 @@ protected:
 	void	BattleNextGame();
 	BOOL	BattleBegin();
 	BOOL	CoopCreate();
+	BOOL	EmoteKey(WPARAM wParam, LPARAM lParam);
+	void	EmoteKeyUp(WPARAM wParam);
+	void	CustomLobby();
+	void	CustomButton();
+	void	LivesLobby();
+	void	LivesButton();
+	void	CopyLobby();
+	void	CopyButton();
+	void	EnterLobby();
+	void	EnterState();
 	void	CoopInternetStep();
 	void	CoopCopyCode();
 	BOOL	CoopGetTraffic(int line, char* pText);
@@ -213,7 +223,7 @@ protected:
 	void	CoopButton(int message);
 	BOOL	HasAllMissions();
 	void	CoopTakeSave();
-	BOOL	CoopGo(int mission);
+	BOOL	CoopGo(int mission, BOOL bRefill);
 	void	CoopNext(int way, int number);
 	void	CoopBack();
 	BOOL	CoopBegin();

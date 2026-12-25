@@ -477,6 +477,20 @@ public:
 	void	CoopSetAllDoors(BOOL bOpen);
 	BOOL	CoopGetAllDoors();
 
+	// DecJoin.cpp (not in the original)
+	void	JoinStep();
+	BYTE*	JoinSave(int player, int* pSize);
+	BOOL	JoinLoad(const BYTE* pData, int size);
+
+	// Watch.cpp (not in the original)
+	void	WatchStep();
+	void	WatchDraw();
+	BOOL	WatchKey(UINT key);
+
+	// Emote.cpp (not in the original)
+	void	EmoteStep();
+	void	EmoteDraw();
+
 	// DecShare.cpp (not in the original)
 	void	ShareInit();
 	void	ShareStepBegin();

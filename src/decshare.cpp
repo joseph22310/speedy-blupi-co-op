@@ -258,6 +258,16 @@ int ShareGetRank(int id)
 	return IsLevelId(id) ? Find(id) : -1;
 }
 
+// All read who has taken a chest or a key. In a battle, each one has his own.
+
+static void ShareTell(int player, int type, int step)
+{
+	if (type == TYPE_TRESOR) NoticeTake(player, NOTICE_CHEST, step);
+	if (type == TYPE_CLE1) NoticeTake(player, NOTICE_KEYRED, step);
+	if (type == TYPE_CLE2) NoticeTake(player, NOTICE_KEYGREEN, step);
+	if (type == TYPE_CLE3) NoticeTake(player, NOTICE_KEYBLUE, step);
+}
+
 // An object has disappeared on this computer.
 
 static void Gone(int id, int type)
@@ -270,7 +280,7 @@ static void Gone(int id, int type)
 	}
 	if (type == TYPE_BALLE) return; // its way ends at the same place for all, see also ShareHit
 	Act(SHARE_REMOVE, id, type, 0, 0);
-	if (type == TYPE_TRESOR && IsLevelId(id)) NoticeChest(CoopGetSelf(), CoopGetStep());
+	if (IsLevelId(id)) ShareTell(CoopGetSelf(), type, CoopGetStep());
 }
 
 void ShareFree(int rank)
@@ -471,7 +481,7 @@ static int CountDoor(int door)
 
 	for (i = 0; i < MAXCOOP; i++)
 	{
-		if (CoopIsPlayer(i) && g_door[i] == door) nb++;
+		if (CoopIsFighting(i) && g_door[i] == door) nb++;
 	}
 	return nb;
 }
@@ -511,7 +521,7 @@ void CDecor::ShareLeave()
 	if (!CoopIsHost() || g_leave != -1 || g_winner != -1) return;
 	for (i = 0; i < MAXCOOP; i++)
 	{
-		if (!CoopIsPlayer(i) || g_door[i] == -1 || CountDoor(g_door[i]) < CoopGetDoorNeed()) continue;
+		if (!CoopIsFighting(i) || g_door[i] == -1 || CountDoor(g_door[i]) < CoopGetDoorNeed()) continue;
 		Act(SHARE_LEAVE, i, 0, g_doorPos[i].x, g_doorPos[i].y, g_door[i]);
 		ShareGoToDoor(g_door[i], i, g_doorPos[i]);
 		return;
@@ -948,8 +958,8 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			// Everybody hears it like the one who has it, wherever he is.
 			for (icon = 0, rank = 0; rank < MAXMOVEOBJECT; rank++) icon += (m_moveObject[rank].type == TYPE_TRESOR);
 			m_pSound->PlayOther(pAction->player, (icon == 1) ? SOUND_LASTTRESOR : SOUND_TRESOR, POINT(LXIMAGE / 2, LYIMAGE / 2));
-			NoticeChest(pAction->player, pAction->step);
 		}
+		if (IsLevelId(id)) ShareTell(pAction->player, g_type[i], pAction->step);
 		if (g_type[i] == TYPE_CLE1 || g_type[i] == TYPE_CLE2 || g_type[i] == TYPE_CLE3)
 		{
 			m_pSound->PlayOther(pAction->player, SOUND_TRESOR, GetPosSound(m_moveObject[i].posCurrent));

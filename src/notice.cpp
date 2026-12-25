@@ -44,7 +44,7 @@ static int GetFade(double time, double dim)
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// Chests
+// Chests and keys
 
 // The newest line is at the bottom and moves the older ones up. So the oldest one is always at the top,
 // and nothing has to move when it goes away.
@@ -59,35 +59,39 @@ static int GetFade(double time, double dim)
 typedef struct
 {
 	char	name[COOP_NAME + 1];
+	int		what;				// a NOTICE
 	double	time;
 }
 Chest;
 
 static Chest	g_chest[MAXCHEST + 1];	// the newest first. The last one is on its way out
 static int		g_nbChest = 0;
-static int		g_step[MAXCOOP];		// when each player has taken the last one
+static int		g_step[MAXCOOP][NOTICE_MAX];	// when each player has taken the last one
 
-void NoticeChest(int player, int step)
+void NoticeTake(int player, int what, int step)
 {
-	if (player < 0 || player >= MAXCOOP) return;
-	if (g_step[player] == step) return;		// a cheat takes all at once
-	g_step[player] = step;
+	if (player < 0 || player >= MAXCOOP || what < 0 || what >= NOTICE_MAX) return;
+	if (g_step[player][what] == step) return;	// a cheat takes all at once
+	g_step[player][what] = step;
 
 	memmove(&g_chest[1], &g_chest[0], MAXCHEST * sizeof(Chest));
 	g_nbChest = min(g_nbChest + 1, MAXCHEST + 1);
 	strcpy(g_chest[0].name, CoopGetName(player));
+	g_chest[0].what = what;
 	g_chest[0].time = GetClock();
 }
 
 // The text is divided at the name, which has another color.
 
-static int DrawChest(CPixmap* pPixmap, POINT pos, char* pName, int part)
+static int DrawChest(CPixmap* pPixmap, POINT pos, Chest* pChest, int part)
 {
+	static const int	texts[NOTICE_MAX] = { TX_COOPCHEST, TX_COOPKEYRED, TX_COOPKEYGREEN, TX_COOPKEYBLUE };
+	char*	pName = pChest->name;
 	char	res[100];
 	char*	pRest;
 	int		width;
 
-	LoadString(TX_COOPCHEST, res, 100);
+	LoadString(texts[pChest->what], res, 100);
 	pRest = strstr(res, "%s");
 	if (pRest == NULL) return 0;
 	*pRest = 0;
@@ -123,7 +127,7 @@ void NoticeDraw(CPixmap* pPixmap)
 		pos = HudPos(CHESTX, CHESTY);
 		pos.y += (int)floor(DIMTEXTY * (1 - move) - up + 0.5);
 		up += DIMTEXTY * move;
-		if (part > 0) DrawChest(pPixmap, pos, g_chest[i].name, part);
+		if (part > 0) DrawChest(pPixmap, pos, &g_chest[i], part);
 	}
 }
 
@@ -134,7 +138,7 @@ RECT NoticeGetRect()
 	int		i, width = 0;
 
 	if (g_nbChest == 0) return rect;
-	for (i = 0; i < g_nbChest; i++) width = max(width, DrawChest(NULL, pos, g_chest[i].name, 0));
+	for (i = 0; i < g_nbChest; i++) width = max(width, DrawChest(NULL, pos, &g_chest[i], 0));
 	SetRect(&rect, pos.x - width, pos.y - (min(g_nbChest, MAXCHEST) - 1) * DIMTEXTY, pos.x, pos.y + DIMTEXTY);
 	return rect;
 }
@@ -233,12 +237,12 @@ void NoticeDrawBubble(CPixmap* pPixmap, int player, RECT rect, POINT tip)
 
 void NoticeReset(BOOL bSaid)
 {
-	int		i;
+	int		i, j;
 
 	g_nbChest = 0;
 	for (i = 0; i < MAXCOOP; i++)
 	{
-		g_step[i] = -1;
+		for (j = 0; j < NOTICE_MAX; j++) g_step[i][j] = -1;
 		if (bSaid) g_bubble[i].nb = 0;
 	}
 }

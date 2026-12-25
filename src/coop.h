@@ -21,10 +21,23 @@
 // game for one player: from the hub to the areas, and from there to the levels. Each time, the host sends the
 // next level, with the doors that are open in his own save. The levels that they win are kept in it.
 //
-// The battles of the original (up to 4 players) use all of this too, but their rules are those of the original:
-// each player has a team and counted lives, and the last one who is left has won. A player who is out goes back
-// to the lobby, and the battle goes on without him. With the host it is the same: he only has to stay in the
-// lobby, because the messages of the others go through his computer.
+// The battles of the original use all of this too, but their rules are those of the original: each player has a
+// team and counted lives, and the last one who is left has won.
+//
+// Who has no life left is out (bOut): his Blupi isn't in the level any more, but his computer still plays it, so
+// that he can look at the others (CoopIsWatching, see watch.h). In the levels for one player, this only happens if
+// the host has chosen how many lives they have. When all are out, they have lost the level.
+//
+// A player can also be away (bAway): he is in the lobby while the others are in the level. In a battle, he has gone
+// there himself. The host can do this too, but he must stay in the lobby, because the messages of the others go
+// through his computer. Or he has come later, when the level was already running. From the lobby he can go
+// to the others (CoopEnter). It takes these messages:
+//
+// - COOPMSG_ENTER from him: he wants to come in
+// - COOPMSG_LEVEL: the level as it was in the beginning, with bJoin. He loads it, but it stands still
+// - COOPMSG_READY from him
+// - COOPMSG_STATE: how the level is now, at the end of a step of the host (CDecor::JoinSave). It goes on with the
+//   next step, and from now on he gets everything that the others do. All see that he isn't away any more
 //
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
 // what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
@@ -32,7 +45,8 @@
 #define MAXCOOP			LINK_MAXPEER	// players in a game. The host is number 0
 #define COOP_NAME		20				// longest name
 #define COOP_TEXT		90				// longest message of the lobby
-#define COOP_LIVES		1				// the lives are not counted
+#define COOP_LIVES		1				// what CDecor has as long as the lives are not counted
+#define COOP_MAXLIVES	10				// CoopSetLives
 
 enum
 {
@@ -57,9 +71,12 @@ enum // CoopGetEvent
 	COOPEVENT_LEVEL,		// a level begins: load it (CoopGetLevel), then call CoopReady
 	COOPEVENT_NEXT,			// host, with the hub: a player leaves the level. value = a COOPWAY, number = the door
 	COOPEVENT_END,			// the level is over for everybody: value = a COOPEND
-	COOPEVENT_OUT,			// in a battle, a player is out: player, value = a COOPOUT
+	COOPEVENT_OUT,			// a player is out: player, value = a COOPOUT
 	COOPEVENT_JOIN,			// player
 	COOPEVENT_LEAVE,		// player, text = his name
+	COOPEVENT_ENTER,		// a player has come into the level that is already running
+	COOPEVENT_STATE,		// this is what he gets for it: take it (CoopTakeState), then call CoopEntered
+	COOPEVENT_PREVIEW,		// the level is there that the host has chosen in the lobby: CoopGetPreview
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
 };
 
@@ -68,13 +85,14 @@ enum
 	COOPEND_WIN,			// a player has reached the goal, or has won the battle
 	COOPEND_HOST,			// the host doesn't want to go on
 	COOPEND_ALL,			// that was the last level of the game
-	COOPEND_NOBODY			// nobody has won the battle
+	COOPEND_NOBODY,			// nobody has won the battle
+	COOPEND_LOST			// nobody has a life left
 };
 
 enum // CoopOut
 {
 	COOPOUT_LOST,			// he has no life left, or has fallen out of the level
-	COOPOUT_LEFT,			// he has given up
+	COOPOUT_LEFT,			// he has given up, or doesn't want to look at the others any more: he goes to the lobby
 	COOPOUT_WON,			// he was the last one
 	COOPOUT_MAX
 };
@@ -83,13 +101,16 @@ enum // CoopFinish
 {
 	COOPWAY_GOAL,			// he has reached the goal
 	COOPWAY_KEY,			// it was the golden key of an area
-	COOPWAY_DOOR			// he has gone through a door
+	COOPWAY_DOOR,			// he has gone through a door
+	COOPWAY_LOST			// all have lost: only in COOPEVENT_NEXT
 };
 
 #define COOP_HUB	1		// the level with the doors to all areas
 #define COOP_BATTLE	200		// the levels of the battles are 201..212
 #define NBBATTLE	12
 #define NBBATTLE_FIRST	10	// the first game has only 201..210: its files are world101..110, see GetWorldPath
+#define COOP_CUSTOM	300		// the levels that the host has made himself are 301..320
+#define NBCUSTOM	20
 
 typedef struct
 {
@@ -116,6 +137,7 @@ typedef struct				// a Blupi at the end of a step, as it is sent
 	short	validX, validY;	// the last place where he was safe
 	BYTE	crate;			// the crates that he pushes (SHARE_GRAB), or 0
 	short	crateX;			// how far they are from where he has taken them
+	BYTE	lives;			// how many he has left
 }
 CoopSample;
 
@@ -151,9 +173,13 @@ extern BOOL		CoopGetProgress();
 extern int		CoopGetState();
 extern BOOL		CoopIsOn();				// is there a game with other players?
 extern BOOL		CoopIsRunning();		// is it in a level?
-extern BOOL		CoopIsPlaying();		// is this player in it? He can already be out of a battle
+extern BOOL		CoopIsPlaying();		// is this computer in it? The player can be in the lobby while the others play
+extern BOOL		CoopIsWatching();		// is it in it, but the player is out and only looks at the others?
 extern BOOL		CoopIsBattle();
-extern BOOL		CoopIsTogether();		// is he in a level for one player, with the others?
+extern BOOL		CoopIsTogether();		// is this computer in a level for one player, with the others?
+extern BOOL		CoopIsAway();			// do the others play while this player is in the lobby?
+extern BOOL		CoopIsFighting(int player);		// is he in the level, and not out?
+extern int		CoopGetNbFighter();
 extern BOOL		CoopIsHost();
 
 extern int		CoopGetSelf();
@@ -177,24 +203,38 @@ extern void		CoopSetDoorChoice(int nb);
 extern BOOL		CoopHasFirstGame();		// do all players have it?
 extern int		CoopGetNbBattle(int game);	// how many levels for battles does this game have?
 extern BOOL		CoopCanCheat();
+extern int		CoopGetLives();			// how many each player has at the beginning, 0: they are not counted
+extern void		CoopSetLives(int nb);	// host, in the lobby
+extern BOOL		CoopGetRefill();		// does everybody get at least so many again with this level?
+extern int		CoopGetPlayerLives(int player);	// how many he has left, -1 if it's not known
+
+extern void		CoopSetPreview(int mission, const void* pLevel, int size);	// host: a level that the others don't have
+extern const void*	CoopGetPreview(int mission, int* pSize);	// NULL if it hasn't arrived
 
 extern BOOL		CoopIsHub();			// do they go from level to level, beginning at the hub?
-extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors);	// host
+extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill);	// host
 extern BOOL		CoopGetAllDoors();		// has a cheat opened all doors? They stay open in the next level
 extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
 extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby
+extern void		CoopOut(int reason);			// this player is out, or has won a battle
+
+// To come into a level that is already running, see above.
+extern BOOL		CoopCanEnter();
+extern void		CoopEnter();
+extern BOOL		CoopIsEntering();		// is the level there, but not yet what they have done in it?
+extern int		CoopGetEntering();		// host: a player who is ready for it, or -1
+extern void		CoopSendState(int player, const void* pState, int size);	// host, at the end of a step
+extern const void*	CoopTakeState(int* pSize);
+extern void		CoopEntered();
 
 // For the battles.
-extern int		CoopGetTeam(int player);		// 0..MAXTEAM - 1. Several players can have the same one
+extern int		CoopGetTeam(int player);		// 0..NBTEAM - 1. Several players can have the same one
 extern BOOL		CoopIsTicked(int player);		// has he said in the lobby that he is ready?
 extern void		CoopNextTeam();
 extern void		CoopTick();
-extern BOOL		CoopIsFighting(int player);		// is he still in the battle?
-extern int		CoopGetNbFighter();
-extern void		CoopOut(int reason);			// this player is out, or has won
 
 extern int		CoopGetSpeed();
 extern void		CoopSetSpeed(int speed);	// host

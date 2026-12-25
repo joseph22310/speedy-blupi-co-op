@@ -369,6 +369,10 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BUTTON_COOPENTER             598
+#define TX_COOPKEYBLUE                  597
+#define TX_COOPKEYGREEN                 596
+#define TX_COOPKEYRED                   595
 #define TX_COOPWAITDOOR                 589
 #define TX_COOPNOLEVEL                  590
 #define TX_COOPALL                      591

@@ -57,6 +57,7 @@ public:
 	BOOL EnumSessions();
 	int GetNbSessions();
 	char* GetSessionName(int index);
+	BOOL IsSessionRunning(int index);	// not in the original: are they in a level at the moment?
 	BOOL JoinSession(int index, char* pPlayerName);
 	void FreeSessionList();
 	BOOL CreateSession(char* pSessionName, char* pPlayerName);
@@ -68,7 +69,7 @@ public:
 	BOOL IsOpen();
 	CLink* GetLink();
 	int GetKind();
-	void UpdateInfo(int nbPlayer, BOOL bOpen);
+	void UpdateInfo(int nbPlayer, BOOL bRunning);
 	void SetInternet(BOOL bOpen);
 	int GetInternet(char* pCode);
 	BOOL JoinAddress(const char* pAddress);

@@ -235,6 +235,10 @@
     <ClCompile Include="src\sound_bass.cpp" />
     <ClCompile Include="src\sound_dx.cpp" />
     <ClCompile Include="src\notice.cpp" />
+    <ClCompile Include="src\watch.cpp" />
+    <ClCompile Include="src\decjoin.cpp" />
+    <ClCompile Include="src\emote.cpp" />
+    <ClCompile Include="src\evcopy.cpp" />
     <ClCompile Include="src\soundcoop.cpp" />
     <ClCompile Include="src\surface.cpp" />
     <ClCompile Include="src\view.cpp" />
@@ -270,6 +274,8 @@
     <ClInclude Include="src\colors.h" />
     <ClInclude Include="src\coop.h" />
     <ClInclude Include="src\notice.h" />
+    <ClInclude Include="src\watch.h" />
+    <ClInclude Include="src\emote.h" />
     <ClInclude Include="src\share.h" />
     <ClInclude Include="src\link.h" />
     <ClInclude Include="src\router.h" />

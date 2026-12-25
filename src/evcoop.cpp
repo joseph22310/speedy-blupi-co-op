@@ -599,7 +599,7 @@ void CEvent::CoopChange()
 		g_bColor = FALSE;
 		SetSetting(SET_COOPCOLOR, CoopGetOwnColor());
 	}
-	if (bHost) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), !CoopIsRunning());
+	if (bHost) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), CoopIsRunning());
 	if (m_phase != WM_PHASE_COOP) return;
 
 	map = CoopGetMission() + CoopGetGame() * 1000;
@@ -650,6 +650,10 @@ void CEvent::CoopChange()
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
 	LobbyInternet();
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
+	CustomLobby();
+	LivesLobby();
+	CopyLobby();
+	EnterLobby();
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
 }
@@ -895,6 +899,41 @@ void CEvent::CoopButton(int message)
 	{
 		CoopCopyCode();
 	}
+	if (message == WM_BUTTON22) CustomButton();
+	if (message == WM_BUTTON23) LivesButton();
+	if (message == WM_BUTTON24) CopyButton();
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The levels that the host has made himself
+
+void CEvent::CustomLobby()
+{
+	SetHide(WM_BUTTON22, TRUE);
+}
+
+void CEvent::CustomButton()
+{
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Lives
+
+void CEvent::LivesLobby()
+{
+	SetHide(WM_BUTTON23, TRUE);
+}
+
+void CEvent::LivesButton()
+{
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The others are already in a level
+
+void CEvent::EnterLobby()
+{
+	SetHide(WM_PHASE_COOPENTER, !CoopCanEnter());
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -956,7 +995,7 @@ void CEvent::BattleChange()
 		pPlayer->team = CoopGetTeam(i);
 		strcpy(pPlayer->name, CoopGetName(i));
 	}
-	if (CoopIsHost()) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), !CoopIsRunning());
+	if (CoopIsHost()) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), CoopIsRunning());
 	if (m_phase != WM_PHASE_MULTI) return;
 
 	if (CoopGetMission() > COOP_BATTLE)
@@ -1013,7 +1052,7 @@ BOOL CEvent::BattleBegin()
 		if (CoopIsPlayer(i) && !CoopIsTicked(i)) return FALSE;
 	}
 	memset(g_doors, 1, sizeof(g_doors));
-	return CoopGo(CoopGetMission());
+	return CoopGo(CoopGetMission(), TRUE);
 }
 
 // The battle is over for this player, but the others don't always know it yet.
@@ -1021,6 +1060,7 @@ BOOL CEvent::BattleBegin()
 void CEvent::BattleEnd(BOOL bWin)
 {
 	CoopOut(bWin ? COOPOUT_WON : COOPOUT_LOST);
+	CoopOut(COOPOUT_LEFT);
 	FlushInput();
 	ChangePhase(bWin ? WM_PHASE_WINMOVIEMULTI : WM_PHASE_LOSTMULTI);
 }
@@ -1155,7 +1195,7 @@ BOOL CEvent::CoopBegin()
 
 	if (CoopGetMission() == COOP_HUB) CoopTakeSave();
 	else if (!ReadDoors(m_gamer, CoopGetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors));
-	return CoopGo(CoopGetMission());
+	return CoopGo(CoopGetMission(), TRUE);
 }
 
 // The game that begins at the hub goes on where the host is in his save (the one that is chosen on the
@@ -1172,9 +1212,10 @@ void CEvent::CoopTakeSave()
 	m_pDecor->SetBuildOfficialMissions(FALSE);
 }
 
-// Sends a level to everybody. COOPEVENT_LEVEL comes next, for the host like for the others.
+// Sends a level to everybody. COOPEVENT_LEVEL comes next, for the host like for the others. bRefill: the last one is
+// finished or lost, so they all have their lives again.
 
-BOOL CEvent::CoopGo(int mission)
+BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 {
 	BYTE*	pLevel;
 	int		size;
@@ -1184,7 +1225,7 @@ BOOL CEvent::CoopGo(int mission)
 	pLevel = m_pDecor->CoopReadLevel(m_gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return FALSE;
 
-	if (CoopCheckLevel(pLevel, size)) bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors());
+	if (CoopCheckLevel(pLevel, size)) bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors(), bRefill);
 	free(pLevel);
 	return bOK;
 }
@@ -1196,7 +1237,12 @@ void CEvent::CoopNext(int way, int number)
 {
 	int		mission = CoopGetMission(), world = mission / 10, next;
 
-	if (way == COOPWAY_DOOR)
+	if (way == COOPWAY_LOST)
+	{
+		// Like with one player: back to the area. If it was there, they begin again at the same place.
+		next = (mission == COOP_HUB || mission == GetLastWorld()) ? COOP_HUB : mission / 10 * 10;
+	}
+	else if (way == COOPWAY_DOOR)
 	{
 		if (mission == COOP_HUB) next = number * 10;
 		else next = (number == 199) ? COOP_HUB : world * 10 + number;
@@ -1217,9 +1263,9 @@ void CEvent::CoopNext(int way, int number)
 		WriteDoors(m_gamer, GetGame(), g_doors);
 	}
 
-	if (CoopGo(next)) return;
+	if (CoopGo(next, way != COOPWAY_DOOR)) return;
 	TalkTell(TX_COOPNOLEVEL);
-	if (!CoopGo(mission)) CoopStop();
+	if (!CoopGo(mission, FALSE)) CoopStop();
 }
 
 // The host has pressed the button to leave the level: everybody goes back to the area, or from there to the hub.
@@ -1228,9 +1274,9 @@ void CEvent::CoopBack()
 {
 	int		mission = CoopGetMission();
 
-	if (mission == GetLastWorld() || mission % 10 == 0 || !CoopGo(mission / 10 * 10))
+	if (mission == GetLastWorld() || mission % 10 == 0 || !CoopGo(mission / 10 * 10, FALSE))
 	{
-		if (!CoopGo(COOP_HUB)) CoopStop();
+		if (!CoopGo(COOP_HUB, FALSE)) CoopStop();
 	}
 }
 
@@ -1260,6 +1306,19 @@ void CEvent::CoopPause()
 	if (m_phase != WM_PHASE_PLAY) return;
 	if (CoopIsHost()) CoopSetPause(!CoopGetPause());
 	else m_pDecor->CoopTell(TX_COOPNOPAUSE);
+}
+
+// This player comes into a level that is already running: now he knows how it is.
+
+void CEvent::EnterState()
+{
+	const void*	pState;
+	int			size;
+
+	pState = CoopTakeState(&size);
+	if (pState == NULL) return;
+	if (m_pDecor->JoinLoad((const BYTE*)pState, size)) CoopEntered();
+	else CoopLeave();
 }
 
 // Something has arrived from the others.
@@ -1335,6 +1394,17 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		ChangePhase(WM_PHASE_PLAY);
 		if (m_phase == WM_PHASE_PLAY) CoopReady();
 		else CoopLeave();
+		return;
+
+	case COOPEVENT_STATE:
+		EnterState();
+		return;
+
+	case COOPEVENT_ENTER:
+		return;
+
+	case COOPEVENT_PREVIEW:
+		CoopChange();
 		return;
 
 	case COOPEVENT_NEXT:

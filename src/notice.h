@@ -8,14 +8,23 @@
 class CPixmap;
 
 // Not in the original: what appears above a level for a while in a game with others, and fades out. At the
-// bottom right, who has taken a chest. Above the head of a player, what he has said.
+// bottom right, who has taken a chest or a key. Above the head of a player, what he has said.
+
+enum // NoticeTake
+{
+	NOTICE_CHEST,
+	NOTICE_KEYRED,
+	NOTICE_KEYGREEN,
+	NOTICE_KEYBLUE,
+	NOTICE_MAX
+};
 
 extern void		NoticeReset(BOOL bSaid);			// a level begins. bSaid: what was said is over, too
-extern void		NoticeChest(int player, int step);
+extern void		NoticeTake(int player, int what, int step);
 extern void		NoticeSay(int player, const char* pText);
 
 extern void		NoticeDraw(CPixmap* pPixmap);
-extern RECT		NoticeGetRect();					// where the chests are, or empty
+extern RECT		NoticeGetRect();					// where the lines about chests and keys are, or empty
 
 extern BOOL		NoticeGetBubble(int player, POINT* pDim);	// has he said something?
 extern int		NoticeMoveBubble(int player, int shift);	// how far it is moved now, on its way to shift

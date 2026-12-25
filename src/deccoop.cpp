@@ -83,6 +83,11 @@ void CDecor::CoopStep()
 		CoopStepDone(NULL);
 		return;
 	}
+	if (CoopIsWatching()) // he isn't there any more
+	{
+		CoopStepDone(NULL);
+		return;
+	}
 
 	ZeroMemory(&sample, sizeof(sample));
 	sample.x = (short)m_blupiPos.x;
@@ -110,6 +115,7 @@ void CDecor::CoopStep()
 	if (m_bJeepStop) sample.flags |= COOPFLAG_ENGINE << 3;
 
 	sample.crate = ShareGetCrate(&sample.crateX);
+	sample.lives = (BYTE)max(m_nbVies, 0);
 
 	if (ShareGetId(m_blupiTransport) != -1)
 	{

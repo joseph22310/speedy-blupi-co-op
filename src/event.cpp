@@ -2519,6 +2519,30 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COOPSTART }
 			},
 			{
+				WM_PHASE_COOPENTER,
+				0,{ 1, 48 },
+				508, 389,
+				{ 1, TX_BUTTON_COOPENTER }
+			},
+			{
+				WM_BUTTON22,			// the levels of the host, or those of the games
+				0,{ 0 },
+				372, 249,
+				{ 0 }
+			},
+			{
+				WM_BUTTON23,			// how many lives
+				0,{ 0 },
+				323, 296,
+				{ 0 }
+			},
+			{
+				WM_BUTTON24,			// only for the others: a copy of the save of the host
+				0,{ 0 },
+				405, 296,
+				{ 0 }
+			},
+			{
 				WM_PHASE_COOPLEAVE,
 				0,{ 1, 36 },
 				508, 330,
@@ -3184,7 +3208,7 @@ BOOL CEvent::DrawButtons()
 #if _EGAMES
 		DrawText(m_pPixmap, pos, (char*)"Version 1.0", FONTLITTLE);
 #else
-		DrawText(m_pPixmap, pos, (char*)"Version 2.2", FONTLITTLE);
+		DrawText(m_pPixmap, pos, (char*)"co-op v1.1", FONTLITTLE); // original: "Version 2.2"
 #endif
 #if _DEMO
 		pos.x = 414;
@@ -4275,7 +4299,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	switch (message)
 	{
 	case WM_KEYDOWN:
-		if (TalkKey(wParam, lParam)) return TRUE; // not in the original
+		if (TalkKey(wParam, lParam)) return TRUE; // not in the original, like the next two
+		if (EmoteKey(wParam, lParam)) return TRUE;
+		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			  m_phase == WM_PHASE_NETNAME || // not in the original
 			  m_phase == WM_PHASE_NAMEDESIGN ||
@@ -4574,6 +4600,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 		// Unknown Function
 	case WM_KEYUP:
+		EmoteKeyUp(wParam); // not in the original
 		switch (wParam)
 		{
 		case VK_SHIFT:
@@ -4752,6 +4779,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_DONETNAME:
 	case WM_PHASE_COOPSTART:
 	case WM_PHASE_COOPLEAVE:
+	case WM_PHASE_COOPENTER:
 	case WM_PHASE_CREATE:
 	case WM_PHASE_DP_DOCREATE:
 	case WM_PHASE_DP_CANCELCREATE:
@@ -5613,6 +5641,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 		return PortSet();
 	case WM_PHASE_COOPSTART:
 		return CoopBegin();
+	case WM_PHASE_COOPENTER:
+		CoopEnter(); // COOPEVENT_LEVEL comes next
+		return TRUE;
 	case WM_PHASE_COOPLEAVE:
 		return CoopLeave();
 	case WM_PHASE_DP_CREATELOBBY:

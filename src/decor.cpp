@@ -376,13 +376,19 @@ void CDecor::MoveStep()
 		g_bShareMine = TRUE;
 		if (ShareIsWatching()) m_keyPress = 0;
 		CoopFillNet();
-		BlupiStep();
+		if (CoopIsWatching()) WatchStep(); // not in the original
+		else
+		{
+			BlupiStep();
+			EmoteStep(); // not in the original
+		}
 		ShareScan();
 		g_bShareMine = FALSE;
 		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
 		if (g_bStepEnd) NotifStep();
-		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original
+		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original, like the next one
+		if (g_bStepEnd && CoopIsPlaying()) JoinStep();
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
@@ -1126,7 +1132,9 @@ void CDecor::DrawInfo()
 	{
 		// HudBegin, HudPos: not in the original, they change nothing with the original view
 		m_pPixmap->HudBegin();
-		if (m_phase == WM_PHASE_PLAY) CoopDrawNames(); // not in the original
+		if (m_phase == WM_PHASE_PLAY) CoopDrawNames(); // not in the original, like the next ones
+		if (m_phase == WM_PHASE_PLAY) WatchDraw();
+		if (m_phase == WM_PHASE_PLAY) EmoteDraw();
 		pos = HudPos(10, 10);
 		for (i = 0; i < MAXNOTIF; i++) {
 			if (m_notifText[i][0] != '\0') {

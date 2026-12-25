@@ -16,6 +16,7 @@ typedef struct
 	BYTE	kind;
 	BYTE	nbPlayer;
 	BYTE	maxPlayer;
+	BYTE	bRunning;		// are they in a level?
 	char	name[41];
 }
 GameInfo;
@@ -131,6 +132,14 @@ char* CNetwork::GetSessionName(int index)
 	return text;
 }
 
+BOOL CNetwork::IsSessionRunning(int index)
+{
+	LinkFound	found;
+
+	index = (index < 0) ? -1 : GetSession(index);
+	return index >= 0 && m_link.GetFound(index, &found) && ((GameInfo*)found.info)->bRunning != 0;
+}
+
 // Joining takes some time: see JoinStep.
 
 BOOL CNetwork::JoinSession(int index, char* pPlayerName)
@@ -223,13 +232,13 @@ BOOL CNetwork::CreateSession(char* pSessionName, char* pPlayerName)
 	strncpy(m_name, pSessionName, sizeof(m_name) - 1);
 	m_name[sizeof(m_name) - 1] = 0;
 	m_dpid = 1;
-	UpdateInfo(1, TRUE);
+	UpdateInfo(1, FALSE);
 	return TRUE;
 }
 
 // For the host: what the others see in their list.
 
-void CNetwork::UpdateInfo(int nbPlayer, BOOL bOpen)
+void CNetwork::UpdateInfo(int nbPlayer, BOOL bRunning)
 {
 	GameInfo	info;
 
@@ -237,9 +246,9 @@ void CNetwork::UpdateInfo(int nbPlayer, BOOL bOpen)
 	info.kind = m_kind;
 	info.nbPlayer = nbPlayer;
 	info.maxPlayer = (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER;
+	info.bRunning = bRunning != FALSE;
 	strcpy(info.name, m_name);
 	m_link.SetInfo(&info, sizeof(info));
-	m_link.SetOpen(bOpen);
 }
 
 // For the host: shall players from the internet be able to come in? The router needs a moment for it.
