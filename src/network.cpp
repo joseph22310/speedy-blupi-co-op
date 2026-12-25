@@ -223,7 +223,7 @@ BOOL CNetwork::CreateSession(char* pSessionName, char* pPlayerName)
 {
 	Close();
 	m_error = LINKEND_NONE;
-	if (!m_link.Host(NetGetPort(), (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER, FALSE, LINK_PORT))
+	if (!m_link.Host(NetGetPort(), LINK_MAXPEER, FALSE, LINK_PORT))
 	{
 		m_error = m_link.GetEnd();
 		if (m_error == LINKEND_NONE) m_error = LINKEND_SOCKET;
@@ -245,7 +245,7 @@ void CNetwork::UpdateInfo(int nbPlayer, BOOL bRunning)
 	ZeroMemory(&info, sizeof(info));
 	info.kind = m_kind;
 	info.nbPlayer = nbPlayer;
-	info.maxPlayer = (m_kind == NETKIND_BATTLE) ? MAXNETPLAYER : LINK_MAXPEER;
+	info.maxPlayer = LINK_MAXPEER;
 	info.bRunning = bRunning != FALSE;
 	strcpy(info.name, m_name);
 	m_link.SetInfo(&info, sizeof(info));
@@ -270,6 +270,22 @@ int CNetwork::GetInternet(char* pCode)
 	pCode[0] = 0;
 	if (address != 0 && state != ROUTER_SHARED) LinkWriteCode(pCode, address, port);
 	return state;
+}
+
+// The same as "address:port" (room for 21 letters), empty if it's not known. This is only for the host himself.
+
+BOOL CNetwork::GetInternetAddress(char* pText)
+{
+	DWORD	address;
+	BYTE	part[4];
+	int		state, port;
+
+	state = m_router.GetState(&address, &port);
+	pText[0] = 0;
+	if (address == 0 || state == ROUTER_SHARED) return FALSE;
+	memcpy(part, &address, 4);
+	sprintf(pText, "%d.%d.%d.%d:%d", part[0], part[1], part[2], part[3], port);
+	return TRUE;
 }
 
 BOOL CNetwork::Close()

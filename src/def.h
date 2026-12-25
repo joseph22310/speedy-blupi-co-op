@@ -27,7 +27,7 @@
 #define MAXGAMER		8 // maximum save files
 #define MAXNETPLAYER	4 // maximum players connected to a network session
 #define MAXTEAM			4 // maximum teams and blupi colors
-#define NBTEAM			4 // not in the original: teams of a battle. MAXTEAM is for what the files of the levels have
+#define NBTEAM			8 // not in the original: teams of a battle, each with its own color. MAXTEAM is for what the files of the levels have
 #define MAXCOLOR		8 // not in the original: the colors of Blupi, with those that are made by the game (colors.cpp)
 #define MAXARROW		64 // directions of the arrows in CHARROW
 #define MAXNETMESSAGE	20
@@ -324,6 +324,9 @@ enum {
 #define TYPE_BOMBEPERSO2 201 // player 2 personal bomb (orange)
 #define TYPE_BOMBEPERSO3 202 // player 3 personal bomb (blue)
 #define TYPE_BOMBEPERSO4 203 // player 4 personal bomb (green)
+#define TYPE_BOMBEPERSO8 (TYPE_BOMBEPERSO1 + NBTEAM - 1) // not in the original, and never in a file: those of the other teams
+#define TYPE_BOMBEDUO1 (TYPE_BOMBEPERSO8 + 1) // the bombs of two teams that live at the same place, see decbattle.cpp
+#define TYPE_BOMBEDUO4 (TYPE_BOMBEDUO1 + MAXTEAM - 1)
 
 // Steps :
 

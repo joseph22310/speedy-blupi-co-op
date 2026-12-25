@@ -25,9 +25,11 @@ enum
 	SET_COOPCHEAT,		// 1 -> everybody can cheat in it, and not only the host
 	SET_COOPCOLOR,		// the color of the player in it (0..MAXCOLOR - 1)
 	SET_COOPDOORS,		// how many players a door needs in it (1..MAXCOOP, MAXCOOP = all)
+	SET_COOPLIVES,		// how many lives each player has in it, 0 -> they are not counted
 	SET_COOPNET,		// is the port of the router opened for the others?
 	SET_HOSTPORT,		// the UDP port of the games that the player makes, see NetGetPort
 	SET_BATTLE,			// the last battle that he has made (1..NBBATTLE, in the first game 101..)
+	SET_COOPCOPY,		// 0 -> no copy of the save of the host, see evcopy.cpp
 	SET_MAX
 };
 

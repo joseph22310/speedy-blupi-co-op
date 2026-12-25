@@ -263,6 +263,9 @@ DescGameFile;
 
 // Size of the part of the level that is drawn (LXIMAGE x LYIMAGE in the original).
 extern POINT g_viewDim;
+extern int GetSign(int icon); // the number of the door that has this sign, or -1 (DecBlock.cpp)
+
+struct BattleWalk; // not in the original, see decbattle.cpp
 
 class CDecor
 {
@@ -298,6 +301,7 @@ public:
 	void	PictureNext();
 	void	PictureEnd();
 	void	PictureReset();
+	int		PictureTime();
 	void	VoyageSmoke();
 	void	KeyChange(int keys);
 	void	SetJoystickEnable(BOOL bJoystick);
@@ -461,10 +465,12 @@ public:
 	// DecCoop.cpp (not in the original)
 	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
 	BOOL	CoopIsLevel(int gamer, int mission);
+	BOOL	CoopIsCustom(int gamer, int mission);
 	void	CoopStep();
 	void	CoopFillNet();
 	POINT	CoopGetPos(const CoopSample* pSample);
-	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample);
+	BOOL	CoopGetBlupiPos(int player, POINT* pPos, CoopSample* pSample, BOOL bHidden = FALSE);
+	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample, BOOL bHidden = FALSE);
 	void	CoopDraw(POINT posDecor, BOOL bFront);
 	void	CoopSounds();
 	void	CoopDrawNames();
@@ -477,22 +483,51 @@ public:
 	void	CoopSetAllDoors(BOOL bOpen);
 	BOOL	CoopGetAllDoors();
 
+	// DecBattle.cpp (not in the original)
+	void	BattlePrepare(const int* pTeam);
+	void	BattleBombs(const int* pHome);
+	BOOL	BattleIsSolid(int left, int top, int right, int bottom);
+	int		BattleGetRisk(POINT pos, int bomb);
+	BOOL	BattleIsWay(BattleWalk* pWalk, int x, int y);
+	BOOL	BattleGo(BattleWalk* pWalk, int x, int y);
+	BOOL	BattleFind(POINT start, int bomb, int gap, POINT* pPos);
+	void	BattleDrawBomb(int rank, POINT pos);
+
 	// DecJoin.cpp (not in the original)
 	void	JoinStep();
 	BYTE*	JoinSave(int player, int* pSize);
 	BOOL	JoinLoad(const BYTE* pData, int size);
+	void	JoinState(CState* pState);
+	void	JoinObjects(CState* pState);
+	int		JoinPlaces(POINT* pList, BOOL* pValid);
+	BOOL	JoinIsPlace(POINT pos, int safe);
+	void	JoinAppear();
 
 	// Watch.cpp (not in the original)
+	BOOL	LivesLeft();
+	POINT	LivesGetPos();
+	void	LivesDraw();
+	void	WatchHide();
 	void	WatchStep();
+	void	WatchTakeView();
+	void	WatchMove();
 	void	WatchDraw();
-	BOOL	WatchKey(UINT key);
+	BOOL	WatchKey(UINT key, BOOL bRepeat);
+	void	WatchClick(BOOL bRight);
 
 	// Emote.cpp (not in the original)
 	void	EmoteStep();
 	void	EmoteDraw();
+	BOOL	EmoteIsFree();
+	void	EmoteStart(int emote);
+	void	EmoteStop(BOOL bBefore);
+	void	EmoteOpen();
+	POINT	EmotePos(int player, POINT pos);
+	void	EmoteEffect(int player, POINT pos);
 
 	// DecShare.cpp (not in the original)
 	void	ShareInit();
+	void	ShareState(CState* pState);
 	void	ShareStepBegin();
 	void	ShareStepEnd();
 	void	ShareScan();
@@ -508,11 +543,26 @@ public:
 	void	ShareCount();
 	BOOL	ShareIsNear(POINT pos);
 	void	ShareWatch();
-	BOOL	ShareCanPush();
+	BOOL	ShareCanPush(int move);
 	void	SharePush(int move);
 	void	ShareRelease(BOOL bBack);
 	void	ShareSetCrate(int id, int x);
-	BOOL	ShareIntersect(int rank);
+	int		ShareMoveCrate(int id, int x);
+	BOOL	ShareIntersect(int rank, int most = 0);
+	RECT	ShareRect(POINT pos);
+	BOOL	ShareHasBody();
+	void	ShareGetBody(CoopSample* pSample);
+	BOOL	ShareHasRoom(int move);
+	int		ShareFollow(int rank, int x);
+	BOOL	ShareIsOnCrate(int rank, int x);
+	int		ShareMoveBlupi(const int* pId, int nb, int way);
+	void	ShareSetGhost(const int* pId, int nb);
+	int		ShareGetWay(RECT rect, int way, BOOL bCaisse);
+	int		ShareFindOut(int out);
+	void	ShareGetFree();
+	int		ShareFindShift(int player, POINT pos, const CoopSample* pSample);
+	int		ShareGetShift(int player, POINT pos, const CoopSample* pSample);
+	void	ShareShift();
 
 	// DecNet.cpp
 	void	NetDataFlush();
@@ -529,6 +579,7 @@ public:
 	int		GetSavedGame(int gamer, int mission);								// not in the original
 	BOOL	Write(int gamer, int mission, BOOL bUser);
 	BOOL	Read(int gamer, int mission, BOOL bUser);
+	BOOL	ReadLevel(const void* pLevel, int size); // not in the original
 
 	BOOL	CurrentWrite(int gamer, int mission, BOOL bUser=FALSE);
 	BOOL	CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate);
@@ -697,6 +748,22 @@ protected:
 	int			reserve[11];
 	BYTE 		dummy[100000];
 };
+
+// Not in the original: another player in a battle, as he is in this moment. icon is -1 if he can't be seen.
+typedef struct
+{
+	POINT	pos;
+	int		icon, sec, channel;
+}
+NetBlupi;
+
+extern NetBlupi	g_netBlupi[MAXCOOP];
+
+// Not in the original: the start places and the personal bombs of up to NBTEAM teams, see decbattle.cpp.
+extern BOOL		IsBombePerso(int type);
+extern BOOL		IsBombePersoOf(int type, int team);
+extern int		GetPersoChannel(int type);
+extern BOOL		BattleGetStart(int player, POINT* pPos, int* pDir);
 
 POINT GetCel(int x, int y);
 POINT GetCel(POINT cel, int x, int y);

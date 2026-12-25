@@ -329,11 +329,16 @@ void UpdateFrame(void)
 
 	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody, but not a battle
 	{
-		if (CoopIsPlaying() && g_pDecor->IsTerminated() != 0)
+		if (CoopIsPlaying() && !CoopIsWatching() && g_pDecor->IsTerminated() != 0)
 		{
+			if (g_pDecor->IsTerminated() == -1)
+			{
+				CoopOut(COOPOUT_LOST); // from now on, he looks at the others: see watch.h
+				return;
+			}
 			if (CoopIsBattle())
 			{
-				g_pEvent->BattleEnd(g_pDecor->IsTerminated() != -1);
+				g_pEvent->BattleEnd();
 				return;
 			}
 			g_pDecor->CoopGetEnd(&way, &number);

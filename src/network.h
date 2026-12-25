@@ -72,13 +72,14 @@ public:
 	void UpdateInfo(int nbPlayer, BOOL bRunning);
 	void SetInternet(BOOL bOpen);
 	int GetInternet(char* pCode);
+	BOOL GetInternetAddress(char* pText);
 	BOOL JoinAddress(const char* pAddress);
 	int JoinStep();
 	BOOL IsJoining();
 	int GetError();
 	void SetError(int error);
 
-	NetPlayer		m_players[MAXNETPLAYER];	// of a battle, for the lobby: see CEvent::BattleChange
+	NetPlayer		m_players[LINK_MAXPEER];	// of a battle, for the lobby: see CEvent::BattleChange
 	DPID			m_dpid;
 
 protected:

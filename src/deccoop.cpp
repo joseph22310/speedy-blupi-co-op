@@ -8,6 +8,7 @@
 #include "coop.h"
 #include "decor.h"
 #include "dectables.h"
+#include "emote.h"
 #include "game.h"
 #include "misc.h"
 #include "notice.h"
@@ -16,8 +17,53 @@
 #include "step.h"
 #include "text.h"
 #include "view.h"
+#include "watch.h"
 
 // Not in the original: the other players in the levels for one player, and in the battles. See coop.h.
+
+// Reads a level from the editor. Everything that a game for one player can read is also good here: a very old version
+// has less in it, and becomes a new one. Returns NULL if a part of it is missing.
+
+#define CELLSIZE	(MAXCELX * MAXCELY * sizeof(Cellule))
+#define LEVELSIZE	(sizeof(DescFile) + 2 * CELLSIZE + MAXMOVEOBJECT * sizeof(MoveObject))
+
+static BYTE* ReadCustom(const char* pFilename, int* pSize)
+{
+	FILE*	file = fopen(pFilename, "rb");
+	BYTE*	pData = (BYTE*)calloc(LEVELSIZE, 1);
+	BYTE*	pObject;
+	int		size = 0, need = LEVELSIZE, half = MAXMOVEOBJECT / 2 * sizeof(MoveObject);
+	short	minRev;
+
+	if (file != NULL && pData != NULL) size = fread(pData, 1, LEVELSIZE, file);
+	if (file != NULL) fclose(file);
+	*pSize = LEVELSIZE;
+
+	if (size >= (int)sizeof(DescFile) && ((DescFile*)pData)->majRev == 1 && ((DescFile*)pData)->minRev <= 1) // see CDecor::Read
+	{
+		minRev = ((DescFile*)pData)->minRev;
+		((DescFile*)pData)->minRev = 2;
+		pObject = pData + sizeof(DescFile) + (minRev == 0 ? 1 : 2) * CELLSIZE;
+		need = pObject + half - pData;
+		memmove(pData + LEVELSIZE - 2 * half, pObject, half);
+		ZeroMemory(pData + LEVELSIZE - half, half);
+		if (minRev == 0) memset(pData + sizeof(DescFile) + CELLSIZE, -1, CELLSIZE);
+	}
+	if (size >= need) return pData;
+	free(pData);
+	return NULL;
+}
+
+// Is there a level of the editor with this number?
+
+BOOL CDecor::CoopIsCustom(int gamer, int mission)
+{
+	char	filename[MAX_PATH];
+
+	if (mission <= COOP_CUSTOM || mission > COOP_CUSTOM + NBCUSTOM) return FALSE;
+	GetMissionPath(filename, gamer, mission - COOP_CUSTOM, TRUE);
+	return IsFile(filename);
+}
 
 // Reads the file of a level, for all players. It must be freed with free.
 
@@ -26,6 +72,13 @@ BYTE* CDecor::CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal
 	char	filename[MAX_PATH], world[MAX_PATH];
 	FILE*	file;
 	BYTE*	pData;
+
+	if (mission > COOP_CUSTOM)
+	{
+		*pbOriginal = FALSE;
+		GetMissionPath(filename, gamer, mission - COOP_CUSTOM, TRUE);
+		return ReadCustom(filename, pSize);
+	}
 
 	GetMissionReadPath(filename, gamer, mission, FALSE);
 	GetWorldPath(world, mission);
@@ -51,6 +104,7 @@ BYTE* CDecor::CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal
 BOOL CDecor::CoopIsLevel(int gamer, int mission)
 {
 	BYTE*		pData;
+	Cellule*	pCell;
 	MoveObject*	pObject;
 	int			i, size;
 	BOOL		bOriginal, bLevel = FALSE;
@@ -64,6 +118,12 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 		{
 			if (pObject[i].type == TYPE_GOAL || pObject[i].type == TYPE_CLE) bLevel = TRUE;
 		}
+		// In a level of the editor, a door doesn't lead to another one: who goes through it has won.
+		pCell = (Cellule*)(pData + sizeof(DescFile));
+		for (i = 0; i < MAXCELX * MAXCELY && mission > COOP_CUSTOM; i++)
+		{
+			if (GetSign(pCell[i].icon) != -1) bLevel = TRUE;
+		}
 	}
 	free(pData);
 	return bLevel;
@@ -76,7 +136,8 @@ void CDecor::CoopStep()
 	CoopSample	sample;
 	POINT		pos;
 
-	if (!m_bMulti) m_nbVies = COOP_LIVES;
+	if (LivesAreCounted()) LivesKeep(m_nbVies);
+	else if (!m_bMulti) m_nbVies = COOP_LIVES;
 
 	if (!CoopIsSampleTime())
 	{
@@ -115,7 +176,9 @@ void CDecor::CoopStep()
 	if (m_bJeepStop) sample.flags |= COOPFLAG_ENGINE << 3;
 
 	sample.crate = ShareGetCrate(&sample.crateX);
+	ShareGetBody(&sample);
 	sample.lives = (BYTE)max(m_nbVies, 0);
+	EmoteGetSample(&sample.emote, &sample.emoteTime);
 
 	if (ShareGetId(m_blupiTransport) != -1)
 	{
@@ -169,19 +232,29 @@ POINT CDecor::CoopGetPos(const CoopSample* pSample)
 	return pos;
 }
 
-// Where to draw another player in this moment. Returns FALSE if he can't be seen.
+// Where to draw another player in this moment. Returns FALSE if he can't be seen. With bHidden, also where he is
+// while he comes back after an accident.
 
-BOOL CDecor::CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample)
+BOOL CDecor::CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample, BOOL bHidden)
+{
+	if (!CoopGetBlupiPos(player, pPos, pSample, bHidden)) return FALSE;
+	if (pSample->icon != -1) pPos->x += ShareGetShift(player, *pPos, pSample);
+	return TRUE;
+}
+
+// The same without a look at the crates, see CDecor::ShareShift.
+
+BOOL CDecor::CoopGetBlupiPos(int player, POINT* pPos, CoopSample* pSample, BOOL bHidden)
 {
 	CoopSample	to;
 	POINT		pos;
 	double		part;
 	int			gap;
 
-	if (!CoopGetPlace(player, pSample, &to, &part)) return FALSE;
+	if (!CoopGetPlace(player, pSample, &to, &part, bHidden)) return FALSE;
 
 	*pPos = CoopGetPos(pSample);
-	if (to.icon == -1) return TRUE;
+	if (to.icon == -1 || pSample->icon == -1) return TRUE;
 
 	// Further than anybody can go in this time: he is somewhere else now.
 	pos = CoopGetPos(&to);
@@ -190,10 +263,11 @@ BOOL CDecor::CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample)
 
 	pPos->x += (int)floor((pos.x - pPos->x) * part + 0.5);
 	pPos->y += (int)floor((pos.y - pPos->y) * part + 0.5);
+	if (to.lift == pSample->lift) pSample->liftX += (short)floor((to.liftX - pSample->liftX) * part + 0.5); // for a crate
 	return TRUE;
 }
 
-// A battle has them where the original has them, so that all the rest is the same.
+// In a battle, the others are in g_netBlupi, so that all the rest is like in the original.
 
 void CDecor::CoopFillNet()
 {
@@ -202,18 +276,19 @@ void CDecor::CoopFillNet()
 	int			i;
 
 	if (!m_bMulti || !CoopIsPlaying()) return; // without a level, DrawMap does it
-	for (i = 0; i < MAXNETPLAYER; i++)
+	for (i = 0; i < MAXCOOP; i++)
 	{
-		m_netBlupiIcon[i] = -1;
+		g_netBlupi[i].icon = -1;
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
-		m_netBlupiPos[i] = pos;
-		m_netBlupiIcon[i] = sample.icon;
-		m_netBlupiSec[i] = sample.sec;
-		m_netBlupiTransport[i] = sample.channel; // this is what the original has there
+		g_netBlupi[i].pos = pos;
+		g_netBlupi[i].icon = sample.icon;
+		g_netBlupi[i].sec = sample.sec;
+		g_netBlupi[i].channel = sample.channel;
 	}
 }
 
-// Draws the other players, first those behind the blocks, and at the end those in front of everything.
+// Draws the other players, first those behind the blocks, and at the end those in front of everything. In a battle,
+// they are in Build, but who only looks at them also sees the invisible ones.
 
 void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 {
@@ -221,15 +296,17 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 	POINT		pos;
 	int			i, j, channel;
 
-	if (!CoopIsTogether()) return;
+	if (!CoopIsTogether() && !CoopIsWatching()) return;
 
 	for (i = MAXCOOP - 1; i >= 0; i--)
 	{
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
+		if (m_bMulti && sample.sec != SEC_HIDE) continue;
 		if (((sample.flags & COOPFLAG_FRONT) != 0) != (bFront != FALSE)) continue;
 
 		pos = pos - posDecor;
-		if (pos.x < -2 * DIMOBJX || pos.y < -2 * DIMOBJY || pos.x > g_viewDim.x + DIMOBJX || pos.y > g_viewDim.y + DIMOBJY) continue;
+		if (sample.emote == 0 && (pos.x < -2 * DIMOBJX || pos.y < -2 * DIMOBJY || pos.x > g_viewDim.x + DIMOBJX || pos.y > g_viewDim.y + DIMOBJY)) continue;
+		pos = EmotePos(i, pos);
 
 		if (sample.sec == SEC_SHIELD && HasFirstLook())
 		{
@@ -253,7 +330,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		}
 
 		channel = sample.channel;
-		if (channel == CHBLUPI) channel = GetBlupiChannel(CoopGetColor(i));
+		if (channel == CHBLUPI) channel = GetBlupiChannel(CoopGetLook(i));
 		if (sample.sec == SEC_HIDE)
 		{
 			m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xF5, POINT(0, 0), 0, TRUE);
@@ -265,6 +342,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		{
 			m_pPixmap->QuickIcon(channel, sample.icon, pos);
 		}
+		EmoteEffect(i, pos);
 	}
 }
 
@@ -318,12 +396,13 @@ void CDecor::CoopDrawBubbles(const int* pTop, const RECT* pList, int nb)
 		if (i == CoopGetSelf())
 		{
 			if (m_bMulti && m_blupiHide) continue; // in a battle, an invisible player stays invisible
+			if (CoopIsWatching()) continue;
 			pos = m_blupiPos;
 		}
 		else
 		{
 			if (!CoopGetBlupi(i, &pos, &sample)) continue;
-			if (m_bMulti && sample.sec == SEC_HIDE) continue;
+			if (m_bMulti && sample.sec == SEC_HIDE && !CoopIsWatching()) continue;
 		}
 		pos.x += DIMBLUPIX / 2 - posView.x;
 		pos.y += DIMBLUPIY / 2 - posView.y;
@@ -389,7 +468,7 @@ void CDecor::CoopDrawNames()
 	rect = NoticeGetRect();
 	if (!IsRectEmpty(&rect)) last[nb++] = rect;
 
-	for (i = 0; i < MAXCOOP && !m_bMulti; i++) // in a battle, nobody tells where he is
+	for (i = 0; i < MAXCOOP && (!m_bMulti || CoopIsWatching()); i++) // in a battle, nobody tells the others where he is
 	{
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
 
@@ -400,7 +479,7 @@ void CDecor::CoopDrawNames()
 
 		if (pos.x > -DIMBLUPIX / 4 && pos.x < g_viewDim.x + DIMBLUPIX / 4 && pos.y > -DIMBLUPIY / 4 && pos.y < g_viewDim.y + DIMBLUPIY / 4)
 		{
-			pos.y -= DIMBLUPIY / 2;
+			pos.y -= DIMBLUPIY / 2 + (m_bMulti ? BUBBLEDISC : 0);
 			pos = ViewToHud(pos);
 			pos.x = max(2, min(pos.x - width / 2, dim.x - width - 2));
 			pos.y = max(2, pos.y - DIMLITTLEY);
@@ -445,7 +524,7 @@ void CDecor::CoopDrawNames()
 		if (j == 2 * dim.x) arrow = center;
 		last[nb++] = GetArrowRect(arrow, width, dim.x);
 
-		m_pPixmap->QuickIcon(CHARROW, GetArrowIcon(CoopGetColor(i), dx, dy), POINT(arrow.x - DIMARROW / 2, arrow.y - DIMARROW / 2));
+		m_pPixmap->QuickIcon(CHARROW, GetArrowIcon(CoopGetLook(i), dx, dy), POINT(arrow.x - DIMARROW / 2, arrow.y - DIMARROW / 2));
 		pos.x = max(2, min(arrow.x - width / 2, dim.x - width - 2));
 		pos.y = arrow.y + DIMARROW / 2 + 1;
 		DrawText(m_pPixmap, pos, text, FONTLITTLE);
@@ -455,6 +534,7 @@ void CDecor::CoopDrawNames()
 	if (!IsRectEmpty(&rect)) name[nbName++] = rect;
 	CoopDrawBubbles(top, name, nbName);
 	NoticeDraw(m_pPixmap);
+	if (CoopGetState() == COOP_PLAY) NoticeDrawJoin(m_pPixmap);
 
 	// He waits at a door until all are there.
 	if ((i = ShareCountDoor(&j)) > 0 && !CoopGetPause())
@@ -471,7 +551,7 @@ void CDecor::CoopDrawNames()
 	{
 		char	res[100];
 
-		LoadString(CoopGetPause() ? TX_COOPPAUSE : TX_COOPWAIT, res, 100);
+		LoadString(CoopIsEntering() ? TX_ENTERING : CoopGetPause() ? TX_COOPPAUSE : TX_COOPWAIT, res, 100);
 		DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 150), res, FONTGOLD);
 	}
 }
@@ -570,7 +650,7 @@ BOOL CDecor::CoopGetAllDoors()
 }
 
 // Blupi has fallen out of the level. This is the end of a level for one player, but the others are still
-// there: he comes back like after any other accident.
+// there: he comes back like after any other accident, if he has a life left.
 
 void CDecor::CoopFall()
 {
@@ -583,6 +663,12 @@ void CDecor::CoopFall()
 	m_blupiPhase = 0;
 	m_blupiFront = FALSE;
 	m_blupiPos = m_blupiValidPos;
+	if (!LivesLeft())
+	{
+		m_nbVies = 0;
+		m_term = -1; // see UpdateFrame
+		return;
+	}
 	posDecor = GetPosDecor(m_blupiPos);
 	pos.x = m_blupiPos.x - posDecor.x;
 	pos.y = m_blupiPos.y - posDecor.y;

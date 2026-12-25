@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <emmintrin.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "surface.h"
@@ -346,10 +347,21 @@ static void Blend(DWORD* d, DWORD color, int part)
 	*d = result | ((DWORD)(255 - all) << 24);
 }
 
-// Copies a part of another picture that is partly transparent. With ink, all its pixels have this color,
-// otherwise it is NOPIXEL.
+// What is white gets this color, what is black stays black.
 
-void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink)
+static DWORD Tint(DWORD color, DWORD ink)
+{
+	DWORD	result = 0;
+	int		c;
+
+	for ( c=0 ; c<24 ; c+=8 )  result |= (((color >> c) & 0xFF) * ((ink >> c) & 0xFF) / 0xFF) << c;
+	return result;
+}
+
+// Copies a part of another picture that is partly transparent. With ink, all its pixels have this color,
+// otherwise it is NOPIXEL. bTint: a white text with a black edge keeps its edge.
+
+void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink, BOOL bTint)
 {
 	DWORD	*d, *s;
 	int		i, j;
@@ -361,7 +373,65 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 		s = pSrc->GetRow(rect.top + j) + rect.left;
 		for ( i=max(0, -x) ; i<rect.right-rect.left && x+i<m_dx ; i++ )
 		{
-			if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : ink, part);
+			if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
+		}
+	}
+}
+
+// Makes a part of this picture smaller. Each pixel is the mean of all those that it covers, and its highest byte says
+// how much of them there is. pPixel: dim * dim pixels. offset is where the part begins, with the size that it has here.
+
+void CSurface::GetSmall(DWORD* pPixel, int dim, const RECT& rect, POINT offset, double zoom)
+{
+	int		i, j, c, sx, sy, dx = rect.right - rect.left, dy = rect.bottom - rect.top;
+	double	left, top, wx, wy, all, part, sum[3];
+	DWORD	pixel, color;
+
+	ZeroMemory(pPixel, dim * dim * sizeof(DWORD));
+	if ( !IsInside(rect) || zoom <= 0 || zoom > 1 )  return;
+
+	for ( j=max((int)(offset.y * zoom), 0) ; j<(offset.y + dy) * zoom && j<dim ; j++ )
+	{
+		for ( i=max((int)(offset.x * zoom), 0) ; i<(offset.x + dx) * zoom && i<dim ; i++ )
+		{
+			left = i / zoom - offset.x;
+			top  = j / zoom - offset.y;
+			all  = sum[0] = sum[1] = sum[2] = 0;
+			for ( sy=max((int)floor(top), 0) ; sy<top + 1 / zoom && sy<dy ; sy++ )
+			{
+				wy = min(sy + 1, top + 1 / zoom) - max(sy, top);
+				for ( sx=max((int)floor(left), 0) ; sx<left + 1 / zoom && sx<dx ; sx++ )
+				{
+					pixel = GetRow(rect.top + sy)[rect.left + sx];
+					if ( pixel == m_colorKey )  continue;
+					wx = min(sx + 1, left + 1 / zoom) - max(sx, left);
+					part = wx * wy;
+					all += part;
+					for ( c=0 ; c<3 ; c++ )  sum[c] += ((pixel >> (c * 8)) & 0xFF) * part;
+				}
+			}
+			if ( all <= 0 )  continue;
+			color = (DWORD)min(255 * all * zoom * zoom + 0.5, 255) << 24;
+			for ( c=0 ; c<3 ; c++ )  color |= (DWORD)min(sum[c] / all + 0.5, 255) << (c * 8);
+			pPixel[j * dim + i] = color;
+		}
+	}
+}
+
+// Draws the result of GetSmall.
+
+void CSurface::DrawSmall(int x, int y, const DWORD* pPixel, int dim)
+{
+	int		i, j, part;
+	DWORD	pixel;
+
+	for ( j=max(0, -y) ; j<dim && y+j<m_dy ; j++ )
+	{
+		for ( i=max(0, -x) ; i<dim && x+i<m_dx ; i++ )
+		{
+			pixel = pPixel[j * dim + i];
+			part  = pixel >> 24;
+			if ( part != 0 )  Blend(&GetRow(y + j)[x + i], pixel & 0xFFFFFF, part + (part >> 7));
 		}
 	}
 }

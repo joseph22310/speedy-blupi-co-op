@@ -224,7 +224,7 @@ void NoticeDrawBubble(CPixmap* pPixmap, int player, RECT rect, POINT tip)
 	part = min(GetFade(time, BUBBLEBEGIN), GetFade(pBubble->life - time, BUBBLEFADE));
 	if (part <= 0) return;
 
-	pPixmap->DrawBubble(rect, tip, GetBlupiColor(CoopGetColor(player)), part);
+	pPixmap->DrawBubble(rect, tip, GetBlupiColor(CoopGetLook(player)), part);
 	pPixmap->SetInk(part, RGB(24, 20, 16));
 	for (i = 0; i < pBubble->nb; i++)
 	{
@@ -235,11 +235,104 @@ void NoticeDrawBubble(CPixmap* pPixmap, int player, RECT rect, POINT tip)
 	pPixmap->SetInk(256);
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// Who has just come in
+
+// The oldest line is at the top. When it goes away, the others move up.
+
+#define MAXJOIN		(MAXCOOP - 1)
+#define JOINTIME	4000	// ms
+#define JOINBEGIN	250
+#define JOINFADE	600
+#define JOINMOVE	80
+#define JOINY		174		// top of the first one: below the text for a pause, and above Blupi
+#define JOINLINE	30
+#define JOINEDGEX	14		// from the edge to the text
+#define JOINEDGEY	6
+
+typedef struct
+{
+	char		name[COOP_NAME + 1];
+	COLORREF	color;
+	int			text;
+	double		time;		// 0: not yet drawn
+	double		y;			// how far it is below the first place
+}
+Join;
+
+static Join		g_join[MAXJOIN];
+static int		g_nbJoin = 0;
+static double	g_joinLast;
+
+void NoticeJoin(int player, BOOL bWatch)
+{
+	Join*	pJoin;
+
+	if (!CoopIsPlayer(player)) return;
+	if (g_nbJoin == MAXJOIN) memmove(&g_join[0], &g_join[1], --g_nbJoin * sizeof(Join));
+	pJoin = &g_join[g_nbJoin];
+	strcpy(pJoin->name, CoopGetName(player));
+	pJoin->color = GetBlupiColor(CoopGetLook(player));
+	pJoin->text = bWatch ? TX_WATCHES : TX_JOINED;
+	pJoin->time = 0;
+	pJoin->y = g_nbJoin++ * JOINLINE;
+}
+
+// They wait until the level begins.
+
+void NoticeDrawJoin(CPixmap* pPixmap)
+{
+	double	now = GetClock(), time, move;
+	char	res[100];
+	char*	pRest;
+	Join*	pJoin;
+	RECT	rect;
+	POINT	pos;
+	int		i, part, width;
+
+	while (g_nbJoin > 0 && g_join[0].time != 0 && now - g_join[0].time >= JOINTIME) memmove(&g_join[0], &g_join[1], --g_nbJoin * sizeof(Join));
+	move = exp((g_joinLast - now) / JOINMOVE);
+	g_joinLast = now;
+
+	for (i = 0; i < g_nbJoin; i++)
+	{
+		pJoin = &g_join[i];
+		if (pJoin->time == 0) pJoin->time = now;
+		time = now - pJoin->time;
+		pJoin->y = i * JOINLINE + (pJoin->y - i * JOINLINE) * move;
+		part = min(GetFade(time, JOINBEGIN), GetFade(JOINTIME - time, JOINFADE));
+		if (part <= 0) continue;
+
+		LoadString(pJoin->text, res, 100);
+		pRest = strstr(res, "%s");
+		if (pRest == NULL) continue;
+		*pRest = 0;
+		pRest += 2;
+		width = GetTextWidth(res) + GetTextWidth(pJoin->name) + GetTextWidth(pRest);
+		pos = HudPos(LXIMAGE / 2, JOINY);
+		pos.x -= width / 2;
+		pos.y += JOINEDGEY + (int)floor(pJoin->y - 12 * (1 - GetPart(time, JOINBEGIN)) + 0.5);
+		SetRect(&rect, pos.x - JOINEDGEX, pos.y - JOINEDGEY, pos.x + width + JOINEDGEX, pos.y + DIMTEXTY + JOINEDGEY);
+		pPixmap->DrawPanel(rect, pJoin->color, part * 7 / 8);
+
+		pPixmap->SetInk(part);
+		DrawText(pPixmap, pos, res, FONTWHITE);
+		pos.x += GetTextWidth(res);
+		pPixmap->SetTint(part, pJoin->color);
+		DrawText(pPixmap, pos, pJoin->name, FONTWHITE);
+		pos.x += GetTextWidth(pJoin->name);
+		pPixmap->SetInk(part);
+		DrawText(pPixmap, pos, pRest, FONTWHITE);
+		pPixmap->SetInk(256);
+	}
+}
+
 void NoticeReset(BOOL bSaid)
 {
 	int		i, j;
 
 	g_nbChest = 0;
+	if (bSaid) g_nbJoin = 0;
 	for (i = 0; i < MAXCOOP; i++)
 	{
 		for (j = 0; j < NOTICE_MAX; j++) g_step[i][j] = -1;

@@ -10,17 +10,24 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 > not endorsed it, so please don't blame them for its mistakes. [Details below.](#how-ai-was-used)
 
 <p align="center">
-  <img src="screenshot-coop.png" width="49%" alt="The lobby of a co-op game with two players and a join code, with the menus of the first game">
-  <img src="screenshot-settings.png" width="49%" alt="The settings, with zoom, original view, full screen, fixed 4:3, integer scaling, FPS and Blupi's color">
+  <img src="screenshot-coop.png" width="98.5%" alt="Eight players in a level of the first game: one flies a helicopter, one drives a jeep, one pushes a crate, others wave, laugh and dance, with chat bubbles and the lives of all players">
+  <img src="screenshot-lobby.png" width="42%" alt="The lobby of a co-op game with eight players, each in their own color, and a join code">
+  <img src="screenshot-joining.png" width="56%" alt="Hana has joined the game: a new player appears next to the others in a level of the second game">
+  <img src="screenshot-emotes.png" width="56%" alt="The panel with the 38 emotes, and players who dance, cheer, swell from a sting, explode and fly away as an angel">
+  <img src="screenshot-battle.png" width="42%" alt="A battle with eight players in eight colors">
 </p>
 
 ## Main differences from the original
 
 - **[Co-op](#playing-the-levels-together):** up to 8 players go through the levels together, in one network or
   [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
-  shared, vehicles never run out, and there is a chat with bubbles above the heads.
-- **[Battles](#battles):** the original's battles for up to 4 players use the same connection as co-op now, with join
-  codes and smooth movement.
+  shared, vehicles never run out, and there is a chat with bubbles above the heads. Friends can also join a game that is
+  already running. The levels that you made yourself can be played together too, and lives can be counted for each
+  player.
+- **Emotes:** hold V in co-op and battles to wave, laugh, dance, explode and more, with the game's own animations and
+  sounds.
+- **[Battles](#battles):** the original's battles are for up to 8 players now. They use the same connection as co-op,
+  with join codes and smooth movement, and players who have lost can watch the others.
 - **[Both games in one](#playing-the-game):** the first *Speedy Blupi* can be played here too, with its own levels,
   rules, menus and demos.
 - **[Simple setup](#playing-the-game):** put both disc images from blupi.org next to the program, and it takes the files
@@ -84,7 +91,7 @@ The setup window doesn't appear when all files are there already:
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 60% of the source lines in this branch are
+This fork starts from the 166 commits in their repository, and about half of the source lines in this branch are
 unchanged from it (92% in `main`).
 
 Thanks also to:
@@ -104,7 +111,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 22,500 added and 4,300 removed lines in 72 source files, the tools
+  (August 4, 2026). In this branch that is about 27,900 added and 4,400 removed lines in 79 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -129,7 +136,8 @@ to different machine code.
 | The first game's 7 recorded demos, compared with the level code of blupi_recon | No differences |
 | The first game's levels played more than 70,000 times with random key presses, compared the same way: rules, sounds and everything that is drawn | No differences, until Blupi has fallen out of the level |
 | Up to 8 players in one level, and going through the doors of both games together, as several copies of the game on one PC, with up to 280 ms of delay and 10% of the messages lost | Works, see [below](#playing-the-levels-together) |
-| The 22 battle levels of both games with four players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, giving up and leaving, also with 160 ms of delay and 5% of the messages lost | Works, and the level stays the same for all |
+| The 22 battle levels of both games with four and with eight players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, watching, giving up and leaving, also with delays and lost messages | Works, and the level stays the same for all |
+| Joining a level that is already running, in 66 levels of both games with random key presses, and while crates, bombs, lifts and doors are at work | The level is the same for the newcomer as for the others |
 | Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
 | Multiplayer between two PCs, or over the real internet | **Not tested yet** |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
@@ -244,27 +252,52 @@ for the internet is new. It was mostly tested with a simulated router, and not y
   the level.
 - From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
   doors are those of the host's saved game, the one that is chosen on the player screen. What the players win together is
-  kept there. The saved games of the others are not changed, and neither are the lives of the host.
+  kept there. The lives of the host's saved game are not changed.
+- In a game that begins in the hub, each of the other players gets a copy of the host's saved game in a free slot, with
+  the name of the host: "Bob's Save File". It is updated after each level, also in later games with the same host. Doors
+  are only opened in it and never closed, so you can go on with it alone. Your other saved games are never changed. If
+  you give the copy another name, it is yours and stays as it is. A button in the lobby turns this off.
+- The host can also choose the levels made in the level editor, with the tools button in the lobby and then the arrows.
+  They are those of the saved game that is chosen on the player screen. The others don't need the files, they get the
+  level from the host.
+- The host can give each player 1 to 10 lives, or play without counting them, which is the default. The lives of all
+  players are at the bottom left, and everybody has their own. After a level that has been finished, everybody has at
+  least the chosen number again. If the players only go through a door to another area, who had none left goes on with
+  one. If nobody has a life left, the level is lost.
+- Who has no lives left watches the others until the end of the level: Left and Right go to another player, and Space
+  changes to a free camera, which the arrows move. A red cross at the bottom left shows who is out.
 - One player at a door is enough to open it for everybody: all Blupis are brought there, wave together and go through it.
   The host can change how many players a door needs, with the number in the lobby: from one to all of them, for example
   3 of 4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the
   game that the number cannot be reached, all who are left are enough.
 - "Quit" in the host's menu leads everybody from a level back to the area, from there to the hub, and then to the lobby.
-  The others leave the game with it. Nobody can come in while the others play, only in the lobby.
+  The others leave the game with it.
+- Friends can join while the others play: the list says "in progress" behind the name of such a game, and its lobby
+  shows who plays and has a button to join. They appear next to the others, or next to one of them if those are far
+  apart. For about three seconds nothing can hurt them, and a message in the middle of the screen tells everybody who has
+  joined, with the name in the color of the Blupi.
 - A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
-  (their Blupis stay where they are). After a single level, everybody is back in the lobby, and nothing is kept. Lives are
-  not counted: Blupi comes back at the last safe place.
+  (their Blupis stay where they are). After a single level, everybody is back in the lobby, and nothing is kept. After an
+  accident, Blupi comes back at the last safe place.
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
   bubble above their Blupi for a few seconds. The last messages are also at the bottom left for ten seconds, and again
   while you write.
+- V is for emotes, also in battles: hold it, choose one with the arrow keys or the mouse wheel, and let go. A short tap
+  on V shows the last one again. There are 38 of them, all made from the game's own animations and sounds, from waving
+  to exploding. The levels of the first game have them all too, also those that come from the second game. They change
+  nothing in the game: Blupi can be hit as always, and the emote ends when you move.
 - When somebody takes a chest, everybody hears it, no matter how far away, and a message at the bottom right tells who it
-  was. It fades out after a few seconds. If there are several, the newest is at the bottom.
+  was. There is one for the keys too, with their color. It fades out after a few seconds. If there are several, the
+  newest is at the bottom.
 - You hear what else the others do from the direction where they are, less and less the further away they are, like the
   other sounds of the game: jumps, steps, keys, shots, vehicles.
 - Names are above the other Blupis. Those who are out of sight have an arrow at the edge of the screen, in their color.
 - Everything in the level is shared: chests, keys, doors, crates, switches, enemies, bombs, dynamite, fans, falling
   bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing
-  at the same moment, it counts once. If two push the same crate, the host's computer decides who has it.
+  at the same moment, it counts once.
+- A crate that somebody pushes or pulls moves the other players along, and carries those who stand on it. If there is no
+  room behind them, it stops like at a wall. Nobody is ever crushed. If two players push a crate from both sides, it
+  stands still, and if they push it the same way, they walk together.
 - Shields, ammunition and the things that Blupi carries belong to the player who has taken them. A shield in the level is
   there for each player once.
 - The vehicles of the level (jeeps, tanks, helicopters, hovercrafts and skateboards) stay at their places, so that every
@@ -284,7 +317,7 @@ How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/sha
 
 #### Battles
 
-The battles of the original, for 2 to 4 players, are the second choice on the same screen. Their rules and their lobby
+The battles of the original are the second choice on the same screen, now for 2 to 8 players. Their rules and their lobby
 are those of the original: everybody has 10 lives, chooses a team and says when they are ready, and the last one who is
 left wins. The rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 
@@ -293,10 +326,15 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
   built differently. The first game's levels have its own backgrounds, lava and rules.
 - Everybody's own Blupi moves without any delay, and the others move smoothly.
 - Friends can come in [over the internet](#over-the-internet), with a code or an address.
+- There are 8 teams, with the colors of co-op. The levels only have places for 4 of them. Teams 5 to 8 take the places
+  that are free, and if there are none, two teams begin next to each other. The bombs there have both colors, and do
+  nothing to either of them.
 - All that is taken is gone for the others, also vehicles. There are no names and arrows in the level: you have to find
   the others yourself. A chat bubble shows where somebody is, but not while they are invisible.
-- A player who has lost goes back to the lobby, and can write to the others there until the battle is over. This is also
-  true for the host. Then the next battle can begin at once, in the original everybody had to make a new game.
+- A player who has lost can watch the others until the battle is over, in the same way as in co-op, or go back to the
+  lobby with "Quit". This is also true for the host. Then the next battle can begin at once, in the original everybody had
+  to make a new game.
+- While a battle is running, newcomers can watch it, or say in the lobby that they are ready for the next one.
 - The host can pause the battle and change the speed. T opens the line to write to the others.
 
 #### Over the internet
@@ -313,7 +351,8 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 - If the router doesn't open the port, the lobby says so. Then it can be opened by hand in the settings of the router, or
   another player can be the host. With some providers, many customers share one address, and nobody can come in there.
   To ask the router again and see the explanation once more, press the button with the globe twice.
-- Friends can also type an address in place of a code, with any port: `203.0.113.5:51234`.
+- Friends can also type an address in place of a code, with any port: `203.0.113.5:51234`. The lobby shows the address of
+  the host for this. An address like `192.168.1.20`, which it shows too, only works inside your own network.
 - The button "Port for the games that you make", below the list of the games, changes the port for your own games. With
   a VPN that gives you a port, type that port there before you make a game. Your friends then type the address of the
   VPN and the port, because the code can have the address of your normal connection in it.

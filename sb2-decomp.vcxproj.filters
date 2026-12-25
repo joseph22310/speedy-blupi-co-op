@@ -203,6 +203,9 @@
     <ClCompile Include="src\coop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\decbattle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\deccoop.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

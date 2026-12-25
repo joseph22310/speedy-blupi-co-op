@@ -225,10 +225,11 @@ void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom)
 }
 
 // The texts and icons that come now (with DrawIcon) are partly transparent: 256 = not at all, 0 = nothing to see.
-// With a color, all their pixels have it.
+// With a color, all their pixels have it. SetTint: a white text gets this color, but keeps its black edge.
 
 static int		g_inkPart  = 256;
 static DWORD	g_inkColor = NOPIXEL;
+static BOOL		g_bInkTint = FALSE;
 
 static DWORD GetPixelColor(COLORREF color)
 {
@@ -239,6 +240,13 @@ void CPixmap::SetInk(int part, COLORREF color)
 {
 	g_inkPart  = part;
 	g_inkColor = (color == CLR_INVALID) ? NOPIXEL : GetPixelColor(color);
+	g_bInkTint = FALSE;
+}
+
+void CPixmap::SetTint(int part, COLORREF color)
+{
+	SetInk(part, color);
+	g_bInkTint = TRUE;
 }
 
 // Draws the bubble of a player who says something. Its tip goes to tip, above or below it.
@@ -248,6 +256,79 @@ void CPixmap::DrawBubble(RECT rect, POINT tip, COLORREF color, int part)
 	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
 
 	if ( pDst != NULL )  pDst->DrawBubble(rect, tip, 0x1C1814, GetPixelColor(color), 0xFFFFFA, part);
+}
+
+// Draws what is behind a chosen picture in such a bubble: the same without a tip, in a light tone of his color.
+
+void CPixmap::DrawCell(RECT rect, COLORREF color)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	COLORREF	paper = RGB(255-(255-GetRValue(color))/2, 255-(255-GetGValue(color))/2, 255-(255-GetBValue(color))/2);
+
+	if ( pDst != NULL )  pDst->DrawBubble(rect, POINT(rect.left, rect.top + 1), 0x1C1814, GetPixelColor(color), GetPixelColor(paper), 256);
+}
+
+// Draws a picture of Blupi that is smaller, but still looks smooth. That takes a while, so the small pictures are kept
+// until SmallReset.
+
+#define MAXSMALL	64
+#define DIMSMALL	46
+
+typedef struct
+{
+	int		channel, rank;
+	double	zoom;
+	DWORD	pixel[DIMSMALL * DIMSMALL];
+}
+SmallIcon;
+
+static SmallIcon	g_small[MAXSMALL];
+static int			g_nbSmall = 0;
+
+void CPixmap::SmallReset()
+{
+	g_nbSmall = 0;
+}
+
+void CPixmap::IconSmall(int channel, int rank, POINT pos, double zoom)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	short*		pTable = (channel == CHELEMENT) ? table_icon_element : table_icon_blupi;
+	RECT		rect;
+	int			i;
+
+	channel = GetExistingChannel(channel);
+	if ( channel != CHELEMENT && !IsBlupiChannel(channel) )  return;
+	if ( pDst == NULL || m_pSurface[channel] == NULL || rank < 0 || rank >= pTable[0] )  return;
+
+	for ( i=0 ; i<g_nbSmall ; i++ )
+	{
+		if ( g_small[i].channel == channel && g_small[i].rank == rank && g_small[i].zoom == zoom )  break;
+	}
+	if ( i == g_nbSmall )
+	{
+		if ( i == MAXSMALL )  i = g_nbSmall = 0;
+		g_nbSmall ++;
+		g_small[i].channel = channel;
+		g_small[i].rank    = rank;
+		g_small[i].zoom    = zoom;
+		pTable += 1 + rank*6;
+		rect.left   = pTable[0];
+		rect.top    = pTable[1];
+		rect.right  = rect.left + pTable[4];
+		rect.bottom = rect.top + pTable[5];
+		m_pSurface[channel]->GetSmall(g_small[i].pixel, DIMSMALL, rect, POINT(pTable[2], pTable[3]), zoom);
+	}
+	pDst->DrawSmall(pos.x, pos.y, g_small[i].pixel, DIMSMALL);
+}
+
+// A dark panel with a frame of this color, for a light text.
+
+void CPixmap::DrawPanel(RECT rect, COLORREF color, int part)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if ( pDst != NULL )  pDst->DrawBubble(rect, POINT(rect.left, rect.top), 0x0C0A08, GetPixelColor(color), 0x2C2824, part);
 }
 
 void CPixmap::SetFullScreen(BOOL bFullScreen)
@@ -636,7 +717,7 @@ BOOL CPixmap::BltFast(CSurface* pDst,
 	if ( pDst == NULL )  return FALSE;
 	if ( (g_inkPart != 256 || g_inkColor != NOPIXEL) && (pDst == m_pSurfaceBack || pDst == m_pSurfaceHud) ) // not in the original
 	{
-		pDst->BltPart(dst.x, dst.y, m_pSurface[channel], rcRect, g_inkPart, g_inkColor);
+		pDst->BltPart(dst.x, dst.y, m_pSurface[channel], rcRect, g_inkPart, g_inkColor, g_bInkTint);
 		return TRUE;
 	}
 

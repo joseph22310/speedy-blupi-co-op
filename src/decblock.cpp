@@ -7,6 +7,8 @@
 #include "obstacle.h"
 #include "dectables.h"
 #include "game.h"
+#include "coop.h"
+#include "watch.h"
 
 BOOL CDecor::BlitzActif(POINT cel)
 {
@@ -16,8 +18,11 @@ BOOL CDecor::BlitzActif(POINT cel)
 
 	int num = m_time % 100;
 
-	if (m_blupiPos.x >= pos.x - 80 && m_blupiPos.x <= pos.x + 80 &&
-		m_blupiPos.y >= pos.y - 500 && m_blupiPos.y <= pos.y + 500)
+	// not in the original: who has no life left sees it like the one that he looks at
+	POINT blupi = CoopIsWatching() ? WatchGetPlace() : m_blupiPos;
+
+	if (blupi.x >= pos.x - 80 && blupi.x <= pos.x + 80 &&
+		blupi.y >= pos.y - 500 && blupi.y <= pos.y + 500)
 	{
 		if (m_time % 100 < 70 && cel.y > 0 && m_decor[cel.x][cel.y - 1].icon == 0x130)
 		{
@@ -125,7 +130,11 @@ int CDecor::IsWorld(POINT pos)
 	{
 		return -1;
 	}
-	int icon = m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
+	return GetSign(m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon); // original: this function is a part of IsWorld
+}
+
+int GetSign(int icon)
+{
 	if (icon >= Object::World_1 && icon <= Object::World_8)
 	{
 		return icon - Object::World_1 + 1;

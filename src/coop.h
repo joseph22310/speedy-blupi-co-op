@@ -132,12 +132,16 @@ typedef struct				// a Blupi at the end of a step, as it is sent
 	BYTE	channel;
 	BYTE	sec;			// SEC_SHIELD...
 	BYTE	flags;
-	short	lift;			// the object that carries him (ShareGetId), or -1
+	short	lift;			// the object that carries him (ShareGetId), or a crate that touches him, or -1
 	short	liftX, liftY;	// his place on it
 	short	validX, validY;	// the last place where he was safe
 	BYTE	crate;			// the crates that he pushes (SHARE_GRAB), or 0
 	short	crateX;			// how far they are from where he has taken them
 	BYTE	lives;			// how many he has left
+	BYTE	emote;			// what he shows, or 0: see emote.cpp
+	BYTE	emoteTime;		// for how many steps
+	BYTE	bodyLeft;		// his body, see CDecor::ShareRect. The right side is like the left one. 0: crates go through him
+	BYTE	bodyTop, bodyBottom;
 }
 CoopSample;
 
@@ -159,6 +163,8 @@ CoopAction;
 #define COOPFLAG_FRONT	1	// he is in front of everything
 #define COOPFLAG_SAFE	2	// validX, validY can be used
 #define COOPFLAG_ENGINE	4	// 4, 8, 16, 32: which engine is heard, see CDecor::CoopSounds
+#define COOPFLAG_LEFT	64	// he pushes to the left against a crate of another player: it can't move him to the right
+#define COOPFLAG_RIGHT	128
 
 extern BOOL		CoopHost(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
 extern BOOL		CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
@@ -175,6 +181,7 @@ extern BOOL		CoopIsOn();				// is there a game with other players?
 extern BOOL		CoopIsRunning();		// is it in a level?
 extern BOOL		CoopIsPlaying();		// is this computer in it? The player can be in the lobby while the others play
 extern BOOL		CoopIsWatching();		// is it in it, but the player is out and only looks at the others?
+extern BOOL		CoopIsLate();			// has he come into this battle after its beginning? Then he has not lost it. Also when it is over
 extern BOOL		CoopIsBattle();
 extern BOOL		CoopIsTogether();		// is this computer in a level for one player, with the others?
 extern BOOL		CoopIsAway();			// do the others play while this player is in the lobby?
@@ -187,6 +194,7 @@ extern int		CoopGetNbPlayer();
 extern BOOL		CoopIsPlayer(int player);
 extern const char*	CoopGetName(int player);
 extern int		CoopGetColor(int player);
+extern int		CoopGetLook(int player);		// the color that he has in the level: in a battle, that of his team
 extern int		CoopGetOwnColor();
 extern int		CoopGetPing(int player);
 
@@ -206,6 +214,7 @@ extern BOOL		CoopCanCheat();
 extern int		CoopGetLives();			// how many each player has at the beginning, 0: they are not counted
 extern void		CoopSetLives(int nb);	// host, in the lobby
 extern BOOL		CoopGetRefill();		// does everybody get at least so many again with this level?
+extern BOOL		CoopIsLost();			// does this level begin because nobody had a life left in the last one?
 extern int		CoopGetPlayerLives(int player);	// how many he has left, -1 if it's not known
 
 extern void		CoopSetPreview(int mission, const void* pLevel, int size);	// host: a level that the others don't have
@@ -216,12 +225,14 @@ extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal
 extern BOOL		CoopGetAllDoors();		// has a cheat opened all doors? They stay open in the next level
 extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
+extern const BYTE*	CoopGetHubDoors(int* pGame);		// for the others: those of the host, also after the game. NULL if it doesn't begin at the hub
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
 extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby
 extern void		CoopOut(int reason);			// this player is out, or has won a battle
 
 // To come into a level that is already running, see above.
+extern BOOL		CoopIsInLevel(int player);	// does he play at the moment? Also for those who are in the lobby
 extern BOOL		CoopCanEnter();
 extern void		CoopEnter();
 extern BOOL		CoopIsEntering();		// is the level there, but not yet what they have done in it?
@@ -232,6 +243,7 @@ extern void		CoopEntered();
 
 // For the battles.
 extern int		CoopGetTeam(int player);		// 0..NBTEAM - 1. Several players can have the same one
+extern int		CoopGetStartTeam(int player);	// the same when the level has begun, or -1 if he was not there
 extern BOOL		CoopIsTicked(int player);		// has he said in the lobby that he is ready?
 extern void		CoopNextTeam();
 extern void		CoopTick();
@@ -242,13 +254,15 @@ extern BOOL		CoopGetPause();
 extern void		CoopSetPause(BOOL bPause);	// host
 extern int		CoopStepTime(int time, BOOL bWhole);
 extern void		CoopStepDone(const CoopSample* pSample);
+extern void		CoopStepPart();
 extern BOOL		CoopIsSampleTime();
-extern BOOL		CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart);
+extern BOOL		CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pPart, BOOL bHidden = FALSE);
 
 extern int		CoopGetStep();			// steps that the level of this computer has made
 extern void		CoopAct(const CoopAction* pAction);		// this player has done something, all the others must know it
 extern void		CoopAnswer(int player, const CoopAction* pAction);	// host: only for this player
 extern BOOL		CoopGetAction(CoopAction* pAction);		// what the others have done until now
 extern BOOL		CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast = FALSE);
+extern BOOL		CoopGetLast(int player, int before, CoopSample* pSample);
 
 #endif

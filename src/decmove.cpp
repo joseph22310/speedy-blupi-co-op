@@ -774,25 +774,10 @@ void CDecor::MoveObjectStepIcon(int i)
 		m_moveObject[i].icon = table_follow2[m_moveObject[i].phase / 1 % 5];
 		m_moveObject[i].channel = CHELEMENT;
 	}
-	if (m_moveObject[i].type == TYPE_BOMBEPERSO1)
+	if (IsBombePerso(m_moveObject[i].type))
 	{
 		m_moveObject[i].icon = 257 + m_moveObject[i].phase / 1 % 6;
-		m_moveObject[i].channel = CHBLUPI;
-	}
-	if (m_moveObject[i].type == TYPE_BOMBEPERSO2)
-	{
-		m_moveObject[i].icon = 257 + m_moveObject[i].phase / 1 % 6;
-		m_moveObject[i].channel = CHBLUPI1;
-	}
-	if (m_moveObject[i].type == TYPE_BOMBEPERSO3)
-	{
-		m_moveObject[i].icon = 257 + m_moveObject[i].phase / 1 % 6;
-		m_moveObject[i].channel = CHBLUPI2;
-	}
-	if (m_moveObject[i].type == TYPE_BOMBEPERSO4)
-	{
-		m_moveObject[i].icon = 257 + m_moveObject[i].phase / 1 % 6;
-		m_moveObject[i].channel = CHBLUPI3;
+		m_moveObject[i].channel = GetPersoChannel(m_moveObject[i].type);
 	}
 	if (m_moveObject[i].type == TYPE_DYNAMITE)
 	{
@@ -1687,10 +1672,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			m_moveObject[i].type == TYPE_OVER ||
 			(m_moveObject[i].type == TYPE_BRIDGE && !ShareIsOn()) || // with others, it would not have fallen equally far for all
 			m_moveObject[i].type == TYPE_CREATURE ||
-			m_moveObject[i].type == TYPE_BOMBEPERSO1 ||
-			m_moveObject[i].type == TYPE_BOMBEPERSO2 ||
-			m_moveObject[i].type == TYPE_BOMBEPERSO3 ||
-			m_moveObject[i].type == TYPE_BOMBEPERSO4)
+			IsBombePerso(m_moveObject[i].type))
 		{
 			RECT src2;
 			src2.left = m_moveObject[i].posCurrent.x;
@@ -1855,7 +1837,7 @@ BOOL CDecor::TestPushCaisse(int i, POINT pos, BOOL bPop)
 			return FALSE;
 		}
 	}
-	if (!ShareCanPush()) return FALSE; // not in the original
+	if (!ShareCanPush(move.x)) return FALSE; // not in the original
 	SharePush(move.x);
 	for (j = 0; j < m_nbLinkCaisse; j++)
 	{
@@ -2315,7 +2297,7 @@ int CDecor::MovePersoDetect(POINT pos)
 	src.bottom = pos.y + DIMBLUPIY - 2;
 	for (int i = 0; i < MAXMOVEOBJECT; i++)
 	{
-		if (m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4)
+		if (IsBombePerso(m_moveObject[i].type))
 		{
 			RECT src2;
 			src2.left = m_moveObject[i].posCurrent.x + 16;

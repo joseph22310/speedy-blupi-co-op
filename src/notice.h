@@ -8,7 +8,8 @@
 class CPixmap;
 
 // Not in the original: what appears above a level for a while in a game with others, and fades out. At the
-// bottom right, who has taken a chest or a key. Above the head of a player, what he has said.
+// bottom right, who has taken a chest or a key. Above the head of a player, what he has said. In the middle, who has
+// come into a game that was already running.
 
 enum // NoticeTake
 {
@@ -23,7 +24,10 @@ extern void		NoticeReset(BOOL bSaid);			// a level begins. bSaid: what was said 
 extern void		NoticeTake(int player, int what, int step);
 extern void		NoticeSay(int player, const char* pText);
 
+extern void		NoticeJoin(int player, BOOL bWatch);
+
 extern void		NoticeDraw(CPixmap* pPixmap);
+extern void		NoticeDrawJoin(CPixmap* pPixmap);
 extern RECT		NoticeGetRect();					// where the lines about chests and keys are, or empty
 
 extern BOOL		NoticeGetBubble(int player, POINT* pDim);	// has he said something?

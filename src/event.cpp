@@ -24,33 +24,13 @@ extern void ToggleFullScreen(HWND hWnd);
 //#include "menu.h"
 //#include "jauge.h"
 #include "event.h"
+#include "emote.h"
 #include "text.h"
 #include "misc.h"
 #include "network.h"
+#include "watch.h"
 
 #define DEF_TIME_DEMO  1000
-
-typedef struct
-{
-	short majRev;
-	short minRev;
-	short reserve1[9];
-	char name[100];
-	short mission;
-	short speed;
-	short bMovie;
-	short bHiliInfoButton;
-	short audioVolume;
-	short midiVolume;
-	short bBuildOfficialMissions;
-	short prive;
-	short skillUnused;
-	short multi;
-	short reserve2[92];
-	short nbVies;
-	BYTE doors[200];
-}
-DescInfo;
 
 // Not in the original: how far a player is in the game that is not played now. For the other one,
 // it is in m_mission, m_nbVies and the doors of CDecor. See CEvent::ChooseGame.
@@ -572,6 +552,54 @@ static Phase table[] =
 				{ 1, 208 }
 			},
 			{
+				WM_BUTTON5,				// not in the original: the players 5 to 8, see GetButtonPos
+				0,{ 0 },
+				80, 98,
+				{ 1, 207 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 0 },
+				80, 140,
+				{ 1, 207 }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 0 },
+				80, 182,
+				{ 1, 207 }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 0 },
+				80, 224,
+				{ 1, 207 }
+			},
+			{
+				WM_BUTTON31,
+				0,{ 1, 36 },
+				288, 98,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON32,
+				0,{ 1, 36 },
+				288, 140,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON33,
+				0,{ 1, 36 },
+				288, 182,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON34,
+				0,{ 1, 36 },
+				288, 224,
+				{ 1, 208 }
+			},
+			{
 				WM_BUTTON20,
 				0,{ 1, 94 },
 				404, 388,
@@ -618,6 +646,12 @@ static Phase table[] =
 				0,{ 1, IC_BT_WRITE },
 				404, 337,
 				{ 1, TX_BUTTON_COPYCODE }
+			},
+			{
+				WM_PHASE_COOPENTER,		// to watch a battle: at the place of the button that starts one
+				0,{ 1, IC_BT_DEMO },
+				508, 389,
+				{ 1, TX_BUTTON_WATCH }
 			},
 			{ 0 }
 		},
@@ -2531,10 +2565,10 @@ static Phase table[] =
 				{ 0 }
 			},
 			{
-				WM_BUTTON23,			// how many lives
+				WM_BUTTON23,			// how many lives. The number is written on it: CoopDrawLobby
 				0,{ 0 },
-				323, 296,
-				{ 0 }
+				331, 249,
+				{ 1, TX_BUTTON_LIVES }
 			},
 			{
 				WM_BUTTON24,			// only for the others: a copy of the save of the host
@@ -2802,17 +2836,24 @@ void CEvent::FlushInput()
 {
 	m_keyPress = 0;
 	m_pDecor->KeyChange(0);
+	EmoteClose(); // not in the original
 }
 
 POINT CEvent::GetButtonPos(int i)
 {
 	POINT pos = { table[m_index].buttons[i].x, table[m_index].buttons[i].y };
+	int player;
 
 	// not in the original: with a wide view, the last buttons of the editor stay in the corner
 	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2)
 	{
 		pos.x += g_viewDim.x - LXIMAGE;
 		pos.y += g_viewDim.y - LYIMAGE;
+	}
+	if (m_phase == WM_PHASE_MULTI)
+	{
+		player = BattleGetPlayer(table[m_index].buttons[i].message);
+		if (player != -1) pos = BattleGetPos(player, table[m_index].buttons[i].message >= WM_BUTTON11);
 	}
 	return pos;
 }
@@ -3024,6 +3065,7 @@ void CEvent::ReadInput()
 			{
 				m_keyPress = m_keyPress & ~(KEY_DOWN | KEY_UP) | KEY_FIRE;
 			}
+			m_keyPress = EmoteStick(m_keyPress); // not in the original
 			m_pDecor->KeyChange(m_keyPress);
 			m_pDecor->SetJoystickEnable(TRUE);
 		}
@@ -3430,7 +3472,7 @@ BOOL CEvent::DrawButtons()
 		if (GetSpeed() > 1) // original: m_speed
 		{
 			sprintf(res, "x%d", GetSpeed());
-			DrawTextLeft(m_pPixmap, HudPos(64, LYIMAGE - DIMTEXTY + 1), res, FONTWHITE);
+			DrawTextLeft(m_pPixmap, HudPos(LivesAreCounted() ? 10 : 64, LivesGetTop() - DIMTEXTY + 1), res, FONTWHITE); // original: 64, LYIMAGE
 		}
 	}
 	if (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) TalkDraw();
@@ -3662,6 +3704,7 @@ BOOL CEvent::DrawButtons()
 			strncpy(res, m_pNetwork->GetSessionName(m_filePageOffset + i), 100);
 			strcpy(res + 50, "..."); // original: 0x41ebaf (session names are cut at 50)
 			DrawTextLeft(m_pPixmap, pos, res, m_filePageOffset + i == m_fileIndex ? FONTSELECTED : FONTWHITE);
+			SessionDrawRunning(m_filePageOffset + i, POINT(pos.x + GetTextWidth(res) + 16, pos.y)); // not in the original
 			pos.y += 40;
 		}
 	}
@@ -3675,10 +3718,7 @@ BOOL CEvent::DrawButtons()
 	{
 		GetLobbyTitle(res); // original: LoadString(0xFD, res, 100)
 		DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(res) / 2, 32), res, FONTGOLD);
-		LoadString(0xFE, res, 100);
-		DrawTextLeft(m_pPixmap, POINT(130, 82), res, FONTWHITE);
-		LoadString(0x11E, res, 100);
-		DrawTextLeft(m_pPixmap, POINT(288, 82), res, FONTWHITE);
+		BattleDrawPlayers(); // the original does it here, for MAXNETPLAYER players
 		LoadString(0x100, res, 100);
 		DrawTextLeft(m_pPixmap, POINT(80, 301), res, FONTWHITE);
 		if (m_bDrawMap)
@@ -3689,15 +3729,6 @@ BOOL CEvent::DrawButtons()
 		LoadString(!HasFirstGame() ? 0xFF : (CoopGetGame() == GAME_FIRST) ? TX_COOPFIRST : TX_COOPSECOND, res, 100);
 		sprintf(text, res, m_multi);
 		DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, 217), text, FONTWHITE);
-		pos = POINT(130, 110);
-		for (i = 0; i < MAXNETPLAYER; i++)
-		{
-			if (m_pNetwork->m_players[i].bIsPresent)
-			{
-				DrawTextLeft(m_pPixmap, pos, m_pNetwork->m_players[i].name, FONTWHITE);
-			}
-			pos.y += 42;
-		}
 		pos = POINT(80, 323);
 		for (i = 0; i < MAXCHAT; i++)
 		{
@@ -3709,6 +3740,7 @@ BOOL CEvent::DrawButtons()
 		}
 		PutTextInputBox(POINT(221, 418));
 		SetEnable(WM_BUTTON20, m_textInput[0] != '\0');
+		EnterDraw(); // not in the original
 	}
 	if (m_phase == WM_PHASE_READDESIGN)
 	{
@@ -4044,6 +4076,14 @@ char CEvent::GetCheatLetter()
 	return cheat_code[m_rankCheat][m_posCheat] + (m_rankCheat == 0 ? 1 : 0);
 }
 
+// Not in the original: most of them give something to Blupi, or change the level where he is. Who has no life left and
+// only looks at the others can't use them.
+
+static BOOL IsCheatForBlupi(int cheat)
+{
+	return cheat != 1 && cheat != 3 && cheat != 11 && cheat != 20;
+}
+
 // Uses a cheat, whether its word has been typed or its button pressed. In the original, this is a part of
 // TreatEventBase, and there is no WM_PHASE_CHEAT.
 
@@ -4056,12 +4096,13 @@ void CEvent::UseCheat(int cheat)
 	// not in the original: these two were for the network of the battles, which works in another way now
 	if (cheat == 19 || cheat == 21) return;
 
-	// not in the original: with others, the host decides about it. The lives are not counted then, and the
+	// not in the original: with others, the host decides about it. The lives are not always counted then, and the
 	// editor is for the levels of the player. In a battle, everybody can cheat like in the original.
 	if (CoopIsOn() && (!IsLevelRunning() || CoopGetState() != COOP_PLAY)) return;
+	if (IsCheatForBlupi(cheat) && CoopIsWatching()) return;
 	if (CoopIsOn() && !CoopIsBattle())
 	{
-		if (cheat == 0 || cheat == 4 || cheat == 5) return;
+		if (cheat == 0 || ((cheat == 4 || cheat == 5) && !LivesAreCounted())) return;
 		if (!CoopCanCheat() && cheat != 20) // to look at the traffic changes nothing
 		{
 			m_pDecor->CoopTell(TX_COOPNOCHEAT);
@@ -4132,7 +4173,7 @@ void CEvent::UseCheat(int cheat)
 	{
 		if (bLevel)
 		{
-			if (m_pDecor->GetNbVies() > 0)  // original: 0x424364 (no early exit)
+			if (m_pDecor->GetNbVies() > (LivesAreCounted() ? 1 : 0))  // original: 0x424364, > 0 (no early exit)
 			{
 				m_pDecor->SetNbVies(m_pDecor->GetNbVies() - 1);
 				bEnable = TRUE;
@@ -4221,7 +4262,9 @@ void CEvent::UpdateCheats()
 		if (cheat == 11) state = m_pDecor->GetDrawSecret() != FALSE;
 		if (cheat == 20) state = m_pDecor->GetNetDebug() != FALSE;
 
-		if (CoopIsOn() && !CoopIsBattle() && (cheat == 0 || cheat == 4 || cheat == 5)) state = -1; // see UseCheat
+		if (CoopIsOn() && !CoopIsBattle() && (cheat == 0 || ((cheat == 4 || cheat == 5) && !LivesAreCounted()))) state = -1; // see UseCheat
+		if (cheat == 5 && LivesAreCounted() && m_pDecor->GetNbVies() <= 1) state = -1;
+		if (IsCheatForBlupi(cheat) && CoopIsWatching()) state = -1;
 		SetEnable(button, state != -1);
 		if (state == -1) state = 0;
 		if (GetState(button) != state) SetState(button, state);
@@ -4298,10 +4341,14 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 	switch (message)
 	{
+	case WM_MOUSEWHEEL: // not in the original
+		if (EmoteWheel((short)HIWORD(wParam))) return TRUE;
+		break;
+
 	case WM_KEYDOWN:
 		if (TalkKey(wParam, lParam)) return TRUE; // not in the original, like the next two
 		if (EmoteKey(wParam, lParam)) return TRUE;
-		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam)) return TRUE;
+		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam, (lParam & 0x40000000) != 0)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			  m_phase == WM_PHASE_NETNAME || // not in the original
 			  m_phase == WM_PHASE_NAMEDESIGN ||
@@ -4462,6 +4509,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				ChangePhase(WM_PHASE_GAMER);
 				return TRUE;
 			case WM_PHASE_NAMEGAMER:
+				if (strcmp(m_name, m_textInput) != 0) CopyForget(m_gamer); // not in the original
 				strcpy(m_name, m_textInput);
 				ChangePhase(WM_PHASE_GAMER);
 				return TRUE;
@@ -5329,6 +5377,24 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 	return FALSE;
 }
 
+// Not in the original. After a click, the mouse is still on the button, but its text can be another one now.
+
+void CEvent::LobbyTip()
+{
+	int		i, text;
+
+	if (m_textToolTips[0] == 0) return;
+	for (i = 0; table[m_index].buttons[i].message != 0; i++)
+	{
+		text = m_buttons[i].GetToolTips(GetMousePos());
+		if (text < 0) continue;
+		LoadString(text, m_textToolTips, 50);
+		return;
+	}
+	m_textToolTips[0] = m_textToolTips2[0] = 0; // this button isn't there any more
+	m_posToolTips.x = -1;
+}
+
 BOOL CEvent::MouseOnButton(POINT pos)
 {
 	int 	i;
@@ -5585,7 +5651,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	case WM_PHASE_QUITPLAY:
 		if (CoopIsBattle()) // not in the original, see below
 		{
-			CoopOut((CoopGetNbFighter() < 2) ? COOPOUT_WON : COOPOUT_LEFT);
+			CoopOut((CoopGetNbFighter() < 2 && !CoopIsWatching()) ? COOPOUT_WON : COOPOUT_LEFT);
 			return ChangePhase(WM_PHASE_MULTI);
 		}
 		if (CoopIsPlaying()) // not in the original
@@ -5732,7 +5798,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 	}
 
-	if (m_phase == WM_PHASE_PLAY && !m_bPrivate &&
+	if (m_phase == WM_PHASE_PLAY && (!m_bPrivate || CoopIsPlaying()) && // original: without CoopIsPlaying
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
@@ -5806,14 +5872,14 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_GAMEWRITE &&
 		oldPhase != WM_PHASE_STOP)
 	{
-		if (m_bPrivate || m_bMulti)
+		if ((m_bPrivate && !CoopIsPlaying()) || m_bMulti) // original: without CoopIsPlaying
 		{
 			m_pDecor->PlayPrepare(TRUE);
 		}
 		else
 		{
 			m_pDecor->PlayPrepare(FALSE);
-			m_pDecor->SetNbVies(CoopIsPlaying() ? COOP_LIVES : m_nbVies); // original: m_nbVies
+			m_pDecor->SetNbVies(CoopIsPlaying() ? LivesBegin() : m_nbVies); // original: m_nbVies
 		}
 	}
 
@@ -5949,6 +6015,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_phase == WM_PHASE_NETNAME) // not in the original
 	{
 		strcpy(m_textInput, m_name);
+		if (m_phase == WM_PHASE_NETNAME && IsCopy(m_gamer)) m_textInput[0] = 0; // it's not his name
 		m_textHiliStart = 0;
 		m_textCursorIndex = 0;
 		m_textHiliEnd = strlen(m_textInput);
@@ -6981,6 +7048,7 @@ error:
 
 BOOL CEvent::PlayDown(POINT pos, int fwKeys)
 {
+	if (CoopIsWatching()) m_pDecor->WatchClick((fwKeys & MK_RBUTTON) != 0); // not in the original
 	return TRUE;
 }
 
@@ -7023,6 +7091,7 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_NAMEGAMER && message == WM_PHASE_DONAMEGAMER)
 	{
+		if (strcmp(m_name, m_textInput) != 0) CopyForget(m_gamer); // not in the original
 		strcpy(m_name, m_textInput);
 		WriteInfo(m_gamer);
 		ChangePhase(WM_PHASE_GAMER);
@@ -7130,8 +7199,11 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_MULTI)
 	{
 		// not like the original: the host tells everybody what has changed, and all show it then (BattleChange)
-		if (message >= WM_BUTTON1 && message <= WM_BUTTON4) CoopNextTeam();
-		if (message >= WM_BUTTON11 && message <= WM_BUTTON14) CoopTick();
+		if (BattleGetPlayer(message) != -1)
+		{
+			if (message < WM_BUTTON11) CoopNextTeam();
+			else CoopTick();
+		}
 		if (message == WM_BUTTON15) BattleNextGame();
 		if (message >= WM_BUTTON19 && message <= WM_BUTTON21) CoopButton(message);
 	}
@@ -7336,6 +7408,7 @@ BOOL CEvent::ClearGamer(int gamer)
 	GetProgressPath(filename, gamer); // not in the original
 	AddUserPath(filename);
 	remove(filename);
+	CopyForget(gamer);
 	return TRUE;
 }
 
@@ -7416,38 +7489,41 @@ die:
 void CEvent::NetAdjustLobbyButtons()
 {
 	int nbReady = 0;
-	int button = WM_BUTTON11;
 	BOOL allReady = TRUE;
 
-	for (int i = 0; i < MAXNETPLAYER; i++)
+	for (int i = 0; i < MAXCOOP; i++) // original: MAXNETPLAYER
 	{
-		if (m_pNetwork->m_players[i].bIsPresent)
+		NetPlayer* pPlayer = &m_pNetwork->m_players[i];
+		int team = BattleGetButton(i, FALSE);
+		int tick = BattleGetButton(i, TRUE);
+		m_buttons[GetButtonIndex(team)].SetPos(BattleGetPos(i, FALSE)); // not in the original, like the next one
+		m_buttons[GetButtonIndex(tick)].SetPos(BattleGetPos(i, TRUE));
+		if (pPlayer->bIsPresent)
 		{
-			SetHide(button - 10, FALSE);
-			SetHide(button, FALSE);
-			SetEnable(button - 10, m_pNetwork->m_players[i].dpid == m_pNetwork->m_dpid && !m_pNetwork->m_players[i].ready);
-			SetEnable(button, m_pNetwork->m_players[i].dpid == m_pNetwork->m_dpid);  // original: 0x41d2d0 (second SetEnable)
-			int icon = m_pNetwork->m_players[i].team + 108;
-			SetIconMenu(button - 10, &icon, 1);
-			if (m_pNetwork->m_players[i].ready)
+			SetHide(team, FALSE);
+			SetHide(tick, FALSE);
+			SetEnable(team, pPlayer->dpid == m_pNetwork->m_dpid && !pPlayer->ready);
+			SetEnable(tick, pPlayer->dpid == m_pNetwork->m_dpid);  // original: 0x41d2d0 (second SetEnable)
+			int icon = pPlayer->team + 108;
+			SetIconMenu(team, &icon, (pPlayer->team < MAXTEAM) ? 1 : 0); // see BattleDrawPlayers for the other teams
+			if (pPlayer->ready)
 			{
 				icon = 91;
-				SetIconMenu(button, &icon, 1);
+				SetIconMenu(tick, &icon, 1);
 				++nbReady;
 			}
 			else
 			{
 				icon = 90;
-				SetIconMenu(button, &icon, 1);
+				SetIconMenu(tick, &icon, 1);
 				allReady = FALSE;
 			}
 		}
 		else
 		{
-			SetHide(button - 10, TRUE);
-			SetHide(button, TRUE);
+			SetHide(team, TRUE);
+			SetHide(tick, TRUE);
 		}
-		++button;
 	}
 
 	// not in the original: some of them can still be in the last battle

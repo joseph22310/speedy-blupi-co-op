@@ -167,6 +167,20 @@ static int ReadPart(void* pDest, int size, int nb, FILE* file, const BYTE** ppLe
 	return nb;
 }
 
+static const BYTE* g_pReadLevel = NULL;
+static int g_readSize;
+
+BOOL CDecor::ReadLevel(const void* pLevel, int size)
+{
+	BOOL bOK;
+
+	g_pReadLevel = (const BYTE*)pLevel;
+	g_readSize = size;
+	bOK = Read(0, 0, TRUE);
+	g_pReadLevel = NULL;
+	return bOK;
+}
+
 BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 {
 	char filename[FILENAME_MAX];
@@ -192,6 +206,11 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	GetWorldPath(world, mission);
 	bGame = !bUser && strcmp(filename, world) == 0;
 	if (!bUser && CoopIsPlaying()) pLevel = (const BYTE*)CoopGetLevel(&rest, &bGame);
+	if (g_pReadLevel != NULL)
+	{
+		pLevel = g_pReadLevel;
+		rest = g_readSize;
+	}
 	bFirstGame = bGame && GetWorldGame(mission) == GAME_FIRST;
 	
 	file = (pLevel != NULL) ? NULL : fopen(filename, "rb");

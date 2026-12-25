@@ -209,6 +209,7 @@
     <ClCompile Include="src\button.cpp" />
     <ClCompile Include="src\colors.cpp" />
     <ClCompile Include="src\coop.cpp" />
+    <ClCompile Include="src\decbattle.cpp" />
     <ClCompile Include="src\deccoop.cpp" />
     <ClCompile Include="src\decshare.cpp" />
     <ClCompile Include="src\evcoop.cpp" />

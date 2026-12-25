@@ -34,7 +34,7 @@ enum // CoopAction::kind
 	SHARE_SWITCH,		// x, y (cell), value = on or off
 	SHARE_OPEN,			// x, y (cell): a door
 	SHARE_KEY,			// value = color, x = how many: keys from a cheat
-	SHARE_SOUND,		// type = sound, x, y, value = 1: it stops
+	SHARE_SOUND,		// type = sound, x, y, value = SOUND_STOP...
 	SHARE_GRAB,			// id, x, value = serial: takes a crate. All that move together come one after the other
 	SHARE_PLACE,		// id, x, value = serial: leaves it there. x = -1: where it was before
 	SHARE_WAKE,			// id: a homing bomb
@@ -47,6 +47,45 @@ enum // CoopAction::kind
 	SHARE_CLOUD,		// battle: id: the cloud of this player has hit somebody, and is used up
 	SHARE_DIE,			// battle: value = how many lives he still has
 	SHARE_MAX
+};
+
+enum // the value of SHARE_SOUND
+{
+	SOUND_START,
+	SOUND_STOP,
+	SOUND_EMOTE			// it starts, but only belongs to an emote
+};
+
+// Writes or reads how a level is, for a player who comes in later (CDecor::JoinSave). The same calls do both, so
+// what is read always is what was written. All numbers have limits. If one that comes from the network is not in
+// them, or if something is missing, nothing of it can be used (IsOK).
+
+class CState
+{
+public:
+	CState(BYTE* pData, int size, BOOL bLoad);
+
+	BOOL	IsLoad();
+	BOOL	IsOK();
+	void	Fail();
+	int		GetSize();							// what was written or read until now
+	void	Number(int* pValue, int min, int max);
+	void	List(int* pList, int nb, int min, int max);	// short, if many of them are the same one after the other
+
+	template <class T> void Num(T& value, int min, int max)
+	{
+		int		number = (int)value;
+
+		Number(&number, min, max);
+		value = (T)number;
+	}
+
+private:
+	BYTE*	m_pData;
+	int		m_size;
+	int		m_pos;
+	BOOL	m_bLoad;
+	BOOL	m_bOK;
 };
 
 extern BOOL	g_bShareMine;	// is it this player who changes the level at the moment?
@@ -69,6 +108,7 @@ extern void	ShareSwitch(int x, int y, BOOL bState);
 extern void	ShareOpen(int x, int y, int icon);
 extern void	ShareSound(int sound, POINT pos);
 extern void	ShareStopSound(int sound);
+extern void	ShareEmote(int sound, POINT pos);
 extern BOOL	ShareIsWatching();					// does this player only look at the one who has reached the goal?
 extern int	ShareGetDoor(int door);				// Blupi is at this door: which one does he go through now?
 extern int	ShareCountDoor(int* pNb);			// how many wait where this player waits, or 0
@@ -76,6 +116,8 @@ extern BOOL	ShareAcceptDoor(int door);			// host: may the group go through it?
 extern void	ShareAllDoors(BOOL bOpen);
 extern void	ShareStopCloud(int player);
 extern void	ShareDie(int nbVies);
+extern BOOL	ShareIsLeaving();					// has somebody reached the goal, or does the group go through a door?
+extern void	ShareEnter(int player);				// this player comes into the level
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
 
 // For the messages (coop.cpp).

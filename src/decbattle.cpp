@@ -1,0 +1,476 @@
+// DecBattle.cpp
+//
+
+#include <windows.h>
+#include <stdlib.h>
+#include "coop.h"
+#include "colors.h"
+#include "decor.h"
+#include "dectables.h"
+#include "game.h"
+
+// Not in the original: battles for more than MAXNETPLAYER players, with NBTEAM teams.
+//
+// The levels have a start place for each of the first MAXTEAM teams, often a base full of bombs of its color. If all
+// players are in different ones of these teams, everything is like in the original. Otherwise the other teams live at
+// a place without a team, or together with one: team 5 with team 1, team 6 with team 2 and so on. The bombs around
+// this place are theirs then, or those of both teams. A bomb of two teams (TYPE_BOMBEDUO1...) has two colors. Who
+// takes it puts it down as a bomb of his own team.
+//
+// Players who live at the same place begin next to each other: BattleFind looks for the nearest place where one can
+// stand, that is not dangerous, and that has a way to the start place and back.
+//
+// All this only depends on the level and on the teams at the beginning (CoopGetStartTeam): it is the same for all.
+
+static POINT	g_startPos[MAXCOOP];
+static int		g_startDir[MAXCOOP];
+static BOOL		g_bStart[MAXCOOP];
+
+BOOL IsBombePerso(int type)
+{
+	return type >= TYPE_BOMBEPERSO1 && type <= TYPE_BOMBEDUO4;
+}
+
+// Is it a bomb of this team?
+
+BOOL IsBombePersoOf(int type, int team)
+{
+	if ( type >= TYPE_BOMBEDUO1 && type <= TYPE_BOMBEDUO4 )  return type-TYPE_BOMBEDUO1 == team%MAXTEAM;
+	return type == TYPE_BOMBEPERSO1+team;
+}
+
+int GetPersoChannel(int type)
+{
+	if ( type >= TYPE_BOMBEDUO1 && type <= TYPE_BOMBEDUO4 )  return GetBlupiChannel(type-TYPE_BOMBEDUO1);
+	return GetBlupiChannel(type-TYPE_BOMBEPERSO1);
+}
+
+// A bomb of two teams: each half has one of their colors.
+
+void CDecor::BattleDrawBomb(int rank, POINT pos)
+{
+	RECT	clip = m_pPixmap->GetClipping(), half;
+	int		team = m_moveObject[rank].type-TYPE_BOMBEDUO1;
+	int		middle = pos.x+DIMBLUPIX/2;
+
+	half = clip;
+	half.right = min(clip.right, middle);
+	m_pPixmap->SetClipping(half);
+	m_pPixmap->QuickIcon(GetBlupiChannel(team), m_moveObject[rank].icon, pos);
+
+	half = clip;
+	half.left = max(clip.left, middle);
+	m_pPixmap->SetClipping(half);
+	m_pPixmap->QuickIcon(GetBlupiChannel(team+MAXTEAM), m_moveObject[rank].icon, pos);
+
+	m_pPixmap->SetClipping(clip);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The places of the teams
+
+// pHome: the place where each team lives, or -1 if nobody is in it.
+
+static void FindHomes(const int* pTeam, int* pHome)
+{
+	BOOL	bTeam[NBTEAM] = { FALSE };
+	int		nb[MAXTEAM] = { 0 };
+	int		i, j;
+
+	for ( i=0 ; i<MAXCOOP ; i++ )
+	{
+		if ( pTeam[i] >= 0 && pTeam[i] < NBTEAM )  bTeam[pTeam[i]] = TRUE;
+	}
+	for ( i=0 ; i<NBTEAM ; i++ )
+	{
+		pHome[i] = -1;
+		if ( !bTeam[i] || nb[i%MAXTEAM] != 0 )  continue;
+		pHome[i] = i%MAXTEAM;
+		nb[i%MAXTEAM] ++;
+	}
+	for ( i=MAXTEAM ; i<NBTEAM ; i++ )
+	{
+		if ( !bTeam[i] || pHome[i] != -1 )  continue;
+		for ( j=0 ; j<MAXTEAM && nb[j] != 0 ; j++ );
+		pHome[i] = (j < MAXTEAM) ? j : i%MAXTEAM;
+		nb[pHome[i]] ++;
+	}
+}
+
+// The bombs of the level get the colors of those who live there. Without anybody, they stay as they are: nobody can
+// take them, like in the original.
+
+void CDecor::BattleBombs(const int* pHome)
+{
+	int		i, team, first, second, place;
+
+	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	{
+		if ( m_moveObject[i].type < TYPE_BOMBEPERSO1 || m_moveObject[i].type >= TYPE_BOMBEPERSO1+MAXTEAM )  continue;
+		place = m_moveObject[i].type-TYPE_BOMBEPERSO1;
+		for ( team=0, first=second=-1 ; team<NBTEAM ; team++ )
+		{
+			if ( pHome[team] != place )  continue;
+			if ( first == -1 )  first  = team;
+			else                second = team;
+		}
+		if ( first == -1 )  continue;
+		m_moveObject[i].type = (second == -1) ? TYPE_BOMBEPERSO1+first : TYPE_BOMBEDUO1+place;
+		m_moveObject[i].channel = GetPersoChannel(m_moveObject[i].type);
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Places next to a start place
+
+#define DIMFINE		16		// the blocks have 4 x 4 parts, and Blupi goes from one of these parts to the next here
+#define WALKX		64		// how far he can go from the start place
+#define WALKY		40
+#define NBWALKX		(2*WALKX+1)
+#define NBWALKY		(2*WALKY+1)
+#define AIRUP		5		// a jump goes up as long as this
+#define AIRFAR		12		// and forward as long as this, then it goes down
+
+#define RISK_NEVER	-3		// solid or deadly: there is no way through it either
+#define RISK_PASS	-2		// not a place to begin
+#define RISK_NEW	-1		// not known yet
+#define RISK_BOMB	4		// a bomb of his team is in the way
+#define RISK_OBJECT	12		// something that he would take at once
+#define RISK_SWITCH	4
+#define RISK_CLOSE	10		// close to another player
+
+#define GAP			48		// how far they are away from each other, if possible
+#define GAPMIN		32
+#define GAPFULL		16		// when there is no room for that
+
+struct BattleWalk
+{
+	POINT	start;
+	int		bomb;										// the type of the bombs that do nothing to him
+	short	risk[NBWALKX][NBWALKY];
+	short	dist[NBWALKX][NBWALKY];						// how long the way is, or -1. Only where one can stand
+	BYTE	bDone[NBWALKX][NBWALKY][AIRFAR+1];			// with the time since he has left the ground
+	int		list[NBWALKX*NBWALKY*(AIRFAR+1)];
+	short	way[NBWALKX*NBWALKY*(AIRFAR+1)];
+};
+
+BOOL CDecor::BattleIsSolid(int left, int top, int right, int bottom)
+{
+	int		x, y, icon;
+
+	if ( left < 0 || top < 0 || right > ((m_dimDecor.x == 0) ? LXIMAGE : MAXCELX*DIMOBJX) )  return TRUE;
+	for ( y=top/DIMFINE ; y<=(bottom-1)/DIMFINE && y<MAXCELY*4 ; y++ )
+	{
+		for ( x=left/DIMFINE ; x<=(right-1)/DIMFINE && x<MAXCELX*4 ; x++ )
+		{
+			icon = m_decor[x/4][y/4].icon;
+			if ( icon >= 0 && icon < MAXQUART && table_decor_quart[icon*16+y%4*4+x%4] != 0 )  return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// Blocks that kill him, take him away or change something.
+
+static BOOL IsBadIcon(int icon)
+{
+	if ( icon >= 110 && icon <= 137 )  return TRUE;		// fans
+	if ( icon >= 330 && icon <= 336 )  return TRUE;		// teleporters, doors
+	switch ( icon )
+	{
+		case 68: case CEL_LAVAFIRST:					// lava
+		case 91: case 92:								// water
+		case 211:										// spring
+		case 305: case 317: case 373: case 378:			// lightning, crusher, spikes, saw
+		case 324: case 364:								// platforms that vanish or fall
+		case 404: case 410:								// slime
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// How bad is it to begin here? 0 is good, and RISK_PASS or RISK_NEVER are not possible.
+
+int CDecor::BattleGetRisk(POINT pos, int bomb)
+{
+	MoveObject*	pObject;
+	int			left, right, top, bottom;
+	int			x, y, i, type, edge, value, risk = 0;
+
+	if ( BattleIsSolid(pos.x+12, pos.y+11, pos.x+DIMBLUPIX-12, pos.y+DIMBLUPIY-2) )  return RISK_NEVER;
+	if ( pos.y+DIMBLUPIY >= ((m_dimDecor.y == 0) ? LYIMAGE : MAXCELY*DIMOBJY) )  return RISK_NEVER;
+
+	bottom = pos.y+DIMBLUPIY-3;
+	if ( BattleIsSolid(pos.x+12, pos.y+DIMBLUPIY-2, pos.x+DIMBLUPIX-12, pos.y+DIMBLUPIY) )  bottom += 3;	// with the ground
+	for ( x=(pos.x+12)/DIMOBJX ; x<=(pos.x+DIMBLUPIX-13)/DIMOBJX && x<MAXCELX ; x++ )
+	{
+		for ( y=(pos.y+11)/DIMOBJY ; y<=bottom/DIMOBJY && y<MAXCELY ; y++ )
+		{
+			if ( IsBadIcon(m_decor[x][y].icon) )  return RISK_NEVER;
+			if ( m_decor[x][y].icon == 384 || m_decor[x][y].icon == 385 )  risk = (risk == RISK_PASS) ? risk : max(risk, RISK_SWITCH);
+		}
+		y = (pos.y+11)/DIMOBJY-1;	// what is above him can also do something
+		if ( y >= 0 && IsBadIcon(m_decor[x][y].icon) )  risk = RISK_PASS;
+	}
+
+	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	{
+		pObject = &m_moveObject[i];
+		type  = pObject->type;
+		edge  = 20;
+		value = RISK_PASS;
+		if ( IsBombePerso(type) )  value = (type == bomb) ? RISK_BOMB : RISK_NEVER;
+		switch ( type )
+		{
+			case 0:					// in a battle, PlayPrepare takes the others away
+			case TYPE_CAISSE:
+			case TYPE_GOAL:
+			case TYPE_CLE:
+			case TYPE_BLUPIHELICO:
+			case TYPE_BLUPITANK:
+			case TYPE_BALLE:
+				continue;
+
+			case TYPE_BOMBEDOWN:
+			case TYPE_BOMBEUP:
+				value = RISK_NEVER;
+				edge  = 40;
+				break;
+
+			case TYPE_BOMBEMOVE:
+			case TYPE_BULLDOZER:
+			case TYPE_POISSON:
+			case TYPE_OISEAU:
+			case TYPE_GUEPE:
+			case TYPE_CREATURE:
+				edge  = 48;
+				break;
+
+			case TYPE_BOMBEFOLLOW1:
+			case TYPE_BOMBEFOLLOW2:
+				edge  = 3*DIMOBJX;
+				break;
+
+			case TYPE_TRESOR:
+			case TYPE_EGG:
+			case TYPE_SHIELD:
+			case TYPE_POWER:
+			case TYPE_DRINK:
+			case TYPE_BULLET:
+			case TYPE_DYNAMITE:
+			case TYPE_CLE1:
+			case TYPE_CLE2:
+			case TYPE_CLE3:
+			case TYPE_HELICO:
+			case TYPE_OVER:
+			case TYPE_JEEP:
+			case TYPE_TANK:
+			case TYPE_SKATE:
+				value = RISK_OBJECT;
+				break;
+		}
+		// Everywhere on its way, see MoveObjectDetect for the size of all of them.
+		left   = min(pObject->posStart.x, pObject->posEnd.x)+16-(pos.x+DIMBLUPIX-16);
+		right  = pos.x+16-(max(pObject->posStart.x, pObject->posEnd.x)+DIMBLUPIX-16);
+		top    = min(pObject->posStart.y, pObject->posEnd.y)+((type == TYPE_BOMBEUP) ? 0 : (edge == 48) ? 16 : 36)-(pos.y+DIMBLUPIY-2);
+		bottom = pos.y+11-(max(pObject->posStart.y, pObject->posEnd.y)+DIMBLUPIY);
+		x = max(left, right);	// how far away
+		y = max(top, bottom);
+		if ( x >= edge || y >= edge )  continue;
+		if ( value == RISK_NEVER && x < 4 && y < 4 )  return RISK_NEVER;
+		if ( value < 0 || risk == RISK_PASS )  risk = RISK_PASS;
+		else                                   risk = max(risk, value);
+	}
+	return risk;
+}
+
+static POINT GetWalkPos(BattleWalk* pWalk, int x, int y)
+{
+	return POINT(pWalk->start.x+(x-WALKX)*DIMFINE, pWalk->start.y+(y-WALKY)*DIMFINE);
+}
+
+BOOL CDecor::BattleIsWay(BattleWalk* pWalk, int x, int y)
+{
+	if ( x < 0 || x >= NBWALKX || y < 0 || y >= NBWALKY )  return FALSE;
+	if ( pWalk->risk[x][y] == RISK_NEW )  pWalk->risk[x][y] = BattleGetRisk(GetWalkPos(pWalk, x, y), pWalk->bomb);
+	return pWalk->risk[x][y] != RISK_NEVER;
+}
+
+// Looks for all places where Blupi comes from here, on foot and with jumps, or falling down. Returns TRUE if one of
+// them is the start place.
+
+BOOL CDecor::BattleGo(BattleWalk* pWalk, int x, int y)
+{
+	static const int	move[8][3] = // x, y, and the longest time in the air for it
+	{
+		{ 1, 0, AIRFAR-1 }, { -1, 0, AIRFAR-1 }, { 0, -1, AIRUP-1 }, { 0, 1, AIRFAR },
+		{ 1, 1, AIRFAR }, { -1, 1, AIRFAR }, { 1, -1, 0 }, { -1, -1, 0 }
+	};
+	POINT	pos;
+	int		i, k, nx, ny, air, next, get = 0, put = 0;
+	BOOL	bGround;
+
+	memset(pWalk->dist, -1, sizeof(pWalk->dist));
+	ZeroMemory(pWalk->bDone, sizeof(pWalk->bDone));
+	pWalk->list[put] = (x*NBWALKY+y)*(AIRFAR+1)+AIRFAR;
+	pWalk->way[put++] = 0;
+	pWalk->bDone[x][y][AIRFAR] = TRUE;
+
+	while ( get < put )
+	{
+		i = pWalk->list[get];
+		air = i%(AIRFAR+1);
+		y = i/(AIRFAR+1)%NBWALKY;
+		x = i/(AIRFAR+1)/NBWALKY;
+		pos = GetWalkPos(pWalk, x, y);
+		bGround = BattleIsSolid(pos.x+20, pos.y+DIMBLUPIY-2, pos.x+DIMBLUPIX-20, pos.y+DIMBLUPIY);
+		if ( bGround )
+		{
+			air = 0;
+			if ( pWalk->dist[x][y] == -1 )  pWalk->dist[x][y] = pWalk->way[get];
+		}
+		for ( k=0 ; k<8 ; k++ )
+		{
+			if ( air > move[k][2] )  continue;
+			if ( !bGround && air == 0 )  continue;
+			nx = x+move[k][0];
+			ny = y+move[k][1];
+			next = min(air+1, AIRFAR);
+			if ( move[k][1] == 1 )              next = AIRFAR;
+			if ( bGround && move[k][1] == 0 )   next = AIRFAR;	// if there is no ground, he falls
+			if ( !BattleIsWay(pWalk, nx, ny) || pWalk->bDone[nx][ny][next] )  continue;
+			pWalk->bDone[nx][ny][next] = TRUE;
+			pWalk->list[put] = (nx*NBWALKY+ny)*(AIRFAR+1)+next;
+			pWalk->way[put++] = pWalk->way[get]+1;
+		}
+		get ++;
+	}
+	return pWalk->dist[WALKX][WALKY] != -1;
+}
+
+static BOOL IsTaken(POINT pos, int gap)
+{
+	int		i;
+
+	for ( i=0 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_bStart[i] && abs(g_startPos[i].x-pos.x) < gap && abs(g_startPos[i].y-pos.y) < DIMBLUPIY )  return TRUE;
+	}
+	return FALSE;
+}
+
+// Finds the nearest place that is at least so far away from the others. bomb: see BattleWalk.
+
+BOOL CDecor::BattleFind(POINT start, int bomb, int gap, POINT* pPos)
+{
+	BattleWalk*	pWalk;
+	short*		pDist;
+	POINT		pos;
+	int			i, x, y, cost, best, bestX, bestY;
+	BOOL		bFound = FALSE;
+
+	pWalk = (BattleWalk*)malloc(sizeof(BattleWalk));
+	pDist = (short*)malloc(sizeof(pWalk->dist));
+	if ( pWalk != NULL && pDist != NULL )
+	{
+		pWalk->start = start;
+		pWalk->bomb  = bomb;
+		memset(pWalk->risk, RISK_NEW, sizeof(pWalk->risk));
+		BattleGo(pWalk, WALKX, WALKY);
+		memcpy(pDist, pWalk->dist, sizeof(pWalk->dist));
+
+		while ( !bFound )
+		{
+			best = -1;
+			for ( i=0 ; i<NBWALKX*NBWALKY ; i++ )
+			{
+				x = i/NBWALKY;
+				y = i%NBWALKY;
+				if ( pDist[i] == -1 || pWalk->risk[x][y] < 0 )  continue;
+				cost = pDist[i]+pWalk->risk[x][y];
+				if ( best != -1 && cost >= best )  continue;
+				pos = GetWalkPos(pWalk, x, y);
+				if ( IsTaken(pos, gap) )  continue;
+				if ( IsTaken(pos, GAP) )  cost += RISK_CLOSE;
+				if ( best != -1 && cost >= best )  continue;
+				if ( !BattleIsSolid(pos.x+18, pos.y+DIMBLUPIY-2, pos.x+20, pos.y+DIMBLUPIY) ||	// both feet
+					 !BattleIsSolid(pos.x+DIMBLUPIX-20, pos.y+DIMBLUPIY-2, pos.x+DIMBLUPIX-18, pos.y+DIMBLUPIY) )  continue;
+				best  = cost;
+				bestX = x;
+				bestY = y;
+			}
+			if ( best == -1 )  break;
+
+			// Can he come back from there? If not, then not from where he comes from there either.
+			if ( BattleGo(pWalk, bestX, bestY) )
+			{
+				*pPos = GetWalkPos(pWalk, bestX, bestY);
+				bFound = TRUE;
+			}
+			for ( i=0 ; i<NBWALKX*NBWALKY ; i++ )
+			{
+				if ( pWalk->dist[i/NBWALKY][i%NBWALKY] != -1 )  pDist[i] = -1;
+			}
+			pDist[bestX*NBWALKY+bestY] = -1;
+		}
+	}
+	free(pWalk);
+	free(pDist);
+	return bFound;
+}
+
+// The level has just been read: finds out where each player begins, and gives the bombs to the teams.
+// pTeam: the teams of the MAXCOOP players, or -1.
+
+void CDecor::BattlePrepare(const int* pTeam)
+{
+	int		home[NBTEAM], bomb[MAXTEAM], nb[MAXTEAM] = { 0 };
+	int		i, j, place;
+	BOOL	bAlone = TRUE;
+
+	FindHomes(pTeam, home);
+	BattleBombs(home);
+	for ( i=0 ; i<MAXTEAM ; i++ )  bomb[i] = -1;
+	for ( i=0 ; i<NBTEAM ; i++ )
+	{
+		if ( home[i] == -1 )  continue;
+		bomb[home[i]] = (bomb[home[i]] == -1) ? TYPE_BOMBEPERSO1+i : TYPE_BOMBEDUO1+home[i];
+	}
+
+	for ( i=0 ; i<MAXCOOP ; i++ )
+	{
+		g_bStart[i] = FALSE;
+		if ( pTeam[i] < 0 || pTeam[i] >= NBTEAM )  continue;
+		if ( ++nb[home[pTeam[i]]] > 1 )  bAlone = FALSE;
+	}
+
+	// First one player for each place, then the others.
+	for ( j=0 ; j<2 ; j++ )
+	{
+		if ( j == 0 )  ZeroMemory(nb, sizeof(nb));
+		for ( i=0 ; i<MAXCOOP ; i++ )
+		{
+			if ( pTeam[i] < 0 || pTeam[i] >= NBTEAM || g_bStart[i] )  continue;
+			place = home[pTeam[i]];
+			if ( j == 0 && nb[place]++ > 0 )  continue;
+			g_startPos[i] = m_blupiStartPos[place];
+			g_startDir[i] = m_blupiStartDir[place];
+			if ( !bAlone && (j == 1 || IsTaken(g_startPos[i], GAPMIN)) )	// in one level, all four are the same
+			{
+				if ( !BattleFind(m_blupiStartPos[place], bomb[place], GAPMIN, &g_startPos[i]) )
+				{
+					BattleFind(m_blupiStartPos[place], bomb[place], GAPFULL, &g_startPos[i]);
+				}
+			}
+			g_bStart[i] = TRUE;
+		}
+	}
+}
+
+BOOL BattleGetStart(int player, POINT* pPos, int* pDir)
+{
+	if ( player < 0 || player >= MAXCOOP || !g_bStart[player] )  return FALSE;
+	*pPos = g_startPos[player];
+	*pDir = g_startDir[player];
+	return TRUE;
+}

@@ -14,8 +14,10 @@
 #include "misc.h"
 #include "event.h"
 #include "dectables.h"
+#include "emote.h"
 #include "jauge.h"
 #include "view.h"
+#include "watch.h"
 #include "game.h"
 //#include "network.h"
 #include "colors.h"
@@ -219,9 +221,16 @@ void CDecor::PlayPrepare(BOOL bTest)
 
 	if (m_bMulti)
 	{
+		int team[MAXCOOP];
+
 		m_nbVies = 10;
-		m_blupiPos = m_blupiStartPos[m_team];
-		m_blupiDir = m_blupiStartDir[m_team];
+		for (int i = 0; i < MAXCOOP; i++) team[i] = CoopGetStartTeam(i);
+		BattlePrepare(team);
+		if (!BattleGetStart(CoopGetSelf(), &m_blupiPos, &m_blupiDir)) // original: always the place of the team
+		{
+			m_blupiPos = m_blupiStartPos[m_team % MAXTEAM];
+			m_blupiDir = m_blupiStartDir[m_team % MAXTEAM];
+		}
 	}
 	else
 	{
@@ -334,7 +343,8 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_time = 0;
 	PictureReset();
 	m_bPause = FALSE;
-	ShareInit(); // not in the original
+	ShareInit(); // not in the original, like the next one
+	EmoteReset();
 }
 
 void CDecor::BuildPrepare()
@@ -384,11 +394,13 @@ void CDecor::MoveStep()
 		}
 		ShareScan();
 		g_bShareMine = FALSE;
+		ShareShift();
 		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original, like the next one
 		if (g_bStepEnd && CoopIsPlaying()) JoinStep();
+		if (CoopIsWatching()) WatchMove();
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
@@ -558,11 +570,14 @@ int CDecor::GetIconColor()
 // Not in the original: the picture of the personal bomb in the color of Blupi.
 void CDecor::GetIconPerso(int* pChannel, int* pIcon)
 {
-	int color = GetIconColor();
+	int color = m_bMulti ? m_team : GetIconColor();
 
 	*pChannel = (color < MAXTEAM) ? CHBUTTON : CHCOLOR;
-	*pIcon = (color < MAXTEAM) ? GetIconPerso() + color : ICON_COLORPERSO + color;
+	*pIcon = (color < MAXTEAM) ? 108 + color : ICON_COLORPERSO + color;
 }
+
+// In CHBUTTON. More than MAXTEAM teams are not in the original: then it is only the number of this bomb while it flies
+// to the counter, and the other GetIconPerso has the picture.
 
 int CDecor::GetIconPerso()
 {
@@ -610,6 +625,13 @@ void CDecor::PictureReset()
 	g_bPictureWait = FALSE;
 	g_bPictureNew = TRUE;
 	StepReset();
+}
+
+// For a player who comes in: m_time after PictureEnd.
+
+int CDecor::PictureTime()
+{
+	return g_bPictureWait ? (m_time + 1) % 0x8000 : m_time;
 }
 
 // A sound that is asked for by every part of a step, or every picture, must only be heard once per step.
@@ -720,21 +742,26 @@ void CDecor::Build(RECT rect)
 	CoopFillNet(); // not in the original
 	if (m_bMulti && m_phase != WM_PHASE_BUILD)
 	{
-		for (int i = 0; i < 4; i++)
+		for (int i = 0; i < MAXCOOP; i++) // original: MAXNETPLAYER, and m_netBlupiPos... in place of g_netBlupi
 		{
-			if (m_netBlupiIcon[i] != -1 && (m_netBlupiIcon[i] < 276 || m_netBlupiIcon[i] > 284) && m_netBlupiSec[i] != SEC_HIDE)
+			NetBlupi* pNet = &g_netBlupi[i];
+			if (pNet->icon != -1 && (pNet->icon < 276 || pNet->icon > 284) && pNet->sec != SEC_HIDE)
 			{
-				POINT blupiIconPos = m_netBlupiPos[i] - posDecor; // original: 0x404448
-				if (m_netBlupiSec[i] == SEC_SHIELD)
+				POINT blupiIconPos = EmotePos(i, pNet->pos - posDecor); // original: 0x404448, without EmotePos
+				if (pNet->sec == SEC_SHIELD && HasFirstLook())
+				{
+					m_pPixmap->QuickIcon(CHELEMENT, table_first_shield_blupi[m_time / 2 % 4], blupiIconPos + POINT(0, 2));
+				}
+				else if (pNet->sec == SEC_SHIELD)
 				{
 					m_pPixmap->QuickIcon(CHELEMENT, table_shield_blupi[m_time / 2 % 16], blupiIconPos - POINT(0, 2));
 					m_pPixmap->QuickIcon(CHELEMENT, table_shieldloop[m_time / 2 % 5], blupiIconPos);
 				}
-				if (m_netBlupiSec[i] == SEC_POWER)
+				if (pNet->sec == SEC_POWER)
 				{
 					m_pPixmap->QuickIcon(CHELEMENT, table_magicloop[m_time / 2 % 5], blupiIconPos);
 				}
-				if (m_netBlupiSec[i] == SEC_CLOUD)
+				if (pNet->sec == SEC_CLOUD)
 				{
 					for (int j = 0; j < 3; j++)
 					{
@@ -743,10 +770,12 @@ void CDecor::Build(RECT rect)
 				}
 				int team = m_pNetwork->m_players[i].team;
 				// original: 0x40452b, channel sent by the player (0xd498), recoloured for teams 1..3
-				int blupiChannel = m_netBlupiTransport[i];
-				if (blupiChannel == CHBLUPI && team > 0) blupiChannel = CHBLUPI1 - 1 + team;
-				m_pPixmap->QuickIcon(blupiChannel, m_netBlupiIcon[i], blupiIconPos);
-				m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
+				int blupiChannel = pNet->channel;
+				if (blupiChannel == CHBLUPI) blupiChannel = GetBlupiChannel(team);
+				m_pPixmap->QuickIcon(blupiChannel, pNet->icon, blupiIconPos);
+				EmoteEffect(i, blupiIconPos); // not in the original
+				if (team < MAXTEAM) m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
+				else m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK + team, blupiIconPos + POINT(10, -20));
 			}
 		}
 	}
@@ -760,6 +789,7 @@ void CDecor::Build(RECT rect)
 		// original: 0x4045ca, no offset for the jeep
 		tinyPoint.x = m_blupiPos.x - posDecor.x;
 		tinyPoint.y = m_blupiPos.y - posDecor.y;
+		tinyPoint = EmotePos(-1, tinyPoint); // not in the original
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
@@ -817,6 +847,7 @@ void CDecor::Build(RECT rect)
 			}
 		}
 		if (bDrawBlupi) m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // original: 0x404771
+		EmoteEffect(-1, tinyPoint); // not in the original
 	}
 
 	for (i = MAXMOVEOBJECT - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
@@ -837,8 +868,9 @@ void CDecor::Build(RECT rect)
 			// get the winphone opacity stuff out of here
 			int channel = m_moveObject[i].channel;
 			// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
-			if (m_phase != WM_PHASE_BUILD && m_moveObject[i].type >= TYPE_BOMBEPERSO1 && m_moveObject[i].type <= TYPE_BOMBEPERSO4 && !m_bMulti) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
-			m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
+			if (m_phase != WM_PHASE_BUILD && IsBombePerso(m_moveObject[i].type) && !m_bMulti) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
+			if (m_moveObject[i].type >= TYPE_BOMBEDUO1 && m_moveObject[i].type <= TYPE_BOMBEDUO4) BattleDrawBomb(i, tinyPoint);
+			else m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
 			// original: 0x404876, nothing more is drawn here for TYPE_DRINK
 			// original: 0x404885, the marker is also drawn outside the play phase
 			if ((m_bDrawSecret || m_phase != WM_PHASE_PLAY) && m_moveObject[i].type == TYPE_CAISSE && m_moveObject[i].icon != 32 && m_moveObject[i].icon != 33 && m_moveObject[i].icon != 34)
@@ -1112,8 +1144,9 @@ void CDecor::Build(RECT rect)
 	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original
 	if (m_blupiFront && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
-		tinyPoint = m_blupiPos - posDecor;
+		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
 		m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint);
+		EmoteEffect(-1, tinyPoint);
 	}
 	DrawInfo();
 	VoyageDraw();
@@ -1194,7 +1227,7 @@ void CDecor::DrawInfo()
 			if (!m_jauges[i].GetHide()) m_jauges[i].Draw();
 		}
 
-		if (m_mission == 10 && m_phase == WM_PHASE_PLAY && !m_bPrivate)
+		if (m_mission == 10 && m_phase == WM_PHASE_PLAY && !m_bPrivate && !CoopIsWatching())
 		{
 			if (m_nbTresor == 0 && m_blupiPos.x > 212) m_blupiPos.x = 212;
 			if (m_nbTresor == 1 && m_blupiPos.x > 788) m_blupiPos.x = 788;
@@ -1418,6 +1451,7 @@ void CDecor::SetDemoPlay(BOOL param)
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
+	if (EmoteHush(sound)) return; // not in the original
 	if (!bLocal) ShareSound(sound, pos); // original: NetPlaySound
 
 	if (!g_bQuiet) m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
@@ -1939,6 +1973,7 @@ void CDecor::SetTeam(int team)
 
 POINT CDecor::VoyageGetPosVie(int nbVies)
 {
+	if (LivesAreCounted()) return LivesGetPos(); // not in the original
 	return POINT( nbVies * 20 - 5, 417 );
 }
 
@@ -2252,49 +2287,43 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	POINT oldViewDim = g_viewDim;
 	int oldBlupiChannel = m_blupiChannel;
 	int oldTeam = m_team;
+	int oldType[MAXMOVEOBJECT], oldChannel[MAXMOVEOBJECT];
 	m_blupiChannel = CHBLUPI;
 	m_team = 0;
 	m_phase = WM_PHASE_PLAY;
 	LoadImages();
 	if (bPlay) PlayPrepare(TRUE);
 	m_bMulti = FALSE;
-	if (team >= 0 && team < MAXTEAM) // original: 0x41abc0
+	for (int i = 0; i < MAXMOVEOBJECT; i++)
 	{
-		for (int i = 0; i < MAXTEAM; i++)
+		oldType[i] = m_moveObject[i].type;
+		oldChannel[i] = m_moveObject[i].channel;
+	}
+	if (team >= 0 && team < MAXCOOP) // original: 0x41abc0
+	{
+		// not like the original: where they are when the battle begins like this, see BattlePrepare
+		int teams[MAXCOOP], dir;
+		POINT pos;
+		for (int i = 0; i < MAXCOOP; i++) teams[i] = m_pNetwork->m_players[i].bIsPresent ? m_pNetwork->m_players[i].team : -1;
+		BattlePrepare(teams);
+		for (int i = 0; i < MAXCOOP; i++)
 		{
-			if (m_pNetwork->m_players[i].bIsPresent)
+			g_netBlupi[i].icon = -1;
+			if (!BattleGetStart(i, &pos, &dir)) continue;
+			int icon = (dir == DIR_LEFT) ? 4 : 0;
+			if (team == i)
 			{
-				// original: 0x41abc0, start position and direction are those of the player's team
-				int playerTeam = m_pNetwork->m_players[i].team;
-				int icon = (m_blupiStartDir[playerTeam] == DIR_LEFT) ? 4 : 0;
-				int channel;
-				if (playerTeam >= 1 && playerTeam < MAXTEAM)
-				{
-					channel = CHBLUPI1 + playerTeam - 1;
-				}
-				else
-				{
-					channel = CHBLUPI;
-				}
-				if (team == i)
-				{
-					m_blupiPos = m_blupiStartPos[playerTeam];
-					m_blupiDir = m_blupiStartDir[playerTeam];
-					m_blupiIcon = icon;
-					m_blupiChannel = channel;
-					m_team = playerTeam;
-				}
-				else
-				{
-					m_netBlupiPos[i] = m_blupiStartPos[playerTeam];
-					m_netBlupiSec[i] = 0;
-					m_netBlupiIcon[i] = icon;
-					m_netBlupiTransport[i] = channel;
-				}
+				m_blupiPos = pos;
+				m_blupiDir = dir;
+				m_blupiIcon = icon;
+				m_team = teams[i];
 			}
 			else
 			{
-				m_netBlupiIcon[i] = -1;
+				g_netBlupi[i].pos = pos;
+				g_netBlupi[i].sec = 0;
+				g_netBlupi[i].icon = icon;
+				g_netBlupi[i].channel = CHBLUPI;
 			}
 		}
 		m_scrollPoint = m_blupiPos;
@@ -2319,6 +2348,11 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	m_pPixmap->DrawMap(CHMAP, RECT(0, 0, 522, 400), RECT(0, 0, 206, 158));
 	g_viewDim = oldViewDim;
 	EnableHud(TRUE);
+	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	{
+		m_moveObject[i].type = oldType[i];
+		m_moveObject[i].channel = oldChannel[i];
+	}
 	m_posDecor = oldPosDecor;
 	m_scrollPoint = oldScrollPoint;
 	m_phase = oldPhase;

@@ -17,7 +17,7 @@
 int CDecor::GetBlupiChannelActual()
 {
 	if (m_bMulti && m_blupiChannel == CHBLUPI && m_team > 0) {
-		return m_team + CHBLUPI1 - 1;
+		return GetBlupiChannel(m_team); // original: m_team + CHBLUPI1 - 1
 	}
 	else return GetChannelColor(m_blupiChannel); // original: m_blupiChannel
 }
@@ -27,7 +27,7 @@ int CDecor::GetBlupiChannelActual()
 int CDecor::GetBlupiChannelStandard()
 {
 	if (m_bMulti && m_team > 0) {
-		return m_team + CHBLUPI1 - 1;
+		return GetBlupiChannel(m_team);
 	}
 	else return CHBLUPI;
 }
@@ -2534,7 +2534,7 @@ void CDecor::BlupiStep()
 		else if (m_blupiPerso > 0)
 		{
 			num = MoveObjectDetect(end, &bNear);
-			if (num == -1 || m_moveObject[num].type != TYPE_BOMBEPERSO1 + m_team) // original: 0x40e224
+			if (num == -1 || !IsBombePersoOf(m_moveObject[num].type, m_team)) // original: 0x40e224
 			{
 				rect.left = end.x + 18;
 				rect.right = end.x + 20;
@@ -3946,11 +3946,10 @@ void CDecor::BlupiStep()
 				m_jauges[JAUGE_POWER].SetHide(TRUE);
 			}
 		}
-		if (m_moveObject[num].type >= TYPE_BOMBEPERSO1 &&
-			m_moveObject[num].type <= TYPE_BOMBEPERSO4 &&
+		if (IsBombePerso(m_moveObject[num].type) &&
 			m_blupiFocus)
 		{
-			if (m_moveObject[num].type - TYPE_BOMBEPERSO1 == m_team) // original: 0x411eda
+			if (IsBombePersoOf(m_moveObject[num].type, m_team)) // original: 0x411eda
 			{
 				if (m_blupiPerso < 5 && m_blupiAction == ACTION_DOWN)
 				{
@@ -4021,7 +4020,7 @@ void CDecor::BlupiStep()
 			}
 			if (!TestPushCaisse(num, end, FALSE))
 			{
-				m_blupiPos.x = blupiPos.x;
+				m_blupiPos.x = ShareFollow(num, blupiPos.x); // original: blupiPos.x
 			}
 		}
 		if ((m_moveObject[num].type == TYPE_GOAL || m_moveObject[num].type == TYPE_CLE) && m_blupiFocus)
@@ -4065,7 +4064,7 @@ void CDecor::BlupiStep()
 	// original: 0x41239f
 	NetPlayerCollide(m_blupiPos, &num);
 	if (num != -1 &&
-		m_netBlupiSec[num] == SEC_CLOUD &&
+		g_netBlupi[num].sec == SEC_CLOUD &&
 		!m_blupiNage &&
 		!m_blupiSurf &&
 		!m_blupiShield &&
@@ -4149,7 +4148,7 @@ void CDecor::BlupiStep()
 			}
 			if (!TestPushCaisse(num, end, FALSE))
 			{
-				m_blupiPos.x = blupiPos.x;
+				m_blupiPos.x = ShareFollow(num, blupiPos.x); // original: blupiPos.x
 			}
 		}
 		else
@@ -4317,7 +4316,7 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90)))
 	{
 		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
-		if (m_nbVies > 0 || CoopIsTogether()) // original: only m_nbVies
+		if (LivesLeft()) // original: m_nbVies > 0
 		{
 			m_blupiAction = ACTION_HIDE;
 			m_blupiIcon = -1;
@@ -4336,7 +4335,7 @@ void CDecor::BlupiStep()
 		{
 			m_nbVies = -1;
 			m_term = -1; // original: PK_LOST for the others in a battle, see CoopOut
-			DoorsLost();
+			if (!CoopIsTogether()) DoorsLost(); // not in the original: the others go on
 		}
 		if (!HasFirstRules() || bSaw) m_blupiFront = FALSE;
 	}

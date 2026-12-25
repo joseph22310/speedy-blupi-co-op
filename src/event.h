@@ -46,6 +46,29 @@ typedef struct
 DemoEvent;
 
 
+typedef struct			// a save, data\info001.blp...
+{
+	short majRev;
+	short minRev;
+	short reserve1[9];
+	char name[100];
+	short mission;
+	short speed;
+	short bMovie;
+	short bHiliInfoButton;
+	short audioVolume;
+	short midiVolume;
+	short bBuildOfficialMissions;
+	short prive;
+	short skillUnused;
+	short multi;
+	short reserve2[92];
+	short nbVies;
+	BYTE doors[200];
+}
+DescInfo;
+
+
 extern BOOL IsRealName(const char* pName); // not in the original, in evcoop.cpp
 
 class CEvent
@@ -111,7 +134,7 @@ public:
 	void	FlushInput();
 
 	void	NetStep();			// not in the original, like the next ones
-	void	BattleEnd(BOOL bWin);
+	void	BattleEnd();
 	BOOL	IsLevelRunning();
 	BOOL	IsTalking();
 
@@ -169,6 +192,7 @@ protected:
 	UINT	GetLevelPhase();
 	void	SessionStep();
 	void	SessionDraw();
+	void	SessionDrawRunning(int index, POINT pos);
 	BOOL	ReadName(int gamer, char* pName);
 	BOOL	ReadDoors(int gamer, int game, BYTE* pDoors);
 	BOOL	WriteDoors(int gamer, int game, const BYTE* pDoors);
@@ -182,23 +206,43 @@ protected:
 	BOOL	PortSet();
 	void	LobbyInit();
 	void	LobbyInternet();
+	void	LobbyTip();
 	void	GetLobbyTitle(char* pText);
 	BOOL	BattleCreate();
 	void	BattleInit();
 	void	BattleChange();
+	int		BattleGetPlayer(int button);
+	int		BattleGetButton(int player, BOOL bTick);
+	BOOL	BattleIsFull();
+	POINT	BattleGetPos(int player, BOOL bTick);
+	void	BattleDrawPlayers();
 	void	BattleSetLevel(int game, int battle);
 	void	BattleNextGame();
 	BOOL	BattleBegin();
 	BOOL	CoopCreate();
 	BOOL	EmoteKey(WPARAM wParam, LPARAM lParam);
+	BOOL	EmoteWheel(int turn);
 	void	EmoteKeyUp(WPARAM wParam);
 	void	CustomLobby();
 	void	CustomButton();
+	BYTE*	CustomRead(int mission, int* pSize);
+	BOOL	CustomShow();
+	BOOL	CustomCheck();
+	void	CustomStep();
+	void	CoopChoose(int game, int mission);
 	void	LivesLobby();
 	void	LivesButton();
+	void	LivesDrawLobby();
 	void	CopyLobby();
 	void	CopyButton();
+	void	CopyDraw();
+	BOOL	IsCopy(int gamer, const char* pHost = NULL);
+	void	CopyForget(int gamer);
+	void	CopyBegin();
+	void	CopyTell(int text, const char* pName = "");
+	void	CopySave();
 	void	EnterLobby();
+	void	EnterDraw();
 	void	EnterState();
 	void	CoopInternetStep();
 	void	CoopCopyCode();

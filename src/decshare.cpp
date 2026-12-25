@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <math.h>
 #include "dectables.h"
@@ -12,6 +13,7 @@
 #include "share.h"
 #include "step.h"
 #include "view.h"
+#include "watch.h"
 
 // Not in the original: the level of several players. See share.h.
 
@@ -21,6 +23,18 @@
 #define ID_LOCAL		-1					// only on this computer
 #define ID_NEW			-2					// just made by this player
 #define CRATEHOLD		8					// steps until a crate is given back after it was pushed
+#define CRATEWAY		5					// how far a crate is pushed in a step
+#define CRATENEAR		(DIMOBJX + DIMOBJX / 2)	// two crates of different players stop at most so far from each other
+#define CRATEJUMP		(2 * DIMOBJX)		// further than this, a crate is not pushed any more: it is somewhere else
+#define CRATEAHEAD		80					// so far can it go into somebody whose computer hasn't told that he was pushed
+#define CRATEDEEP		8					// who is so far in a crate comes out of it, however this has happened
+#define CRATEHELD		16					// a crate that comes so far into Blupi waits for him
+#define CRATEHAND		7					// from Blupi to the crate that he pushes
+#define OUTSIDE			16					// how fast Blupi comes out of a crate, in a step: to the side
+#define OUTUP			32
+#define CRATEOVER		16					// so high must a crate be beside him, otherwise he is just coming down on it
+#define CRATEBACK		12					// the same from behind, when it goes away from him
+#define SHIFTBACK		16					// how fast another player comes back to his real place, in a step
 #define FOLLOWSEND		4					// steps between two places of a homing bomb
 #define DOORWIDTH		36					// between the first and the last Blupi at a door
 #define DOORTELL		100					// steps until the others are told again that somebody is at a door
@@ -43,6 +57,14 @@ typedef struct
 }
 Grab;
 
+enum // g_out
+{
+	OUT_NONE,
+	OUT_LEFT,
+	OUT_RIGHT,
+	OUT_UP
+};
+
 BOOL			g_bShareMine = FALSE;
 
 static BOOL		g_bShare = FALSE;
@@ -64,6 +86,11 @@ static Grab		g_grab[MAXCOOP];				// the crates as they are shown, and those of t
 static int		g_serial;
 static BOOL		g_bCancel;						// somebody else was faster
 static BOOL		g_bGhost[NBLEVEL];
+static int		g_out;							// how Blupi comes out of a crate: OUT_LEFT...
+static int		g_against;						// the last step when he has pushed a crate that somebody else has
+static int		g_crateWay[MAXCOOP];			// where the crates of each player went at last, not 0
+static int		g_shift[MAXCOOP];				// how far the others are shown from their place, because of a crate
+static int		g_shownX[MAXCOOP];				// where they were shown
 static POINT	g_target[NBLEVEL];				// where a homing bomb of another player goes
 static int		g_justOut;						// the number of the vehicle where Blupi has got out, or -1
 static POINT	g_blupi;						// where Blupi was at the end of the last step
@@ -120,6 +147,17 @@ void ShareReset()
 	for (i = 0; i < NBLEVEL; i++) g_holder[i] = g_truth[i] = -1;
 	ZeroMemory(g_holderSerial, sizeof(g_holderSerial));
 	ZeroMemory(g_holderX, sizeof(g_holderX));
+	ZeroMemory(g_target, sizeof(g_target));
+}
+
+// Another player comes into this level. What was known about an older one with this number is over.
+
+void ShareEnter(int player)
+{
+	if (player < 0 || player >= MAXCOOP) return;
+	g_door[player] = (player == CoopGetSelf()) ? -2 : -1; // -2: ShareLeave tells the others where he is, also if it is nowhere
+	g_doorStep[player] = -DOORTELL;
+	g_grab[player].nb = 0;
 }
 
 static void Act(int kind, int id, int type, int x, int y, int value = 0, int endX = 0, int endY = 0)
@@ -145,7 +183,7 @@ static void Act(int kind, int id, int type, int x, int y, int value = 0, int end
 
 static BOOL IsPerso(int type)
 {
-	return type >= TYPE_BOMBEPERSO1 && type <= TYPE_BOMBEPERSO4;
+	return type >= TYPE_BOMBEPERSO1 && type <= TYPE_BOMBEDUO4;
 }
 
 static BOOL IsVehicle(int type)
@@ -388,13 +426,20 @@ void ShareSound(int sound, POINT pos)
 	if (g_bShareMine && ShareIsOn()) Act(SHARE_SOUND, 0, sound, pos.x, pos.y);
 }
 
+// A sound of an emote (see emote.cpp). Blupi does nothing that goes with it, so it is told in any case.
+
+void ShareEmote(int sound, POINT pos)
+{
+	if (g_bShareMine && ShareIsOn()) Act(SHARE_SOUND, 0, sound, pos.x, pos.y, SOUND_EMOTE);
+}
+
 // The engines are not told like this, see CDecor::CoopSounds.
 
 void ShareStopSound(int sound)
 {
 	if (!g_bShareMine || !ShareIsOn()) return;
 	if (sound == SOUND_HELICOHIGH || sound == SOUND_HELICOLOW || sound == SOUND_JEEPHIGH || sound == SOUND_JEEPLOW) return;
-	Act(SHARE_SOUND, 0, sound, 0, 0, 1);
+	Act(SHARE_SOUND, 0, sound, 0, 0, SOUND_STOP);
 }
 
 // Is it so near that the picture shakes?
@@ -489,13 +534,20 @@ static int CountDoor(int door)
 int ShareCountDoor(int* pNb)
 {
 	*pNb = CoopGetDoorNeed();
-	if (!ShareIsOn() || !CoopIsHub() || *pNb == 1 || g_leave != -1 || g_door[CoopGetSelf()] == -1) return 0;
+	if (!ShareIsOn() || !CoopIsHub() || *pNb == 1 || g_leave != -1 || g_door[CoopGetSelf()] < 0) return 0;
 	return CountDoor(g_door[CoopGetSelf()]);
 }
 
 BOOL ShareAcceptDoor(int door)
 {
 	return (g_leave != -1) ? (door == g_leave) : (g_winner == -1);
+}
+
+// This level is nearly over: nobody comes in any more, but gets the next one with all the others.
+
+BOOL ShareIsLeaving()
+{
+	return g_leave != -1 || g_winner != -1;
 }
 
 void ShareAllDoors(BOOL bOpen)
@@ -541,6 +593,11 @@ void CDecor::ShareGoToDoor(int door, int player, POINT pos)
 	g_leave = door;
 	g_winner = -1;
 	g_watchTime = -1;
+	if (CoopIsWatching()) // he has no Blupi here, but he comes with them
+	{
+		WatchPlayer(player);
+		return;
+	}
 	if (IsWorld(m_blupiPos) == door)
 	{
 		if (m_blupiAction == ACTION_BYE) return; // he has already begun
@@ -681,6 +738,15 @@ BOOL ShareIsFollower(int rank)
 
 /////////////////////////////////////////////////////////////////////////////
 // Crates
+//
+// The original has only one player, and nothing else that a crate can meet. Here, a crate of another player pushes Blupi
+// along, and takes him with it if he stands on it. Each computer moves its own Blupi, so that he always touches the
+// crate as it is shown there. If he can't go any further because there is a wall or another crate behind him, or if he
+// pushes against it himself, then the crate stops like at a wall: this is decided by the computer of the one who
+// pushes it (ShareHasRoom), which knows where the others were a moment ago.
+//
+// So a crate never crushes anybody. But it can happen that somebody comes between a crate and a wall so late that
+// the other computer doesn't know it yet. Then the crate becomes a ghost for him, and he is brought out of it.
 
 BOOL ShareIsGhost(int rank)
 {
@@ -697,43 +763,304 @@ BYTE ShareGetCrate(short* pOffset)
 	return pGrab->serial;
 }
 
+static int FindCrate(const Grab* pGrab, int id)
+{
+	int		i;
+
+	for (i = 0; i < pGrab->nb; i++)
+	{
+		if (pGrab->id[i] == id) return i;
+	}
+	return -1;
+}
+
 static BOOL IsShown(int id)
 {
-	int		i, j;
+	int		i;
 
 	for (i = 0; i < MAXCOOP; i++)
 	{
-		if (i == CoopGetSelf()) continue;
-		for (j = 0; j < g_grab[i].nb; j++)
-		{
-			if (g_grab[i].id[j] == id) return TRUE;
-		}
+		if (i != CoopGetSelf() && FindCrate(&g_grab[i], id) != -1) return TRUE;
 	}
 	return FALSE;
 }
 
-BOOL CDecor::ShareIntersect(int rank)
-{
-	RECT	rect, blupi = BlupiRect(m_blupiPos), crate;
+// Has another player this crate?
 
-	crate.left = m_moveObject[rank].posCurrent.x;
-	crate.right = crate.left + DIMOBJX;
-	crate.top = m_moveObject[rank].posCurrent.y;
-	crate.bottom = crate.top + DIMOBJY;
-	return IntersectRect(&rect, &crate, &blupi);
+static BOOL IsTaken(int id)
+{
+	return (g_holder[id] != -1 && g_holder[id] != CoopGetSelf()) || IsShown(id);
+}
+
+static RECT CrateRect(POINT pos)
+{
+	return RECT(pos.x, pos.y, pos.x + DIMOBJX, pos.y + DIMOBJY);
+}
+
+static RECT BodyRect(POINT pos, const CoopSample* pSample)
+{
+	return RECT(pos.x + pSample->bodyLeft, pos.y + pSample->bodyTop, pos.x + DIMBLUPIX - pSample->bodyLeft, pos.y + pSample->bodyBottom);
+}
+
+static BOOL IsTouching(RECT rect1, RECT rect2)
+{
+	RECT	rect;
+
+	return IntersectRect(&rect, &rect1, &rect2);
+}
+
+// What of Blupi can't go through anything, see the end of the move in BlupiStep.
+
+RECT CDecor::ShareRect(POINT pos)
+{
+	RECT	rect = BlupiRect(pos);
+
+	if (HasFirstRules() && (m_blupiNage || m_blupiSurf))
+	{
+		rect.top = pos.y + 15;
+		rect.bottom = pos.y + DIMBLUPIY - 10;
+	}
+	return rect;
+}
+
+// Is he in this crate, further than most?
+
+BOOL CDecor::ShareIntersect(int rank, int most)
+{
+	RECT	rect = ShareRect(m_blupiPos);
+
+	InflateRect(&rect, -most, -most);
+	return IsTouching(CrateRect(m_moveObject[rank].posCurrent), rect);
+}
+
+// Is he there? After an accident or at the end of the level, everything goes through him.
+
+BOOL CDecor::ShareHasBody()
+{
+	return !CoopIsWatching() && !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_DROWN && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE && m_blupiAction != ACTION_WIN && m_blupiAction != ACTION_BYE;
+}
+
+// Does he stand on this crate, if it is at x? If there are two below him, it is the one in the middle that counts.
+
+BOOL CDecor::ShareIsOnCrate(int rank, int x)
+{
+	RECT	rect = ShareRect(m_blupiPos);
+	POINT	pos = m_moveObject[rank].posCurrent;
+	int		middle = m_blupiPos.x + DIMBLUPIX / 2, detectIcon = m_detectIcon;
+	BOOL	bEmpty;
+
+	if (m_blupiAir || m_blupiTransport != -1 || m_blupiNage || m_blupiSurf || m_blupiSuspend || m_blupiBalloon) return FALSE;
+	if (rect.bottom != pos.y || rect.right <= x || rect.left >= x + DIMOBJX) return FALSE;
+	if (middle >= x && middle < x + DIMOBJX) return TRUE;
+	bEmpty = !DecorDetect(RECT(middle, rect.bottom, middle + 1, rect.bottom + 1));
+	m_detectIcon = detectIcon;
+	return bEmpty;
+}
+
+// Tells the others about his body, and on which crate he stands, or which one he pushes together with somebody else.
+
+void CDecor::ShareGetBody(CoopSample* pSample)
+{
+	RECT	rect = ShareRect(POINT(0, 0)), crate;
+	int		i, rank, id, gap;
+	BOOL	bOn;
+
+	if (!ShareIsOn() || !ShareHasBody()) return;
+	for (i = 0; i < m_nbRankCaisse; i++)
+	{
+		if (ShareIsGhost(m_rankCaisse[i]) && g_out == OUT_NONE) return; // he can't come out: nobody has to wait for him
+	}
+	pSample->bodyLeft = (BYTE)rect.left;
+	pSample->bodyTop = (BYTE)rect.top;
+	pSample->bodyBottom = (BYTE)rect.bottom;
+	if (m_blupiAction == ACTION_TELEPORTE) // it needs him where he is
+	{
+		pSample->flags |= COOPFLAG_LEFT | COOPFLAG_RIGHT;
+		return;
+	}
+	if (g_against == CoopGetStep()) pSample->flags |= (m_blupiDir == DIR_LEFT) ? COOPFLAG_LEFT : COOPFLAG_RIGHT;
+
+	rect = ShareRect(m_blupiPos);
+	for (i = 0; i < m_nbRankCaisse; i++)
+	{
+		rank = m_rankCaisse[i];
+		id = g_id[rank];
+		if (!IsLevelId(id)) continue;
+		bOn = ShareIsOnCrate(rank, m_moveObject[rank].posCurrent.x);
+		if (!bOn)
+		{
+			crate = CrateRect(m_moveObject[rank].posCurrent);
+			gap = max(crate.left - rect.right, rect.left - crate.right);
+			if (g_against != CoopGetStep() || !IsShown(id) || gap < 0 || gap > CRATEHAND + 1 || crate.top >= rect.bottom || crate.bottom <= rect.top) continue;
+		}
+		pSample->lift = (short)id;
+		pSample->liftX = (short)(m_blupiPos.x - m_moveObject[rank].posCurrent.x);
+		pSample->liftY = (short)(m_blupiPos.y - m_moveObject[rank].posCurrent.y);
+		if (bOn) break;
+	}
+}
+
+// How far can this go to the side? Up to way.
+
+int CDecor::ShareGetWay(RECT rect, int way, BOOL bCaisse)
+{
+	int		i, move = (way < 0) ? -1 : 1, detectIcon = m_detectIcon;
+
+	for (i = 0; i != way; i += move)
+	{
+		if (move < 0) rect.right = rect.left--;
+		else rect.left = rect.right++;
+		if (DecorDetect(rect, bCaisse)) break;
+	}
+	m_detectIcon = detectIcon;
+	return i;
+}
+
+// Crates have moved by way, and are already there. Those that move together are together in pId. Returns how far they
+// are still in Blupi, because he can't go away.
+
+int CDecor::ShareMoveBlupi(const int* pId, int nb, int way)
+{
+	RECT	rect, crate;
+	int		i, rank, move, need = 0, rest = 0;
+	BOOL	bOn = FALSE, bGhost[MAXMOVEOBJECT];
+
+	if (way == 0 || abs(way) > CRATEJUMP || !ShareHasBody()) return 0;
+	for (i = 0; i < nb && !bOn; i++)
+	{
+		rank = Find(pId[i]);
+		if (rank != -1 && !g_bGhost[pId[i]]) bOn = ShareIsOnCrate(rank, m_moveObject[rank].posCurrent.x - way);
+	}
+	rect = ShareRect(m_blupiPos);
+	if (bOn) OffsetRect(&rect, way, 0);
+	for (i = 0; i < nb; i++)
+	{
+		rank = Find(pId[i]);
+		if (rank == -1 || g_bGhost[pId[i]]) continue;
+		crate = CrateRect(m_moveObject[rank].posCurrent);
+		if (!bOn && way > 0) crate.left -= way; // all where it was
+		if (!bOn && way < 0) crate.right -= way;
+		if (!IsTouching(crate, rect)) continue;
+		move = (way > 0) ? crate.right - rect.left : crate.left - rect.right;
+		if (abs(move) > abs(need)) need = move;
+	}
+
+	// A wall or another crate can be in his way.
+	for (i = 0; i < nb; i++)
+	{
+		bGhost[i] = g_bGhost[pId[i]];
+		g_bGhost[pId[i]] = TRUE;
+	}
+	m_blupiPos.x += ShareGetWay(ShareRect(m_blupiPos), bOn ? way + need : need, TRUE);
+	for (i = 0; i < nb; i++) g_bGhost[pId[i]] = bGhost[i];
+
+	rect = ShareRect(m_blupiPos);
+	for (i = 0; i < nb; i++)
+	{
+		rank = Find(pId[i]);
+		if (rank == -1 || g_bGhost[pId[i]]) continue;
+		crate = CrateRect(m_moveObject[rank].posCurrent);
+		if (!IsTouching(crate, rect)) continue;
+		move = (way > 0) ? crate.right - rect.left : crate.left - rect.right;
+		if (abs(move) > abs(rest)) rest = move;
+	}
+	return rest;
+}
+
+// From now on, these crates go through him where they are in him.
+
+void CDecor::ShareSetGhost(const int* pId, int nb)
+{
+	int		i, rank;
+
+	for (i = 0; i < nb; i++)
+	{
+		rank = Find(pId[i]);
+		if (rank != -1 && ShareIntersect(rank)) g_bGhost[pId[i]] = TRUE;
+	}
+}
+
+// How far must he go like this to be out of all crates? -1: there is a wall.
+
+int CDecor::ShareFindOut(int out)
+{
+	POINT	pos = m_blupiPos;
+	int		i, dist;
+
+	for (dist = 0; dist <= 2 * DIMOBJX; dist++)
+	{
+		if (DecorDetect(ShareRect(pos), FALSE)) return -1;
+		for (i = 0; i < m_nbRankCaisse && !IsTouching(CrateRect(m_moveObject[m_rankCaisse[i]].posCurrent), ShareRect(pos)); i++);
+		if (i == m_nbRankCaisse) return dist;
+		if (out == OUT_UP) pos.y--;
+		else pos.x += (out == OUT_LEFT) ? -1 : 1;
+	}
+	return -1;
+}
+
+// He is in a crate: he comes out of it at the nearest side.
+
+void CDecor::ShareGetFree()
+{
+	int		i, id, dist, best = 0, detectIcon = m_detectIcon;
+	BOOL	bIn = FALSE;
+
+	for (i = 0; i < m_nbRankCaisse; i++)
+	{
+		id = g_id[m_rankCaisse[i]];
+		if (!IsLevelId(id) || !g_bGhost[id]) continue;
+		if (ShareIntersect(m_rankCaisse[i])) bIn = TRUE;
+		else g_bGhost[id] = FALSE;
+	}
+	if (!bIn || !ShareHasBody())
+	{
+		g_out = OUT_NONE;
+		return;
+	}
+
+	dist = (g_out == OUT_NONE) ? -1 : ShareFindOut(g_out);
+	if (dist == -1)
+	{
+		g_out = OUT_NONE;
+		for (i = OUT_LEFT; i <= OUT_UP; i++)
+		{
+			dist = ShareFindOut(i);
+			if (dist == -1 || (g_out != OUT_NONE && dist >= best)) continue;
+			g_out = i;
+			best = dist;
+		}
+		dist = best;
+	}
+	m_detectIcon = detectIcon;
+	if (g_out == OUT_LEFT) m_blupiPos.x -= min(dist, StepPart(OUTSIDE));
+	if (g_out == OUT_RIGHT) m_blupiPos.x += min(dist, StepPart(OUTSIDE));
+	if (g_out == OUT_UP) m_blupiPos.y -= min(dist, StepPart(OUTUP));
+	for (i = 0; i < m_nbRankCaisse; i++) // now he can stand on it
+	{
+		id = g_id[m_rankCaisse[i]];
+		if (IsLevelId(id) && !ShareIntersect(m_rankCaisse[i])) g_bGhost[id] = FALSE;
+	}
+}
+
+// Returns how far the crate has moved. ShareMoveBlupi must follow.
+
+int CDecor::ShareMoveCrate(int id, int x)
+{
+	int		way, rank = Find(id);
+
+	if (!IsLevelId(id) || rank == -1 || m_moveObject[rank].type != TYPE_CAISSE) return 0;
+	way = x - m_moveObject[rank].posCurrent.x;
+	m_moveObject[rank].posCurrent.x = x;
+	m_moveObject[rank].posStart.x = x;
+	m_moveObject[rank].posEnd.x = x;
+	return way;
 }
 
 void CDecor::ShareSetCrate(int id, int x)
 {
-	int		rank = Find(id);
-
-	if (!IsLevelId(id) || rank == -1 || m_moveObject[rank].type != TYPE_CAISSE) return;
-	if (m_moveObject[rank].posCurrent.x == x) return;
-	m_moveObject[rank].posCurrent.x = x;
-	m_moveObject[rank].posStart.x = x;
-	m_moveObject[rank].posEnd.x = x;
-	// He would be stuck in it: he can go through it until he is out.
-	if (ShareIntersect(rank)) g_bGhost[id] = TRUE;
+	if (!IsLevelId(id)) return;
+	ShareMoveBlupi(&id, 1, ShareMoveCrate(id, x));
+	ShareSetGhost(&id, 1);
 }
 
 // This player gives his crates back. bBack: another player was faster, they have never moved for the others.
@@ -753,27 +1080,163 @@ void CDecor::ShareRelease(BOOL bBack)
 	pGrab->nb = 0;
 }
 
-// Blupi pushes the crates of m_linkCaisse. Returns FALSE if another player already does it with one of them.
+// Where is a crate that this player doesn't push, as far as it is known? The one who pushes it may have come closer
+// since then: pMore is how much more, for a crate that is pushed towards it (move).
 
-BOOL CDecor::ShareCanPush()
+static int GetNewest(int id, int x, int move, int* pMore)
 {
+	CoopSample	last, before;
+	Grab*		pGrab;
+	int			i, way, speed = CRATEWAY, holder = g_holder[id];
+
+	*pMore = 0;
+	if (holder == -1 || holder == CoopGetSelf()) return IsShown(id) ? g_truth[id] : x;
+	if (!CoopGetLast(holder, 0, &last)) return x;
+
+	pGrab = &g_grab[holder];
+	i = FindCrate(pGrab, id);
+	if (i != -1 && last.crate == pGrab->serial) x = pGrab->x[i] + last.crateX;
+	if (CoopGetLast(holder, 1, &before) && before.crate == last.crate)
+	{
+		way = last.crateX - before.crateX;
+		if ((way < 0) == (move < 0) && way != 0) return x; // it goes away
+		speed = max(speed, abs(way) / max(last.time - before.time, 1));
+	}
+	*pMore = min(speed * (max(CoopGetStep() - last.time, 0) + 1), CRATENEAR);
+	return x;
+}
+
+// The crates of m_linkCaisse go by move: can those who are in their way go with them?
+
+BOOL CDecor::ShareHasRoom(int move)
+{
+	CoopSample	sample, now;
+	RECT		rect, crate[MAXMOVEOBJECT], other[MAXMOVEOBJECT];
+	BOOL		bComing[MAXMOVEOBJECT];
+	POINT		pos, shown;
+	int			i, j, k, way, more, nb = 0;
+
+	for (i = 0; i < m_nbLinkCaisse; i++)
+	{
+		crate[i] = CrateRect(m_moveObject[m_linkCaisse[i]].posCurrent);
+		if (move > 0) crate[i].right += move; // where it is and where it goes
+		else crate[i].left += move;
+	}
+	for (i = 0; i < m_nbRankCaisse; i++)
+	{
+		for (j = 0; j < m_nbLinkCaisse && m_linkCaisse[j] != m_rankCaisse[i]; j++);
+		if (j < m_nbLinkCaisse) continue;
+		pos = m_moveObject[m_rankCaisse[i]].posCurrent;
+		more = 0;
+		if (IsLevelId(g_id[m_rankCaisse[i]])) pos.x = GetNewest(g_id[m_rankCaisse[i]], pos.x, move, &more);
+		other[nb] = CrateRect(pos);
+		// While he comes out of a crate, he could pull another one into it.
+		for (j = 0; j < m_nbLinkCaisse && pos.y == m_moveObject[m_linkCaisse[0]].posCurrent.y; j++)
+		{
+			if (IsTouching(other[nb], crate[j]) && !IsTouching(other[nb], CrateRect(m_moveObject[m_linkCaisse[j]].posCurrent))) return FALSE;
+		}
+		if (move > 0) other[nb].left -= more;
+		else other[nb].right += more;
+		bComing[nb] = (more != 0);
+		// Two crates of different players don't go into each other.
+		for (j = 0; j < m_nbLinkCaisse && more != 0; j++)
+		{
+			if (IsTouching(other[nb], crate[j])) return FALSE;
+		}
+		nb++;
+	}
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!CoopIsFighting(i) || !CoopGetLast(i, 0, &sample) || sample.icon == -1 || sample.bodyLeft == 0) continue;
+		if (!CoopGetBlupi(i, &shown, &now)) continue;
+		pos = CoopGetPos(&sample);
+		rect = BodyRect(pos, &sample);
+		// If a crate on the other side of him pushes him too, he comes closer.
+		for (j = 0; j < nb; j++)
+		{
+			if (!bComing[j] || !IsTouching(rect, other[j])) continue;
+			k = (move > 0) ? other[j].left - rect.right : other[j].right - rect.left;
+			if ((k < 0) == (move > 0) && abs(k) < CRATEJUMP) OffsetRect(&rect, k, 0);
+		}
+		for (j = 0, way = 0; j < m_nbLinkCaisse; j++)
+		{
+			if (!IsTouching(rect, crate[j])) continue;
+			// It has already come to where he was. Or is he behind it, and it was there a moment ago? He is always
+			// shown on the right side of it.
+			k = shown.x + DIMBLUPIX / 2 - (crate[j].left + crate[j].right) / 2;
+			if ((k < 0) == (move > 0)) continue;
+			k = (move > 0) ? crate[j].right - rect.left : crate[j].left - rect.right;
+			if (abs(k) > abs(way)) way = k;
+		}
+		if (way == 0) continue;
+		if (abs(way) > CRATEAHEAD) return FALSE;
+		if (sample.flags & ((move > 0) ? COOPFLAG_LEFT : COOPFLAG_RIGHT)) return FALSE;
+
+		if (move > 0) rect.left = rect.right, rect.right += way;
+		else rect.right = rect.left, rect.left += way;
+		if (DecorDetect(rect, FALSE)) return FALSE;
+		for (j = 0; j < nb; j++)
+		{
+			if (IsTouching(rect, other[j])) return FALSE;
+		}
+	}
+	return TRUE;
+}
+
+// Blupi pushes the crates of m_linkCaisse. Returns FALSE if another player already does it with one of them, or if
+// somebody is in the way who can't go away.
+
+BOOL CDecor::ShareCanPush(int move)
+{
+	Grab*	pGrab;
 	int		i, id;
 
 	if (!ShareIsOn()) return TRUE;
+	pGrab = &g_grab[CoopGetSelf()];
+
+	// It comes to his hands from wherever it is. So not while he is in one of them, or comes out of it.
+	if (g_out != OUT_NONE || abs(move) > DIMOBJX / 2) return FALSE;
 	for (i = 0; i < m_nbLinkCaisse; i++)
 	{
 		id = g_id[m_linkCaisse[i]];
-		if (!IsLevelId(id)) continue;
-		if (g_holder[id] != -1 && g_holder[id] != CoopGetSelf()) return FALSE;
-		if (IsShown(id)) return FALSE;
+		if (IsLevelId(id) && g_bGhost[id]) return FALSE;
 	}
-	return TRUE;
+	for (i = 0; i < m_nbLinkCaisse; i++)
+	{
+		id = g_id[m_linkCaisse[i]];
+		if (!IsLevelId(id) || !IsTaken(id)) continue;
+		if (m_blupiAction == ACTION_PUSH) g_against = CoopGetStep();
+		return FALSE;
+	}
+	if (move == 0 || ShareHasRoom(move)) return TRUE;
+
+	// He still has it as long as he wants to go on, so that the one on the other side can't push it back.
+	for (i = 0; i < m_nbLinkCaisse && FindCrate(pGrab, g_id[m_linkCaisse[i]]) != -1; i++);
+	if (i == m_nbLinkCaisse) pGrab->step = CoopGetStep();
+	return FALSE;
+}
+
+// He can't push this crate because another player has it. If this player pushes it to the same side, they go together.
+// x is where Blupi was, returns where he goes.
+
+int CDecor::ShareFollow(int rank, int x)
+{
+	POINT	start = m_blupiPos, end = m_blupiPos;
+
+	if (!ShareIsOn() || g_out != OUT_NONE || !IsLevelId(g_id[rank]) || !IsTaken(g_id[rank])) return x;
+	start.x = x;
+	if (m_blupiDir == DIR_LEFT) end.x = min(x, m_moveObject[rank].posCurrent.x + DIMOBJX - 12 + CRATEHAND);
+	else end.x = max(x, m_moveObject[rank].posCurrent.x - DIMBLUPIX + 12 - CRATEHAND);
+	if (end.x == x) return x;
+	TestPath(BlupiRect(start), start, &end);
+	return end.x;
 }
 
 void CDecor::SharePush(int move)
 {
 	Grab*	pGrab;
-	int		i, j, id;
+	int		i, id;
 	BOOL	bSame;
 
 	if (!ShareIsOn() || move == 0) return;
@@ -782,8 +1245,7 @@ void CDecor::SharePush(int move)
 	bSame = (pGrab->nb == m_nbLinkCaisse);
 	for (i = 0; i < m_nbLinkCaisse && bSame; i++)
 	{
-		for (j = 0; j < pGrab->nb && pGrab->id[j] != g_id[m_linkCaisse[i]]; j++);
-		if (j == pGrab->nb) bSame = FALSE;
+		if (FindCrate(pGrab, g_id[m_linkCaisse[i]]) == -1) bSame = FALSE;
 	}
 	if (!bSame)
 	{
@@ -804,6 +1266,82 @@ void CDecor::SharePush(int move)
 	}
 	pGrab->offset += move;
 	pGrab->step = CoopGetStep();
+	g_crateWay[CoopGetSelf()] = move;
+}
+
+// The others are shown as they were a moment ago. So a crate can come to the place where somebody was, before his
+// computer has told that he was pushed: until then, he is shown beside it. The one who stands on it goes with it.
+// Returns how far away from his place.
+
+int CDecor::ShareFindShift(int player, POINT pos, const CoopSample* pSample)
+{
+	RECT	rect, crate;
+	int		i, j, rank, left, right, way, lift, need = 0;
+	BOOL	bLeft;
+
+	if (!ShareIsOn() || pSample->bodyLeft == 0) return 0;
+	rank = ShareGetRank(pSample->lift);
+	if (rank != -1 && m_moveObject[rank].type != TYPE_CAISSE) rank = -1;
+	lift = (rank == -1) ? 0 : m_moveObject[rank].posCurrent.x + pSample->liftX - pos.x;
+	if (abs(lift) > CRATEJUMP) lift = 0;
+	rect = BodyRect(pos, pSample);
+	if (rank != -1 && pSample->liftY + pSample->bodyBottom <= 0) return ShareGetWay(rect, lift, FALSE);
+
+	for (i = 0; i < m_nbRankCaisse; i++)
+	{
+		pos = m_moveObject[m_rankCaisse[i]].posCurrent;
+		crate = CrateRect(pos);
+		if (g_shift[player] < 0) crate.right -= g_shift[player]; // it can even be further than him
+		if (g_shift[player] > 0) crate.left -= g_shift[player];
+		if (crate.bottom - rect.top < CRATEOVER || rect.bottom - crate.top < CRATEOVER || !IsTouching(rect, crate)) continue;
+
+		// Who pushes it? Afterwards, it stays there while he still comes.
+		for (j = 0; j < MAXCOOP && FindCrate(&g_grab[j], g_id[m_rankCaisse[i]]) == -1; j++);
+		if (j == player || (j == MAXCOOP && g_shift[player] == 0)) continue;
+		if (g_shift[player] != 0 && (pos.x + DIMOBJX / 2 < g_shownX[player] + DIMBLUPIX / 2) != (g_shift[player] > 0)) continue; // it is another one
+		left = pos.x - rect.right;
+		right = pos.x + DIMOBJX - rect.left;
+		// It has come from the other side, except if he walks behind it.
+		if (g_shift[player] != 0) bLeft = (g_shift[player] < 0);
+		else if (g_crateWay[j] > 0) bLeft = (-left < CRATEBACK);
+		else bLeft = (right >= CRATEBACK);
+		way = bLeft ? left : right;
+		if (abs(way) > abs(need)) need = way;
+	}
+	if (need == 0) return lift;
+	way = ShareGetWay(rect, need, FALSE); // the crate can be shown a bit too far, like in ShareShow
+	return (abs(need - way) <= CRATEHELD) ? way : 0;
+}
+
+// If this changes suddenly, he comes there bit by bit. If it is his place that has changed, he doesn't jump at all.
+
+int CDecor::ShareGetShift(int player, POINT pos, const CoopSample* pSample)
+{
+	int		need = ShareFindShift(player, pos, pSample), shown = pos.x - g_shownX[player];
+
+	return (abs(shown + need) <= abs(shown + g_shift[player]) + 1) ? need : g_shift[player];
+}
+
+void CDecor::ShareShift()
+{
+	CoopSample	sample;
+	POINT		pos;
+	int			i, need, slow, shown, most = StepPart(SHIFTBACK);
+
+	if (!ShareIsOn()) return;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!CoopGetBlupiPos(i, &pos, &sample))
+		{
+			g_shift[i] = 0;
+			continue;
+		}
+		need = ShareFindShift(i, pos, &sample);
+		slow = g_shift[i] + max(-most, min(most, need - g_shift[i]));
+		shown = pos.x - g_shownX[i];
+		g_shift[i] = (abs(shown + need) <= abs(shown + slow) + 1 || abs(shown) > CRATEJUMP) ? need : slow;
+		g_shownX[i] = pos.x + g_shift[i];
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -823,6 +1361,10 @@ void CDecor::ShareInit()
 	ZeroMemory(g_stamp, sizeof(g_stamp));
 	ZeroMemory(g_grab, sizeof(g_grab));
 	ZeroMemory(g_bGhost, sizeof(g_bGhost));
+	g_out = OUT_NONE;
+	g_against = -1;
+	ZeroMemory(g_crateWay, sizeof(g_crateWay));
+	ZeroMemory(g_shift, sizeof(g_shift));
 	ZeroMemory(g_levelType, sizeof(g_levelType));
 	g_nextId = 0;
 	g_serial = 0;
@@ -837,6 +1379,111 @@ void CDecor::ShareInit()
 		g_type[i] = m_moveObject[i].type;
 		g_id[i] = (g_type[i] == 0) ? ID_NONE : i + 1;
 		g_levelType[i + 1] = g_type[i];
+	}
+}
+
+// What all players know about the level, for one who comes in later (see CDecor::JoinState). The host writes it at the
+// end of a step. He has already done everything of the others that was shown to him until then. What still waits
+// comes behind the state (CoopSendState), and has to find the same as here.
+//
+// Not in it, because it is only for this player: g_nextId, g_serial, g_bCancel, g_bGhost, g_justOut, g_blupi and his
+// own g_grab. Only the host needs g_holderSerial and g_holderX. g_levelType comes with the level. g_winner, g_watch...
+// and g_leave: nobody comes in then (ShareIsLeaving).
+
+#define MAXLEVELX	((MAXCELX - 1) * DIMOBJX)	// the last place of a crate
+
+void CDecor::ShareState(CState* pState)
+{
+	BYTE	seen[IDPLAYER * (MAXCOOP + 1)];
+	Grab*	pGrab;
+	Switch*	pSwitch;
+	int		i, j, type, id[MAXMOVEOBJECT];
+
+	// The numbers of the objects: of the level, or of the players.
+	for (i = 0; i < MAXMOVEOBJECT; i++) id[i] = (g_id[i] == ID_NEW) ? ID_LOCAL : g_id[i];
+	pState->List(id, MAXMOVEOBJECT, ID_LOCAL, IDPLAYER * (MAXCOOP + 1) - 1);
+	ZeroMemory(seen, sizeof(seen));
+	for (i = 0; i < MAXMOVEOBJECT && pState->IsLoad(); i++)
+	{
+		g_id[i] = id[i];
+		type = g_type[i] = m_moveObject[i].type;
+		if ((type == 0) != (g_id[i] == ID_NONE)) pState->Fail();
+		if (g_id[i] <= 0) continue;
+		if (seen[g_id[i]]) pState->Fail();
+		seen[g_id[i]] = TRUE;
+		if (IsLevelId(g_id[i]))
+		{
+			if (type != g_levelType[g_id[i]] && !(type == TYPE_BOMBEFOLLOW2 && g_levelType[g_id[i]] == TYPE_BOMBEFOLLOW1)) pState->Fail();
+		}
+		else if (g_id[i] < IDPLAYER) pState->Fail();
+	}
+
+	pState->List(g_bGone, NBLEVEL, FALSE, TRUE);
+	for (i = 0; i < 3; i++)
+	{
+		pState->Num(g_keyUsed[i], 0, 0xFFFF);
+		pState->Num(g_keyCheat[i], 0, 0xFFFF);
+	}
+	pState->List(&g_stamp[0][0], MAXCELX * MAXCELY, 0, INT_MAX);
+
+	pState->Num(g_nbSwitch, 0, MAXSWITCH);
+	for (i = 0; i < g_nbSwitch; i++)
+	{
+		pSwitch = &g_switch[i];
+		pState->Num(pSwitch->stamp, 0, INT_MAX);
+		pState->Num(pSwitch->x, 0, MAXCELX - 1);
+		pState->Num(pSwitch->y, 0, MAXCELY - 1);
+		pState->Num(pSwitch->bState, FALSE, TRUE);
+	}
+
+	// Crates and homing bombs.
+	pState->List(g_holder, NBLEVEL, -1, MAXCOOP - 1);
+	for (i = 1; i < NBLEVEL; i++)
+	{
+		if (g_levelType[i] == TYPE_CAISSE) pState->Num(g_truth[i], 0, MAXLEVELX);
+	}
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		pGrab = &g_grab[i];
+		pState->Num(pGrab->nb, 0, MAXMOVEOBJECT);
+		if (pGrab->nb == 0) continue;
+		pState->Num(pGrab->serial, 0, 255);
+		pState->Num(pGrab->offset, -MAXCELX * DIMOBJX, MAXCELX * DIMOBJX);
+		for (j = 0; j < pGrab->nb; j++)
+		{
+			pState->Num(pGrab->id[j], 1, NBLEVEL - 1);
+			pState->Num(pGrab->x[j], 0, MAXLEVELX);
+		}
+	}
+	for (i = 1; i < NBLEVEL; i++)
+	{
+		if (g_levelType[i] != TYPE_BOMBEFOLLOW1 && g_levelType[i] != TYPE_BOMBEFOLLOW2) continue;
+		pState->Num(g_target[i].x, 0, MAXCELX * DIMOBJX - 1);
+		pState->Num(g_target[i].y, 0, MAXCELY * DIMOBJY - 1);
+	}
+
+	for (i = 0; i < NBEARLY; i++)
+	{
+		pState->Num(g_early[i], 0, IDPLAYER * (MAXCOOP + 1) - 1);
+		pState->Num(g_earlyStep[i], 0, INT_MAX);
+	}
+	pState->Num(g_nextEarly, 0, NBEARLY - 1);
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		type = max(g_door[i], -1);
+		pState->Num(type, -1, MAXDOOR);
+		if (pState->IsLoad()) g_door[i] = type;
+		if (type == -1) continue;
+		pState->Num(g_doorPos[i].x, -DIMOBJX, MAXCELX * DIMOBJX - 1);
+		pState->Num(g_doorPos[i].y, -DIMOBJY, MAXCELY * DIMOBJY - 1);
+	}
+
+	if (!pState->IsLoad()) return;
+	ShareEnter(CoopGetSelf());
+	g_nextId = m_time % IDPLAYER; // a player before him with the same number could have left something behind
+	for (i = 1; i < NBLEVEL; i++)
+	{
+		if (g_holder[i] == CoopGetSelf()) g_holder[i] = -1;
 	}
 }
 
@@ -989,8 +1636,8 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_SOUND:
-		if (pAction->value != 0) m_pSound->StopOther(pAction->player, pAction->type);
-		else if (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE && pAction->type != SOUND_TRESOR) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN, ShareGoToDoor and SHARE_REMOVE
+		if (pAction->value == SOUND_STOP) m_pSound->StopOther(pAction->player, pAction->type);
+		else if (pAction->value == SOUND_EMOTE || (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE && pAction->type != SOUND_TRESOR)) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN, ShareGoToDoor and SHARE_REMOVE
 		break;
 
 	case SHARE_WIN:
@@ -1070,7 +1717,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		i = Find(id);
 		if (i == -1 || m_moveObject[i].type != TYPE_BOMBEFOLLOW2) break;
 		m_moveObject[i].type = g_type[i] = TYPE_BOMBEFOLLOW1;
-		SharePlace(i, g_target[id]);
+		if (g_target[id].x != 0 || g_target[id].y != 0) SharePlace(i, g_target[id]);
 		break;
 	}
 }
@@ -1080,7 +1727,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 void CDecor::ShareShow()
 {
 	Grab*	pGrab;
-	int		i, j;
+	int		i, j, move, way, rest;
 
 	if (!ShareIsOn()) return;
 	for (i = 0; i < MAXCOOP; i++)
@@ -1088,8 +1735,25 @@ void CDecor::ShareShow()
 		pGrab = &g_grab[i];
 		if (i == CoopGetSelf() || pGrab->nb == 0) continue;
 		CoopGetCrate(i, pGrab->serial, &pGrab->offset);
-		for (j = 0; j < pGrab->nb; j++) ShareSetCrate(pGrab->id[j], min(max(pGrab->x[j] + pGrab->offset, 0), (MAXCELX - 1) * DIMOBJX));
+		for (j = 0, way = 0; j < pGrab->nb; j++)
+		{
+			move = ShareMoveCrate(pGrab->id[j], min(max(pGrab->x[j] + pGrab->offset, 0), (MAXCELX - 1) * DIMOBJX));
+			if (abs(move) > abs(way)) way = move;
+		}
+		if (way == 0) continue;
+		g_crateWay[i] = way;
+		rest = ShareMoveBlupi(pGrab->id, pGrab->nb, way);
+		if (rest != 0 && abs(rest) <= CRATEHELD)
+		{
+			// It is only shown too far because the newest place of it has not arrived, see FindPlace.
+			for (j = 0; j < pGrab->nb; j++)
+			{
+				if (Find(pGrab->id[j]) != -1) ShareMoveCrate(pGrab->id[j], m_moveObject[Find(pGrab->id[j])].posCurrent.x - rest);
+			}
+		}
+		ShareSetGhost(pGrab->id, pGrab->nb);
 	}
+	ShareGetFree();
 }
 
 // Before the objects move.
@@ -1100,6 +1764,7 @@ void CDecor::ShareStepBegin()
 	POINT		pos;
 	int			i, id;
 
+	if (CoopIsPlaying()) CoopStepPart();
 	if (!ShareIsOn()) return;
 
 	if (g_bCancel) ShareRelease(TRUE);
@@ -1193,6 +1858,7 @@ void CDecor::ShareStepEnd()
 		{
 			// Where he comes back after an accident or out of a teleporter, there can be a crate now.
 			if (g_bGhost[id] || !m_blupiFocus || bFar) g_bGhost[id] = ShareIntersect(i);
+			else if (ShareIntersect(i, CRATEDEEP)) g_bGhost[id] = TRUE;
 		}
 		if (m_moveObject[i].type == TYPE_BOMBEFOLLOW2 && g_holder[id] == CoopGetSelf() && CoopGetStep() % FOLLOWSEND == 0)
 		{
@@ -1257,7 +1923,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return pAction->value >= 0 && pAction->value < 3 && pAction->x > 0 && pAction->x <= MAXMOVEOBJECT;
 
 	case SHARE_SOUND:
-		return pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * MAXCELX * DIMOBJX && abs(pAction->y) < 4 * MAXCELY * DIMOBJY;
+		return pAction->value >= 0 && pAction->value <= SOUND_EMOTE && pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * MAXCELX * DIMOBJX && abs(pAction->y) < 4 * MAXCELY * DIMOBJY;
 
 	case SHARE_WIN:
 		return pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
