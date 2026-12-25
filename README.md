@@ -238,8 +238,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 ### Playing the levels together
 
 This branch adds something that the original does not have: up to 8 players in the levels for one player, over a
-network or the internet. They can go through a whole game together, or play one level that the host chooses. The part
-for the internet is new. It was mostly tested with a simulated router, and not yet by players in different places.
+network or the internet. They can go through a whole game together, or play one level that the host chooses.
 
 - Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
   player makes a game (the host). It appears in the list of the others if they are in the same network. For all others,
