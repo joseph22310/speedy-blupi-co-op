@@ -368,6 +368,7 @@
 #define TX_COOPDOORS                    586
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
+#define TX_COOPCHEST                    594
 #define TX_COOPWAITDOOR                 589
 #define TX_COOPNOLEVEL                  590
 #define TX_COOPALL                      591

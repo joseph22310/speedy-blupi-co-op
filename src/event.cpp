@@ -3033,7 +3033,7 @@ void CEvent::ChatPush(char *str)
 		i = MAXCHAT - 1;
 	}
 	strcpy(m_chatZone[i], str);
-	m_pSound->PlayImage(SOUND_TRESOR, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
+	m_pSound->PlayImage(SOUND_BLUP, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1); // original: SOUND_TRESOR, which now tells that somebody has a chest
 }
 
 void CEvent::ChatFlush()

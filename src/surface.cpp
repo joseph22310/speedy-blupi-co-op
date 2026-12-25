@@ -315,3 +315,125 @@ BOOL CSurface::Shrink(const RECT& dest, CSurface* pSrc, const RECT& src)
 	}
 	return TRUE;
 }
+
+// Draws a pixel that is partly transparent: 256 = not at all, 0 = nothing to see.
+
+static void Blend(DWORD* d, DWORD color, int part)
+{
+	DWORD	result = 0;
+	int		c, a, b, src, dst, all;
+
+	if ( part >= 256 )
+	{
+		*d = color;
+		return;
+	}
+	src = part * 255 / 256;
+	dst = (255 - (*d >> 24)) * (255 - src) / 255;	// what can still be seen of the pixel below
+	all = src + dst;
+	if ( all == 0 )  return;
+	if ( (*d >> 24) == 0 )
+	{
+		all = 255;
+		dst = 255 - src;
+	}
+	for ( c=0 ; c<24 ; c+=8 )
+	{
+		a = (*d >> c) & 0xFF;
+		b = (color >> c) & 0xFF;
+		result |= (DWORD)((a * dst + b * src) / all) << c;
+	}
+	*d = result | ((DWORD)(255 - all) << 24);
+}
+
+// Copies a part of another picture that is partly transparent. With ink, all its pixels have this color,
+// otherwise it is NOPIXEL.
+
+void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink)
+{
+	DWORD	*d, *s;
+	int		i, j;
+
+	if ( pSrc == NULL || !pSrc->IsInside(rect) )  return;
+	for ( j=max(0, -y) ; j<rect.bottom-rect.top && y+j<m_dy ; j++ )
+	{
+		d = GetRow(y + j) + x;
+		s = pSrc->GetRow(rect.top + j) + rect.left;
+		for ( i=max(0, -x) ; i<rect.right-rect.left && x+i<m_dx ; i++ )
+		{
+			if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : ink, part);
+		}
+	}
+}
+
+// A line of a bubble: that of the rectangle with round corners, and that of the tip.
+
+typedef struct
+{
+	int		x1, x2, t1, t2;		// x2 and t2 are outside
+}
+Span;
+
+#define BUBBLETIP		4		// half of its width at the bubble
+#define BUBBLETIPEND	8		// where it begins to be narrower
+
+static Span GetSpan(int y, const RECT& rect, POINT tip)
+{
+	static const int	corner[4] = { 4, 2, 1, 1 };
+	Span	span = { 0, 0, 0, 0 };
+	int		row = min(y - rect.top, rect.bottom - 1 - y);
+	int		base, edge, dim, away;
+	double	x, half;
+
+	if ( row >= 0 )
+	{
+		span.x1 = rect.left  + ((row < 4) ? corner[row] : 0);
+		span.x2 = rect.right - ((row < 4) ? corner[row] : 0);
+	}
+
+	edge = (tip.y >= rect.bottom) ? rect.bottom - 2 : rect.top + 1;		// it begins inside
+	dim  = abs(tip.y - edge);
+	away = (tip.y >= rect.bottom) ? y - edge : edge - y;
+	if ( away < 0 || away > dim || (tip.y >= rect.top && tip.y < rect.bottom) )  return span;
+	base = max(rect.left + 10, min(tip.x, rect.right - 10));
+	x    = base + (double)(tip.x - base) * away / dim;
+	half = BUBBLETIP * min(1.0, (double)(dim - away) / BUBBLETIPEND);
+	span.t1 = (int)(x - half);
+	span.t2 = (int)(x + half) + 1;
+	return span;
+}
+
+static BOOL IsIn(int x, const Span& span)
+{
+	return (x >= span.x1 && x < span.x2) || (x >= span.t1 && x < span.t2);
+}
+
+// Draws the bubble in which a player says something. A dark line is around it, and a frame with his color inside.
+
+void CSurface::DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD paper, int part)
+{
+	Span	span[5];			// from two lines above to two lines below
+	DWORD	*d, color;
+	int		x, y, i, x1, x2;
+
+	y = min(rect.top, tip.y);
+	for ( i=0 ; i<4 ; i++ )  span[i + 1] = GetSpan(y - 2 + i, rect, tip);
+	for ( ; y<=max(rect.bottom, tip.y) ; y++ )
+	{
+		for ( i=0 ; i<4 ; i++ )  span[i] = span[i + 1];
+		span[4] = GetSpan(y + 2, rect, tip);
+		if ( y < 0 || y >= m_dy )  continue;
+
+		d  = GetRow(y);
+		x1 = (span[2].x2 == 0) ? span[2].t1 : (span[2].t2 == 0) ? span[2].x1 : min(span[2].x1, span[2].t1);
+		x2 = min(max(span[2].x2, span[2].t2), m_dx);
+		for ( x=max(x1, 0) ; x<x2 ; x++ )
+		{
+			if ( !IsIn(x, span[2]) )  continue;
+			if ( !IsIn(x, span[1]) || !IsIn(x, span[3]) || !IsIn(x-1, span[2]) || !IsIn(x+1, span[2]) )       color = line;
+			else if ( !IsIn(x, span[0]) || !IsIn(x, span[4]) || !IsIn(x-2, span[2]) || !IsIn(x+2, span[2]) )  color = frame;
+			else                                                                                             color = paper;
+			Blend(&d[x], color, part);
+		}
+	}
+}

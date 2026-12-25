@@ -468,6 +468,7 @@ public:
 	void	CoopDraw(POINT posDecor, BOOL bFront);
 	void	CoopSounds();
 	void	CoopDrawNames();
+	void	CoopDrawBubbles(const int* pTop, const RECT* pList, int nb);
 	void	CoopTell(int text, const char* pName = "");
 	void	CoopWarp();
 	void	CoopFall();

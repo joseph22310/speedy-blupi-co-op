@@ -92,6 +92,9 @@
     <ClInclude Include="src\coop.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\notice.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\share.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -285,6 +288,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\sound_dx.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\notice.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\soundcoop.cpp">

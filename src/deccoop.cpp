@@ -10,6 +10,7 @@
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
+#include "notice.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -289,6 +290,78 @@ static BOOL IsFree(const RECT* pRect, const RECT* pList, int nb)
 	return TRUE;
 }
 
+// Draws what the players say, above their heads: pTop is where their names begin, or 0. At the top of the picture, it
+// is below them. If another bubble or one of the nb places in pList is there, it is above that.
+
+#define BUBBLEAWAY		7		// from the bubble to the end of its tip
+#define BUBBLEDISC		8		// in a battle, a disc with a number is above the head
+
+void CDecor::CoopDrawBubbles(const int* pTop, const RECT* pList, int nb)
+{
+	CoopSample	sample;
+	POINT		pos, head, foot, posView = GetPosView(), dimHud = GetHudDim(), dim, tip[MAXCOOP];
+	RECT		used[2 * MAXCOOP + 1], rect[MAXCOOP];
+	int			i, j, step, most, best, away[MAXCOOP], player[MAXCOOP], nbBubble = 0;
+
+	if (!IsHud()) dimHud = POINT(LXIMAGE, LYIMAGE);
+	memcpy(used, pList, nb * sizeof(RECT));
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!NoticeGetBubble(i, &dim)) continue;
+		if (i == CoopGetSelf())
+		{
+			if (m_bMulti && m_blupiHide) continue; // in a battle, an invisible player stays invisible
+			pos = m_blupiPos;
+		}
+		else
+		{
+			if (!CoopGetBlupi(i, &pos, &sample)) continue;
+			if (m_bMulti && sample.sec == SEC_HIDE) continue;
+		}
+		pos.x += DIMBLUPIX / 2 - posView.x;
+		pos.y += DIMBLUPIY / 2 - posView.y;
+		if (pos.x < -DIMBLUPIX / 4 || pos.x > g_viewDim.x + DIMBLUPIX / 4 || pos.y < -DIMBLUPIY / 4 || pos.y > g_viewDim.y + DIMBLUPIY / 4) continue;
+
+		head = ViewToHud(POINT(pos.x, pos.y - DIMBLUPIY / 2 - (m_bMulti ? BUBBLEDISC : 0)));
+		foot = ViewToHud(POINT(pos.x, pos.y + DIMBLUPIY / 2));
+		if (pTop[i] != 0) head.y = min(head.y, pTop[i]);
+		head.x = foot.x = max(6, min(head.x, dimHud.x - 7));
+		pos.x = max(2, min(head.x - dim.x / 2, dimHud.x - dim.x - 2));
+		pos.y = head.y - BUBBLEAWAY - dim.y;
+		step = -2;
+		tip[nbBubble] = head;
+		if (pos.y < 2)
+		{
+			pos.y = foot.y + BUBBLEAWAY;
+			step = 2;
+			tip[nbBubble] = foot;
+		}
+		for (j = 0; ; j += step)
+		{
+			used[nb] = RECT(pos.x, pos.y + j, pos.x + dim.x, pos.y + j + dim.y);
+			if (IsFree(&used[nb], used, nb)) break;
+			if (used[nb].top + step < 2 || used[nb].bottom + step > dimHud.y - 2) break; // there is no place
+		}
+		nb++;
+		pos.y += NoticeMoveBubble(i, j);
+		rect[nbBubble] = RECT(pos.x, pos.y, pos.x + dim.x, pos.y + dim.y);
+		away[nbBubble] = abs(j);
+		player[nbBubble++] = i;
+	}
+
+	// The tip of one that is far away goes behind the others.
+	for (i = 0; i < nbBubble; i++)
+	{
+		for (j = 0, most = -1, best = 0; j < nbBubble; j++)
+		{
+			if (away[j] > most) most = away[j], best = j;
+		}
+		NoticeDrawBubble(m_pPixmap, player[best], rect[best], tip[best]);
+		away[best] = -1;
+	}
+}
+
 #define COOPEDGE		24		// from the arrow to the edge
 #define COOPEDGETOP		34
 #define COOPEDGEBOTTOM	84		// the counters are there
@@ -297,15 +370,18 @@ void CDecor::CoopDrawNames()
 {
 	CoopSample	sample;
 	POINT		pos, posView = GetPosView(), dim = GetHudDim(), arrow, center;
-	RECT		edge, rect, name[MAXCOOP], last[MAXCOOP];
+	RECT		edge, rect, name[MAXCOOP + 1], last[MAXCOOP + 1];
 	double		dx, dy, zoom;
 	int			i, j, width, nb = 0, nbName = 0;
+	int			top[MAXCOOP] = { 0 };
 	BOOL		bSide;
 	char		text[COOP_NAME + 1];
 
 	if (!CoopIsPlaying()) return;
 	if (!IsHud()) dim = POINT(LXIMAGE, LYIMAGE);
 	edge = RECT(COOPEDGE, COOPEDGETOP, dim.x - COOPEDGE, dim.y - COOPEDGEBOTTOM);
+	rect = NoticeGetRect();
+	if (!IsRectEmpty(&rect)) last[nb++] = rect;
 
 	for (i = 0; i < MAXCOOP && !m_bMulti; i++) // in a battle, nobody tells where he is
 	{
@@ -331,6 +407,7 @@ void CDecor::CoopDrawNames()
 				pos.y -= DIMLITTLEY;
 			}
 			name[nbName++] = rect;
+			top[i] = pos.y;
 			DrawText(m_pPixmap, pos, text, FONTLITTLE);
 			continue;
 		}
@@ -367,6 +444,11 @@ void CDecor::CoopDrawNames()
 		pos.y = arrow.y + DIMARROW / 2 + 1;
 		DrawText(m_pPixmap, pos, text, FONTLITTLE);
 	}
+
+	rect = NoticeGetRect();
+	if (!IsRectEmpty(&rect)) name[nbName++] = rect;
+	CoopDrawBubbles(top, name, nbName);
+	NoticeDraw(m_pPixmap);
 
 	// He waits at a door until all are there.
 	if ((i = ShareCountDoor(&j)) > 0 && !CoopGetPause())

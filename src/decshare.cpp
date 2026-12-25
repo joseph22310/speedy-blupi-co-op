@@ -7,6 +7,7 @@
 #include "dectables.h"
 #include "decor.h"
 #include "misc.h"
+#include "notice.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -269,6 +270,7 @@ static void Gone(int id, int type)
 	}
 	if (type == TYPE_BALLE) return; // its way ends at the same place for all, see also ShareHit
 	Act(SHARE_REMOVE, id, type, 0, 0);
+	if (type == TYPE_TRESOR && IsLevelId(id)) NoticeChest(CoopGetSelf(), CoopGetStep());
 }
 
 void ShareFree(int rank)
@@ -899,7 +901,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 {
 	Grab*	pGrab = &g_grab[pAction->player];
 	POINT	pos = { pAction->x, pAction->y };
-	int		i, icon, id = pAction->id;
+	int		i, icon, rank, id = pAction->id;
 	char	res[100], text[200];
 
 	switch (pAction->kind)
@@ -941,7 +943,14 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			g_nextEarly = (g_nextEarly + 1) % NBEARLY;
 		}
 		if (i == -1 || !IsShared(id, g_type[i])) break;
-		if (g_type[i] == TYPE_TRESOR || g_type[i] == TYPE_CLE1 || g_type[i] == TYPE_CLE2 || g_type[i] == TYPE_CLE3)
+		if (g_type[i] == TYPE_TRESOR && IsLevelId(id))
+		{
+			// Everybody hears it like the one who has it, wherever he is.
+			for (icon = 0, rank = 0; rank < MAXMOVEOBJECT; rank++) icon += (m_moveObject[rank].type == TYPE_TRESOR);
+			m_pSound->PlayOther(pAction->player, (icon == 1) ? SOUND_LASTTRESOR : SOUND_TRESOR, POINT(LXIMAGE / 2, LYIMAGE / 2));
+			NoticeChest(pAction->player, pAction->step);
+		}
+		if (g_type[i] == TYPE_CLE1 || g_type[i] == TYPE_CLE2 || g_type[i] == TYPE_CLE3)
 		{
 			m_pSound->PlayOther(pAction->player, SOUND_TRESOR, GetPosSound(m_moveObject[i].posCurrent));
 		}
@@ -971,7 +980,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 
 	case SHARE_SOUND:
 		if (pAction->value != 0) m_pSound->StopOther(pAction->player, pAction->type);
-		else if (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN and ShareGoToDoor
+		else if (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE && pAction->type != SOUND_TRESOR) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN, ShareGoToDoor and SHARE_REMOVE
 		break;
 
 	case SHARE_WIN:

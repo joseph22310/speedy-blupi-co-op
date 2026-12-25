@@ -224,6 +224,32 @@ void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom)
 	pHud->DrawZoom(pos.x, pos.y, &icon, zoom);
 }
 
+// The texts and icons that come now (with DrawIcon) are partly transparent: 256 = not at all, 0 = nothing to see.
+// With a color, all their pixels have it.
+
+static int		g_inkPart  = 256;
+static DWORD	g_inkColor = NOPIXEL;
+
+static DWORD GetPixelColor(COLORREF color)
+{
+	return (GetRValue(color) << 16) | (GetGValue(color) << 8) | GetBValue(color);
+}
+
+void CPixmap::SetInk(int part, COLORREF color)
+{
+	g_inkPart  = part;
+	g_inkColor = (color == CLR_INVALID) ? NOPIXEL : GetPixelColor(color);
+}
+
+// Draws the bubble of a player who says something. Its tip goes to tip, above or below it.
+
+void CPixmap::DrawBubble(RECT rect, POINT tip, COLORREF color, int part)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if ( pDst != NULL )  pDst->DrawBubble(rect, tip, 0x1C1814, GetPixelColor(color), 0xFFFFFA, part);
+}
+
 void CPixmap::SetFullScreen(BOOL bFullScreen)
 {
 	m_bFullScreen = bFullScreen;
@@ -608,6 +634,11 @@ BOOL CPixmap::BltFast(CSurface* pDst,
 					  int channel, POINT dst, RECT rcRect, int mode)
 {
 	if ( pDst == NULL )  return FALSE;
+	if ( (g_inkPart != 256 || g_inkColor != NOPIXEL) && (pDst == m_pSurfaceBack || pDst == m_pSurfaceHud) ) // not in the original
+	{
+		pDst->BltPart(dst.x, dst.y, m_pSurface[channel], rcRect, g_inkPart, g_inkColor);
+		return TRUE;
+	}
 
 	return pDst->BltFast(dst.x, dst.y, m_pSurface[channel], rcRect, mode == 0);
 }

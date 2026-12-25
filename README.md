@@ -18,7 +18,7 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 
 - **[Co-op](#playing-the-levels-together):** up to 8 players go through the levels together, in one network or
   [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
-  shared, vehicles never run out, and there is a chat.
+  shared, vehicles never run out, and there is a chat with bubbles above the heads.
 - **[Battles](#battles):** the original's battles for up to 4 players use the same connection as co-op now, with join
   codes and smooth movement.
 - **[Both games in one](#playing-the-game):** the first *Speedy Blupi* can be played here too, with its own levels,
@@ -104,7 +104,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f)
-  (August 4, 2026). In this branch that is about 21,900 added and 4,300 removed lines in 69 source files, the tools
+  (August 4, 2026). In this branch that is about 22,500 added and 4,300 removed lines in 72 source files, the tools
   in [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -254,10 +254,13 @@ for the internet is new. It was mostly tested with a simulated router, and not y
 - A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
   (their Blupis stay where they are). After a single level, everybody is back in the lobby, and nothing is kept. Lives are
   not counted: Blupi comes back at the last safe place.
-- T opens a line to write to the others during a level. Enter sends it, Esc closes it. The last messages are shown for ten
-  seconds, and again while you write.
-- You hear what the others do from the direction where they are, less and less the further away they are, like the other
-  sounds of the game: jumps, steps, chests, shots, vehicles.
+- T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
+  bubble above their Blupi for a few seconds. The last messages are also at the bottom left for ten seconds, and again
+  while you write.
+- When somebody takes a chest, everybody hears it, no matter how far away, and a message at the bottom right tells who it
+  was. It fades out after a few seconds. If there are several, the newest is at the bottom.
+- You hear what else the others do from the direction where they are, less and less the further away they are, like the
+  other sounds of the game: jumps, steps, keys, shots, vehicles.
 - Names are above the other Blupis. Those who are out of sight have an arrow at the edge of the screen, in their color.
 - Everything in the level is shared: chests, keys, doors, crates, switches, enemies, bombs, dynamite, fans, falling
   bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing
@@ -291,7 +294,7 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 - Everybody's own Blupi moves without any delay, and the others move smoothly.
 - Friends can come in [over the internet](#over-the-internet), with a code or an address.
 - All that is taken is gone for the others, also vehicles. There are no names and arrows in the level: you have to find
-  the others yourself.
+  the others yourself. A chat bubble shows where somebody is, but not while they are invisible.
 - A player who has lost goes back to the lobby, and can write to the others there until the battle is over. This is also
   true for the host. Then the next battle can begin at once, in the original everybody had to make a new game.
 - The host can pause the battle and change the speed. T opens the line to write to the others.

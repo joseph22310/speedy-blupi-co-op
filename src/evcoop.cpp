@@ -10,6 +10,7 @@
 #include "game.h"
 #include "misc.h"
 #include "network.h"
+#include "notice.h"
 #include "pixmap.h"
 #include "resource.h"
 #include "settings.h"
@@ -498,26 +499,6 @@ BOOL CEvent::HasAllMissions()
 	return (CoopIsOn() && !CoopIsBattle()) ? m_pDecor->CoopGetAllDoors() : m_bAllMissions;
 }
 
-// Takes the next line of a long message, if possible until a space. Returns what remains.
-
-static const char* GetLine(const char* pText, char* pLine, int width, int font)
-{
-	int		len, space;
-
-	for (len = 0, space = 0; pText[len] != 0 && len < 99; len++)
-	{
-		pLine[len] = pText[len];
-		pLine[len + 1] = 0;
-		if (len > 0 && GetTextWidth(pLine, font) > width) break;
-		if (pText[len] == ' ') space = len;
-	}
-	if (pText[len] != 0 && space > len / 2) len = space;
-	pLine[len] = 0;
-	pText += len;
-	while (*pText == ' ') pText++;
-	return pText;
-}
-
 // Adds a message to the chat.
 
 #define CHATWIDTH	278
@@ -528,7 +509,7 @@ void CEvent::CoopPushChat(const char* pText)
 
 	while (*pText != 0)
 	{
-		pText = GetLine(pText, line, CHATWIDTH, FONTLITTLE);
+		pText = GetTextLine(pText, line, CHATWIDTH, FONTLITTLE);
 		ChatPush(line);
 	}
 }
@@ -1298,11 +1279,12 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		break;
 
 	case COOPEVENT_CHAT:
+		if (CoopIsPlaying()) NoticeSay(pEvent->player, pEvent->text);
 		sprintf(text, "<%s> %s", CoopGetName(pEvent->player), pEvent->text);
 		text[99] = 0;
 		for (pNext = text; *pNext != 0; )
 		{
-			pNext = GetLine(pNext, res, TALKWIDTH, FONTWHITE);
+			pNext = GetTextLine(pNext, res, TALKWIDTH, FONTWHITE);
 			TalkPush(res);
 		}
 		break;
@@ -1349,6 +1331,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			g_bTalk = FALSE;
 			g_nbTalk = 0;
 		}
+		NoticeReset(!bGoesOn);
 		ChangePhase(WM_PHASE_PLAY);
 		if (m_phase == WM_PHASE_PLAY) CoopReady();
 		else CoopLeave();

@@ -44,6 +44,8 @@ public:
 	void    HudBegin();
 	void    HudEnd();
 	void    HudIconZoom(int channel, int rank, POINT pos, double zoom);
+	void    SetInk(int part, COLORREF color = CLR_INVALID);
+	void    DrawBubble(RECT rect, POINT tip, COLORREF color, int part);
 	void    SetClipping(RECT clip);
 	RECT    GetClipping();
 	void    HudIcon(int channel, int rank, POINT pos);

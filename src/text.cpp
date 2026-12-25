@@ -200,3 +200,22 @@ int GetTextWidth(char *pText, int font)
 	return width;
 }
 
+// Not in the original: takes the next line of a long message, if possible until a space. Returns what remains.
+
+const char* GetTextLine(const char* pText, char* pLine, int width, int font)
+{
+	int		len, space;
+
+	for (len = 0, space = 0; pText[len] != 0 && len < 99; len++)
+	{
+		pLine[len] = pText[len];
+		pLine[len + 1] = 0;
+		if (len > 0 && GetTextWidth(pLine, font) > width) break;
+		if (pText[len] == ' ') space = len;
+	}
+	if (pText[len] != 0 && space > len / 2) len = space;
+	pLine[len] = 0;
+	pText += len;
+	while (*pText == ' ') pText++;
+	return pText;
+}

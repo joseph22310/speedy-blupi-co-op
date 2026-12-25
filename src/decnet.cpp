@@ -1,6 +1,7 @@
 // DecNet.cpp
 //
 
+#include "coop.h"
 #include "def.h"
 #include "decor.h"
 #include "misc.h"
@@ -90,7 +91,7 @@ void CDecor::NotifPush(char *str)
 	}
 	strcpy(m_notifText[i], str);
 	m_notifTime = NOTIFDELAY;
-	m_pSound->PlayImage(SOUND_TRESOR, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
+	m_pSound->PlayImage(CoopIsTogether() ? SOUND_BLUP : SOUND_TRESOR, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
 }
 
 void CDecor::NotifStep()

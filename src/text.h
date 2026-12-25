@@ -49,4 +49,7 @@ int GetTextHeight(char *pText, int font=0, int part=-1);
 extern
 int GetTextWidth(char *pText, int font=0);
 
+extern
+const char* GetTextLine(const char* pText, char* pLine, int width, int font); // not in the original
+
 #endif

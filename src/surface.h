@@ -8,6 +8,8 @@
 // A pixel where nothing is drawn, in a picture that is shown above another one.
 #define NOPIXEL		0xFF000000
 
+// The highest byte of a pixel in such a picture tells how transparent it is: 0 = not at all, 255 = NOPIXEL.
+
 // Not in the original: a picture in memory, with 32 bits per pixel (0x00RRGGBB). It takes the
 // place of the DirectDraw surfaces and draws exactly the same pixels.
 
@@ -30,6 +32,8 @@ public:
 	void	Cover(RECT rect);
 	void	Clear();
 	void	DrawZoom(int x, int y, CSurface* pSrc, double zoom);
+	void	BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink);
+	void	DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD paper, int part);
 
 protected:
 	BOOL	IsInside(const RECT& rect);

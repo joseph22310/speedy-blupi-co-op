@@ -1,0 +1,244 @@
+// Notice.cpp
+//
+
+#include <windows.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "colors.h"
+#include "coop.h"
+#include "def.h"
+#include "misc.h"
+#include "notice.h"
+#include "pixmap.h"
+#include "resource.h"
+#include "text.h"
+#include "view.h"
+
+// They have the real time, not that of the level: so they also go away during a pause.
+
+static double GetClock()		// ms
+{
+	static LARGE_INTEGER	frequency = { 0 };
+	LARGE_INTEGER			counter;
+
+	if (frequency.QuadPart == 0) QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&counter);
+	return counter.QuadPart * 1000.0 / frequency.QuadPart;
+}
+
+// From 0 to 1 during the time dim, fast at first.
+
+static double GetPart(double time, double dim)
+{
+	double	part = 1 - max(0.0, min(1.0, time / dim));
+
+	return 1 - part * part;
+}
+
+// How much is still to be seen of something that ends in this time: 0..256.
+
+static int GetFade(double time, double dim)
+{
+	return (int)(256 * max(0.0, min(1.0, time / dim)));
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Chests
+
+// The newest line is at the bottom and moves the older ones up. So the oldest one is always at the top,
+// and nothing has to move when it goes away.
+
+#define MAXCHEST	5			// lines
+#define CHESTTIME	4500		// ms
+#define CHESTFADE	800			// the last part of it
+#define CHESTMOVE	200
+#define CHESTX		630			// right end and top of the newest line, above the counters
+#define CHESTY		398
+
+typedef struct
+{
+	char	name[COOP_NAME + 1];
+	double	time;
+}
+Chest;
+
+static Chest	g_chest[MAXCHEST + 1];	// the newest first. The last one is on its way out
+static int		g_nbChest = 0;
+static int		g_step[MAXCOOP];		// when each player has taken the last one
+
+void NoticeChest(int player, int step)
+{
+	if (player < 0 || player >= MAXCOOP) return;
+	if (g_step[player] == step) return;		// a cheat takes all at once
+	g_step[player] = step;
+
+	memmove(&g_chest[1], &g_chest[0], MAXCHEST * sizeof(Chest));
+	g_nbChest = min(g_nbChest + 1, MAXCHEST + 1);
+	strcpy(g_chest[0].name, CoopGetName(player));
+	g_chest[0].time = GetClock();
+}
+
+// The text is divided at the name, which has another color.
+
+static int DrawChest(CPixmap* pPixmap, POINT pos, char* pName, int part)
+{
+	char	res[100];
+	char*	pRest;
+	int		width;
+
+	LoadString(TX_COOPCHEST, res, 100);
+	pRest = strstr(res, "%s");
+	if (pRest == NULL) return 0;
+	*pRest = 0;
+	pRest += 2;
+
+	width = GetTextWidth(res) + GetTextWidth(pName) + GetTextWidth(pRest);
+	if (pPixmap == NULL) return width;
+	pos.x -= width;
+	pPixmap->SetInk(part);
+	DrawText(pPixmap, pos, res, FONTWHITE);
+	pos.x += GetTextWidth(res);
+	DrawText(pPixmap, pos, pName, FONTGOLD);
+	pos.x += GetTextWidth(pName);
+	DrawText(pPixmap, pos, pRest, FONTWHITE);
+	pPixmap->SetInk(256);
+	return width;
+}
+
+void NoticeDraw(CPixmap* pPixmap)
+{
+	double	now = GetClock(), up = 0, move;
+	POINT	pos;
+	int		i, part;
+
+	while (g_nbChest > 0 && now - g_chest[g_nbChest - 1].time >= CHESTTIME) g_nbChest--;
+
+	for (i = 0; i < g_nbChest; i++)
+	{
+		move = GetPart(now - g_chest[i].time, CHESTMOVE);
+		part = min(GetFade(CHESTTIME - (now - g_chest[i].time), CHESTFADE), (int)(256 * move));
+		if (i == MAXCHEST) part = min(part, 256 - (int)(256 * GetPart(now - g_chest[0].time, CHESTMOVE)));
+
+		pos = HudPos(CHESTX, CHESTY);
+		pos.y += (int)floor(DIMTEXTY * (1 - move) - up + 0.5);
+		up += DIMTEXTY * move;
+		if (part > 0) DrawChest(pPixmap, pos, g_chest[i].name, part);
+	}
+}
+
+RECT NoticeGetRect()
+{
+	RECT	rect = { 0, 0, 0, 0 };
+	POINT	pos = HudPos(CHESTX, CHESTY);
+	int		i, width = 0;
+
+	if (g_nbChest == 0) return rect;
+	for (i = 0; i < g_nbChest; i++) width = max(width, DrawChest(NULL, pos, g_chest[i].name, 0));
+	SetRect(&rect, pos.x - width, pos.y - (min(g_nbChest, MAXCHEST) - 1) * DIMTEXTY, pos.x, pos.y + DIMTEXTY);
+	return rect;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Bubbles
+
+#define MAXBUBBLE		8		// lines
+#define BUBBLEWIDTH		144		// longest line
+#define BUBBLEX			6		// from the edge to the text
+#define BUBBLEY			3
+#define BUBBLETIME		3500	// ms, and some more for each letter
+#define BUBBLELETTER	50
+#define BUBBLEFADE		500
+#define BUBBLEBEGIN		120
+#define BUBBLEMOVE		50
+
+typedef struct
+{
+	char	line[MAXBUBBLE][100];
+	int		nb;					// 0: nothing
+	POINT	dim;
+	double	time;
+	double	life;
+	double	shift;				// see NoticeMoveBubble
+	double	last;				// 0: not yet drawn
+}
+Bubble;
+
+static Bubble	g_bubble[MAXCOOP];
+
+void NoticeSay(int player, const char* pText)
+{
+	Bubble*	pBubble;
+
+	if (player < 0 || player >= MAXCOOP) return;
+	pBubble = &g_bubble[player];
+	pBubble->nb = 0;
+	pBubble->dim = POINT(0, 0);
+	pBubble->time = GetClock();
+	pBubble->life = BUBBLETIME + strlen(pText) * BUBBLELETTER;
+	pBubble->last = 0;
+	while (*pText == ' ') pText++;
+	while (*pText != 0 && pBubble->nb < MAXBUBBLE)
+	{
+		pText = GetTextLine(pText, pBubble->line[pBubble->nb], BUBBLEWIDTH, FONTLITTLE);
+		pBubble->dim.x = max(pBubble->dim.x, GetTextWidth(pBubble->line[pBubble->nb], FONTLITTLE));
+		pBubble->nb++;
+	}
+	pBubble->dim.x += 2 * BUBBLEX;
+	pBubble->dim.y = pBubble->nb * DIMLITTLEY + 2 * BUBBLEY;
+}
+
+BOOL NoticeGetBubble(int player, POINT* pDim)
+{
+	Bubble*	pBubble = &g_bubble[player];
+
+	if (pBubble->nb != 0 && GetClock() - pBubble->time >= pBubble->life) pBubble->nb = 0;
+	*pDim = pBubble->dim;
+	return pBubble->nb != 0;
+}
+
+// A bubble that has to leave its place for another one does not jump.
+
+int NoticeMoveBubble(int player, int shift)
+{
+	Bubble*	pBubble = &g_bubble[player];
+	double	now = GetClock();
+
+	if (pBubble->last == 0) pBubble->shift = shift;
+	else pBubble->shift = shift + (pBubble->shift - shift) * exp((pBubble->last - now) / BUBBLEMOVE);
+	pBubble->last = now;
+	return (int)floor(pBubble->shift + 0.5);
+}
+
+void NoticeDrawBubble(CPixmap* pPixmap, int player, RECT rect, POINT tip)
+{
+	Bubble*	pBubble = &g_bubble[player];
+	double	time = GetClock() - pBubble->time;
+	POINT	pos;
+	int		i, part;
+
+	part = min(GetFade(time, BUBBLEBEGIN), GetFade(pBubble->life - time, BUBBLEFADE));
+	if (part <= 0) return;
+
+	pPixmap->DrawBubble(rect, tip, GetBlupiColor(CoopGetColor(player)), part);
+	pPixmap->SetInk(part, RGB(24, 20, 16));
+	for (i = 0; i < pBubble->nb; i++)
+	{
+		pos.x = (rect.left + rect.right - GetTextWidth(pBubble->line[i], FONTLITTLE) + 1) / 2;
+		pos.y = rect.top + BUBBLEY + i * DIMLITTLEY;
+		DrawText(pPixmap, pos, pBubble->line[i], FONTLITTLE);
+	}
+	pPixmap->SetInk(256);
+}
+
+void NoticeReset(BOOL bSaid)
+{
+	int		i;
+
+	g_nbChest = 0;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		g_step[i] = -1;
+		if (bSaid) g_bubble[i].nb = 0;
+	}
+}

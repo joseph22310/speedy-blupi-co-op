@@ -458,6 +458,20 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 	return DisplayGDI(pPicture, pHud, dim);
 }
 
+// Returns what is seen of the color below through a pixel of the counters, which can be partly transparent.
+
+static DWORD MixPixel(DWORD below, DWORD hud)
+{
+	DWORD	result = 0;
+	int		c, part = hud >> 24;
+
+	for ( c=0 ; c<24 ; c+=8 )
+	{
+		result |= (DWORD)((((below >> c) & 0xFF) * part + ((hud >> c) & 0xFF) * (255 - part)) / 255) << c;
+	}
+	return result;
+}
+
 // Copies the layer of the counters to its texture.
 
 BOOL CScreen::UpdateHud(CSurface* pHud)
@@ -465,7 +479,7 @@ BOOL CScreen::UpdateHud(CSurface* pHud)
 	POINT		dim = { pHud->GetDx(), pHud->GetDy() };
 	CSurface	alpha(dim.x, dim.y);
 	DWORD		*d, *s;
-	int			i;
+	int			i, part;
 
 	if ( alpha.GetDx() == 0 )  return FALSE;
 	if ( m_pTextureHudView == NULL || dim.x != m_dimHud.x || dim.y != m_dimHud.y )
@@ -476,7 +490,13 @@ BOOL CScreen::UpdateHud(CSurface* pHud)
 
 	d = alpha.GetRow(0);
 	s = pHud->GetRow(0);
-	for ( i=0 ; i<dim.x*dim.y ; i++ )  d[i] = (s[i] == NOPIXEL) ? 0 : (s[i] | 0xFF000000);
+	for ( i=0 ; i<dim.x*dim.y ; i++ )
+	{
+		part = s[i] >> 24;
+		if ( part == 0 )         d[i] = s[i] | 0xFF000000;
+		else if ( part == 255 )  d[i] = 0;
+		else                     d[i] = MixPixel(0, s[i]) | ((DWORD)(255 - part) << 24);
+	}
 
 	m_pContext->UpdateSubresource(m_pTextureHud, 0, NULL, d, dim.x * sizeof(DWORD), 0);
 	return TRUE;
@@ -596,7 +616,7 @@ CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 		for ( x=0 ; x<dim.x ; x++ )
 		{
 			color = (h == NULL || hx[x] < 0) ? NOPIXEL : h[hx[x]];
-			if ( color == NOPIXEL )  color = (s == NULL || sx[x] < 0) ? 0 : s[sx[x]];
+			if ( (color >> 24) != 0 )  color = MixPixel((s == NULL || sx[x] < 0) ? 0 : s[sx[x]], color);
 			d[x] = color;
 		}
 	}
