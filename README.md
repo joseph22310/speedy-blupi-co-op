@@ -42,7 +42,7 @@ With the original view and 20 FPS, the levels look and play like in the original
 You need Windows. This repository and its releases contain no files of the original games, only the program. The
 program gets those files from the discs, which are free on [blupi.org](https://www.blupi.org/).
 
-1. Download the zip file from the [Releases](https://github.com/raindrooop/speedy-blupi-co-op/releases) page and extract
+1. Download the zip file from the [Releases](https://github.com/joseph22310/speedy-blupi-co-op/releases) page and extract
    it into a new folder, for example in Documents.
 2. Download the disc images of both games:
    - [Speedy Blupi](https://blupi.org/download/img/SpeedyBlupi-en.en_US.fr.de.iso.7z) (17 MB)
