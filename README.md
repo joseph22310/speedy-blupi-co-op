@@ -371,6 +371,8 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 - Leaving or losing the last level (199) leads back to the first one, and the golden doors stay open. The original
   asks for the CD, because it looks for a level 190 that does not exist, and it closes the golden doors of the worlds
   10 to 12 when the level is lost.
+- Losing all lives in one of your own levels changes nothing in the campaign. The original closes doors there if the
+  level has the number 10 or higher: for level 12, those of the levels 11 to 19 in your saved game.
 - Every piece of music starts again as soon as it is over. In the original, two of them (`MUSIC000` and `MUSIC006`)
   are followed by three minutes of silence, because of a mistake in the files.
 - The game is not installed from the CD: it takes its files from a disc image or an installed game when it starts for the

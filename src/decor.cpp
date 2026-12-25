@@ -2610,6 +2610,7 @@ void CDecor::DoorsLost()
 	// and those are the golden doors of the worlds 10, 11 and 12.
 	if (m_mission == GetLastWorld()) return;
 	if (m_bMulti) return; // the level of a battle: this would be after the end of m_doors
+	if (m_bPrivate) return; // not in the original (0x41c9f0): the number of an own level is not one of a world
 	int index = mission * 10;
 	if (mission < mission + 10) // underflow check? should these variables be unsigned?
 	{
