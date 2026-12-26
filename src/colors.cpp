@@ -599,3 +599,61 @@ CSurface* MakeColorArrows()
 	}
 	return pSurface;
 }
+
+/////////////////////////////////////////////////////////////////////////////
+
+// The picture with the buttons has free places at its end. Two of them get an arrow that goes down into a box: a black
+// one for the newest version of this program, and a yellow one when there is a newer version, like the two crosses.
+
+#define DIMVERSION	20
+
+static const char* table_version[DIMVERSION] =
+{
+	".......######.......",
+	".......######.......",
+	".......######.......",
+	".......######.......",
+	".......######.......",
+	".......######.......",
+	"..################..",
+	"...##############...",
+	"....############....",
+	".....##########.....",
+	"......########......",
+	".......######.......",
+	"###.....####.....###",
+	"###......##......###",
+	"###..............###",
+	"###..............###",
+	"###..............###",
+	"####################",
+	"####################",
+	"####################",
+};
+
+void DrawVersionIcons(CSurface* pButton)
+{
+	int		icon, x, y;
+	RECT	rect;
+	DWORD*	pRow;
+
+	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < ((IC_BT_UPDATE+6) / 6 + 1) * DIMBUTTONY )  return;
+
+	for ( icon=IC_BT_NEWEST ; icon<=IC_BT_UPDATE ; icon++ )
+	{
+		SetRect(&rect, (icon+6) % 6 * DIMBUTTONX, (icon+6) / 6 * DIMBUTTONY, ((icon+6) % 6 + 1) * DIMBUTTONX, ((icon+6) / 6 + 1) * DIMBUTTONY);
+		for ( y=0 ; y<DIMBUTTONY ; y++ )
+		{
+			pRow = pButton->GetRow(rect.top + y) + rect.left;
+			for ( x=0 ; x<DIMBUTTONX ; x++ )  pRow[x] = TRANSPARENT_PIXEL;
+		}
+		for ( y=0 ; y<DIMVERSION ; y++ )
+		{
+			pRow = pButton->GetRow(rect.top + (DIMBUTTONY-DIMVERSION)/2 + y) + rect.left + (DIMBUTTONX-DIMVERSION)/2;
+			for ( x=0 ; x<DIMVERSION ; x++ )
+			{
+				if ( table_version[y][x] == '#' )  pRow[x] = (icon == IC_BT_UPDATE) ? 0xFFFF00 : 0x000000;
+			}
+		}
+	}
+}

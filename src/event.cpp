@@ -28,6 +28,8 @@ extern void ToggleFullScreen(HWND hWnd);
 #include "text.h"
 #include "misc.h"
 #include "network.h"
+#include "newversion.h"
+#include "notice.h"
 #include "watch.h"
 
 #define DEF_TIME_DEMO  1000
@@ -147,9 +149,21 @@ static Phase table[] =
 				{ 1, 196 }
 			},
 			{
+				WM_NEWEST,			// not in the original: only one of these two is shown
+				0,{ 1, IC_BT_NEWEST },
+				519, 410,
+				{ 1, TX_BUTTON_NEWEST }
+			},
+			{
+				WM_NEWVERSION,
+				0,{ 1, IC_BT_UPDATE },
+				519, 410,
+				{ 1, TX_BUTTON_UPDATE }
+			},
+			{
 				WM_PHASE_BYE,
 				0,{ 1, 6 },
-				540, 410,
+				561, 410,		// original: 540, without these buttons
 				{ 1, 106 }
 			},
 			{ 0 }
@@ -3250,7 +3264,7 @@ BOOL CEvent::DrawButtons()
 #if _EGAMES
 		DrawText(m_pPixmap, pos, (char*)"Version 1.0", FONTLITTLE);
 #else
-		DrawText(m_pPixmap, pos, (char*)"co-op v1.1", FONTLITTLE); // original: "Version 2.2"
+		DrawText(m_pPixmap, pos, (char*)"co-op v" VERSION, FONTLITTLE); // original: "Version 2.2"
 #endif
 #if _DEMO
 		pos.x = 414;
@@ -3264,6 +3278,11 @@ BOOL CEvent::DrawButtons()
 #endif
 
 #undef INIT_VERSION_Y
+
+		// not in the original: is there a newer version?
+		SetHide(WM_NEWEST, NewVersionGet() != NULL);
+		SetHide(WM_NEWVERSION, NewVersionGet() == NULL);
+		NoticeDrawUpdate(m_pPixmap, NewVersionGet(), POINT( 539, 407 ));
 	}
 
 	if (m_phase == WM_PHASE_GAMER)
@@ -4754,6 +4773,12 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				return TRUE;
 			}
 		}
+		if (m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos)) // not in the original
+		{
+			m_pSound->PlayImage(SOUND_CLICK, pos);
+			PostMessage(m_hWnd, WM_NEWVERSION, 0, 0);
+			return TRUE;
+		}
 		if (m_phase == WM_PHASE_BUILD)
 		{
 			if (BuildUp(pos, fwKeys))  return TRUE;
@@ -4869,6 +4894,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_LOOK2:
 		SetLook(message == WM_LOOK1 ? GAME_SECOND : GAME_FIRST);
 		return ChangePhase(WM_PHASE_GAMER);
+	case WM_NEWEST:
+	case WM_NEWVERSION:
+		NewVersionOpen(m_hWnd);
+		m_demoTime = 0;
+		return TRUE;
 	case WM_REGIONGAME:
 		return ChangePhase(m_phase == WM_PHASE_REGION ? WM_PHASE_REGIONFIRST : WM_PHASE_REGION);
 	case WM_PHASE_PRIVATE:
@@ -5250,6 +5280,7 @@ int CEvent::MousePosToSprite(POINT pos)
 		m_phase != WM_PHASE_PLAYTEST &&
 		m_phase != WM_PHASE_BUILD &&
 		m_phase != WM_PHASE_BYE &&
+		!(m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos)) && // not in the original
 		!MouseOnButton(pos))
 	{
 		sprite = SPRITE_ARROW;
@@ -5633,6 +5664,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (phase == WM_PHASE_INIT)
 	{
+		NewVersionCheck(); // not in the original
 		m_demoTime = 0;
 	}
 	// original: 0x41fe3a DemoRecStop for every phase except WM_PHASE_PLAY

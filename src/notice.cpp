@@ -327,6 +327,55 @@ void NoticeDrawJoin(CPixmap* pPixmap)
 	}
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// A newer version of the program
+
+// The bubble stays as long as the title page. A click on it is like one on the button below.
+
+#define UPDATERIGHT		626
+#define UPDATEDISTANCE	19		// from the bubble to the button
+#define UPDATEBEGIN		250
+#define UPDATEEDGEX		12
+#define UPDATEEDGEY		7
+
+static RECT		g_update = { 0, 0, 0, 0 };	// empty: it isn't there
+
+void NoticeDrawUpdate(CPixmap* pPixmap, const char* pVersion, POINT tip)
+{
+	static double	begin;
+	char			res[100], text[140];
+	int				width, part;
+
+	if (pVersion == NULL)
+	{
+		SetRectEmpty(&g_update);
+		return;
+	}
+	if (IsRectEmpty(&g_update)) begin = GetClock();
+	part = GetFade(GetClock() - begin, UPDATEBEGIN);
+
+	LoadString(TX_UPDATEVERSION, res, 100);
+	sprintf(text, res, pVersion);
+	LoadString(TX_UPDATE, res, 100);
+	width = max(GetTextWidth(res), GetTextWidth(text, FONTLITTLE)) + 2 * UPDATEEDGEX;
+	g_update.right = UPDATERIGHT;
+	g_update.left = UPDATERIGHT - width;
+	g_update.bottom = tip.y - UPDATEDISTANCE;
+	g_update.top = g_update.bottom - DIMTEXTY - DIMLITTLEY - 2 * UPDATEEDGEY;
+
+	pPixmap->DrawBubble(g_update, tip, RGB(255, 210, 60), part);
+	pPixmap->SetTint(part, RGB(90, 235, 70));
+	DrawText(pPixmap, POINT( g_update.left + (width - GetTextWidth(res)) / 2, g_update.top + UPDATEEDGEY ), res, FONTWHITE);
+	pPixmap->SetInk(part, RGB(24, 20, 16));
+	DrawText(pPixmap, POINT( g_update.left + (width - GetTextWidth(text, FONTLITTLE)) / 2, g_update.top + UPDATEEDGEY + DIMTEXTY ), text, FONTLITTLE);
+	pPixmap->SetInk(256);
+}
+
+BOOL NoticeIsOnUpdate(POINT pos)
+{
+	return PtInRect(&g_update, pos);
+}
+
 void NoticeReset(BOOL bSaid)
 {
 	int		i, j;

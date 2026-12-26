@@ -39,6 +39,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Widescreen](#this-branch):** the level fills the window or the whole screen in any shape, with five zooms and sharp
   integer scaling. F9 brings the original 4:3 view back.
 - **More settings:** full screen (Alt+Enter), Blupi's color, and everything is kept for the next start.
+- **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
 - **Cheats menu:** the built-in cheats are in a menu of the pause screen.
 - **Level editor:** it has the items of both games, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
@@ -70,6 +71,10 @@ anyway" start it. You can also [build it yourself](#building).
 
 The game starts in full screen. Alt+Enter, or the button in the settings, switches to a window and back. Your saves are
 in the folder `data`: to update the program, replace only `sb2-decomp.exe`.
+
+The button with the arrow on the title screen opens the newest release in your browser. When there is a newer version
+than yours, the arrow is yellow and a bubble says so. To know that, the game asks GitHub for the newest version when it
+starts. It sends nothing about you or your game, and it never downloads or installs anything by itself.
 
 The music is played with the instruments which every Windows has (`gm.dls`). To use other ones, save a General MIDI
 SoundFont as `data\GM.DLS.sf2`.
@@ -141,7 +146,7 @@ to different machine code.
 | The 22 battle levels of both games with four and with eight players, as copies of the game on one PC: shots, bombs, invisibility, vehicles, losing, watching, giving up and leaving, also with delays and lost messages | Works, and the level stays the same for all |
 | Joining a level that is already running, in 66 levels of both games with random key presses, and while crates, bombs, lifts and doors are at work | The level is the same for the newcomer as for the others |
 | Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
-| Multiplayer between two PCs, or over the real internet | **Not tested yet** |
+| Playing together over the real internet | Works |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
 | The steps of this branch at 20 FPS, compared with this branch before the rules were changed for any frame rate: 63 levels with random key presses | No differences in 221,548 steps |

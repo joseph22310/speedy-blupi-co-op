@@ -369,6 +369,10 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_UPDATEVERSION                648
+#define TX_UPDATE                       647
+#define TX_BUTTON_UPDATE                646
+#define TX_BUTTON_NEWEST                645
 #define TX_WATCHES                      644
 #define TX_ENTEROR                      643
 #define TX_BUTTON_WATCH                 642

@@ -9,7 +9,7 @@ class CPixmap;
 
 // Not in the original: what appears above a level for a while in a game with others, and fades out. At the
 // bottom right, who has taken a chest or a key. Above the head of a player, what he has said. In the middle, who has
-// come into a game that was already running.
+// come into a game that was already running. On the title page, that there is a newer version.
 
 enum // NoticeTake
 {
@@ -33,5 +33,8 @@ extern RECT		NoticeGetRect();					// where the lines about chests and keys are, 
 extern BOOL		NoticeGetBubble(int player, POINT* pDim);	// has he said something?
 extern int		NoticeMoveBubble(int player, int shift);	// how far it is moved now, on its way to shift
 extern void		NoticeDrawBubble(CPixmap* pPixmap, int player, RECT rect, POINT tip);
+
+extern void		NoticeDrawUpdate(CPixmap* pPixmap, const char* pVersion, POINT tip);	// NULL: no newer version
+extern BOOL		NoticeIsOnUpdate(POINT pos);
 
 #endif

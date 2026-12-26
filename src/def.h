@@ -650,7 +650,9 @@ enum {
 	WM_PHASE_NETNAME,		// the name of the player, before the first game with others
 	WM_PHASE_DONETNAME,
 	WM_PHASE_PORT,			// the UDP port of his own games
-	WM_PHASE_DOPORT
+	WM_PHASE_DOPORT,
+	WM_NEWEST,				// shows the newest version of this program in the browser, see newversion.h
+	WM_NEWVERSION			// the same one, when there is a newer version
 };
 
 // Types de gestion de la souris.
@@ -807,7 +809,9 @@ enum {
 	IC_BT_SPIDERWEB, // Item: Spider's web
 	IC_BT_SLIMECEILING, // Item: Ceiling slime trap
 	IC_BT_TREASUREDOOR, // Item: Numbered treasure door
-	IC_BT_LAVAFIRST // Item: Lava of the first game (not in the original, see CPixmap::FirstGameIcon)
+	IC_BT_LAVAFIRST, // Item: Lava of the first game (not in the original, see CPixmap::FirstGameIcon)
+	IC_BT_NEWEST, // UI: Newest version (not in the original, see DrawVersionIcons)
+	IC_BT_UPDATE // UI: New version
 };
 
 // fabricated enum to describe object IDs
