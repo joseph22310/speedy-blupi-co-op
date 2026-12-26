@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include "colors.h"
@@ -29,7 +30,8 @@ static BOOL		g_bNewGame = FALSE;		// the lobby appears for the first time
 static BOOL		g_bColor = FALSE;		// the player has asked for another color
 static int		g_map = 0;				// the level that the lobby shows
 static BYTE		g_doors[200];			// host: the doors in his save, for the game that they play
-static char		g_save[150] = "";		// host: what the lobby tells about it
+static char		g_save[2][150] = { "", "" };	// host: what the lobby tells about his save
+static BOOL		g_bSecret = TRUE;		// host: the code and the addresses of his game can't be seen on the screen
 static char		g_address[41] = "";		// the last one that was typed
 static BOOL		g_bTalk = FALSE;		// he is typing a message in a level
 static int		g_internet = -1;		// what the lobby has told about it: a ROUTER, or -1
@@ -97,8 +99,15 @@ void CEvent::NetStep()
 /////////////////////////////////////////////////////////////////////////////
 // Name of the player
 
-// The others see the name of the player's save. As long as nobody has typed one there, it is only
-// "Player #1", which would be the same for everybody.
+// The name that the others see has a file of its own. It has nothing to do with the names of the saves: the player
+// types it once, before his first game with others, and can change it later (WM_PHASE_NETNAME).
+
+#define NETNAMEFILE		"data\\netname.def"
+
+static char		g_netName[COOP_NAME + 1] = "";
+static BOOL		g_bNetName = FALSE;		// has the file been read?
+
+// "Player #1" would be the same for everybody.
 
 BOOL IsRealName(const char* pName)
 {
@@ -117,39 +126,97 @@ BOOL IsRealName(const char* pName)
 	return TRUE;
 }
 
-// Returns the name that the others see, or NULL if the player has never typed one: the name of his save, or
-// the first one of his other saves. A copy of the save of a host has not his own name, see evcopy.cpp.
+// Without the spaces around it, and not longer than what the others get.
+
+static void TakeNetName(const char* pName)
+{
+	int		lg;
+
+	while (*pName == ' ') pName++;
+	for (lg = 0; lg < COOP_NAME && (BYTE)pName[lg] >= ' '; lg++) g_netName[lg] = pName[lg];
+	while (lg > 0 && g_netName[lg - 1] == ' ') lg--;
+	g_netName[lg] = 0;
+}
+
+// Returns NULL if the player has never typed one.
 
 char* CEvent::GetNetName()
 {
-	static char	name[100];
-	int			i;
+	FILE*	file;
+	char	line[100];
 
-	if (IsRealName(m_name) && !IsCopy(m_gamer)) return m_name;
-	for (i = 1; i <= 8; i++)
+	if (!g_bNetName)
 	{
-		if (ReadName(i, name) && IsRealName(name) && !IsCopy(i)) return name;
+		g_bNetName = TRUE;
+		file = fopen(NETNAMEFILE, "rb");
+		if (file != NULL)
+		{
+			if (fgets(line, sizeof(line), file) != NULL) TakeNetName(line);
+			fclose(file);
+		}
 	}
-	return NULL;
+	return IsRealName(g_netName) ? g_netName : NULL;
 }
 
-// The player has typed his name. It is the name of his first save, the one that he plays with stays the same.
+// The player has typed his name. If there is no place for the file, the game knows it until it ends.
 
 BOOL CEvent::SetNetName()
 {
-	int		gamer = m_gamer, own;
+	FILE*	file;
 
 	if (!IsRealName(m_textInput)) return FALSE;
-	for (own = 1; own < 8 && IsCopy(own); own++);
-	if (gamer != own)
+	g_bNetName = TRUE;
+	TakeNetName(m_textInput);
+	file = fopen(NETNAMEFILE, "wb");
+	if (file != NULL)
 	{
-		WriteInfo(gamer);
-		ReadInfo(own);
+		fprintf(file, "%s\r\n", g_netName);
+		fclose(file);
 	}
-	strcpy(m_name, m_textInput);
-	WriteInfo(own);
-	if (gamer != own) ReadInfo(gamer);
 	return TRUE;
+}
+
+// What stands there when he has to type it: the present name. The first time it is that of his save, or the first one
+// of his other saves. A copy of the save of a host has not his own name, see evcopy.cpp.
+
+void CEvent::NetNameInit()
+{
+	char	name[100];
+	char*	pName = GetNetName();
+	int		i;
+
+	SetHide(WM_PHASE_SERVICE, pName == NULL); // without a name, he can't go on
+	if (pName == NULL && IsRealName(m_name) && !IsCopy(m_gamer)) pName = m_name;
+	for (i = 1; i <= MAXGAMER && pName == NULL; i++)
+	{
+		if (ReadName(i, name) && IsRealName(name) && !IsCopy(i)) pName = name;
+	}
+	m_textInput[0] = 0;
+	if (pName != NULL) strncat(m_textInput, pName, COOP_NAME);
+}
+
+void CEvent::NetNameDraw()
+{
+	DrawTextCenter(TX_NETNAME, LXIMAGE / 2, 102, FONTGOLD);
+	DrawTextCenter(TX_NETNAMETYPE, LXIMAGE / 2, 190, FONTWHITE);
+	PutTextInputBox(POINT(LXIMAGE / 2, 232));
+	SetEnable(WM_PHASE_DONETNAME, IsRealName(m_textInput));
+}
+
+// Next to the button that changes it, below the two kinds of games.
+
+void CEvent::NetNameDrawMenu()
+{
+	char	text[100];
+	char*	pName = GetNetName();
+	POINT	pos = GetButtonPos(GetButtonIndex(WM_PHASE_NETNAME));
+
+	if (pName == NULL) return;
+	pos.x += DIMBUTTONX + 10;
+	pos.y += 12;
+	LoadString(TX_NETNAMEIS, text, 100);
+	DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
+	DrawTextLeft(m_pPixmap, POINT(pos.x + GetTextWidth(text) + 8, pos.y), pName, FONTGOLD);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -393,6 +460,50 @@ void CEvent::CoopInternetStep()
 
 // The title of the lobby. For the host, it is the code of his game.
 
+// The code and the addresses are hidden until the host presses the button with the eye, so that nobody finds them in a
+// picture or a film of his screen. Only what is drawn changes: the code can be copied all the time.
+
+#define SECRETTEXT	"********"
+
+// Copies a line of the chat. Every address in it is hidden, also one that somebody has typed: four numbers, and
+// perhaps the port.
+
+void CEvent::GetChatLine(int line, char* pText)
+{
+	const char*	pChat = m_chatZone[line];
+	const char*	pStart = pChat;
+	int			part[4], lg;
+
+	while (*pChat != 0)
+	{
+		if (CoopIsHost() && g_bSecret && isdigit((BYTE)*pChat) && (pChat == pStart || !isdigit((BYTE)pChat[-1])))
+		{
+			lg = 0;
+			sscanf(pChat, "%3d.%3d.%3d.%3d%n", &part[0], &part[1], &part[2], &part[3], &lg);
+			if (lg > 0)
+			{
+				pChat += lg;
+				while (isdigit((BYTE)*pChat)) pChat++;
+				if (*pChat == ':' && isdigit((BYTE)pChat[1]))
+				{
+					for (pChat++; isdigit((BYTE)*pChat); pChat++);
+				}
+				strcpy(pText, SECRETTEXT);
+				pText += strlen(pText);
+				continue;
+			}
+		}
+		*pText++ = *pChat++;
+	}
+	*pText = 0;
+}
+
+void CEvent::SecretButton()
+{
+	g_bSecret = !g_bSecret;
+	CoopChange();
+}
+
 void CEvent::GetLobbyTitle(char* pText)
 {
 	char	code[16], res[100];
@@ -404,7 +515,7 @@ void CEvent::GetLobbyTitle(char* pText)
 	else
 	{
 		LoadString((state == ROUTER_OPEN) ? TX_NETCODE : TX_NETCODECLOSED, res, 100);
-		sprintf(pText, res, code);
+		sprintf(pText, res, g_bSecret ? SECRETTEXT : code);
 	}
 }
 
@@ -506,6 +617,7 @@ BOOL CEvent::CoopCreate()
 
 	if (!m_pNetwork->CreateSession(GetNetName(), GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
 
+	SaveInit();
 	m_pNetwork->FreeSessionList();
 	m_pNetwork->SetInternet(GetSetting(SET_COOPNET) != 0);
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame());
@@ -575,6 +687,7 @@ void CEvent::LobbyInit()
 		g_bNewGame = FALSE;
 		g_bColor = FALSE;
 		g_internet = -1; // CoopInternetStep tells the address
+		g_bSecret = TRUE;
 		LivesReset();
 		if (!CoopIsBattle()) CoopKeepCheats(TRUE);
 		CopyBegin();
@@ -599,11 +712,11 @@ void CEvent::CoopInit()
 	CoopChange();
 }
 
-// The host can open his game for the internet, and copy the code.
+// The host can open his game for the internet, copy the code, and see it.
 
 void CEvent::LobbyInternet()
 {
-	static int	tip;
+	static int	tip, tipSecret, icon;
 	char		code[16];
 	int			net = m_pNetwork->GetInternet(code);
 	BOOL		bHost = CoopIsHost();
@@ -614,6 +727,12 @@ void CEvent::LobbyInternet()
 	m_buttons[GetButtonIndex(WM_BUTTON19)].SetToolTips(&tip, 1);
 	SetHide(WM_BUTTON21, !bHost);
 	SetEnable(WM_BUTTON21, code[0] != 0);
+	SetHide(WM_BUTTON27, !bHost);
+	SetState(WM_BUTTON27, !g_bSecret);
+	icon = g_bSecret ? IC_BT_HIDE : IC_BT_SHOW;
+	SetIconMenu(WM_BUTTON27, &icon, 1);
+	tipSecret = g_bSecret ? TX_BUTTON_CODESHOW : TX_BUTTON_CODEHIDE;
+	m_buttons[GetButtonIndex(WM_BUTTON27)].SetToolTips(&tipSecret, 1);
 }
 
 // Something is different in the lobby.
@@ -621,8 +740,7 @@ void CEvent::LobbyInternet()
 void CEvent::CoopChange()
 {
 	static int	tips[2];
-	int			i, map, icon, nb, lg;
-	char		res[100], name[100];
+	int			i, map, icon;
 	BOOL		bHost = CoopIsHost();
 
 	if (CoopIsBattle())
@@ -642,8 +760,8 @@ void CEvent::CoopChange()
 	map = CoopGetMission() + CoopGetGame() * 1000;
 	if (map != g_map && CoopGetMission() > COOP_CUSTOM)
 	{
-		g_save[0] = 0;
 		if (CustomShow()) g_map = map;
+		SaveShow();
 	}
 	else if (map != g_map && CoopGetMission() != 0)
 	{
@@ -654,20 +772,7 @@ void CEvent::CoopChange()
 		if (m_bDrawMap && m_mission == COOP_HUB) m_pDecor->CoopLookAtStart();
 		if (m_bDrawMap) m_pDecor->DrawMap(TRUE, -1);
 
-		g_save[0] = 0;
-		if (bHost && m_mission == COOP_HUB)
-		{
-			if (!ReadDoors(m_gamer, GetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors)); // a new save
-			for (i = 0, nb = 0; i < sizeof(g_doors); i++)
-			{
-				if (g_doors[i] == 0) nb++;
-			}
-			LoadString(TX_COOPSAVE, res, 100);
-			strcpy(name, m_name);
-			lg = strlen(name);
-			while (lg > 2 && GetTextWidth(name) > 80) strcpy(name + --lg - 2, "..");
-			sprintf(g_save, res, m_gamer, name, nb);
-		}
+		SaveShow();
 	}
 
 	for (i = 0; i < MAXCOOP; i++)
@@ -693,6 +798,7 @@ void CEvent::CoopChange()
 	LobbyInternet();
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
 	CustomLobby();
+	SaveLobby();
 	LivesLobby();
 	CopyLobby();
 	EnterLobby();
@@ -746,9 +852,9 @@ static const char* GetDoorText()
 
 void CEvent::CoopDrawLobby()
 {
-	char	res[100], text[100];
+	char	res[100], text[100], line[CHATLINE];
 	POINT	pos;
-	int		i, ping, lg;
+	int		i, ping, lg, y;
 
 	GetLobbyTitle(text);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 32), text, FONTGOLD);
@@ -781,18 +887,18 @@ void CEvent::CoopDrawLobby()
 	if (CoopGetMission() != 0)
 	{
 		if (m_bDrawMap) m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(377, 75));
+		y = SaveDraw();
 		if (CoopGetMission() == COOP_HUB)
 		{
 			LoadString((CoopGetGame() == GAME_FIRST) ? TX_COOPFIRSTHUB : TX_COOPSECONDHUB, text, 100);
-			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, (g_save[0] != 0) ? 201 : 217), text, FONTWHITE);
-			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(g_save) / 2, 217), g_save, FONTGOLD);
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, y), text, FONTWHITE);
 		}
 		else if (CoopGetMission() > COOP_CUSTOM)
 		{
 			LoadString(TX_CUSTOMLEVEL, res, 100);
 			sprintf(text, res, CoopGetMission() - COOP_CUSTOM);
-			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, 201), text, FONTWHITE);
-			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(g_title) / 2, 217), g_title, FONTGOLD);
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(text) / 2, y - 16), text, FONTWHITE);
+			DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(g_title) / 2, y), g_title, FONTGOLD);
 		}
 		else
 		{
@@ -856,7 +962,8 @@ void CEvent::CoopDrawLobby()
 	pos = POINT(80, 323);
 	for (i = 0; i < MAXCHAT; i++)
 	{
-		if (m_chatZone[i][0] != '\0') DrawText(m_pPixmap, pos, m_chatZone[i], FONTLITTLE);
+		GetChatLine(i, line);
+		if (line[0] != 0) DrawText(m_pPixmap, pos, line, FONTLITTLE);
 		pos.y += DIMLITTLEY;
 	}
 	PutTextInputBox(POINT(221, 418));
@@ -984,6 +1091,9 @@ void CEvent::CoopButton(int message)
 	if (message == WM_BUTTON22) CustomButton();
 	if (message == WM_BUTTON23) LivesButton();
 	if (message == WM_BUTTON24) CopyButton();
+	if (message == WM_BUTTON25) SaveButton(-1);
+	if (message == WM_BUTTON26) SaveButton(1);
+	if (message == WM_BUTTON27) SecretButton();
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1011,6 +1121,19 @@ BYTE* CEvent::CustomRead(int mission, int* pSize)
 	if (pLevel != NULL && CoopCheckLevel(pLevel, *pSize)) return pLevel;
 	free(pLevel);
 	return NULL;
+}
+
+// Returns the first one in this save, or 0.
+
+int CEvent::CustomFirst(int gamer)
+{
+	int		mission;
+
+	for (mission = COOP_CUSTOM + 1; mission <= COOP_CUSTOM + NBCUSTOM; mission++)
+	{
+		if (m_pDecor->CoopIsCustom(gamer, mission)) return mission;
+	}
+	return 0;
 }
 
 // The host chooses a level.
@@ -1071,11 +1194,8 @@ void CEvent::CustomButton()
 		CoopChoose(g_lastGame, g_lastMission);
 		return;
 	}
-	if (!m_pDecor->CoopIsCustom(m_gamer, mission))
-	{
-		for (mission = COOP_CUSTOM + 1; mission <= COOP_CUSTOM + NBCUSTOM && !m_pDecor->CoopIsCustom(m_gamer, mission); mission++);
-	}
-	if (mission <= COOP_CUSTOM + NBCUSTOM)
+	if (!m_pDecor->CoopIsCustom(m_gamer, mission)) mission = CustomFirst(m_gamer);
+	if (mission != 0)
 	{
 		CoopChoose(CoopGetGame(), mission);
 		return;
@@ -1144,7 +1264,7 @@ BOOL CEvent::CustomCheck()
 
 void CEvent::CustomStep()
 {
-	static int		last = 0;
+	static int		last = 0, gamer;
 	static DWORD	time;
 	static BOOL		bDone;
 	BYTE*			pLevel;
@@ -1155,9 +1275,10 @@ void CEvent::CustomStep()
 		last = 0;
 		return;
 	}
-	if (CoopGetMission() != last)
+	if (CoopGetMission() != last || m_gamer != gamer)
 	{
 		last = CoopGetMission();
+		gamer = m_gamer;
 		time = GetTickCount();
 		bDone = (CoopGetPreview(last, &size) != NULL); // it was played just now
 	}
@@ -1166,6 +1287,129 @@ void CEvent::CustomStep()
 	pLevel = CustomRead(last, &size);
 	if (pLevel != NULL) CoopSetPreview(last, pLevel, size);
 	free(pLevel);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The save of the host
+
+// The doors in the hub and the levels that he has made himself are those of one of his saves. A new game takes the one
+// that he has used last, and in the lobby he can go to another one, also to an empty one. All other levels are the same
+// with each save, so there is nothing to choose then.
+
+#define SAVEWIDTH	118		// between its two buttons
+
+static BOOL IsSaveShown()
+{
+	return CoopIsHost() && (CoopGetMission() == COOP_HUB || CoopGetMission() > COOP_CUSTOM);
+}
+
+void CEvent::SaveInit()
+{
+	char	name[100];
+	int		gamer = GetSetting(SET_LASTSAVE);
+
+	if (gamer >= 1 && gamer <= MAXGAMER && gamer != m_gamer)
+	{
+		if (ReadName(m_gamer, name)) WriteInfo(m_gamer); // an empty one stays empty
+		m_gamer = gamer;
+		ReadInfo(m_gamer);
+	}
+	SetSetting(SET_LASTSAVE, m_gamer);
+}
+
+// Returns the next one, or 0 if there is no other. From the last one it goes on with the first. In the list of his own
+// levels, only the saves that have some.
+
+int CEvent::SaveFind(int step)
+{
+	int		i, gamer;
+
+	if (!IsSaveShown() || CoopGetState() != COOP_LOBBY) return 0;
+	for (i = 1; i < MAXGAMER; i++)
+	{
+		gamer = (m_gamer - 1 + ((step < 0) ? MAXGAMER - i : i)) % MAXGAMER + 1;
+		if (CoopGetMission() == COOP_HUB || CustomFirst(gamer) != 0) return gamer;
+	}
+	return 0;
+}
+
+void CEvent::SaveButton(int step)
+{
+	int		mission = CoopGetMission(), gamer = SaveFind(step);
+
+	if (gamer == 0) return;
+	m_gamer = gamer;
+	SetSetting(SET_LASTSAVE, m_gamer);
+	ReadInfo(m_gamer);
+	CoopSetProgress(TRUE); // only CoopNext may write into it, like in CoopTakeSave
+	m_bBuildOfficialMissions = FALSE;
+	m_pDecor->SetBuildOfficialMissions(FALSE);
+
+	CoopSetPreview(0, NULL, 0); // it was a level of the other save
+	g_map = 0;
+	if (mission > COOP_CUSTOM)
+	{
+		if (!m_pDecor->CoopIsCustom(m_gamer, mission)) mission = CustomFirst(m_gamer);
+		CoopChoose(CoopGetGame(), mission);
+	}
+	CoopChange();
+}
+
+// Something is different in the lobby.
+
+void CEvent::SaveLobby()
+{
+	BOOL	bHide = (SaveFind(1) == 0);
+
+	SetHide(WM_BUTTON25, bHide);
+	SetHide(WM_BUTTON26, bHide);
+}
+
+// The two lines about it: the number and the name, and how many doors are open.
+
+void CEvent::SaveShow()
+{
+	char	res[100], name[100];
+	int		i, nb = 0, lg;
+
+	g_save[0][0] = g_save[1][0] = 0;
+	if (!IsSaveShown()) return;
+
+	if (!ReadName(m_gamer, name)) LoadString(TX_SAVEEMPTY, name, 100);
+	LoadString(TX_COOPSAVE, res, 100);
+	lg = strlen(name);
+	sprintf(g_save[0], res, m_gamer, name);
+	while (lg > 2 && GetTextWidth(g_save[0]) > SAVEWIDTH)
+	{
+		strcpy(name + --lg - 2, "..");
+		sprintf(g_save[0], res, m_gamer, name);
+	}
+	if (CoopGetMission() != COOP_HUB) return;
+
+	if (!ReadDoors(m_gamer, CoopGetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors)); // nothing is open in it yet
+	for (i = 0; i < sizeof(g_doors); i++)
+	{
+		if (g_doors[i] == 0) nb++;
+	}
+	LoadString((nb == 0) ? TX_SAVENEW : (nb == 1) ? TX_SAVEDOOR : TX_SAVEDOORS, res, 100);
+	sprintf(g_save[1], res, nb);
+}
+
+// Returns where the last line about the level is, above them. The buttons are drawn again: the map lies on them.
+
+int CEvent::SaveDraw()
+{
+	int		i, y = 217;
+
+	m_buttons[GetButtonIndex(WM_BUTTON25)].Draw();
+	m_buttons[GetButtonIndex(WM_BUTTON26)].Draw();
+	for (i = 1; i >= 0; i--)
+	{
+		if (g_save[i][0] == 0) continue;
+		DrawTextLeft(m_pPixmap, POINT(479 - GetTextWidth(g_save[i]) / 2, y), g_save[i], FONTGOLD);
+		y -= 16;
+	}
+	return y;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1658,8 +1902,8 @@ BOOL CEvent::CoopBegin()
 	return CoopGo(CoopGetMission(), TRUE);
 }
 
-// The game that begins at the hub goes on where the host is in his save (the one that is chosen on the
-// screen of the players). After each level that they win, its doors are written: CoopNext.
+// The game that begins at the hub goes on where the host is in his save (the one that is chosen in the
+// lobby). After each level that they win, its doors are written: CoopNext.
 
 void CEvent::CoopTakeSave()
 {
@@ -1667,6 +1911,7 @@ void CEvent::CoopTakeSave()
 	ChooseGame(CoopGetGame());
 	m_pDecor->GetDoors(g_doors);
 	WriteInfo(m_gamer); // a new save has no file yet
+	CoopSetSave(m_gamer);
 	CoopSetProgress(TRUE);
 	m_bBuildOfficialMissions = FALSE; // see CoopKeepCheats
 	m_pDecor->SetBuildOfficialMissions(FALSE);

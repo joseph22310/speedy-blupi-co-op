@@ -18,14 +18,16 @@
 //
 // There, all play with the save of the host: its doors come with each level, and what they open is only kept in it.
 // Each of the others can have a save for it too, with the name of the host: "Bob's Save File". It's a save like any
-// other, so he can go on with it alone, or make a game with it himself.
+// other, so he can go on with it alone, or make a game with it himself. For the first save of the host there is only his
+// name, for his other ones their number too: "Bob's Save File 3". So each of them has its own copy.
 //
 // The copy is made when the first level begins, in a free save. It gets the new doors with each level that comes
-// next, and in every other game with a host of this name. A door that is open in one of both stays open: nothing is
+// next, and in every other game with this save of a host of this name. A door that is open in one of both stays open: nothing is
 // ever closed in the copy, so what the player has done with it alone isn't lost.
 //
-// No other save may ever be changed. The file data\copies.def tells which ones are copies: the number of the save,
-// the name of the host and the name of the save. If the save has another name now, it belongs to the player.
+// No other save may ever be changed. The file data\copies.def tells which ones are copies: the number of the save and
+// that of the host ("5:3"), the name of the host and the name of the save. Without the second number, it's from version
+// 1.1, and counts for the first save of the host. If the save has another name now, it belongs to the player.
 
 #define COPIESFILE		"data\\copies.def"
 #define NAMEWIDTH		290			// of a name on the screen of the players, there must be room for the doors
@@ -34,6 +36,7 @@
 typedef struct
 {
 	char	host[COOP_NAME + 1];	// empty if this save isn't a copy
+	int		number;					// of the save of the host
 	char	save[100];
 }
 Copy;
@@ -78,7 +81,7 @@ static BOOL ReadCopies(Copy* pList)
 {
 	FILE*	file;
 	char	line[200];
-	char	*pHost, *pSave;
+	char	*pHost, *pSave, *pNumber;
 	int		gamer;
 
 	ZeroMemory(pList, MAXGAMER * sizeof(Copy));
@@ -94,6 +97,8 @@ static BOOL ReadCopies(Copy* pList)
 		*pSave++ = 0;
 		pHost++;
 		if (strlen(pHost) > COOP_NAME || strlen(pSave) >= sizeof(pList->save)) continue;
+		pNumber = strchr(line, ':');
+		pList[gamer - 1].number = (pNumber != NULL && pNumber < pHost) ? atoi(pNumber + 1) : 1;
 		strcpy(pList[gamer - 1].host, pHost);
 		strcpy(pList[gamer - 1].save, pSave);
 	}
@@ -101,9 +106,9 @@ static BOOL ReadCopies(Copy* pList)
 	return TRUE;
 }
 
-// With an empty name, this save isn't a copy any more. There is only one for each host.
+// With an empty name, this save isn't a copy any more. There is only one for each save of a host.
 
-static BOOL SetCopy(int gamer, const char* pHost, const char* pSave)
+static BOOL SetCopy(int gamer, const char* pHost, int number, const char* pSave)
 {
 	Copy	list[MAXGAMER];
 	char	text[MAXGAMER * 200];
@@ -112,13 +117,14 @@ static BOOL SetCopy(int gamer, const char* pHost, const char* pSave)
 	if (!ReadCopies(list)) return FALSE;
 	for (i = 0; i < MAXGAMER; i++)
 	{
-		if (i == gamer - 1 || strcmp(list[i].host, pHost) == 0) list[i].host[0] = 0;
+		if (i == gamer - 1 || (strcmp(list[i].host, pHost) == 0 && list[i].number == number)) list[i].host[0] = 0;
 	}
 	strcpy(list[gamer - 1].host, pHost);
+	list[gamer - 1].number = number;
 	strcpy(list[gamer - 1].save, pSave);
 	for (i = 0; i < MAXGAMER; i++)
 	{
-		if (list[i].host[0] != 0) lg += sprintf(text + lg, "%d\t%s\t%s\r\n", i + 1, list[i].host, list[i].save);
+		if (list[i].host[0] != 0) lg += sprintf(text + lg, "%d:%d\t%s\t%s\r\n", i + 1, list[i].number, list[i].host, list[i].save);
 	}
 	return WriteWhole(COPIESFILE, text, lg);
 }
@@ -206,12 +212,13 @@ static void TakeHost(char* pHost)
 
 // If it's too long, only the name of the host is cut.
 
-static void MakeName(char* pSave, const char* pHost)
+static void MakeName(char* pSave, const char* pHost, int number)
 {
 	char	res[60], host[COOP_NAME + 3];
 	int		lg = strlen(pHost);
 
-	LoadString(TX_COPYNAME, res, sizeof(res));
+	LoadString(TX_COPYNAME, res, sizeof(res) - 10);
+	if (number > 1) sprintf(res + strlen(res), " %d", number);
 	strcpy(host, pHost);
 	sprintf(pSave, res, host);
 	while (lg > 1 && GetTextWidth(pSave) > NAMEWIDTH)
@@ -221,9 +228,9 @@ static void MakeName(char* pSave, const char* pHost)
 	}
 }
 
-// Is this save a copy of that of a host, or of this one?
+// Is this save a copy of that of a host, or of this one and with this number?
 
-BOOL CEvent::IsCopy(int gamer, const char* pHost)
+BOOL CEvent::IsCopy(int gamer, const char* pHost, int number)
 {
 	Copy	list[MAXGAMER];
 	Copy*	pCopy = &list[gamer - 1];
@@ -231,7 +238,7 @@ BOOL CEvent::IsCopy(int gamer, const char* pHost)
 
 	if (gamer < 1 || gamer > MAXGAMER) return FALSE;
 	ReadCopies(list);
-	if (pCopy->host[0] == 0 || (pHost != NULL && strcmp(pCopy->host, pHost) != 0)) return FALSE;
+	if (pCopy->host[0] == 0 || (pHost != NULL && (strcmp(pCopy->host, pHost) != 0 || pCopy->number != number))) return FALSE;
 	return ReadName(gamer, name) && strcmp(name, pCopy->save) == 0;
 }
 
@@ -242,7 +249,7 @@ void CEvent::CopyForget(int gamer)
 	Copy	list[MAXGAMER];
 
 	ReadCopies(list);
-	if (gamer >= 1 && gamer <= MAXGAMER && list[gamer - 1].host[0] != 0) SetCopy(gamer, "", "");
+	if (gamer >= 1 && gamer <= MAXGAMER && list[gamer - 1].host[0] != 0) SetCopy(gamer, "", 0, "");
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -271,8 +278,8 @@ void CEvent::CopyTell(int text, const char* pName)
 
 void CEvent::CopySave()
 {
-	int			gamer, game;
-	const BYTE*	pDoors = CoopGetHubDoors(&game);
+	int			gamer, game, number;
+	const BYTE*	pDoors = CoopGetHubDoors(&game, &number);
 	DescInfo	info;
 	char		host[COOP_NAME + 1], name[100];
 	BOOL		bNew, bOK;
@@ -282,7 +289,7 @@ void CEvent::CopySave()
 	TakeHost(host);
 	if (host[0] == 0) return;
 
-	for (gamer = 1; gamer <= MAXGAMER && !IsCopy(gamer, host); gamer++);
+	for (gamer = 1; gamer <= MAXGAMER && !IsCopy(gamer, host, number); gamer++);
 	bNew = (gamer > MAXGAMER);
 	if (bNew)
 	{
@@ -292,8 +299,8 @@ void CEvent::CopySave()
 			CopyTell(TX_COPYNOSLOT);
 			return;
 		}
-		MakeName(name, host);
-		if (!SetCopy(gamer, host, name))
+		MakeName(name, host, number);
+		if (!SetCopy(gamer, host, number, name))
 		{
 			CopyTell(TX_COPYFAIL);
 			return;
@@ -318,7 +325,7 @@ void CEvent::CopySave()
 
 	// A save always has the file of the second game.
 	bOK = OpenSave(gamer, GAME_SECOND, (game == GAME_SECOND) ? pDoors : NULL, &info);
-	if (!bOK && bNew) SetCopy(gamer, "", "");
+	if (!bOK && bNew) SetCopy(gamer, "", 0, "");
 	if (bOK && game == GAME_FIRST) bOK = OpenSave(gamer, GAME_FIRST, pDoors, &info);
 	CopyTell(bOK ? TX_COPYSAVED : TX_COPYFAIL, name);
 }

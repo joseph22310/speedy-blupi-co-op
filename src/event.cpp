@@ -383,6 +383,12 @@ static Phase table[] =
 				{ 1, 241 }
 			},
 			{
+				WM_PHASE_NETNAME,		// not in the original
+				0,{ 1, IC_BT_NAME },
+				140, 310,
+				{ 1, TX_BUTTON_NETNAME }
+			},
+			{
 				WM_PHASE_DP_DOSERVICE,
 				0,{ 1, 18 },
 				222, 389,
@@ -660,6 +666,12 @@ static Phase table[] =
 				0,{ 1, IC_BT_WRITE },
 				404, 337,
 				{ 1, TX_BUTTON_COPYCODE }
+			},
+			{
+				WM_BUTTON27,		// are the code and the addresses hidden?
+				0,{ 1, IC_BT_HIDE },
+				548, 14,
+				{ 1, TX_BUTTON_CODESHOW }
 			},
 			{
 				WM_PHASE_COOPENTER,		// to watch a battle: at the place of the button that starts one
@@ -2585,6 +2597,24 @@ static Phase table[] =
 				{ 1, TX_BUTTON_LIVES }
 			},
 			{
+				WM_BUTTON27,		// are the code and the addresses hidden?
+				0,{ 1, IC_BT_HIDE },
+				548, 14,
+				{ 1, TX_BUTTON_CODESHOW }
+			},
+			{
+				WM_BUTTON25,			// the save of the host: the one before, and the next one
+				0,{ 1, IC_BT_ARROWLEFT },
+				377, 194,
+				{ 1, TX_BUTTON_SAVEPREV }
+			},
+			{
+				WM_BUTTON26,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				541, 194,
+				{ 1, TX_BUTTON_SAVENEXT }
+			},
+			{
 				WM_BUTTON24,			// only for the others: a copy of the save of the host
 				0,{ 0 },
 				405, 296,
@@ -2610,6 +2640,12 @@ static Phase table[] =
 				0,{ 1, 18 },
 				222, 326,
 				{ 1, 174 }
+			},
+			{
+				WM_PHASE_SERVICE,		// only if he has a name: NetNameInit
+				0,{ 1, 36 },
+				378, 326,
+				{ 1, 175 }
 			},
 			{ 0 }
 		},
@@ -3340,9 +3376,8 @@ BOOL CEvent::DrawButtons()
 		SetEnable(WM_PHASE_DP_DOCREATE, m_textInput[0] != 0);
 	}
 
-	if (m_phase == WM_PHASE_NETNAME) SetEnable(WM_PHASE_DONETNAME, IsRealName(m_textInput)); // not in the original
-	if (m_phase == WM_PHASE_NAMEGAMER ||
-		m_phase == WM_PHASE_NETNAME) // not in the original
+	if (m_phase == WM_PHASE_NETNAME) NetNameDraw(); // not in the original
+	if (m_phase == WM_PHASE_NAMEGAMER)
 	{
 		// original: 0x41db16 (x = 320 - width / 2)
 		LoadString(TX_CHOOSEGAMER, res, 100);
@@ -3743,6 +3778,7 @@ BOOL CEvent::DrawButtons()
 			DrawTextLeft(m_pPixmap, pos, res, m_filePageOffset + i == m_fileIndex ? FONTSELECTED : FONTWHITE);
 			pos.y += 40;
 		}
+		NetNameDrawMenu(); // not in the original
 	}
 	if (m_phase == WM_PHASE_SESSION)
 	{
@@ -3770,6 +3806,7 @@ BOOL CEvent::DrawButtons()
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
+		char line[CHATLINE];
 		GetLobbyTitle(res); // original: LoadString(0xFD, res, 100)
 		DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(res) / 2, 32), res, FONTGOLD);
 		BattleDrawPlayers(); // the original does it here, for MAXNETPLAYER players
@@ -3786,9 +3823,10 @@ BOOL CEvent::DrawButtons()
 		pos = POINT(80, 323);
 		for (i = 0; i < MAXCHAT; i++)
 		{
-			if (m_chatZone[i][0] != '\0')
+			GetChatLine(i, line); // original: m_chatZone[i], like in the next lines
+			if (line[0] != '\0')
 			{
-				DrawText(m_pPixmap, pos, m_chatZone[i], FONTLITTLE);
+				DrawText(m_pPixmap, pos, line, FONTLITTLE);
 			}
 			pos.y += DIMLITTLEY;
 		}
@@ -4026,6 +4064,7 @@ BOOL CEvent::TreatTextInput(UINT message, WPARAM wParam, LPARAM lParam)
 		TextInputDelete();
 		len = strlen(m_textInput);
 		if (m_phase == WM_PHASE_COOP && GetTextWidth(m_textInput) > 285) return TRUE; // not in the original: no place for more
+		if (m_phase == WM_PHASE_NETNAME && len >= COOP_NAME) return TRUE; // the others don't get more
 		if (len < 40 && wParam >= 0x20 && wParam <= 0xff)
 		{
 			for (i = len + 1; i > m_textHiliStart; i--)
@@ -4518,9 +4557,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_GAMER:
 					ChangePhase(WM_PHASE_INIT);
 					return TRUE;
-				case WM_PHASE_SERVICE:
 				case WM_PHASE_NETNAME: // not in the original
-				case WM_PHASE_NEWVERSION:
+					ChangePhase((GetNetName() != NULL) ? WM_PHASE_SERVICE : WM_PHASE_DP_CANCELSERVICE);
+					return TRUE;
+				case WM_PHASE_SERVICE:
+				case WM_PHASE_NEWVERSION: // not in the original
 					ChangePhase(WM_PHASE_DP_CANCELSERVICE);
 					return TRUE;
 				case WM_PHASE_SESSION:
@@ -4888,6 +4929,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_CANCELADDRESS:
 	case WM_PHASE_PORT:
 	case WM_PHASE_DOPORT:
+	case WM_PHASE_NETNAME:
 	case WM_PHASE_DONETNAME:
 	case WM_PHASE_COOPSTART:
 	case WM_PHASE_COOPLEAVE:
@@ -5621,7 +5663,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
 
 	// Not in the original: the title screen has the button for several players too. If there is a newer version of
-	// the program, the player hears about it first. Without a name, he must type one then.
+	// the program, the player hears about it first. Without a name for the others, he must type one then.
 	static BOOL bNetFromTitle = FALSE;
 	if (phase == WM_PHASE_DONETNAME)
 	{
@@ -5636,6 +5678,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 			if (NewVersionGet() != NULL) phase = WM_PHASE_NEWVERSION;
 		}
 		if (phase == WM_PHASE_SERVICE && GetNetName() == NULL) phase = WM_PHASE_NETNAME;
+		m_fileIndex = 0;
 	}
 
 	// Not in the original: the backgrounds of both games are on two screens.
@@ -5832,6 +5875,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	{
 		OutputNetDebug("CEvent::ChangePhase [WriteInfo]\r\n");
 		WriteInfo(m_gamer);
+		if (phase == WM_PHASE_PLAY && !m_bDemoPlay && !CoopIsOn()) SetSetting(SET_LASTSAVE, m_gamer); // not in the original
 	}
 
 	int oldPhase = m_phase;
@@ -6089,8 +6133,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_NAMEGAMER ||
 		m_phase == WM_PHASE_NETNAME) // not in the original
 	{
-		strcpy(m_textInput, m_name);
-		if (m_phase == WM_PHASE_NETNAME && IsCopy(m_gamer)) m_textInput[0] = 0; // it's not his name
+		if (m_phase == WM_PHASE_NETNAME) NetNameInit();
+		else strcpy(m_textInput, m_name);
 		m_textHiliStart = 0;
 		m_textCursorIndex = 0;
 		m_textHiliEnd = strlen(m_textInput);
@@ -6167,7 +6211,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_pNetwork->EnumProviders();
 		m_nbFiles = m_pNetwork->GetNbProviders();
 		m_filePageOffset = 0;
-		m_fileIndex = 0;
+		if (oldPhase != WM_PHASE_NETNAME || m_fileIndex >= m_nbFiles) m_fileIndex = 0; // original: always
 		SetHide(WM_BUTTON10, TRUE);
 		SetHide(WM_BUTTON11, m_filePageOffset + 6 >= (m_nbFiles + 5) / 6 * 6);
 		for (i = 0; i < 6; ++i)
@@ -7163,6 +7207,7 @@ void CEvent::ChangeButtons(int message)
 			SetState(WM_BUTTON1 + i, i == m_gamer - 1);
 		}
 		ReadInfo(m_gamer);
+		SetSetting(SET_LASTSAVE, m_gamer); // not in the original
 	}
 	if (m_phase == WM_PHASE_NAMEGAMER && message == WM_PHASE_DONAMEGAMER)
 	{
@@ -7280,7 +7325,7 @@ void CEvent::ChangeButtons(int message)
 			else CoopTick();
 		}
 		if (message == WM_BUTTON15) BattleNextGame();
-		if (message >= WM_BUTTON19 && message <= WM_BUTTON21) CoopButton(message);
+		if ((message >= WM_BUTTON19 && message <= WM_BUTTON21) || message == WM_BUTTON27) CoopButton(message);
 	}
 	if (m_phase == WM_PHASE_READDESIGN)
 	{

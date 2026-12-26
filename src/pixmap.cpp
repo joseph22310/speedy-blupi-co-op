@@ -1151,7 +1151,7 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 	{
 		return FALSE;
 	}
-	DrawVersionIcons(m_pSurface[CHBUTTON]); // not in the original
+	DrawOwnIcons(m_pSurface[CHBUTTON]); // not in the original
 	SetTransparent(CHBUTTON, RGB(0, 0, 255));
 	if (HasFirstGame()) // not in the original
 	{

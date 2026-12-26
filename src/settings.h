@@ -30,6 +30,7 @@ enum
 	SET_HOSTPORT,		// the UDP port of the games that the player makes, see NetGetPort
 	SET_BATTLE,			// the last battle that he has made (1..NBBATTLE, in the first game 101..)
 	SET_COOPCOPY,		// 0 -> no copy of the save of the host, see evcopy.cpp
+	SET_LASTSAVE,		// the save (1..MAXGAMER) that the player has used last: his next game with others begins with it
 	SET_MAX
 };
 

@@ -647,7 +647,7 @@ enum {
 	WM_PHASE_COOPSTART,
 	WM_PHASE_COOPLEAVE,
 	WM_PHASE_COOPENTER,		// goes to the others, who are already in a level
-	WM_PHASE_NETNAME,		// the name of the player, before the first game with others
+	WM_PHASE_NETNAME,		// the name that the others see: before the first game with them, or to change it
 	WM_PHASE_DONETNAME,
 	WM_PHASE_PORT,			// the UDP port of his own games
 	WM_PHASE_DOPORT,
@@ -811,8 +811,10 @@ enum {
 	IC_BT_SLIMECEILING, // Item: Ceiling slime trap
 	IC_BT_TREASUREDOOR, // Item: Numbered treasure door
 	IC_BT_LAVAFIRST, // Item: Lava of the first game (not in the original, see CPixmap::FirstGameIcon)
-	IC_BT_NEWEST, // UI: Newest version (not in the original, see DrawVersionIcons)
-	IC_BT_UPDATE // UI: New version
+	IC_BT_NEWEST, // UI: Newest version (not in the original, like the next ones: see DrawOwnIcons)
+	IC_BT_UPDATE, // UI: New version
+	IC_BT_SHOW, // UI: The code and the address can be seen
+	IC_BT_HIDE // UI: They are hidden
 };
 
 // fabricated enum to describe object IDs

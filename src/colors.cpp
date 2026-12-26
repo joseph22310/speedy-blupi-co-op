@@ -602,12 +602,14 @@ CSurface* MakeColorArrows()
 
 /////////////////////////////////////////////////////////////////////////////
 
-// The picture with the buttons has free places at its end. Two of them get an arrow that goes down into a box: a black
-// one for the newest version of this program, and a yellow one when there is a newer version, like the two crosses.
+// The picture with the buttons has free places at its end. Some of them get symbols that the original does not have:
+// - an arrow that goes down into a box: a black one for the newest version of this program, and a yellow one when there
+//   is a newer version, like the two crosses
+// - an eye, for what the host sees of the code and the address of his game, and the same one with a red line
 
-#define DIMVERSION	20
+#define DIMSYMBOL	20
 
-static const char* table_version[DIMVERSION] =
+static const char* table_version[DIMSYMBOL] =
 {
 	".......######.......",
 	".......######.......",
@@ -631,28 +633,94 @@ static const char* table_version[DIMVERSION] =
 	"####################",
 };
 
-void DrawVersionIcons(CSurface* pButton)
+static const char* table_show[DIMSYMBOL] =
 {
-	int		icon, x, y;
+	"....................",
+	"....................",
+	"....................",
+	"........####........",
+	".....##########.....",
+	"....###oooooo###....",
+	"...##oooo##oooo##...",
+	"..##ooo######ooo##..",
+	".##oooo###oo#oooo##.",
+	"##oooo########oooo##",
+	"##oooo########oooo##",
+	".##oooo######oooo##.",
+	"..##ooo######ooo##..",
+	"...##oooo##oooo##...",
+	"....###oooooo###....",
+	".....##########.....",
+	"........####........",
+	"....................",
+	"....................",
+	"....................",
+};
+
+static const char* table_hide[DIMSYMBOL] =
+{
+	"..................r.",
+	".................rr.",
+	"................rrr.",
+	"........####...rrr..",
+	".....#########rrr...",
+	"....###oooooorrr....",
+	"...##oooo##orrr##...",
+	"..##ooo####rrroo##..",
+	".##oooo###rrroooo##.",
+	"##oooo###rrr##oooo##",
+	"##oooo##rrr###oooo##",
+	".##oooorrr###oooo##.",
+	"..##oorrr####ooo##..",
+	"...##rrro##oooo##...",
+	"....rrroooooo###....",
+	"...rrr#########.....",
+	"..rrr...####........",
+	".rrr................",
+	".rr.................",
+	".r..................",
+};
+
+void DrawOwnIcons(CSurface* pButton)
+{
+	static const struct
+	{
+		int				icon;
+		const char**	pTable;
+		DWORD			color;		// of '#'
+	}
+	symbol[] =
+	{
+		{ IC_BT_NEWEST,	table_version,	0x000000 },
+		{ IC_BT_UPDATE,	table_version,	0xFFFF00 },
+		{ IC_BT_SHOW,	table_show,		0x000000 },
+		{ IC_BT_HIDE,	table_hide,		0x000000 },
+	};
+	int		i, x, y, icon;
+	char	c;
 	RECT	rect;
 	DWORD*	pRow;
 
-	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < ((IC_BT_UPDATE+6) / 6 + 1) * DIMBUTTONY )  return;
+	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < ((IC_BT_HIDE+6) / 6 + 1) * DIMBUTTONY )  return;
 
-	for ( icon=IC_BT_NEWEST ; icon<=IC_BT_UPDATE ; icon++ )
+	for ( i=0 ; i<sizeof(symbol)/sizeof(symbol[0]) ; i++ )
 	{
-		SetRect(&rect, (icon+6) % 6 * DIMBUTTONX, (icon+6) / 6 * DIMBUTTONY, ((icon+6) % 6 + 1) * DIMBUTTONX, ((icon+6) / 6 + 1) * DIMBUTTONY);
+		icon = symbol[i].icon + 6;
+		SetRect(&rect, icon % 6 * DIMBUTTONX, icon / 6 * DIMBUTTONY, (icon % 6 + 1) * DIMBUTTONX, (icon / 6 + 1) * DIMBUTTONY);
 		for ( y=0 ; y<DIMBUTTONY ; y++ )
 		{
 			pRow = pButton->GetRow(rect.top + y) + rect.left;
 			for ( x=0 ; x<DIMBUTTONX ; x++ )  pRow[x] = TRANSPARENT_PIXEL;
 		}
-		for ( y=0 ; y<DIMVERSION ; y++ )
+		for ( y=0 ; y<DIMSYMBOL ; y++ )
 		{
-			pRow = pButton->GetRow(rect.top + (DIMBUTTONY-DIMVERSION)/2 + y) + rect.left + (DIMBUTTONX-DIMVERSION)/2;
-			for ( x=0 ; x<DIMVERSION ; x++ )
+			pRow = pButton->GetRow(rect.top + (DIMBUTTONY-DIMSYMBOL)/2 + y) + rect.left + (DIMBUTTONX-DIMSYMBOL)/2;
+			for ( x=0 ; x<DIMSYMBOL ; x++ )
 			{
-				if ( table_version[y][x] == '#' )  pRow[x] = (icon == IC_BT_UPDATE) ? 0xFFFF00 : 0x000000;
+				c = symbol[i].pTable[y][x];
+				if ( c == '#' )  pRow[x] = symbol[i].color;
+				if ( c == 'o' )  pRow[x] = 0xFFFFFF;
+				if ( c == 'r' )  pRow[x] = 0xFF0000;
 			}
 		}
 	}

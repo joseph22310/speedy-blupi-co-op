@@ -38,6 +38,7 @@ g_setting[SET_MAX] =
 	{ "HostPort=",		NOSETTING },
 	{ "Battle=",		NOSETTING },
 	{ "CoopCopy=",		NOSETTING },
+	{ "LastSave=",		NOSETTING },
 };
 
 void ReadSettings()

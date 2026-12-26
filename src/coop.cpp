@@ -125,7 +125,7 @@ typedef struct
 	short	mission;
 	BYTE	options;
 	BYTE	bOriginal;			// is it as it comes with the game?
-	BYTE	bHub;				// do they go from level to level?
+	BYTE	hub;				// do they go from level to level? Then it's the number of the save of the host, otherwise 0
 	BYTE	bAllDoors;			// see CoopGetAllDoors
 	BYTE	lives;
 	BYTE	bRefill;			// see CoopGetRefill
@@ -256,6 +256,7 @@ static BYTE			g_doors[200];
 static double		g_timeLevel;		// when the host has sent it
 static BOOL			g_bFinish;			// this player has already said that he is at the goal
 static BOOL			g_bHub = FALSE;		// do they go from level to level?
+static int			g_hubSave = 1;		// the save of the host for this
 static BOOL			g_bHubDoors = FALSE;	// player: has g_doors come with such a level?
 static int			g_hubGame;				// for which game. In the lobby, the host can choose the other one
 static BOOL			g_bAllDoors = FALSE;
@@ -466,6 +467,7 @@ static void Reset(CLink* pLink, BOOL bBattle)
 	g_bPause  = FALSE;
 	g_bClock  = FALSE;
 	g_bHub    = FALSE;
+	g_hubSave = 1;
 	g_bHubDoors = FALSE;
 	g_lives   = 0;
 	g_bHostRuns = FALSE;
@@ -1506,7 +1508,7 @@ static BOOL SendLevel(int player)
 	msg.mission   = g_mission;
 	msg.options   = g_options;
 	msg.bOriginal = g_bLevelOriginal != FALSE;
-	msg.bHub      = g_bHub != FALSE;
+	msg.hub       = g_bHub ? g_hubSave : 0;
 	msg.bAllDoors = g_bAllDoors != FALSE;
 	msg.lives     = g_lives;
 	msg.bRefill   = g_bRefill != FALSE;
@@ -1582,9 +1584,15 @@ const BYTE* CoopGetDoors()
 	return g_doors;
 }
 
-const BYTE* CoopGetHubDoors(int* pGame)
+void CoopSetSave(int gamer)
+{
+	g_hubSave = gamer;
+}
+
+const BYTE* CoopGetHubDoors(int* pGame, int* pSave)
 {
 	*pGame = g_hubGame;
+	*pSave = g_hubSave;
 	return g_bHubDoors ? g_doors : NULL;
 }
 
@@ -2112,7 +2120,8 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	g_options = msg.options;
 	g_speed   = min(max(msg.speed, 1), MAXSPEED);
 	g_bLevelOriginal = msg.bOriginal != 0;
-	g_bHub    = msg.bHub != 0;
+	g_bHub    = msg.hub != 0;
+	if ( g_bHub )  g_hubSave = min(msg.hub, MAXGAMER);
 	g_bAllDoors = msg.bAllDoors != 0;
 	g_lives   = min(msg.lives, COOP_MAXLIVES);
 	g_bRefill = msg.bRefill != 0;

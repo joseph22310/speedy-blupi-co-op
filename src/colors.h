@@ -32,6 +32,6 @@ extern int		GetArrowIcon(int color, double dx, double dy);
 extern BOOL			MakeColorSheets(CSurface** ppSheet, CSurface** ppColor);
 extern CSurface*	MakeColorIcons(CSurface* pButton);
 extern CSurface*	MakeColorArrows();
-extern void			DrawVersionIcons(CSurface* pButton);
+extern void			DrawOwnIcons(CSurface* pButton);
 
 #endif

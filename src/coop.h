@@ -225,7 +225,8 @@ extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal
 extern BOOL		CoopGetAllDoors();		// has a cheat opened all doors? They stay open in the next level
 extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
-extern const BYTE*	CoopGetHubDoors(int* pGame);		// for the others: those of the host, also after the game. NULL if it doesn't begin at the hub
+extern void		CoopSetSave(int gamer);		// host: the save that a game from the hub is played with, before CoopStart
+extern const BYTE*	CoopGetHubDoors(int* pGame, int* pSave);	// for the others: those of the host, and the number of his save. Also after the game. NULL if it doesn't begin at the hub
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
 extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby

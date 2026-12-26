@@ -71,6 +71,8 @@ DescInfo;
 
 extern BOOL IsRealName(const char* pName); // not in the original, in evcoop.cpp
 
+#define CHATLINE	200		// GetChatLine, not in the original
+
 class CEvent
 {
 public:
@@ -198,6 +200,9 @@ protected:
 	BOOL	WriteDoors(int gamer, int game, const BYTE* pDoors);
 	char*	GetNetName();
 	BOOL	SetNetName();
+	void	NetNameInit();
+	void	NetNameDraw();
+	void	NetNameDrawMenu();
 	void	AddressInit();
 	void	AddressDraw();
 	BOOL	AddressJoin();
@@ -208,6 +213,8 @@ protected:
 	void	LobbyInternet();
 	void	LobbyTip();
 	void	GetLobbyTitle(char* pText);
+	void	GetChatLine(int line, char* pText);
+	void	SecretButton();
 	BOOL	BattleCreate();
 	void	BattleInit();
 	void	BattleChange();
@@ -225,18 +232,25 @@ protected:
 	void	EmoteKeyUp(WPARAM wParam);
 	void	CustomLobby();
 	void	CustomButton();
+	int		CustomFirst(int gamer);
 	BYTE*	CustomRead(int mission, int* pSize);
 	BOOL	CustomShow();
 	BOOL	CustomCheck();
 	void	CustomStep();
 	void	CoopChoose(int game, int mission);
+	void	SaveInit();
+	int		SaveFind(int step);
+	void	SaveButton(int step);
+	void	SaveLobby();
+	void	SaveShow();
+	int		SaveDraw();
 	void	LivesLobby();
 	void	LivesButton();
 	void	LivesDrawLobby();
 	void	CopyLobby();
 	void	CopyButton();
 	void	CopyDraw();
-	BOOL	IsCopy(int gamer, const char* pHost = NULL);
+	BOOL	IsCopy(int gamer, const char* pHost = NULL, int number = 0);
 	void	CopyForget(int gamer);
 	void	CopyBegin();
 	void	CopyTell(int text, const char* pName = "");

@@ -251,22 +251,25 @@ network or the internet. They can go through a whole game together, or play one 
 - Press the multiplayer button on the title screen or on the player screen and choose "Play the levels together". One
   player makes a game (the host). It appears in the list of the others if they are in the same network. For all others,
   see [over the internet](#over-the-internet).
-- The others see the name of your saved game. If none of yours has a name yet, the game asks for one first, and gives it
-  to the first saved game.
+- The others see your online name. The game asks for it once, before your first game with others. The button below the two
+  kinds of games changes it later. It is kept in `data\netname.def` and has nothing to do with the names of your saved
+  games.
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
   new: the game makes them from its own yellow Blupi when it starts. The host chooses the game (first or second) and
   where to begin: in the hub, with the doors to all areas, or in one of the levels. The lobby also shows all keys for
   the level.
 - From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
-  doors are those of the host's saved game, the one that is chosen on the player screen. What the players win together is
-  kept there. The lives of the host's saved game are not changed.
+  doors are those of the host's saved game, and what the players win together is kept there. In the lobby, the host can
+  go through all eight saved games with the arrows next to its name. An empty one begins a new game. At first, it is the
+  one that was used last. The lives of the host's saved game are not changed.
 - In a game that begins in the hub, each of the other players gets a copy of the host's saved game in a free slot, with
-  the name of the host: "Bob's Save File". It is updated after each level, also in later games with the same host. Doors
+  the name of the host: "Bob's Save File". It is updated after each level, also in later games with the same host. If the
+  host plays with another saved game than the first one, there is a copy for each: "Bob's Save File 3" is the third. Doors
   are only opened in it and never closed, so you can go on with it alone. Your other saved games are never changed. If
   you give the copy another name, it is yours and stays as it is. A button in the lobby turns this off.
 - The host can also choose the levels made in the level editor, with the tools button in the lobby and then the arrows.
-  They are those of the saved game that is chosen on the player screen. The others don't need the files, they get the
-  level from the host.
+  They are those of the saved game that the lobby shows. The arrows next to it go to the other ones that have some. The
+  others don't need the files, they get the level from the host.
 - The host can give each player 1 to 10 lives, or play without counting them, which is the default. The lives of all
   players are at the bottom left, and everybody has their own. After a level that has been finished, everybody has at
   least the chosen number again. If the players only go through a door to another area, who had none left goes on with
@@ -347,19 +350,22 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 #### Over the internet
 
 - When a player makes a game, it asks the router to open a port (UDP 47620), so that others can come in. Most routers do
-  this for programs (UPnP or NAT-PMP). The lobby then shows a code like `FW00-00GH`. The host sends it to friends (the
-  button with the disk copies it), and they type or paste it with "Type the code of a game".
+  this for programs (UPnP or NAT-PMP). The lobby then has a code like `FW00-00GH`. The host sends it to friends (the
+  button with the disk copies it, and so does Ctrl+C), and they type or paste it with "Type the code of a game".
+- The code and all addresses are hidden in the lobby: it shows `********` in their place. The button with the eye, at the
+  top right, shows them and hides them again. Copying works all the time. Each new game begins with them hidden.
 - The port is closed again when the game ends. If the program is stopped by force, most routers close it within an hour.
   The button with the globe in the lobby switches all this off, and the game remembers it.
 - Only the host needs an open port. Windows may ask the host whether the game may use the network: without a yes, nobody
   can come in.
 - **The code contains the internet address of the host**, it is not encrypted. Give it only to people who may know the
-  address, and don't show it in a video. No server is used: the game only talks to the router and to the other players.
+  address, and leave it hidden when others see your screen. No server is used: the game only talks to the router and to the other players.
 - If the router doesn't open the port, the lobby says so. Then it can be opened by hand in the settings of the router, or
   another player can be the host. With some providers, many customers share one address, and nobody can come in there.
   To ask the router again and see the explanation once more, press the button with the globe twice.
 - Friends can also type an address in place of a code, with any port: `203.0.113.5:51234`. The lobby shows the address of
-  the host for this. An address like `192.168.1.20`, which it shows too, only works inside your own network.
+  the host for this, after a click on the eye. An address like `192.168.1.20`, which it shows too, only works inside
+  your own network.
 - The button "Port for the games that you make", below the list of the games, changes the port for your own games. With
   a VPN that gives you a port, type that port there before you make a game. Your friends then type the address of the
   VPN and the port, because the code can have the address of your normal connection in it.
