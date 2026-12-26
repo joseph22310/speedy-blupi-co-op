@@ -554,6 +554,16 @@ public:
 	void	BringAsk(int player, POINT pos, POINT valid);
 	BOOL	BringFind(POINT pos, POINT* pPlace);
 	void	BringStep();
+	BOOL	SwitchGet(int cheat);
+	void	SwitchSet(int cheat, BOOL bOn);
+	void	GivenTell(int before);
+	void	GivenSet(int given);
+	void	GivenStep();
+	void	GivenKeep();
+	void	GiftTell(int cheat);
+	void	GiftAll(int cheat);
+	void	GiftAsk(int cheat);
+	void	GiftStep();
 	void	CheatInit();
 	void	CheatStep();
 	int		GetNewCheatState(int cheat);

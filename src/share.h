@@ -50,6 +50,8 @@ enum // CoopAction::kind
 	SHARE_BRING,		// a cheat: all come to him. x, y: his place, endX, endY: the last one where he was safe
 	SHARE_GOAL,			// value: he waits at the goal, or not any more. x, y: his place. Version 1.1 doesn't know this one and the next one
 	SHARE_ALLGOAL,		// all are at the goal: the level is won (only from the host). id, x, y: one of them
+	SHARE_GIVEN,		// value: the cheats that the host has switched on for everybody, see cheats.h. Version 1.1 doesn't know this one and the next one
+	SHARE_GIFT,			// value: a cheat of the host that everybody gets now
 	SHARE_MAX
 };
 
@@ -126,6 +128,8 @@ extern void	ShareStopCloud(int player);
 extern void	ShareDie(int nbVies);
 extern void	ShareSize(int size);
 extern void	ShareBring(POINT pos, POINT valid);
+extern void	ShareGiven(int given);
+extern void	ShareGift(int cheat);
 extern BOOL	ShareIsLeaving();					// has somebody reached the goal, or does the group go through a door?
 extern void	ShareEnter(int player);				// this player comes into the level
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves

@@ -213,6 +213,13 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_GIFTHOSTOVER                 819
+#define TX_GIFTHOST                     818
+#define TX_GIFTOVER                     817
+#define TX_GIFT                         816
+#define TX_CHEATALLOFF                  815
+#define TX_CHEATALLON                   814
+#define TX_CHEATALL                     813
 #define TX_SETCUSTOM                    447
 #define TX_SETCHEAT                     467
 #define TX_SETONE                       466

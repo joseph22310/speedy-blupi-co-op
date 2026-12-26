@@ -2318,9 +2318,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
 			if (!CoopCanCheat()) // the host has changed his mind
 			{
-				CheatsClear();
-				m_pDecor->SetSuperBlupi(FALSE);
-				m_pDecor->SetDrawSecret(FALSE);
+				m_pDecor->GivenKeep();
 			}
 		}
 		m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none

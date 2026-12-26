@@ -389,6 +389,7 @@ void CDecor::MoveStep()
 		g_bShareMine = TRUE;
 		if (ShareIsWatching()) m_keyPress = 0;
 		CoopFillNet();
+		GiftStep(); // not in the original
 		if (CoopIsWatching()) WatchStep(); // not in the original
 		else
 		{

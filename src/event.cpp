@@ -2559,6 +2559,12 @@ static Phase table[] =
 				{ 1, TX_CHEATLESS }
 			},
 			{
+				WM_BUTTON38,
+				0,{ 1, IC_BT_FORALL },
+				484, 297,
+				{ 1, TX_CHEATALLOFF }
+			},
+			{
 				WM_PHASE_PLAY,
 				0,{ 1, IC_BT_ACCEPT },
 				541, 411,
@@ -4537,6 +4543,7 @@ void CEvent::UseCheat(int cheat)
 	{
 		ChangePhase(m_phase);
 	}
+	if (bLevel && bEnable) m_pDecor->GiftAll(cheat); // not in the original
 	pos.x = LXIMAGE / 2;
 	pos.y = LYIMAGE / 2;
 	if (bEnable)
@@ -4602,6 +4609,9 @@ static struct { int page, text; POINT pos; int font; } table_cheatText[] =
 
 #define WM_CHEATMORE	WM_BUTTON36		// the two buttons for the other page
 #define WM_CHEATLESS	WM_BUTTON37
+#define WM_CHEATALL		WM_BUTTON38		// on both pages, for the host of a game with others: see CheatIsForAll
+#define CHEATALLX		484
+#define CHEATALLY		297
 
 static int		g_cheatPage = 0;
 
@@ -4631,6 +4641,12 @@ void CEvent::UpdateCheats()
 	}
 	SetHide(WM_CHEATMORE, g_cheatPage != 0);
 	SetHide(WM_CHEATLESS, g_cheatPage == 0);
+	SetHide(WM_CHEATALL, !CheatCanBeForAll());
+	if (GetState(WM_CHEATALL) != CheatIsForAll())
+	{
+		SetState(WM_CHEATALL, CheatIsForAll());
+		SetTip(WM_CHEATALL, CheatIsForAll() ? TX_CHEATALLON : TX_CHEATALLOFF);
+	}
 }
 
 void CEvent::DrawCheats()
@@ -4651,7 +4667,7 @@ void CEvent::DrawCheats()
 	{
 		if (table_cheat[i].page != g_cheatPage) continue;
 		cheat = table_cheat[i].cheat;
-		LoadString((cheat < CHEAT_FREECAM) ? TX_CHEAT_0 + cheat : TX_CHEAT_25 + cheat - CHEAT_FREECAM, res, 100);
+		LoadString(CheatGetName(cheat), res, 100);
 		sprintf(text, res, m_pDecor->GetNbVies());
 		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 4 ), text, FONTWHITE);
 
@@ -4659,6 +4675,12 @@ void CEvent::DrawCheats()
 		text[j] = 0;
 		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 20 ), text, FONTGOLD);
 	}
+
+	if (!CheatCanBeForAll()) return;
+	LoadString(TX_CHEATALL, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( CHEATALLX + 44, CHEATALLY + 4 ), text, FONTWHITE);
+	LoadString(CheatIsForAll() ? TX_SETON : TX_SETOFF, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( CHEATALLX + 44, CHEATALLY + 20 ), text, FONTGOLD);
 }
 
 BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
@@ -7507,6 +7529,13 @@ void CEvent::ChangeButtons(int message)
 		{
 			g_cheatPage = (message == WM_CHEATMORE);
 			m_textToolTips[0] = 0; // the other button is there now
+		}
+		if (message == WM_CHEATALL && CheatCanBeForAll())
+		{
+			SetSetting(SET_COOPCHEATALL, !CheatIsForAll());
+			UpdateCheats();
+			LobbyTip();
+			m_pSound->PlayImage(CheatIsForAll() ? SOUND_RESSORT : SOUND_JUMPEND, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
 		}
 		return;
 	}

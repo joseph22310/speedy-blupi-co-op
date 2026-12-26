@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **More settings:** full screen (Alt+Enter), eight colors for Blupi, and everything is kept for the next start.
 - **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
 - **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with ten new ones: flying, also
-  through walls, a free camera, moon jumps, a giant Blupi and more.
+  through walls, a free camera, moon jumps, a giant Blupi and more. In co-op, the host can use them for all players.
 - **Level editor:** it has the items of both games, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
@@ -227,6 +227,8 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 
   They stay on until you switch them off, also in the next level; only the free camera ends with the level. They do
   nothing in battles and demos. While he flies, Blupi can take chests, reach the goal and get hurt as always.
+- In co-op, the host's cheats menu also has the switch "All players", see
+  [below](#playing-the-levels-together).
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.
@@ -353,11 +355,16 @@ network or the internet. They can go through a whole game together, or play one 
 - Two of the host's settings are off at first: a key to go to a teammate (Tab), and cheats for everybody instead of only
   the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat here, so
   the two cheats that begin with it (`tenbombs` and `tinyblupi`) only work from the cheats menu.
+- The host's cheats menu has the switch "All players" on both pages. While it is on, every cheat that the host uses, with
+  a button or as a word, is for all players, also if the others may not cheat themselves. Everybody gets the jeep, the
+  shield or the ten lives, and what can be on or off, such as flying, is on for all until the host switches it off.
+  Who comes in later has it too. A line in the level tells everybody about it. The free camera and `znetdebug` are always
+  only for the one who uses them. The switch is off at first and kept for the next game.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
 - Everybody should have the same version of the game. Players who still have version 1.1 can join as usual, but
-  `reviveall` and `bringall` don't reach them, and they see everybody in the usual size. If one of them reaches the goal,
-  the level is over for all. At x1.5 speed, they are a little behind the others.
+  `reviveall`, `bringall` and the host's cheats for all players don't reach them, and they see everybody in the usual
+  size. If one of them reaches the goal, the level is over for all. At x1.5 speed, they are a little behind the others.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
 

@@ -813,6 +813,16 @@ void ShareBring(POINT pos, POINT valid)
 	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_BRING, 0, 0, max(pos.x, 0), max(pos.y, 0), 0, max(valid.x, 0), max(valid.y, 0));
 }
 
+void ShareGiven(int given)
+{
+	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIVEN, 0, 0, 0, 0, given);
+}
+
+void ShareGift(int cheat)
+{
+	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIFT, 0, 0, 0, 0, cheat);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // Doors to other levels
 //
@@ -2016,6 +2026,14 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		BringAsk(pAction->player, pos, POINT(pAction->endX, pAction->endY));
 		break;
 
+	case SHARE_GIVEN:
+		GivenSet(pAction->value);
+		break;
+
+	case SHARE_GIFT:
+		GiftAsk(pAction->value);
+		break;
+
 	case SHARE_GRAB:
 		if (pGrab->nb == 0 || pGrab->serial != pAction->value)
 		{
@@ -2297,6 +2315,12 @@ BOOL ShareCheck(CoopAction* pAction)
 	case SHARE_BRING:
 		if (pAction->endX < 0 || pAction->endX >= MAXCELX * DIMOBJX || pAction->endY < 0 || pAction->endY >= MAXCELY * DIMOBJY) return FALSE;
 		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+
+	case SHARE_GIVEN:
+		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value <= GIVENALL;
+
+	case SHARE_GIFT:
+		return !CoopIsBattle() && pAction->player == 0 && CheatIsGift(pAction->value);
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:

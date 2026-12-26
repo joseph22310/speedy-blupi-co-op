@@ -8,7 +8,9 @@
 #include "decor.h"
 #include "dectables.h"
 #include "jauge.h"
+#include "misc.h"
 #include "resource.h"
+#include "settings.h"
 #include "share.h"
 #include "step.h"
 #include "watch.h"
@@ -17,6 +19,25 @@
 
 static BOOL		g_bOn[NBCHEAT - CHEAT_FREECAM];
 static BOOL		g_bDemo = FALSE;
+static int		g_given = 0;		// which ones the host has switched on for everybody, see table_given
+
+// These can be on or off for everybody. The free camera isn't one of them: nobody else could walk any more.
+
+static const int table_given[NBGIVEN] =
+{
+	3, 11, CHEAT_FLY, CHEAT_GHOST, CHEAT_AIRJUMP, CHEAT_MOONJUMP, CHEAT_LUNGS, CHEAT_TINY, CHEAT_GIANT // 3: megablupi, 11: showsecret
+};
+
+static BOOL IsGiven(int cheat)
+{
+	int		i;
+
+	for (i = 0; i < NBGIVEN; i++)
+	{
+		if (table_given[i] == cheat) return (g_given >> i) & 1;
+	}
+	return FALSE;
+}
 
 BOOL CheatGet(int cheat)
 {
@@ -36,7 +57,7 @@ void CheatSet(int cheat, BOOL bOn)
 
 BOOL CheatIsOn(int cheat)
 {
-	return CheatGet(cheat) && !g_bDemo && !(CoopIsOn() && (CoopIsBattle() || !CoopCanCheat()));
+	return CheatGet(cheat) && !g_bDemo && !(CoopIsOn() && (CoopIsBattle() || !(CoopCanCheat() || IsGiven(cheat))));
 }
 
 void CheatsClear()
@@ -50,6 +71,7 @@ void CheatsKeep(BOOL bBegin)
 
 	if (bBegin) memcpy(keep, g_bOn, sizeof(keep));
 	CheatsClear();
+	g_given = 0;
 	if (!bBegin) memcpy(g_bOn, keep, sizeof(keep));
 }
 
@@ -488,6 +510,221 @@ void CDecor::BringStep()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// For everybody
+
+// The host can choose that all players get what he gives to his own Blupi. There are two kinds of cheats:
+//
+// - Those that are on or off (table_given). He tells the others which ones are on. Only what is different from the last
+//   time is changed for them, so he can say it again to somebody who comes in later. Who may cheat himself can also
+//   switch such a cheat off again, but only for himself.
+// - Those that give him something now (CheatIsGift). Each of the others gets it as soon as his Blupi can take it: not
+//   in the middle of an accident, or while he waits at the goal.
+//
+// The rest is for everybody anyway (the treasures, the enemies, the keys, the doors), or only for his own screen.
+
+#define GIFTTIME	200		// steps: this long, it waits for Blupi
+#define MAXGIFT		8		// that can wait
+#define GIFTLINE	40		// letters, if there are several names in it
+
+static int		g_givenTold;		// what the others know about g_given, or -1
+static int		g_nbGift = 0;
+static int		g_gift[MAXGIFT];	// the oldest one is the first
+static int		g_giftTime[MAXGIFT];
+
+BOOL CheatCanBeForAll()
+{
+	return CoopIsTogether() && CoopIsHost();
+}
+
+BOOL CheatIsForAll()
+{
+	return CheatCanBeForAll() && GetSetting(SET_COOPCHEATALL) == 1;
+}
+
+BOOL CheatIsGift(int cheat)
+{
+	return (cheat >= 4 && cheat <= 8) || cheat == 10 || (cheat >= 12 && cheat <= 18) || cheat == 22 || cheat == 23;
+}
+
+int CheatGetName(int cheat)
+{
+	return (cheat < CHEAT_FREECAM) ? TX_CHEAT_0 + cheat : TX_CHEAT_25 + cheat - CHEAT_FREECAM;
+}
+
+BOOL CDecor::SwitchGet(int cheat)
+{
+	return (cheat == 3) ? m_bSuperBlupi : (cheat == 11) ? m_bDrawSecret : CheatGet(cheat);
+}
+
+void CDecor::SwitchSet(int cheat, BOOL bOn)
+{
+	if (cheat == 3) SetSuperBlupi(bOn);
+	else if (cheat == 11) SetDrawSecret(bOn);
+	else CheatSet(cheat, bOn);
+}
+
+// The host reads the same as the others, but without his name.
+
+static void GetGiftText(int text, int textHost, const char* pCheats, char* pText)
+{
+	char	res[100];
+
+	LoadString(CoopIsHost() ? textHost : text, res, 100);
+	if (CoopIsHost()) sprintf(pText, res, pCheats);
+	else sprintf(pText, res, CoopGetName(0), pCheats);
+}
+
+// Tells what is new: first what is over, then what is on now.
+
+void CDecor::GivenTell(int before)
+{
+	char	name[100], list[100], text[200];
+	int		i, bOn, change;
+
+	for (bOn = 0; bOn < 2; bOn++)
+	{
+		change = bOn ? g_given & ~before : before & ~g_given;
+		list[0] = 0;
+		for (i = 0; i < NBGIVEN; i++)
+		{
+			if (((change >> i) & 1) == 0) continue;
+			LoadString(CheatGetName(table_given[i]), name, 100);
+			if (list[0] != 0 && strlen(list) + strlen(name) > GIFTLINE)
+			{
+				GetGiftText(bOn ? TX_GIFT : TX_GIFTOVER, bOn ? TX_GIFTHOST : TX_GIFTHOSTOVER, list, text);
+				NotifPush(text);
+				list[0] = 0;
+			}
+			if (list[0] != 0) strcat(list, ", ");
+			strcat(list, name);
+		}
+		if (list[0] == 0) continue;
+		GetGiftText(bOn ? TX_GIFT : TX_GIFTOVER, bOn ? TX_GIFTHOST : TX_GIFTHOSTOVER, list, text);
+		NotifPush(text);
+	}
+}
+
+// The host has told it.
+
+void CDecor::GivenSet(int given)
+{
+	int		i, bOn, before = g_given, same = 0;
+
+	for (bOn = 0; bOn < 2; bOn++) // one can take the place of another one, see CheatSet
+	{
+		for (i = 0; i < NBGIVEN; i++)
+		{
+			if (((given >> i) & 1) != bOn || ((before >> i) & 1) == bOn) continue;
+			if ((SwitchGet(table_given[i]) != FALSE) == bOn) same |= 1 << i; // he has done it himself
+			SwitchSet(table_given[i], bOn);
+		}
+	}
+	g_given = given;
+	GivenTell((before & ~same) | (given & same));
+}
+
+// Host, at the end of each step.
+
+void CDecor::GivenStep()
+{
+	int		i, before = g_given;
+
+	if (!ShareIsOn() || !CheatCanBeForAll()) return;
+	g_given = 0;
+	for (i = 0; i < NBGIVEN && CheatIsForAll(); i++)
+	{
+		if (SwitchGet(table_given[i])) g_given |= 1 << i;
+	}
+	if (g_given != before) GivenTell(before);
+	if (g_given == g_givenTold) return;
+	g_givenTold = g_given;
+	ShareGiven(g_given);
+}
+
+// This player may not cheat himself (any more): he only has what the host has given him.
+
+void CDecor::GivenKeep()
+{
+	int		i;
+
+	CheatsClear();
+	for (i = 0; i < NBGIVEN; i++) SwitchSet(table_given[i], IsGiven(table_given[i]));
+}
+
+void CDecor::GiftTell(int cheat)
+{
+	char	res[100], name[100], text[200];
+
+	LoadString(CheatGetName(cheat), res, 100);
+	sprintf(name, res, m_nbVies);
+	GetGiftText(TX_GIFT, TX_GIFTHOST, name, text);
+	NotifPush(text);
+}
+
+// The host has used this cheat.
+
+void CDecor::GiftAll(int cheat)
+{
+	if (!CheatIsForAll() || !CheatIsGift(cheat)) return;
+	ShareGift(cheat);
+	GiftTell(cheat);
+}
+
+void CDecor::GiftAsk(int cheat)
+{
+	int		i;
+
+	if (CoopIsWatching() || ShareIsLeaving()) return;
+	if (cheat == 4 || cheat == 5) // the lives: he doesn't have to do anything for it
+	{
+		if (!LivesAreCounted() || (cheat == 5 && m_nbVies <= 1)) return;
+		SetNbVies((cheat == 4) ? 10 : m_nbVies - 1);
+		GiftTell(cheat);
+		return;
+	}
+	if (g_nbGift == MAXGIFT)
+	{
+		g_nbGift--;
+		for (i = 0; i < g_nbGift; i++)
+		{
+			g_gift[i] = g_gift[i + 1];
+			g_giftTime[i] = g_giftTime[i + 1];
+		}
+	}
+	g_gift[g_nbGift] = cheat;
+	g_giftTime[g_nbGift++] = GIFTTIME;
+}
+
+// Before BlupiStep. One of them after the other: he can only eat a lollipop when he has drunk the potion.
+
+void CDecor::GiftStep()
+{
+	int		i, nb = 0, cheat = -1;
+	BOOL	bMine = g_bShareMine;
+
+	if (g_nbGift == 0 || !g_bStepBegin) return;
+	if (CoopIsWatching() || ShareIsLeaving()) g_nbGift = 0;
+	for (i = 0; i < g_nbGift; i++)
+	{
+		if (cheat == -1 && m_blupiFocus)
+		{
+			cheat = g_gift[i];
+			continue;
+		}
+		if (--g_giftTime[i] <= 0) continue;
+		g_gift[nb] = g_gift[i];
+		g_giftTime[nb++] = g_giftTime[i];
+	}
+	g_nbGift = nb;
+	if (cheat == -1) return;
+
+	g_bShareMine = FALSE; // everybody hears his own one, and that of the host
+	CheatAction(cheat);
+	g_bShareMine = bMine;
+	GiftTell(cheat);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 
 // A level begins.
 
@@ -499,13 +736,16 @@ void CDecor::CheatInit()
 	ZeroMemory(g_size, sizeof(g_size));
 	g_sizeTold = SIZE_NORMAL;
 	g_sizeWait = 0;
+	g_givenTold = -1;
+	g_nbGift = 0;
 }
 
 // At the end of each step.
 
 void CDecor::CheatStep()
 {
-	if (g_sizeWait > 0) g_sizeWait--;
+	if (g_sizeWait > 0 && --g_sizeWait == 0) g_givenTold = -1; // now he can hear it
+	GivenStep();
 	if (!ShareIsOn() || CoopIsBattle() || g_sizeWait > 0 || g_sizeTold == CheatGetSize()) return;
 	g_sizeTold = CheatGetSize();
 	ShareSize(g_sizeTold);

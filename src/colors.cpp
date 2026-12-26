@@ -608,7 +608,7 @@ CSurface* MakeColorArrows()
 // - an eye, for what the host sees of the code and the address of his game, and the same one with a red line
 //
 // The new cheats come below them, so the picture gets longer: a camera, arrows to all sides, a ghost, two arrows that go
-// up, the moon, bubbles, a heart, arrows to the middle, and Blupi with two other sizes.
+// up, the moon, bubbles, a heart, arrows to the middle, Blupi with two other sizes, and three of them for all players.
 
 #define DIMSYMBOL	20
 
@@ -876,21 +876,33 @@ static const char* table_bring[DIMSYMBOL] =
 	"##................##",
 };
 
-// Draws an icon of the picture again, with another size.
+// Draws icons of the picture again, with another size: all of them in the same place.
 
-static void DrawSized(CSurface* pButton, int icon, int from, double zoom, int y)
+typedef struct
+{
+	int		from;		// the icon
+	double	zoom;
+	int		x, y;		// x: how far from the middle
+}
+SizedIcon;
+
+static void DrawSized(CSurface* pButton, int icon, const SizedIcon* pList, int nb)
 {
 	CSurface	cell(DIMBUTTONX, DIMBUTTONY);
 	RECT		src, all = { 0, 0, DIMBUTTONX, DIMBUTTONY };
-	int			i, x = DIMBUTTONX/2 - (int)(DIMBUTTONX/2 * zoom);
+	int			i, x, from;
 	DWORD*		pPixel = cell.GetRow(0);
 
 	icon += 6;
-	from += 6;
-	SetRect(&src, from % 6 * DIMBUTTONX, from / 6 * DIMBUTTONY, (from % 6 + 1) * DIMBUTTONX, (from / 6 + 1) * DIMBUTTONY);
 	pButton->SetColorKey(RGB(0, 0, 255));
 	cell.Clear();
-	cell.BltZoom(x, y, pButton, src, zoom, all, 256, NOPIXEL, FALSE);
+	for ( i=0 ; i<nb ; i++ )
+	{
+		from = pList[i].from + 6;
+		SetRect(&src, from % 6 * DIMBUTTONX, from / 6 * DIMBUTTONY, (from % 6 + 1) * DIMBUTTONX, (from / 6 + 1) * DIMBUTTONY);
+		x = DIMBUTTONX/2 - (int)(DIMBUTTONX/2 * pList[i].zoom) + pList[i].x;
+		cell.BltZoom(x, pList[i].y, pButton, src, pList[i].zoom, all, 256, NOPIXEL, FALSE);
+	}
 	for ( i=0 ; i<DIMBUTTONX*DIMBUTTONY ; i++ )  pPixel[i] = ((pPixel[i] >> 24) > 128) ? TRANSPARENT_PIXEL : pPixel[i] & 0xFFFFFF;
 	pButton->BltFast(icon % 6 * DIMBUTTONX, icon / 6 * DIMBUTTONY, &cell, all, FALSE);
 }
@@ -919,6 +931,14 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_LUNGS,		table_lungs,	0x000000 },
 		{ IC_BT_REVIVE,		table_revive,	0x000000 },
 		{ IC_BT_BRING,		table_bring,	0x000000 },
+	};
+	static const SizedIcon sized[] =
+	{
+		{ IC_BT_BLUPI, 0.5, 0, 14 },
+		{ IC_BT_BLUPI, 1.4, 0, -8 },
+		{ IC_BT_BLUPI1, 0.6, -9, 5 }, // for all players: three of them
+		{ IC_BT_BLUPI2, 0.6, 9, 5 },
+		{ IC_BT_BLUPI, 0.6, 0, 12 },
 	};
 	CSurface*	pOld = pButton;
 	int		i, x, y, icon;
@@ -957,7 +977,8 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 			}
 		}
 	}
-	DrawSized(pButton, IC_BT_BLUPITINY, IC_BT_BLUPI, 0.5, 14);
-	DrawSized(pButton, IC_BT_BLUPIGIANT, IC_BT_BLUPI, 1.4, -8);
+	DrawSized(pButton, IC_BT_BLUPITINY, &sized[0], 1);
+	DrawSized(pButton, IC_BT_BLUPIGIANT, &sized[1], 1);
+	DrawSized(pButton, IC_BT_FORALL, &sized[2], 3);
 	return pButton;
 }

@@ -42,6 +42,7 @@ g_setting[SET_MAX] =
 	{ "LastSave=",		NOSETTING },
 	{ "CoopLevel=",		NOSETTING },
 	{ "CoopGoal=",		NOSETTING },
+	{ "CoopCheatAll=",	NOSETTING },
 };
 
 static BOOL		g_bNoWrite = FALSE;		// the file is protected: what the player chooses is only for this time

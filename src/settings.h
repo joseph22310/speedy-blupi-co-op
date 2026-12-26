@@ -33,6 +33,7 @@ enum
 	SET_LASTSAVE,		// the save (1..MAXGAMER) that the player has used last: his next game with others begins with it
 	SET_COOPLEVEL,		// the level in the lobby: 1000 + its number for the first game
 	SET_COOPGOAL,		// 1 -> in it, a level only ends when all players are at the goal
+	SET_COOPCHEATALL,	// 1 -> in it, the cheats of the host are for all players
 	SET_MAX
 };
 
