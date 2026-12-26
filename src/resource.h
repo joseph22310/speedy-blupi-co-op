@@ -218,6 +218,13 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BUTTON_NEWVERSIONGO          663
+#define TX_NEWVERSIONGO                 662
+#define TX_NEWVERSIONGET                661
+#define TX_NEWVERSION3                  660
+#define TX_NEWVERSION2                  659
+#define TX_NEWVERSION1                  658
+#define TX_NEWVERSION                   649
 #define TX_UPDATEVERSION                648
 #define TX_UPDATE                       647
 #define TX_BUTTON_UPDATE                646

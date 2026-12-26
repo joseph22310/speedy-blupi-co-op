@@ -73,8 +73,9 @@ The game starts in full screen. Alt+Enter, or the button in the settings, switch
 in the folder `data`: to update the program, replace only `sb2-decomp.exe`.
 
 The button with the arrow on the title screen opens the newest release in your browser. When there is a newer version
-than yours, the arrow is yellow and a bubble says so. To know that, the game asks GitHub for the newest version when it
-starts. It sends nothing about you or your game, and it never downloads or installs anything by itself.
+than yours, the arrow is yellow and a bubble says so. You are also told each time before you go to the multiplayer
+screen, because everybody in a game should have the same version. To know all that, the game asks GitHub for the newest
+version when it starts. It sends nothing about you or your game, and it never downloads or installs anything by itself.
 
 The music is played with the instruments which every Windows has (`gm.dls`). To use other ones, save a General MIDI
 SoundFont as `data\GM.DLS.sf2`.

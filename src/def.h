@@ -652,7 +652,8 @@ enum {
 	WM_PHASE_PORT,			// the UDP port of his own games
 	WM_PHASE_DOPORT,
 	WM_NEWEST,				// shows the newest version of this program in the browser, see newversion.h
-	WM_NEWVERSION			// the same one, when there is a newer version
+	WM_NEWVERSION,			// the same one, when there is a newer version
+	WM_PHASE_NEWVERSION		// says so, before a game with others
 };
 
 // Types de gestion de la souris.

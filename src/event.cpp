@@ -2614,6 +2614,27 @@ static Phase table[] =
 			{ 0 }
 		},
 	},
+	{
+		WM_PHASE_NEWVERSION, // not in the original
+		"clear.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_NEWVERSION,
+				0,{ 1, IC_BT_UPDATE },
+				222, 326,
+				{ 1, TX_BUTTON_UPDATE }
+			},
+			{
+				WM_PHASE_SERVICE,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				378, 326,
+				{ 1, TX_BUTTON_NEWVERSIONGO }
+			},
+			{ 0 }
+		},
+	},
 	{ 0 }
 };
 
@@ -3336,6 +3357,20 @@ BOOL CEvent::DrawButtons()
 		DrawTextLeft(m_pPixmap, pos, res, 0);
 
 		PutTextInputBox(POINT( LXIMAGE / 2, 232 ));
+	}
+
+	if (m_phase == WM_PHASE_NEWVERSION && NewVersionGet() != NULL) // not in the original
+	{
+		DrawTextCenter(TX_NEWVERSION, LXIMAGE / 2, 102, FONTGOLD);
+		LoadString(TX_NEWVERSION1, res, 100);
+		sprintf(text, res, NewVersionGet());
+		::DrawTextCenter(m_pPixmap, POINT( LXIMAGE / 2, 166 ), text, FONTWHITE);
+		LoadString(TX_NEWVERSION2, res, 100);
+		sprintf(text, res, VERSION);
+		::DrawTextCenter(m_pPixmap, POINT( LXIMAGE / 2, 188 ), text, FONTWHITE);
+		DrawTextCenter(TX_NEWVERSION3, LXIMAGE / 2, 226, FONTWHITE);
+		DrawTextCenter(TX_NEWVERSIONGET, 242, 288, FONTWHITE);
+		DrawTextCenter(TX_NEWVERSIONGO, 398, 288, FONTWHITE);
 	}
 
 	if (m_phase == WM_PHASE_NAMEDESIGN)
@@ -4485,6 +4520,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					return TRUE;
 				case WM_PHASE_SERVICE:
 				case WM_PHASE_NETNAME: // not in the original
+				case WM_PHASE_NEWVERSION:
 					ChangePhase(WM_PHASE_DP_CANCELSERVICE);
 					return TRUE;
 				case WM_PHASE_SESSION:
@@ -4534,6 +4570,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				return TRUE;
 			case WM_PHASE_NETNAME: // not in the original
 				ChangePhase(WM_PHASE_DONETNAME);
+				return TRUE;
+			case WM_PHASE_NEWVERSION:
+				ChangePhase(WM_PHASE_SERVICE);
 				return TRUE;
 			case WM_PHASE_NAMEDESIGN:
 				m_pDecor->SetMissionTitle(m_textInput);
@@ -5581,18 +5620,22 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
 
-	// Not in the original: the title screen has the button for several players too. Without a name, the player
-	// must type one first.
+	// Not in the original: the title screen has the button for several players too. If there is a newer version of
+	// the program, the player hears about it first. Without a name, he must type one then.
 	static BOOL bNetFromTitle = FALSE;
 	if (phase == WM_PHASE_DONETNAME)
 	{
 		if (!SetNetName()) return FALSE;
 		phase = WM_PHASE_SERVICE;
 	}
-	if (phase == WM_PHASE_SERVICE && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER))
+	if (phase == WM_PHASE_SERVICE && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_NEWVERSION))
 	{
-		bNetFromTitle = (m_phase == WM_PHASE_INIT);
-		if (GetNetName() == NULL) phase = WM_PHASE_NETNAME;
+		if (m_phase != WM_PHASE_NEWVERSION)
+		{
+			bNetFromTitle = (m_phase == WM_PHASE_INIT);
+			if (NewVersionGet() != NULL) phase = WM_PHASE_NEWVERSION;
+		}
+		if (phase == WM_PHASE_SERVICE && GetNetName() == NULL) phase = WM_PHASE_NETNAME;
 	}
 
 	// Not in the original: the backgrounds of both games are on two screens.
