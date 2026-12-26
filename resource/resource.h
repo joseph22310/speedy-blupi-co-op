@@ -369,6 +369,15 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BLUPIWHITE                   791
+#define TX_BLUPIPINK                    790
+#define TX_BLUPIPURPLE                  789
+#define TX_BLUPIRED                     788
+#define TX_GOALKEYS                     787
+#define TX_COOPATGOAL                   786
+#define TX_COOPGOALALL                  785
+#define TX_BUTTON_GOALALL               784
+#define TX_BUTTON_GOALONE               783
 #define TX_FREEKEYS                     782
 #define TX_BROUGHT                      781
 #define TX_REVIVED                      780

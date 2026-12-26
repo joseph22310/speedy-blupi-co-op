@@ -38,7 +38,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   original always runs at 20 FPS.
 - **[Widescreen](#this-branch):** the level fills the window or the whole screen in any shape, with five zooms and sharp
   integer scaling. F9 brings the original 4:3 view back.
-- **More settings:** full screen (Alt+Enter), Blupi's color, and everything is kept for the next start.
+- **More settings:** full screen (Alt+Enter), eight colors for Blupi, and everything is kept for the next start.
 - **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
 - **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with ten new ones: flying, also
   through walls, a free camera, moon jumps, a giant Blupi and more.
@@ -179,7 +179,7 @@ steps of 50 milliseconds, and draws one picture per step. Here a step can be mad
   way can then be a few pixels different. For example, he no longer loses some height when he touches a wall in a jump.
 - The recorded demos only have the keys for whole steps. They are calculated in whole steps, so they always end like in
   the original, and the way in between is shown in parts.
-- With the faster speeds (F6: x2, F7: x4), the steps are shorter, and are made in parts in the same way.
+- With the faster speeds (F6: x1.5, F7: x2, F8: x3), the steps are shorter, and are made in parts in the same way.
 - Menus and the level editor are drawn as often as the levels, so the mouse and its text stay together. The menus
   themselves (the intro, the blinking text cursor) keep the 20 steps per second.
 - Small repairs next to this: the small map in the list of levels no longer flashes when you go to another level, the
@@ -203,9 +203,10 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
   also full screen, the volumes, the colors and the input device. The settings are the same for all players. The first
   time, the game starts in full screen (`FullScreen` in `data\config.def` is ignored).
-- "Blupi's color" in the settings makes Blupi yellow, orange, blue or green when you play alone, in the levels of both
-  games. His lives and his own bombs get the same color. The pictures are those that the game already has for several
-  players, where the color still shows the team. Only the picture changes: rules and saved games stay the same.
+- "Blupi's color" in the settings gives Blupi one of eight colors when you play alone, in the levels of both games: yellow,
+  orange, blue, green, red, purple, pink or white. His lives and his own bombs get the same color. The first four are
+  pictures that the game already has for several players, the others are made from its yellow Blupi. Only the picture
+  changes: rules and saved games stay the same.
 - The pause menu has a button for the cheats. The first page lists 23 of the 25 (the other two were for the old
   connection of the battles), each with a button and the word that you can type instead while you play. A button does
   the same as the word. It is pressed in while the cheat is on, and disabled when there is nothing to do, for example
@@ -256,7 +257,8 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
 - The menus can look like those of either game, whichever you play. The button with a 1 or a 2 on the player screen
   changes it, and `data\settings.def` keeps the choice. The first game's menus come from its own pictures; only the
   buttons that it didn't have are those of the second game.
-- The demos on the title screen are those of the game that the menus look like: the first game has 7, the second 10.
+- The demos on the title screen are those of both games, whatever the menus look like: 7 of the first and 10 of the
+  second. They come in a random order. When all have been shown, they are shuffled again.
 - Both games have levels for battles: 10 in the first game and 12 in the second. See [Battles](#battles).
 - Without the first game's files, none of this appears.
 
@@ -304,8 +306,13 @@ network or the internet. They can go through a whole game together, or play one 
   apart. For about three seconds nothing can hurt them, and a message in the middle of the screen tells everybody who has
   joined, with the name in the color of the Blupi.
 - A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
-  (their Blupis stay where they are). After a single level, everybody is back in the lobby, and nothing is kept. After an
-  accident, Blupi comes back at the last safe place.
+  (their Blupis stay where they are).
+- With the arrow button in the lobby, the host can also choose that everybody has to be at the end, the red arrow or the
+  key. Those who get there first stop and wait for the others, and nothing can hurt them. This also works where the end
+  hangs in the air, and under water they need no air there. An arrow key or a jump lets them go on, for example to help
+  somebody. Players who have no lives left don't count.
+- After a single level, everybody is back in the lobby, and nothing is kept. After an accident, Blupi comes back at the
+  last safe place.
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
   bubble above their Blupi for a few seconds. The last messages are also at the bottom left for ten seconds, and again
   while you write.
@@ -334,13 +341,16 @@ network or the internet. They can go through a whole game together, or play one 
 - The shots of a teammate do nothing to you. Dynamite does.
 - Only the host can change the speed (F5 to F8) or pause the game (Pause key), for everybody. The menus pause nobody,
   not even those of the host: the level goes on behind them, also for your own Blupi.
+- What the host chooses in the lobby is kept for the next one: the game and the level, the lives, the players for a door,
+  the end of a level, and the buttons that are on or off.
 - The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
   of only the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat
   here, so the two cheats that begin with it (`tenbombs` and `tinyblupi`) only work from the cheats menu.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
 - Everybody should have the same version of the game. Players who still have version 1.1 can join as usual, but
-  `reviveall` and `bringall` don't reach them, and they see everybody in the usual size.
+  `reviveall` and `bringall` don't reach them, and they see everybody in the usual size. If one of them reaches the goal,
+  the level is over for all. At x1.5 speed, they are a little behind the others.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
 
@@ -418,7 +428,7 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 - The game sleeps between two pictures instead of keeping a processor core busy.
 - A level is drawn with as many pictures per second as the screen can show. The original has 20, which can be chosen in
   the settings.
-- F7 and F8 play at x4 speed. In the original, they are x2 like F6. F5 is the normal speed.
+- F6, F7 and F8 play at x1.5, x2 and x3 speed. In the original, all three are x2. F5 is the normal speed.
 - The swaying of the picture after the sting of a wasp follows the speed of the game, and ends with the sting. In the
   original, it always takes about 10 seconds: at x2 speed it goes on for 5 seconds after the sting.
 - Several players are connected with UDP messages made for this game instead of DirectPlay, so it can't play with the

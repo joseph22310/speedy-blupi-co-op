@@ -108,11 +108,11 @@ BOOL CDecor::FlyIsGhost()
 	return g_bGhost && FlyIsOn();
 }
 
-// Is he drawn in front of everything? In a wall, nobody would see him.
+// Is he drawn in front of everything? In a wall, or behind the goal, nobody would see him.
 
 BOOL CDecor::BlupiIsFront()
 {
-	return m_blupiFront || FlyIsGhost();
+	return m_blupiFront || FlyIsGhost() || (ShareIsWaiting() && (!m_blupiNage || FlyIsOn()));
 }
 
 // Where he would be if he could not fly any more. If he is in a wall, this is where he has gone into it.
@@ -394,7 +394,7 @@ void CDecor::BringAll()
 
 void CDecor::BringAsk(int player, POINT pos, POINT valid)
 {
-	if (CoopIsWatching()) return;
+	if (CoopIsWatching() || (ShareIsWaiting() && GoalGet(player) != -1)) return;
 	g_bringTime = BRINGTIME;
 	g_bringPlayer = player;
 	g_bringPos = pos;
@@ -438,18 +438,22 @@ BOOL CDecor::BringFind(POINT pos, POINT* pPlace)
 void CDecor::BringStep()
 {
 	POINT	place;
+	int		num;
 
 	if (g_bringTime == 0 || !g_bStepBegin) return;
 	g_bringTime--;
 	if (ShareIsLeaving() || CoopIsWatching()) g_bringTime = 0;
-	if (g_bringTime == 0 || !m_blupiFocus) return;
+	if (g_bringTime == 0 || (!m_blupiFocus && !ShareIsWaiting())) return;
 
 	g_bringTime = 0;
-	if (!BringFind(g_bringPos, &place) && !BringFind(g_bringValid, &place))
+	num = GoalGet(g_bringPlayer);
+	if (num != -1) place = m_moveObject[num].posCurrent;
+	else if (!BringFind(g_bringPos, &place) && !BringFind(g_bringValid, &place))
 	{
 		CoopTell(TX_COOPNOPLACE);
 		return;
 	}
+	GoalLeave();
 	StopVehicleSound();
 	StopSound(SOUND_PUSH);
 	StopSound(SOUND_POP);
@@ -473,9 +477,11 @@ void CDecor::BringStep()
 	m_blupiFifoNb = 0;
 	m_blupiVitesse = m_blupiVector = POINT(0, 0);
 	m_scrollAdd = POINT(0, 0);
-	m_blupiPos = m_blupiValidPos = place;
+	m_blupiPos = place;
+	if (num == -1) m_blupiValidPos = place;
 	m_blupiPosHelico = place; // a teleporter there does not take him away at once
 	StopBlupi(TRUE);
+	if (num != -1) GoalWait(num);
 	CheatStars();
 	PlaySound(SOUND_RESSORT, m_blupiPos);
 	CoopTell(TX_BROUGHT, CoopGetName(g_bringPlayer));

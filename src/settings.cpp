@@ -1,6 +1,7 @@
 // Settings.cpp
 //
 
+#include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,18 +40,24 @@ g_setting[SET_MAX] =
 	{ "Battle=",		NOSETTING },
 	{ "CoopCopy=",		NOSETTING },
 	{ "LastSave=",		NOSETTING },
+	{ "CoopLevel=",		NOSETTING },
+	{ "CoopGoal=",		NOSETTING },
 };
 
-void ReadSettings()
+static BOOL		g_bNoWrite = FALSE;		// the file is protected: what the player chooses is only for this time
+
+// Reads what is in the file now, NOSETTING for what is not in it.
+
+static BOOL ReadValues(int* pValue)
 {
 	FILE*	file;
-	char	buffer[1000];
+	char	buffer[2000];
 	char*	pText;
 	int		i, nb;
 
 	file = fopen(SETTINGSFILE, "rb");
 	if ( file == NULL )  file = fopen(OLDFILE, "rb");
-	if ( file == NULL )  return;
+	if ( file == NULL )  return FALSE;
 	nb = fread(buffer, 1, sizeof(buffer)-1, file);
 	buffer[nb] = 0;
 	fclose(file);
@@ -58,20 +65,46 @@ void ReadSettings()
 	for ( i=0 ; i<SET_MAX ; i++ )
 	{
 		pText = strstr(buffer, g_setting[i].pName);
-		if ( pText != NULL )  g_setting[i].value = atoi(pText + strlen(g_setting[i].pName));
+		pValue[i] = (pText != NULL) ? atoi(pText + strlen(g_setting[i].pName)) : NOSETTING;
 	}
+	return TRUE;
 }
 
-static void WriteSettings()
+void ReadSettings()
+{
+	RefreshSettings(0, SET_MAX-1);
+}
+
+// The game can run several times in the same folder. This takes over what another one has changed.
+
+void RefreshSettings(int first, int last)
+{
+	int		value[SET_MAX], i;
+
+	if ( g_bNoWrite || !ReadValues(value) )  return;
+	for ( i=first ; i<=last ; i++ )  g_setting[i].value = value[i];
+}
+
+// Writes only this setting: the others stay as they are in the file, also if this game has older ones.
+
+static void WriteSetting(int setting)
 {
 	FILE*	file;
-	int		i;
+	int		value[SET_MAX], i;
+	BOOL	bFile = ReadValues(value);
+
+	if ( bFile && value[setting] == g_setting[setting].value )  return;
+	for ( i=0 ; i<SET_MAX ; i++ )
+	{
+		if ( i == setting || !bFile || value[i] == NOSETTING )  value[i] = g_setting[i].value;
+	}
 
 	file = fopen(SETTINGSFILE, "wb");
+	g_bNoWrite = (file == NULL);
 	if ( file == NULL )  return;
 	for ( i=0 ; i<SET_MAX ; i++ )
 	{
-		if ( g_setting[i].value != NOSETTING )  fprintf(file, "%s%d\r\n", g_setting[i].pName, g_setting[i].value);
+		if ( value[i] != NOSETTING )  fprintf(file, "%s%d\r\n", g_setting[i].pName, value[i]);
 	}
 	fclose(file);
 }
@@ -83,7 +116,6 @@ int GetSetting(int setting)
 
 void SetSetting(int setting, int value)
 {
-	if ( g_setting[setting].value == value )  return;
 	g_setting[setting].value = value;
-	WriteSettings();
+	WriteSetting(setting);
 }

@@ -608,12 +608,25 @@ void CEvent::CoopLogTraffic()
 /////////////////////////////////////////////////////////////////////////////
 // Lobby
 
+#define LEVELFIRST	1000	// for SET_COOPLEVEL
+
+// The host has chosen a level of the games: it will also be the one in his next lobby.
+
+static void KeepLevel()
+{
+	int		mission = CoopGetMission();
+
+	if (mission > 0 && mission < COOP_CUSTOM) SetSetting(SET_COOPLEVEL, (CoopGetGame() == GAME_FIRST) ? LEVELFIRST + mission : mission);
+}
+
 // The player makes a new game.
 
 BOOL CEvent::CoopCreate()
 {
-	int		color = GetSetting(SET_COOPCOLOR);
+	int		color, level;
 
+	RefreshSettings(SET_COOPWARP, SET_MAX - 1); // everything is as in the last lobby
+	color = GetSetting(SET_COOPCOLOR);
 	if (color == NOSETTING) color = max(GetSetting(SET_BLUPICOLOR), 0);
 
 	if (!m_pNetwork->CreateSession(GetNetName(), GetNetName())) return ChangePhase(WM_PHASE_SESSION); // it shows why
@@ -622,9 +635,16 @@ BOOL CEvent::CoopCreate()
 	m_pNetwork->FreeSessionList();
 	m_pNetwork->SetInternet(GetSetting(SET_COOPNET) != 0);
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame());
-	CoopSetMission(GAME_SECOND, COOP_HUB);
+	level = max(GetSetting(SET_COOPLEVEL), COOP_HUB);
+	CoopSetMission((level > LEVELFIRST && HasFirstGame()) ? GAME_FIRST : GAME_SECOND, COOP_HUB);
+	SetGame(CoopGetGame());
+	if ((level > LEVELFIRST) == (CoopGetGame() == GAME_FIRST) && m_pDecor->CoopIsLevel(m_gamer, level % LEVELFIRST))
+	{
+		CoopSetMission(CoopGetGame(), level % LEVELFIRST);
+	}
 	CoopSetOption(COOPOPTION_WARP, GetSetting(SET_COOPWARP) == 1);
 	CoopSetOption(COOPOPTION_CHEAT, GetSetting(SET_COOPCHEAT) == 1);
+	CoopSetOption(COOPOPTION_GOAL, GetSetting(SET_COOPGOAL) == 1);
 	CoopSetDoorChoice(max(GetSetting(SET_COOPDOORS), 1));
 	CoopSetLives(min(max(GetSetting(SET_COOPLIVES), 0), COOP_MAXLIVES));
 	g_bNewGame = TRUE;
@@ -741,7 +761,7 @@ void CEvent::LobbyInternet()
 
 void CEvent::CoopChange()
 {
-	static int	tips[2];
+	static int	tips[3];
 	int			i, map, icon;
 	BOOL		bHost = CoopIsHost();
 
@@ -797,6 +817,9 @@ void CEvent::CoopChange()
 	m_buttons[GetButtonIndex(WM_BUTTON16)].SetToolTips(&tips[0], 1);
 	tips[1] = CoopGetOption(COOPOPTION_CHEAT) ? TX_BUTTON_CHEATON : TX_BUTTON_CHEATOFF;
 	m_buttons[GetButtonIndex(WM_BUTTON17)].SetToolTips(&tips[1], 1);
+	SetHide(WM_BUTTON28, !bHost);
+	tips[2] = CoopGetOption(COOPOPTION_GOAL) ? TX_BUTTON_GOALALL : TX_BUTTON_GOALONE;
+	m_buttons[GetButtonIndex(WM_BUTTON28)].SetToolTips(&tips[2], 1);
 	LobbyInternet();
 	SetHide(WM_BUTTON18, !bHost || CoopGetMission() != COOP_HUB);
 	CustomLobby();
@@ -919,11 +942,23 @@ void CEvent::CoopDrawLobby()
 
 	LivesDrawLobby();
 
+	// Who has to be at the goal, on the button for it.
+	if (CoopIsHost())
+	{
+		pos = GetButtonPos(GetButtonIndex(WM_BUTTON28));
+		m_pPixmap->SetZoom(0.5, pos);
+		m_pPixmap->DrawIcon(-1, CHELEMENT, 29 + (GetTickCount() / 150) % 8, POINT(pos.x + 2, pos.y + 1));
+		m_pPixmap->SetZoom(1, POINT(0, 0));
+		if (CoopGetOption(COOPOPTION_GOAL)) LoadString(TX_COOPNEEDALL, text, 100);
+		else strcpy(text, "1");
+		DrawTextLeft(m_pPixmap, POINT(pos.x + 27 - GetTextWidth(text) / 2, pos.y + 21), text, FONTWHITE);
+	}
+
 	// The others only see what the host has chosen.
 	if (!CoopIsHost())
 	{
-		static const int	lines[5] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON, TX_COOPDOORS, TX_COOPLIVES };
-		BOOL	bShow[5];
+		static const int	lines[6] = { TX_COOPCHOOSES, TX_COOPWARPON, TX_COOPCHEATON, TX_COOPDOORS, TX_COOPLIVES, TX_COOPGOALALL };
+		BOOL	bShow[6];
 		int		nb = 0;
 
 		bShow[0] = TRUE;
@@ -931,9 +966,10 @@ void CEvent::CoopDrawLobby()
 		bShow[2] = CoopGetOption(COOPOPTION_CHEAT);
 		bShow[3] = (CoopGetDoorNeed() != 1 && CoopGetMission() == COOP_HUB);
 		bShow[4] = (CoopGetLives() != 0);
-		for (i = 0; i < 5; i++) nb += (bShow[i] != FALSE);
-		pos.y = (nb < 5) ? 246 : 240;
-		for (i = 0; i < 5; i++)
+		bShow[5] = CoopGetOption(COOPOPTION_GOAL);
+		for (i = 0; i < 6; i++) nb += (bShow[i] != FALSE);
+		pos.y = (nb < 5) ? 246 : (nb == 5) ? 240 : 236;
+		for (i = 0; i < 6; i++)
 		{
 			if (!bShow[i]) continue;
 			if (i == 0 && CoopIsAway()) // see EnterDraw
@@ -1045,6 +1081,7 @@ void CEvent::CoopButton(int message)
 		if (CoopHasFirstGame())
 		{
 			CoopSetMission((CoopGetGame() == GAME_FIRST) ? GAME_SECOND : GAME_FIRST, (CoopGetMission() == COOP_HUB) ? COOP_HUB : 10);
+			KeepLevel();
 		}
 		else
 		{
@@ -1057,6 +1094,7 @@ void CEvent::CoopButton(int message)
 		step = (m_keyPress & KEY_JUMP) ? 10 : 1;
 		mission = CoopFindLevel((message == WM_PREV) ? -step : step);
 		if (mission != 0) CoopChoose(CoopGetGame(), mission);
+		KeepLevel();
 	}
 	if (message == WM_BUTTON18)
 	{
@@ -1075,6 +1113,12 @@ void CEvent::CoopButton(int message)
 		bOn = !CoopGetOption(option);
 		SetSetting(setting, bOn);
 		CoopSetOption(option, bOn);
+	}
+	if (message == WM_BUTTON28)
+	{
+		bOn = !CoopGetOption(COOPOPTION_GOAL);
+		SetSetting(SET_COOPGOAL, bOn);
+		CoopSetOption(COOPOPTION_GOAL, bOn);
 	}
 	if (message == WM_BUTTON19)
 	{
@@ -1527,8 +1571,10 @@ void CEvent::EnterDraw()
 
 BOOL CEvent::BattleCreate()
 {
-	int		game = GAME_SECOND, battle = GetSetting(SET_BATTLE);
+	int		game = GAME_SECOND, battle;
 
+	RefreshSettings(SET_COOPWARP, SET_MAX - 1);
+	battle = GetSetting(SET_BATTLE);
 	if (battle > 100 && HasFirstGame())
 	{
 		game = GAME_FIRST;
@@ -1868,7 +1914,7 @@ void CEvent::TalkDraw()
 	int		i;
 
 	// The lives of all players are there.
-	if (LivesAreCounted()) pos.y = LivesGetTop() - DIMTEXTY - 2 - ((CoopGetSpeed() > 1) ? DIMTEXTY : 0);
+	if (LivesAreCounted()) pos.y = LivesGetTop() - DIMTEXTY - 2 - ((CoopGetSpeed() > SPEEDONE) ? DIMTEXTY : 0);
 
 	if (IsTalking())
 	{
@@ -2001,7 +2047,7 @@ BOOL CEvent::CoopLeave()
 void CEvent::CoopSpeed(int speed)
 {
 	if (!CoopIsPlaying()) return;
-	if (CoopIsHost()) CoopSetSpeed(min(speed, 4));
+	if (CoopIsHost()) CoopSetSpeed(min(speed, 3 * SPEEDONE));
 	else m_pDecor->CoopTell(TX_COOPNOSPEED);
 }
 
@@ -2144,6 +2190,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 
 	case COOPEVENT_ENTER:
 		CheatsEnter();
+		ShareGoalEnter();
 		if (CoopIsPlaying()) NoticeJoin(pEvent->player, CoopIsBattle()); // in a battle, he can only look at the others
 		return;
 

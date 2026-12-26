@@ -550,6 +550,20 @@ void CDecor::CoopDrawNames()
 		DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 150), str, FONTGOLD);
 	}
 
+	// The same at the goal.
+	if ((i = ShareCountGoal(&j)) > 0 && !CoopGetPause())
+	{
+		char	res[100], str[100];
+		POINT	pos = HudPos(LXIMAGE / 2, 150 + DIMTEXTY + 2);
+
+		LoadString(TX_COOPWAITDOOR, res, 100);
+		sprintf(str, res, i, j);
+		DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 150), str, FONTGOLD);
+		LoadString(TX_GOALKEYS, str, 100);
+		pos.x -= GetTextWidth(str, FONTLITTLE) / 2;
+		DrawText(m_pPixmap, pos, str, FONTLITTLE);
+	}
+
 	// Why does nothing move?
 	if (CoopGetState() == COOP_WAIT || CoopGetPause())
 	{
@@ -579,10 +593,10 @@ void CDecor::CoopWarp()
 	CoopSample	sample, to;
 	POINT		pos;
 	double		part;
-	int			i, player;
+	int			i, player, num;
 
 	if (CoopGetState() != COOP_PLAY || CoopGetPause()) return;
-	if (!m_blupiFocus || IsBlupiVehicle() || m_blupiBalloon || m_blupiEcrase || (m_blupiNage && !FlyIsOn()) || m_blupiSurf)
+	if ((!m_blupiFocus && !ShareIsWaiting()) || IsBlupiVehicle() || m_blupiBalloon || m_blupiEcrase || (m_blupiNage && !FlyIsOn()) || m_blupiSurf)
 	{
 		CoopTell(TX_COOPNOWARP);
 		return;
@@ -593,14 +607,19 @@ void CDecor::CoopWarp()
 		player = (last + i) % MAXCOOP;
 		if (!CoopGetPlace(player, &to, &sample, &part) || !(sample.flags & COOPFLAG_SAFE)) continue;
 		pos = POINT(sample.validX, sample.validY);
-		if (DecorDetect(BlupiRect(pos))) continue; // this level has something there, he would be stuck
+		num = GoalGet(player);
+		if (num != -1 && ShareIsWaiting()) continue; // both are already there
+		if (num != -1) pos = m_moveObject[num].posCurrent;
+		if (num == -1 && DecorDetect(BlupiRect(pos))) continue; // this level has something there, he would be stuck
 		if (m_mission == 10 && !m_bPrivate && ((m_nbTresor == 0 && pos.x > 212) || (m_nbTresor == 1 && pos.x > 788))) continue; // see DrawInfo
 		last = player;
 
 		g_bShareMine = TRUE;
+		GoalLeave();
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
-		m_blupiPos = m_blupiValidPos = pos;
+		m_blupiPos = pos;
+		if (num == -1) m_blupiValidPos = pos;
 		m_blupiFifoNb = 0;
 		m_blupiVitesse = POINT(0, 0);
 		m_blupiAir = FALSE;
@@ -609,6 +628,7 @@ void CDecor::CoopWarp()
 		m_blupiTransport = -1;
 		m_blupiPosHelico = pos; // a teleporter there does not take him away at once
 		StopBlupi(TRUE);
+		if (num != -1) GoalWait(num);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
 		PlaySound(SOUND_RESSORT, m_blupiPos);

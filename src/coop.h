@@ -66,7 +66,8 @@ enum // CoopSetOption, the choices of the host
 {
 	COOPOPTION_WARP = 1,	// is there a key to go to the others?
 	COOPOPTION_CHEAT = 2,	// may all players cheat, or only the host?
-	COOPOPTION_DOORS = 4	// this bit and the next two: how many players a door needs, see CoopGetDoorNeed
+	COOPOPTION_DOORS = 4,	// this bit and the next two: how many players a door needs, see CoopGetDoorNeed
+	COOPOPTION_GOAL = 32	// do all have to be at the goal? See "Everybody at the goal" in decshare.cpp. Version 1.1 doesn't know it
 };
 
 enum // CoopGetEvent
@@ -258,7 +259,7 @@ extern BOOL		CoopIsTicked(int player);		// has he said in the lobby that he is r
 extern void		CoopNextTeam();
 extern void		CoopTick();
 
-extern int		CoopGetSpeed();
+extern int		CoopGetSpeed();			// SPEEDONE for the usual one, see step.h
 extern void		CoopSetSpeed(int speed);	// host
 extern BOOL		CoopGetPause();
 extern void		CoopSetPause(BOOL bPause);	// host

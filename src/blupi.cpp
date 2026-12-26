@@ -269,7 +269,7 @@ static BOOL IsRunning(UINT phase);
 
 void UpdateFrame(void)
 {
-	int phase, term, from, to, part, way, number;
+	int phase, term, from, to, part, way, number, reset;
 
 	g_pEvent->ReadInput();
 	if (g_bStepBegin) g_bStepPicture = TRUE; // not in the original
@@ -290,20 +290,26 @@ void UpdateFrame(void)
 			// The level makes more than one step in the time of a step if the speed is higher. This time can
 			// be in parts, so another speed only begins with the next one.
 			g_levelClock = g_stepTo % STEPONE;
-			if (g_bStepBegin) g_levelSpeed = g_pEvent->GetSpeed() * (CoopIsPlaying() ? 1 : g_speedRate);
-			from = g_stepFrom * g_levelSpeed;
-			to = g_stepTo * g_levelSpeed;
+			if (g_bStepBegin)
+			{
+				g_levelBegin = g_moveClock;
+				g_levelSpeed = g_pEvent->GetSpeed() * (CoopIsPlaying() ? 1 : g_speedRate);
+			}
+			from = StepLevel(g_stepFrom);
+			to = StepLevel(g_stepTo);
 			g_moveClock = to % STEPONE;
+			reset = g_nbReset;
 			while (from < to)
 			{
 				part = min(to - from, STEPONE - from % STEPONE);
 				StepSet(from % STEPONE, from % STEPONE + part);
 				from += part;
+				if (g_bStepBegin) g_levelStep = (g_levelStep + 1) & 0x7fff;
 
 				if (g_pEvent->IsDemo()) g_pDecor->MoveStepDemo();
 				else g_pDecor->MoveStep();
 				if (g_bStepEnd) g_pEvent->DemoStep();
-				if (g_levelClock == 0 && to % (STEPONE * g_levelSpeed) != 0) return; // the next demo has begun
+				if (g_nbReset != reset && (g_stepTo != STEPONE || to % STEPONE != 0)) return; // the next demo has begun
 			}
 			if (g_pEvent->IsDemo() && !g_bStepEnd) return; // the end of a level only counts for the whole step
 		}
@@ -943,16 +949,16 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		switch (wParam)
 		{
 		case VK_F5:
-			g_pEvent->SetSpeed(1);
+			g_pEvent->SetSpeed(SPEEDONE);
 			break;
 		case VK_F6:
-			g_pEvent->SetSpeed(2);
+			g_pEvent->SetSpeed(SPEEDONE * 3 / 2); // original: 2, like the next ones
 			break;
 		case VK_F7:
-			g_pEvent->SetSpeed(4);
+			g_pEvent->SetSpeed(SPEEDONE * 2);
 			break;
 		case VK_F8:
-			g_pEvent->SetSpeed(8);
+			g_pEvent->SetSpeed(SPEEDONE * 3);
 			break;
 		}
 		break;

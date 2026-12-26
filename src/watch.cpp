@@ -444,7 +444,7 @@ void CDecor::WatchMove()
 {
 	CoopSample	sample;
 	POINT		pos, view;
-	double		time = (double)(g_stepTo - g_stepFrom) / STEPONE / g_levelSpeed, part, x, y;
+	double		time = (double)(g_stepTo - g_stepFrom) / STEPONE * SPEEDONE / g_levelSpeed, part, x, y;
 
 	if (!g_bWatch) return;
 	if (ShareIsWatching()) // somebody has reached the goal: ShareWatch
@@ -553,7 +553,7 @@ BOOL CDecor::FreeIsOn()
 
 void CDecor::FreeMove()
 {
-	MoveFree(m_keyPress, (double)(g_stepTo - g_stepFrom) / STEPONE / g_levelSpeed);
+	MoveFree(m_keyPress, (double)(g_stepTo - g_stepFrom) / STEPONE * SPEEDONE / g_levelSpeed);
 	WatchSetView();
 }
 

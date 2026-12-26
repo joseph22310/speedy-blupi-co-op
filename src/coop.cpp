@@ -285,7 +285,7 @@ static int			g_previewMission = 0;
 static double		g_clock;			// the clock of the host, in steps
 static double		g_clockTime;		// when it was right, in milliseconds
 static BOOL			g_bClock;			// is it known?
-static int			g_speed = 1;		// steps in the time of one step
+static double		g_speed = 1;		// steps in the time of one step: 1, 1.5, 2 or 3
 static BOOL			g_bPause = FALSE;
 static int			g_step;				// steps that the level of this computer has made
 static int			g_part;				// and how much of the next one
@@ -830,7 +830,7 @@ int CoopGetDoorNeed()
 void CoopSetDoorChoice(int nb)
 {
 	if ( !CoopIsHost() || nb < 1 || nb > MAXCOOP )  return;
-	g_options = g_options%COOPOPTION_DOORS + (nb-1)*COOPOPTION_DOORS;
+	g_options = (g_options & ~((MAXCOOP-1)*COOPOPTION_DOORS)) + (nb-1)*COOPOPTION_DOORS;
 	SendLobby();
 }
 
@@ -910,19 +910,32 @@ static void SetClock(double clock)
 	g_clockTime = GetTime();
 }
 
+// The speed in a message. There is only place for whole numbers in it: x1.5 is a 0. For version 1.1, this is the usual
+// speed. It then follows the clock of the host as well as it can.
+
+static BYTE PackSpeed()
+{
+	return (g_speed == 1.5) ? 0 : (BYTE)g_speed;
+}
+
+static double UnpackSpeed(BYTE speed)
+{
+	return (speed == 0) ? 1.5 : min(speed, MAXSPEED);
+}
+
 static void FillClock(Clock* pClock)
 {
 	double	clock = GetClock();
 
 	pClock->step   = (int)clock;
 	pClock->part   = (WORD)min((clock-pClock->step)*STEPONE, STEPONE-1);
-	pClock->speed  = g_speed;
+	pClock->speed  = PackSpeed();
 	pClock->bPause = g_bPause != FALSE;
 }
 
 // The places of the others are older or newer with another speed.
 
-static void ChangeSpeed(int speed)
+static void ChangeSpeed(double speed)
 {
 	int		i;
 
@@ -940,8 +953,7 @@ static void ChangeSpeed(int speed)
 
 static void ReceiveClock(const Clock* pClock)
 {
-	double	clock, old;
-	int		speed = min(max(pClock->speed, 1), MAXSPEED);
+	double	clock, old, speed = UnpackSpeed(pClock->speed);
 	BOOL	bChange = (speed != g_speed || (pClock->bPause != 0) != g_bPause || !g_bClock);
 
 	if ( pClock->step < 0 || pClock->part >= STEPONE )  return;
@@ -969,12 +981,13 @@ static void SendClock()
 
 int CoopGetSpeed()
 {
-	return g_speed;
+	return (int)(g_speed * SPEEDONE);
 }
 
-void CoopSetSpeed(int speed)
+void CoopSetSpeed(int nb)
 {
-	speed = min(max(speed, 1), MAXSPEED);
+	double	speed = min(max(nb, SPEEDONE), MAXSPEED * SPEEDONE) / (double)SPEEDONE;
+
 	if ( !CoopIsHost() || speed == g_speed )  return;
 
 	SetClock(GetClock());
@@ -1068,7 +1081,7 @@ void CoopStepPart()
 
 BOOL CoopIsSampleTime()
 {
-	return (g_step+1)%g_speed == 0;
+	return (g_step+1)%(int)g_speed == 0;
 }
 
 // Checks a place that has arrived: whatever comes from the network, it must be possible to draw it.
@@ -1181,7 +1194,7 @@ static BOOL FindPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pP
 				pTo->y += (short)(dy*g_speed/gap);
 				pTo->liftX += pFrom->liftX-pPlayer->sample[i-1].liftX;
 				pTo->liftY += pFrom->liftY-pPlayer->sample[i-1].liftY;
-				pTo->emoteTime = EmoteGoOn(pFrom->emote, pFrom->emoteTime, (pPlayer->sample[i-1].emote == pFrom->emote) ? g_speed : 0);
+				pTo->emoteTime = EmoteGoOn(pFrom->emote, pFrom->emoteTime, (pPlayer->sample[i-1].emote == pFrom->emote) ? (int)(g_speed+0.5) : 0);
 				if ( pTo->crate == pPlayer->sample[i-1].crate )
 				{
 					pTo->crateX += (short)((pFrom->crateX-pPlayer->sample[i-1].crateX)*g_speed/gap);
@@ -1518,7 +1531,7 @@ static BOOL SendLevel(int player)
 	msg.bRefill   = g_bRefill != FALSE;
 	msg.bLost     = g_bLost && player == -1;	// not for who comes in later
 	msg.bJoin     = (player != -1);
-	msg.speed     = g_speed;
+	msg.speed     = PackSpeed();
 	msg.size      = g_levelSize;
 	for ( i=0 ; i<MAXCOOP ; i++ )  msg.team[i] = g_startTeam[i];
 	memcpy(msg.doors, g_doors, sizeof(msg.doors));
@@ -2002,7 +2015,7 @@ void CoopEntered()
 	double	now;
 
 	if ( g_pState == NULL || g_state != COOP_WAIT )  return;
-	ChangeSpeed(min(max(clock.speed, 1), MAXSPEED));
+	ChangeSpeed(UnpackSpeed(clock.speed));
 	g_bPause = (clock.bPause != 0);
 	now = clock.step + (double)clock.part/STEPONE;
 	if ( !g_bPause )  now += (GetTime()-g_stateTime+max(g_pLink->GetPing(0), 0)/2.0)*g_speed/50.0;
@@ -2175,7 +2188,7 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	g_game    = (msg.game == GAME_FIRST) ? GAME_FIRST : GAME_SECOND;
 	g_mission = msg.mission;
 	g_options = msg.options;
-	g_speed   = min(max(msg.speed, 1), MAXSPEED);
+	g_speed   = UnpackSpeed(msg.speed);
 	g_bLevelOriginal = msg.bOriginal != 0;
 	g_bHub    = msg.hub != 0;
 	if ( g_bHub )  g_hubSave = min(msg.hub, MAXGAMER);

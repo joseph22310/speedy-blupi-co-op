@@ -374,8 +374,8 @@ protected:
 	int m_fileWorld[10];
 	int m_fileTime[10];
 	POINT m_posToolTips;
-	char m_textToolTips[50];
-	char m_textToolTips2[50];
+	char m_textToolTips[100];
+	char m_textToolTips2[100];
 	int m_mouseSprite;
 	BOOL m_bWaitMouse;
 	BOOL m_bHideMouse;

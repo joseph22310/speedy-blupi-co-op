@@ -19,7 +19,7 @@ enum
 	SET_COLORDECOR,
 	SET_INPUT,			// 0 -> keyboard, otherwise the number of the joystick in Windows + 1
 	SET_LOOK,			// 1 -> menus of the first game, 2 -> of the second one
-	SET_BLUPICOLOR,		// 0 -> yellow, 1 -> orange, 2 -> blue, 3 -> green
+	SET_BLUPICOLOR,		// of a single player (0..MAXCOLOR - 1)
 	SET_FRAMERATE,		// pictures per second in a level, 0 -> like the screen
 	SET_COOPWARP,		// 1 -> a game for several players has a key to go to the others
 	SET_COOPCHEAT,		// 1 -> everybody can cheat in it, and not only the host
@@ -31,6 +31,8 @@ enum
 	SET_BATTLE,			// the last battle that he has made (1..NBBATTLE, in the first game 101..)
 	SET_COOPCOPY,		// 0 -> no copy of the save of the host, see evcopy.cpp
 	SET_LASTSAVE,		// the save (1..MAXGAMER) that the player has used last: his next game with others begins with it
+	SET_COOPLEVEL,		// the level in the lobby: 1000 + its number for the first game
+	SET_COOPGOAL,		// 1 -> in it, a level only ends when all players are at the goal
 	SET_MAX
 };
 
@@ -38,6 +40,7 @@ enum
 
 extern void		ReadSettings();
 extern int		GetSetting(int setting);
-extern void		SetSetting(int setting, int value);
+extern void	SetSetting(int setting, int value);
+extern void	RefreshSettings(int first, int last);
 
 #endif

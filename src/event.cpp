@@ -9,6 +9,8 @@
 #include <direct.h>
 #include <io.h>
 #include "def.h"
+#include "step.h"
+#include "colors.h"
 #include "resource.h"
 //#include "pixmap.h"
 //#include "sound.h"
@@ -48,13 +50,25 @@ Progress;
 
 static Progress g_otherGame;
 
-// Not in the original: the color of Blupi with only one player (0..3).
+// Not in the original: this number in the reserve of a save makes its speed x1.5 instead of x1. The original doesn't look
+// there, and can leave anything in it.
+
+#define SPEEDHALF	0x5B15
+
+// Not in the original: the color of Blupi with only one player (0..MAXCOLOR - 1).
 
 static int GetBlupiColor()
 {
 	int	color = GetSetting(SET_BLUPICOLOR);
 
-	return (color < 0 || color > 3) ? 0 : color;
+	return (color < 0 || color >= MAXCOLOR) ? 0 : color;
+}
+
+// Its button in the settings.
+
+static int GetColorButton(int color)
+{
+	return (color < MAXTEAM) ? WM_BUTTON22 + color : WM_BUTTON28 + color - MAXTEAM;
 }
 
 
@@ -1156,28 +1170,52 @@ static Phase table[] =
 				{ 1, 174 }
 			},
 			{
-				WM_BUTTON22,		// not in the original, like the next three
-				0,{ 1, IC_BT_BLUPI },
-				370, 330,
+				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
+				0,{ 0 },
+				370, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
-				0,{ 1, IC_BT_BLUPI1 },
-				410, 330,
+				0,{ 0 },
+				410, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
-				0,{ 1, IC_BT_BLUPI2 },
-				450, 330,
+				0,{ 0 },
+				450, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
-				0,{ 1, IC_BT_BLUPI3 },
-				490, 330,
+				0,{ 0 },
+				490, 290,
 				{ 1, TX_BLUPIGREEN }
+			},
+			{
+				WM_BUTTON28,
+				0,{ 0 },
+				370, 330,
+				{ 1, TX_BLUPIRED }
+			},
+			{
+				WM_BUTTON29,
+				0,{ 0 },
+				410, 330,
+				{ 1, TX_BLUPIPURPLE }
+			},
+			{
+				WM_BUTTON30,
+				0,{ 0 },
+				450, 330,
+				{ 1, TX_BLUPIPINK }
+			},
+			{
+				WM_BUTTON31,
+				0,{ 0 },
+				490, 330,
+				{ 1, TX_BLUPIWHITE }
 			},
 			{
 				WM_BUTTON26,
@@ -1327,28 +1365,52 @@ static Phase table[] =
 				{ 1, 174 }
 			},
 			{
-				WM_BUTTON22,		// not in the original, like the next three
-				0,{ 1, IC_BT_BLUPI },
-				370, 330,
+				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
+				0,{ 0 },
+				370, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
-				0,{ 1, IC_BT_BLUPI1 },
-				410, 330,
+				0,{ 0 },
+				410, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
-				0,{ 1, IC_BT_BLUPI2 },
-				450, 330,
+				0,{ 0 },
+				450, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
-				0,{ 1, IC_BT_BLUPI3 },
-				490, 330,
+				0,{ 0 },
+				490, 290,
 				{ 1, TX_BLUPIGREEN }
+			},
+			{
+				WM_BUTTON28,
+				0,{ 0 },
+				370, 330,
+				{ 1, TX_BLUPIRED }
+			},
+			{
+				WM_BUTTON29,
+				0,{ 0 },
+				410, 330,
+				{ 1, TX_BLUPIPURPLE }
+			},
+			{
+				WM_BUTTON30,
+				0,{ 0 },
+				450, 330,
+				{ 1, TX_BLUPIPINK }
+			},
+			{
+				WM_BUTTON31,
+				0,{ 0 },
+				490, 330,
+				{ 1, TX_BLUPIWHITE }
 			},
 			{
 				WM_BUTTON26,
@@ -2668,6 +2730,12 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COOPENTER }
 			},
 			{
+				WM_BUTTON28,			// one or all at the goal. It is written on it: CoopDrawLobby
+				0,{ 0 },
+				446, 291,
+				{ 1, TX_BUTTON_GOALONE }
+			},
+			{
 				WM_BUTTON22,			// the levels of the host, or those of the games
 				0,{ 0 },
 				372, 249,
@@ -2787,7 +2855,7 @@ CEvent::CEvent()
 	m_bDisableMouse = FALSE;
 	m_bMouseRelease = FALSE;
 	m_posCheat = 0;
-	m_speed = 1;
+	m_speed = SPEEDONE;
 	m_bMovie = TRUE;
 	m_bAllMissions = FALSE;
 	m_bHiliInfoButton = TRUE;
@@ -2796,6 +2864,7 @@ CEvent::CEvent()
 	m_bDemoPlay = FALSE;
 	m_pDemoBuffer = NULL;
 	m_demoTime = 0;
+	m_demoNumber = 0;
 	m_keyPress = 0;
 
 	// original: 0x41ca40 clears 20 ints starting at m_menuIndex
@@ -3607,8 +3676,8 @@ BOOL CEvent::DrawButtons()
 		SetState(WM_BUTTON18, GetFixedRatio());
 		SetState(WM_BUTTON19, GetIntegerScale());
 		SetState(WM_BUTTON21, m_bFullScreen);
-		for (i = 0; i < 4; ++i) {
-			SetState(WM_BUTTON22 + i, GetBlupiColor() == i);
+		for (i = 0; i < MAXCOLOR; ++i) {
+			SetState(GetColorButton(i), GetBlupiColor() == i);
 		}
 	}
 
@@ -3644,9 +3713,9 @@ BOOL CEvent::DrawButtons()
 			}
 		}
 		
-		if (GetSpeed() > 1) // original: m_speed
+		if (GetSpeed() > SPEEDONE) // original: m_speed > 1
 		{
-			sprintf(res, "x%d", GetSpeed());
+			sprintf(res, (GetSpeed() % SPEEDONE == 0) ? "x%d" : "x%d.5", GetSpeed() / SPEEDONE);
 			DrawTextLeft(m_pPixmap, HudPos(LivesAreCounted() ? 10 : 64, LivesGetTop() - DIMTEXTY + 1), res, FONTWHITE); // original: 64, LYIMAGE
 		}
 	}
@@ -3815,10 +3884,14 @@ BOOL CEvent::DrawButtons()
 		}
 
 		// not in the original
-		if (m_nbJoy < 5)
+		if (m_nbJoy < 4)
 		{
 			LoadString(TX_BLUPICOLOR, text, 100);
-			DrawTextLeft(m_pPixmap, POINT( 370, 310 ), text, FONTWHITE);
+			DrawTextLeft(m_pPixmap, POINT( 370, 270 ), text, FONTWHITE);
+			for (int i = 0; i < MAXCOLOR; i++) // as in the lobby: the buttons of the game have a thinner Blupi for some of them
+			{
+				m_pPixmap->DrawIcon(-1, CHCOLOR, ICON_COLORHEAD + i, GetButtonPos(GetButtonIndex(GetColorButton(i))));
+			}
 		}
 		static const struct { int text, key, x, y; } option[] =
 		{
@@ -5114,8 +5187,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (m_bBuildOfficialMissions && HasFirstGame()) return ChangePhase(WM_PHASE_GAME);
 		return ChangePhase(WM_PHASE_INFO);
 		break;
-	case WM_PHASE_DEMO:
-		m_demoNumber = 0;
+	case WM_PHASE_DEMO: // original: begins with the first one
 		DemoPlayStart();
 		return FALSE;
 		break;
@@ -5586,11 +5658,11 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 			{
 				if (res < 0)
 				{
-					LoadString(TX_NOTINDEMO, m_textToolTips2, 50);
+					LoadString(TX_NOTINDEMO, m_textToolTips2, 100);
 					res = -res;
 					pos.y -= 12;
 				}
-				LoadString(res, m_textToolTips, 50);
+				LoadString(res, m_textToolTips, 100);
 				lg = GetTextWidth(m_textToolTips);
 				pos.x += 10;
 				pos.y += 20;
@@ -5626,7 +5698,7 @@ void CEvent::LobbyTip()
 	{
 		text = m_buttons[i].GetToolTips(GetMousePos());
 		if (text < 0) continue;
-		LoadString(text, m_textToolTips, 50);
+		LoadString(text, m_textToolTips, 100);
 		return;
 	}
 	m_textToolTips[0] = m_textToolTips2[0] = 0; // this button isn't there any more
@@ -6508,9 +6580,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			SetHide(WM_BUTTON8 + i, i >= m_nbJoy);
 		}
-		for (i = 0; i < 4; ++i)
+		for (i = 0; i < MAXCOLOR; ++i)
 		{
-			SetHide(WM_BUTTON22 + i, m_nbJoy >= 5); // the last joystick is at the same place
+			SetHide(GetColorButton(i), m_nbJoy >= 4); // the last joysticks are at the same place
 		}
 	}
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_MUSIC) && !m_bDemoPlay)
@@ -6814,7 +6886,7 @@ void CEvent::SetSpeed(int speed)
 		CoopSpeed(speed);
 		return;
 	}
-	if ( speed > 4 ) speed = 4;  // original: 2
+	if ( speed > 3*SPEEDONE ) speed = 3*SPEEDONE;  // original: 2
 	
 	m_speed = speed;
 }
@@ -6838,7 +6910,7 @@ void CEvent::DemoRecStart()
 
 	InitRandom();
 	m_pDecor->SetTime(0);
-	m_speed = 1;
+	m_speed = SPEEDONE;
 }
 
 void CEvent::DemoRecStop()
@@ -6872,24 +6944,82 @@ void CEvent::DemoRecStop()
 	m_demoTime = 0;
 }
 
+// Not in the original, which plays its demos one after the other: here, those of both games are played in a random order,
+// whatever the menus look like. When all of them have been shown, they are shuffled again.
+
+#define MAXDEMOLIST		40
+
+static int	g_demo[MAXDEMOLIST];		// their levels, m_demoNumber is the next one
+static int	g_nbDemo = 0;
+
+static void GetDemoPath(char* pPath, int mission)
+{
+	sprintf(pPath, (mission < DEMO_SECOND) ? "game1\\data\\demo%.3d.blp" : "data\\demo%.3d.blp", mission);
+}
+
+// rand is not good for this: each demo makes it begin with the same number (InitRandom).
+
+static int DemoRandom(int nb)
+{
+	static DWORD	number = 0;
+	LARGE_INTEGER	time;
+
+	QueryPerformanceCounter(&time);
+	number = (number + time.LowPart) * 1664525 + 1013904223;
+	return (number >> 12) % nb;
+}
+
+static void DemoShuffle()
+{
+	static const int	first[] = { DEMO_FIRST, DEMO_SECOND };
+	char				path[MAX_PATH];
+	int					i, j, demo, last = (g_nbDemo > 0) ? g_demo[g_nbDemo - 1] : 0;
+
+	g_nbDemo = 0;
+	for (i = 0; i < 2; i++)
+	{
+		for (j = 0; j < MAXDEMOLIST / 2; j++)
+		{
+			GetDemoPath(path, first[i] + j);
+			if (!IsFile(path)) break;
+			g_demo[g_nbDemo++] = first[i] + j;
+		}
+	}
+	do
+	{
+		for (i = g_nbDemo - 1; i > 0; i--)
+		{
+			j = DemoRandom(i + 1);
+			demo = g_demo[i];
+			g_demo[i] = g_demo[j];
+			g_demo[j] = demo;
+		}
+	}
+	while (g_nbDemo > 1 && g_demo[0] == last); // not the same one twice
+}
+
 BOOL CEvent::DemoPlayStart()
 {
 	char		filename[MAX_PATH];
 	FILE* file = NULL;
 	DemoHeader	header;
 	int			nb, world, time, total, mission, music;
-	BOOL		bFirst;
+
+	// original: mission = m_demoNumber + 300
+	if (m_demoNumber >= g_nbDemo)
+	{
+		DemoShuffle();
+		m_demoNumber = 0;
+	}
+	if (g_nbDemo == 0) return FALSE;
+	mission = g_demo[m_demoNumber++];
 
 	m_pDemoBuffer = (DemoEvent*)malloc(MAXDEMO * sizeof(DemoEvent));
 	if (m_pDemoBuffer == NULL)  return FALSE;
 	memset(m_pDemoBuffer, 0, MAXDEMO * sizeof(DemoEvent));
 
-	// not in the original: the menus of the first game have its demos
-	bFirst = GetLook() == GAME_FIRST && IsFile("game1\\data\\demo200.blp");
-	SetDemoGame(bFirst ? GAME_FIRST : GAME_SECOND);
-	mission = m_demoNumber + (bFirst ? DEMO_FIRST : DEMO_SECOND);
-
-	sprintf(filename, bFirst ? "game1\\data\\demo%.3d.blp" : "data\\demo%.3d.blp", mission);
+	SetDemoGame((mission < DEMO_SECOND) ? GAME_FIRST : GAME_SECOND); // not in the original
+	GetDemoPath(filename, mission);
 	file = fopen(filename, "rb");
 	if (file == NULL)
 	{
@@ -6929,7 +7059,7 @@ BOOL CEvent::DemoPlayStart()
 	ChangePhase(WM_PHASE_PLAY);
 	InitRandom();
 	m_pDecor->SetTime(0);
-	m_speed = 1;
+	m_speed = SPEEDONE;
 	return TRUE;
 }
 
@@ -6959,7 +7089,6 @@ void CEvent::DemoStep()
 	{
 		if (m_demoTime > DEF_TIME_DEMO)  // ~30 secondes écoulées ?
 		{
-			m_demoNumber = 0;
 			DemoPlayStart();  // démarre une démo automatique
 		}
 	}
@@ -6979,12 +7108,8 @@ void CEvent::DemoStep()
 
 			if (m_demoIndex >= m_demoEnd)
 			{
-				m_demoNumber++;  // démo suivante
-				if (!DemoPlayStart())  // démarre la démo suivante
-				{
-					m_demoNumber = 0;  // premiére démo
-					DemoPlayStart();   // démarre la démo
-				}
+				// original: m_demoNumber++, or the first one again if there is no other
+				if (!DemoPlayStart()) DemoPlayStart();
 				return;
 			}
 		}
@@ -7126,7 +7251,8 @@ BOOL CEvent::WriteInfo(int gamer)
 	info.prive = m_private;
 	info.multi = m_multi;
 	info.nbVies = m_nbVies;
-	info.speed = m_speed;
+	info.speed = m_speed / SPEEDONE; // a save only has whole numbers
+	info.reserve1[0] = (m_speed % SPEEDONE != 0) ? SPEEDHALF : 0;
 	info.bHiliInfoButton = m_bHiliInfoButton;
 	info.bMovie = m_bMovie;
 	info.bBuildOfficialMissions = m_bBuildOfficialMissions;
@@ -7255,7 +7381,8 @@ BOOL CEvent::ReadInfo(int gamer)
 	m_bMovie = info.bMovie;
 	m_mission = info.mission;
 	m_bHiliInfoButton = info.bHiliInfoButton;
-	m_speed = info.speed;
+	m_speed = min(max(info.speed, 1), 3) * SPEEDONE;
+	if (info.speed == 1 && info.reserve1[0] == SPEEDHALF) m_speed += SPEEDONE / 2;
 	m_bBuildOfficialMissions = info.bBuildOfficialMissions;
 
 	m_pDecor->SetBuildOfficialMissions(info.bBuildOfficialMissions);
@@ -7631,7 +7758,10 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
 		if (message == WM_BUTTON26) StepFrameRate(-1);
 		if (message == WM_BUTTON27) StepFrameRate(1);
-		if (message >= WM_BUTTON22 && message <= WM_BUTTON25) SetSetting(SET_BLUPICOLOR, message - WM_BUTTON22);
+		for (int i = 0; i < MAXCOLOR; i++)
+		{
+			if (message == GetColorButton(i)) SetSetting(SET_BLUPICOLOR, i);
+		}
 
 		// not in the original: keeps what has been changed
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON4)

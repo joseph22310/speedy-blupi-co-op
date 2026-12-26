@@ -405,7 +405,7 @@ BYTE EmoteGoOn(int emote, int time, int step)
 
 BOOL CDecor::EmoteIsFree()
 {
-	if (!m_blupiFocus || m_blupiAir || m_blupiNage || m_blupiSurf || m_blupiSuspend || m_blupiVent) return FALSE;
+	if ((!m_blupiFocus && !ShareIsWaiting()) || m_blupiAir || m_blupiNage || m_blupiSurf || m_blupiSuspend || m_blupiVent) return FALSE;
 	if (IsBlupiVehicle() || m_blupiBalloon || m_blupiEcrase) return FALSE;
 
 	switch (m_blupiAction)

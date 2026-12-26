@@ -1639,7 +1639,7 @@ void CDecor::BlupiStep()
 					m_blupiVitesse.y += 5;
 				}
 			}
-			else if (m_blupiVitesse.y < 12 && m_time % 2 == 0)
+			else if (m_blupiVitesse.y < 12 && GetRuleTime() % 2 == 0)
 			{
 				m_blupiVitesse.y += 1;
 			}
@@ -1722,19 +1722,19 @@ void CDecor::BlupiStep()
 		{
 			if (m_keyPress & (KEY_JUMP | KEY_UP))
 			{
-				if (m_blupiVitesse.y > -5 && m_time % 6 == 0)
+				if (m_blupiVitesse.y > -5 && GetRuleTime() % 6 == 0)
 				{
 					m_blupiVitesse.y -= 1;
 				}
 			}
 			else if (m_keyPress & KEY_DOWN)
 			{
-				if (m_blupiVitesse.y < 0 && m_time % 6 == 0)
+				if (m_blupiVitesse.y < 0 && GetRuleTime() % 6 == 0)
 				{
 					m_blupiVitesse.y += 1;
 				}
 			}
-			else if (m_blupiVitesse.y > -3 && m_time % 6 == 0)
+			else if (m_blupiVitesse.y > -3 && GetRuleTime() % 6 == 0)
 			{
 				m_blupiVitesse.y -= 1;
 			}
@@ -2311,18 +2311,18 @@ void CDecor::BlupiStep()
 		}
 		num = table_vitesse_nage[m_blupiPhase % 14 / 2];
 		end.x += StepPart((int)(m_blupiVitesse.x * num / 7));
-		if (g_bStepEnd && (m_time % 70 == 0 || m_time % 70 == 28))
+		if (g_bStepEnd && (GetRuleTime() % 70 == 0 || GetRuleTime() % 70 == 28))
 		{
 			MoveObjectBlup(end);
 		}
-		if (m_time % 5 == 0)
+		if (GetRuleTime() % 5 == 0)
 		{
 			if (CheatIsOn(CHEAT_LUNGS))
 			{
 				m_blupiLevel = 100;
 				m_jauges[JAUGE_AIR].SetType(2);
 			}
-			else if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi) // original: 0x40dc50
+			else if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi && !GoalIsAir()) // original: 0x40dc50 (without GoalIsAir)
 			{
 				m_blupiLevel--;
 			}
@@ -2876,7 +2876,7 @@ void CDecor::BlupiStep()
 			m_blupiShield = FALSE;
 			m_jauges[JAUGE_POWER].SetHide(TRUE);
 		}
-		else if (m_time % 5 == 0)
+		else if (GetRuleTime() % 5 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2893,7 +2893,7 @@ void CDecor::BlupiStep()
 			m_blupiPower = FALSE;
 			m_jauges[JAUGE_POWER].SetHide(TRUE);
 		}
-		else if (m_time % 3 == 0)
+		else if (GetRuleTime() % 3 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2910,7 +2910,7 @@ void CDecor::BlupiStep()
 			m_blupiCloud = FALSE;
 			m_jauges[JAUGE_POWER].SetHide(TRUE);
 		}
-		else if (m_time % 4 == 0)
+		else if (GetRuleTime() % 4 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2927,7 +2927,7 @@ void CDecor::BlupiStep()
 			m_blupiHide = FALSE;
 			m_jauges[JAUGE_POWER].SetHide(TRUE);
 		}
-		else if (m_time % 4 == 0)
+		else if (GetRuleTime() % 4 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2953,7 +2953,7 @@ void CDecor::BlupiStep()
 			ObjectStart(tinyPoint, TYPE_INVERTSTOP, -10);
 			PlaySound(SOUND_INVERTSTOP, end);
 		}
-		else if (m_time % 3 == 0)
+		else if (GetRuleTime() % 3 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2970,7 +2970,7 @@ void CDecor::BlupiStep()
 			ObjectStart(tinyPoint, TYPE_EXPLO6, 0, TRUE); // original: 0x40efc6
 			PlaySound(SOUND_RESSORT, m_blupiPos);
 		}
-		else if (m_time % 2 == 0)
+		else if (GetRuleTime() % 2 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -2993,7 +2993,7 @@ void CDecor::BlupiStep()
 			PlaySound(SOUND_RESSORT, m_blupiPos);
 			if (HasFirstRules()) BlupiAdjust();
 		}
-		else if (m_time % 2 == 0)
+		else if (GetRuleTime() % 2 == 0)
 		{
 			m_blupiTimeShield--;
 			m_jauges[JAUGE_POWER].SetLevel(m_blupiTimeShield);
@@ -3729,6 +3729,7 @@ void CDecor::BlupiStep()
 		if (m_moveObject[num].type == TYPE_BALLE &&
 			!m_blupiShield &&
 			!m_bSuperBlupi &&
+			!ShareIsWaiting() && // not in the original
 			m_blupiAction != ACTION_WIN &&
 			m_blupiAction != ACTION_BYE &&
 			!IsDeadAction(m_blupiAction) &&
@@ -4039,7 +4040,11 @@ void CDecor::BlupiStep()
 		}
 		if ((m_moveObject[num].type == TYPE_GOAL || m_moveObject[num].type == TYPE_CLE) && m_blupiFocus)
 		{
-			if (m_goalPhase == 0)
+			if (m_goalPhase == 0 && m_nbTresor >= m_totalTresor && ShareIsGoalForAll()) // not in the original
+			{
+				GoalWait(num);
+			}
+			else if (m_goalPhase == 0)
 			{
 				if (m_nbTresor >= m_totalTresor)
 				{
@@ -4530,7 +4535,7 @@ void CDecor::BlupiStep()
 	{
 		m_posDecor = GetPosDecor(m_scrollPoint);
 	}
-	if (m_time % 4 == 0 && g_bStepEnd)
+	if (GetRuleTime() % 4 == 0 && g_bStepEnd)
 	{
 		AdaptMotorVehicleSound(m_blupiPos);
 	}

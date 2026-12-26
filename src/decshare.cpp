@@ -104,6 +104,19 @@ static POINT	g_watchFrom, g_watchPos;
 // The door where each player is, or -1. All go through g_leave.
 static int		g_door[MAXCOOP];
 static POINT	g_doorPos[MAXCOOP];
+
+// Everybody at the goal, see GoalWait.
+static BOOL		g_goal[MAXCOOP];				// he waits there
+static POINT	g_goalPos[MAXCOOP];				// his place
+static int		g_goalStep[MAXCOOP];			// when the others have read it
+static int		g_goalNum;						// the object where this player waits
+static int		g_goalTime;						// since when
+static int		g_goalKeys;						// the keys that were already down
+static BOOL		g_bGoalKey, g_bGoalAir;			// he wants to go on. He was in the air
+static POINT	g_goalFrom;						// the way to his place, and since when he is on it
+static int		g_goalWay;
+static int		g_goalFree;						// he has gone on, and doesn't stop there for so many steps
+static int		g_goalAgain;					// see ShareGoalEnter
 static int		g_doorStep[MAXCOOP];			// when the others were told about it
 static int		g_leave;
 
@@ -143,8 +156,10 @@ void ShareReset()
 	for (i = 0; i < MAXCOOP; i++)
 	{
 		g_door[i] = -1;
-		g_doorStep[i] = -DOORTELL;
+		g_doorStep[i] = g_goalStep[i] = -DOORTELL;
 	}
+	ZeroMemory(g_goal, sizeof(g_goal));
+	g_goalFree = g_goalAgain = 0;
 	for (i = 0; i < NBLEVEL; i++) g_holder[i] = g_truth[i] = -1;
 	ZeroMemory(g_holderSerial, sizeof(g_holderSerial));
 	ZeroMemory(g_holderX, sizeof(g_holderX));
@@ -157,7 +172,8 @@ void ShareEnter(int player)
 {
 	if (player < 0 || player >= MAXCOOP) return;
 	g_door[player] = (player == CoopGetSelf()) ? -2 : -1; // -2: ShareLeave tells the others where he is, also if it is nowhere
-	g_doorStep[player] = -DOORTELL;
+	g_doorStep[player] = g_goalStep[player] = -DOORTELL;
+	g_goal[player] = FALSE;
 	g_grab[player].nb = 0;
 }
 
@@ -495,6 +511,286 @@ void CDecor::ShareWatch()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Everybody at the goal
+
+// With COOPOPTION_GOAL, a level is only won as soon as all are at the goal who have a life left. Who gets there before
+// the others stops and waits, and nothing can happen to him. With an arrow or the key to jump, he goes on, for
+// example to help somebody. Many goals hang in the air or are under water: without this, nobody could wait there.
+// When nobody is missing any more, the host tells it to all, and all of them are glad together.
+
+#define GOALNEAR	22		// from one to the next
+#define GOALWAY		5		// steps until he is at his place
+#define GOALHOLD	15		// so long, the keys that have brought him there do nothing
+#define GOALAGAIN	10		// he has gone on, but only stands there: then he waits again
+#define GOALAIR		45		// so near, he needs no air under water
+#define GOALKEYS	(KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN | KEY_JUMP)
+
+BOOL ShareIsGoalForAll()
+{
+	return ShareIsOn() && CoopIsTogether() && CoopGetOption(COOPOPTION_GOAL);
+}
+
+BOOL ShareIsWaiting()
+{
+	return ShareIsOn() && g_goal[CoopGetSelf()];
+}
+
+static int CountGoal()
+{
+	int		i, nb = 0;
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (CoopIsFighting(i) && g_goal[i]) nb++;
+	}
+	return nb;
+}
+
+int ShareCountGoal(int* pNb)
+{
+	*pNb = CoopGetNbFighter();
+	if (!ShareIsWaiting() || g_winner != -1 || g_leave != -1) return 0;
+	return CountGoal();
+}
+
+void ShareGoalEnter()
+{
+	g_goalAgain = 20; // he is only just there
+}
+
+static void TellGoal(BOOL bWait)
+{
+	POINT	pos = g_goalPos[CoopGetSelf()];
+
+	g_goal[CoopGetSelf()] = bWait;
+	Act(SHARE_GOAL, 0, 0, max(pos.x, 0), max(pos.y, 0), bWait);
+}
+
+BOOL CDecor::GoalIsPlace(POINT pos, BOOL bGround)
+{
+	RECT	rect = BlupiRect(pos);
+	int		detectIcon = m_detectIcon;
+	BOOL	bPlace;
+
+	if (pos.x < 0 || pos.y < 0 || pos.x > MAXCELX * DIMOBJX - DIMBLUPIX || pos.y > MAXCELY * DIMOBJY - DIMBLUPIY) return FALSE;
+	bPlace = !DecorDetect(rect);
+	rect.top = pos.y + DIMBLUPIY - 2;
+	rect.bottom = pos.y + DIMBLUPIY + 4;
+	if (bPlace && bGround) bPlace = DecorDetect(rect);
+	m_detectIcon = detectIcon;
+	return bPlace;
+}
+
+// Where does he wait? In the middle, or next to those who are already there, all on the ground or none.
+
+POINT CDecor::GoalPlace(int num)
+{
+	POINT	goal = m_moveObject[num].posCurrent, pos;
+	BOOL	bGround, bEnd[2] = { FALSE, FALSE };
+	int		i, j, side;
+
+	pos = POINT(goal.x, goal.y / (DIMOBJY / 2) * (DIMOBJY / 2) + BLUPIOFFY);
+	bGround = GoalIsPlace(pos, TRUE);
+	if (bGround) goal.y = pos.y;
+
+	for (i = 0; i <= 2 * MAXCOOP; i++)
+	{
+		side = ((i % 2 != 0) == (m_blupiPos.x > goal.x)) ? 1 : -1; // at first the one from where he comes
+		if (bEnd[i % 2] && i > 0) continue;
+		pos = POINT(goal.x + side * ((i + 1) / 2) * GOALNEAR, goal.y);
+		if (!GoalIsPlace(pos, bGround))
+		{
+			if (i > 0) bEnd[i % 2] = TRUE;
+			continue;
+		}
+		for (j = 0; j < MAXCOOP; j++)
+		{
+			if (j != CoopGetSelf() && CoopIsFighting(j) && g_goal[j] && abs(g_goalPos[j].x - pos.x) < GOALNEAR && abs(g_goalPos[j].y - pos.y) < DIMBLUPIY) break;
+		}
+		if (j == MAXCOOP) return pos;
+	}
+	pos = POINT(m_blupiPos.x, goal.y);
+	return GoalIsPlace(pos, bGround) ? pos : m_blupiPos;
+}
+
+BOOL CDecor::GoalTouches()
+{
+	POINT	pos = m_moveObject[g_goalNum].posCurrent;
+	RECT	rect = BlupiRect(m_blupiPos), goal, dst;
+
+	rect.left = m_blupiPos.x + 16; // like in MoveObjectDetect
+	rect.right = m_blupiPos.x + DIMBLUPIX - 16;
+	goal = RECT(pos.x + 16, pos.y + 36, pos.x + DIMBLUPIX - 16, pos.y + DIMBLUPIY);
+	return IntersectRect(&dst, &rect, &goal);
+}
+
+// A goal under water: who has to be there until the others come doesn't need any air, also if he swims around in it. It
+// is enough that one sees him at it: a part of his picture is on that of the goal.
+
+BOOL CDecor::GoalIsAir()
+{
+	int		i;
+
+	if (!ShareIsGoalForAll() || m_nbTresor < m_totalTresor) return FALSE;
+	if (ShareIsWaiting()) return TRUE;
+	for (i = 0; i < MAXMOVEOBJECT; i++)
+	{
+		if ((m_moveObject[i].type == TYPE_GOAL || m_moveObject[i].type == TYPE_CLE) &&
+			abs(m_moveObject[i].posCurrent.x - m_blupiPos.x) < GOALAIR &&
+			abs(m_moveObject[i].posCurrent.y - m_blupiPos.y) < GOALAIR) return TRUE;
+	}
+	return FALSE;
+}
+
+// He is there: this is his goal (an object).
+
+void CDecor::GoalWait(int num)
+{
+	if (g_goalFree != 0 || g_winner != -1 || g_leave != -1 || !m_blupiFocus) return;
+
+	StopSound(SOUND_PUSH);
+	StopSound(SOUND_POP);
+	if (m_bHelicoMarch) // the engine turns slowly
+	{
+		StopSound(SOUND_HELICOHIGH);
+		PlaySound(SOUND_HELICOLOW, m_blupiPos, TRUE);
+	}
+	if (m_bJeepMarch)
+	{
+		StopSound(SOUND_JEEPHIGH);
+		PlaySound(SOUND_JEEPLOW, m_blupiPos, TRUE);
+	}
+	g_goalNum = num;
+	g_goalFrom = m_blupiPos;
+	g_goalPos[CoopGetSelf()] = GoalPlace(num);
+	g_goalTime = g_goalWay = 0;
+	g_goalKeys = m_keyPress;
+	g_bGoalKey = FALSE;
+	g_bGoalAir = m_blupiAir;
+	m_blupiAir = FALSE;
+	m_blupiSuspend = FALSE;
+	m_blupiJumpAie = FALSE;
+	m_blupiRestart = FALSE;
+	m_blupiTransport = -1;
+	m_blupiActionOuf = 0;
+	m_blupiVitesse = m_blupiVector = POINT(0, 0);
+	m_scrollAdd = POINT(0, 0);
+	StopBlupi();
+	m_blupiFocus = FALSE;
+	TellGoal(TRUE);
+}
+
+void CDecor::GoalLeave()
+{
+	if (!ShareIsWaiting()) return;
+	TellGoal(FALSE);
+	g_goalFree = GOALAGAIN;
+	StopBlupi(TRUE);
+	m_blupiAir = (m_blupiNage || m_blupiSurf || m_blupiBalloon || m_blupiEcrase) ? g_bGoalAir : !GoalIsPlace(m_blupiPos, TRUE);
+	if (m_blupiAir && !IsBlupiVehicle() && !m_blupiBalloon && !m_blupiEcrase) m_blupiAction = ACTION_AIR;
+}
+
+// Before BlupiStep, for each part of a step: does he want to go on?
+
+void CDecor::GoalBegin()
+{
+	int		keys = m_keyPress & GOALKEYS;
+
+	if (!ShareIsWaiting() || g_winner != -1 || g_leave != -1) return;
+	g_goalKeys &= keys;
+	if (g_goalTime < GOALHOLD * STEPONE) g_goalKeys |= keys;
+	if (keys & ~g_goalKeys) g_bGoalKey = TRUE;
+	if (g_bGoalKey && g_bStepBegin) GoalLeave();
+}
+
+// After BlupiStep.
+
+void CDecor::GoalMove()
+{
+	POINT	to = g_goalPos[CoopGetSelf()];
+	double	part;
+
+	if (!ShareIsWaiting() || g_winner == CoopGetSelf() || g_leave != -1) return;
+	if (m_blupiFocus || m_blupiAction != ACTION_STOP) // a cheat has done something with him
+	{
+		TellGoal(FALSE);
+		return;
+	}
+	g_goalTime = min(g_goalTime + g_stepTo - g_stepFrom, GOALHOLD * STEPONE);
+	g_goalWay = min(g_goalWay + g_stepTo - g_stepFrom, GOALWAY * STEPONE);
+	part = (double)g_goalWay / (GOALWAY * STEPONE);
+	part = part * part * (3 - 2 * part);
+	m_blupiPos.x = g_goalFrom.x + (int)floor((to.x - g_goalFrom.x) * part + 0.5);
+	m_blupiPos.y = g_goalFrom.y + (int)floor((to.y - g_goalFrom.y) * part + 0.5);
+}
+
+// At the end of a step. The host looks if somebody is missing.
+
+void CDecor::GoalStepEnd()
+{
+	int		i, first = -1;
+
+	if (g_goalFree != 0)
+	{
+		if (!GoalTouches()) g_goalFree = 0;
+		else if (m_keyPress & GOALKEYS) g_goalFree = GOALAGAIN;
+		else g_goalFree--;
+	}
+	if (g_goalAgain != 0 && --g_goalAgain == 0 && ShareIsWaiting()) TellGoal(TRUE);
+
+	if (!CoopIsHost() || !ShareIsGoalForAll() || g_leave != -1 || g_winner != -1) return;
+	for (i = MAXCOOP - 1; i >= 0; i--)
+	{
+		if (!CoopIsFighting(i)) continue;
+		if (!g_goal[i]) return;
+		first = i;
+	}
+	if (first == -1) return;
+	Act(SHARE_ALLGOAL, first, 0, max(g_goalPos[first].x, 0), max(g_goalPos[first].y, 0));
+	GoalAll(first);
+}
+
+// The level is won. Who has just gone away again looks at the others.
+
+void CDecor::GoalAll(int player)
+{
+	if (g_winner != -1 || g_leave != -1) return;
+	if (!ShareIsWaiting())
+	{
+		g_winner = player;
+		g_watchPos = g_goalPos[player];
+		m_pSound->PlayOther(player, SOUND_ENDOK, POINT(LXIMAGE / 2, LYIMAGE / 2));
+		return;
+	}
+	g_winner = CoopGetSelf();
+	if (m_moveObject[g_goalNum].type == TYPE_CLE) m_bFoundCle = TRUE;
+	StopVehicleSound();
+	PlaySound(SOUND_ENDOK, m_moveObject[g_goalNum].posCurrent);
+	m_blupiAction = ACTION_WIN;
+	m_blupiPhase = 0;
+	m_blupiFocus = FALSE;
+	m_blupiFront = TRUE;
+}
+
+// Where this player waits: another one comes to him, and waits there too. Otherwise -1.
+
+int CDecor::GoalGet(int player)
+{
+	int		i;
+
+	if (!ShareIsGoalForAll() || player == CoopGetSelf() || !CoopIsFighting(player) || !g_goal[player] || m_nbTresor < m_totalTresor) return -1;
+	for (i = 0; i < MAXMOVEOBJECT; i++)
+	{
+		if (m_moveObject[i].type != TYPE_GOAL && m_moveObject[i].type != TYPE_CLE) continue;
+		if (abs(m_moveObject[i].posCurrent.x - g_goalPos[player].x) > (MAXCOOP + 2) * GOALNEAR) continue;
+		if (abs(m_moveObject[i].posCurrent.y - g_goalPos[player].y) > DIMOBJY) continue;
+		g_goalFree = 0;
+		return i;
+	}
+	return -1;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // Battles
 
 void ShareStopCloud(int player)
@@ -603,6 +899,7 @@ void CDecor::ShareGoToDoor(int door, int player, POINT pos)
 	if (player != CoopGetSelf() && CoopGetDoorNeed() == 1) CoopTell(TX_COOPGOES, CoopGetName(player));
 	g_leave = door;
 	g_winner = -1;
+	g_goal[CoopGetSelf()] = FALSE;
 	g_watchTime = -1;
 	if (CoopIsWatching()) // he has no Blupi here, but he comes with them
 	{
@@ -848,7 +1145,7 @@ BOOL CDecor::ShareIntersect(int rank, int most)
 
 BOOL CDecor::ShareHasBody()
 {
-	return !CoopIsWatching() && !FlyIsGhost() && !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_DROWN && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE && m_blupiAction != ACTION_WIN && m_blupiAction != ACTION_BYE;
+	return !CoopIsWatching() && !ShareIsWaiting() && !FlyIsGhost() && !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_DROWN && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE && m_blupiAction != ACTION_WIN && m_blupiAction != ACTION_BYE;
 }
 
 // Does he stand on this crate, if it is at x? If there are two below him, it is the one in the middle that counts.
@@ -1662,13 +1959,37 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		g_door[pAction->player] = pAction->value;
 		g_doorPos[pAction->player] = pos;
 		if (pAction->value == -1 || g_leave != -1 || CoopGetDoorNeed() == 1) break;
-		if (CoopGetStep() - g_doorStep[pAction->player] < DOORTELL * CoopGetSpeed()) break;
+		if (CoopGetStep() - g_doorStep[pAction->player] < DOORTELL * CoopGetSpeed() / SPEEDONE) break;
 		g_doorStep[pAction->player] = CoopGetStep();
 		CoopTell(TX_COOPATDOOR, CoopGetName(pAction->player));
 		break;
 
 	case SHARE_LEAVE:
 		ShareGoToDoor(pAction->value, id, pos);
+		break;
+
+	case SHARE_GOAL:
+		g_goal[pAction->player] = pAction->value;
+		g_goalPos[pAction->player] = pos;
+		if (!pAction->value || g_winner != -1 || g_leave != -1) break;
+		if (ShareIsWaiting() && pAction->player < CoopGetSelf() && abs(pos.x - g_goalPos[CoopGetSelf()].x) < GOALNEAR && abs(pos.y - g_goalPos[CoopGetSelf()].y) < DIMBLUPIY)
+		{
+			g_goalPos[CoopGetSelf()] = GoalPlace(g_goalNum); // both have come at the same time
+			g_goalFrom = m_blupiPos;
+			g_goalWay = 0;
+			TellGoal(TRUE);
+		}
+		if (CountGoal() == CoopGetNbFighter()) break; // now the level is won
+		if (CoopGetStep() - g_goalStep[pAction->player] < DOORTELL * CoopGetSpeed() / SPEEDONE) break;
+		g_goalStep[pAction->player] = CoopGetStep();
+		LoadString(TX_COOPATGOAL, res, 100);
+		sprintf(text, res, CoopGetName(pAction->player), CountGoal(), CoopGetNbFighter());
+		NotifPush(text);
+		break;
+
+	case SHARE_ALLGOAL:
+		g_goalPos[id] = pos;
+		GoalAll(id);
 		break;
 
 	case SHARE_ALLDOORS:
@@ -1861,13 +2182,14 @@ void CDecor::ShareStepEnd()
 		Act(SHARE_WIN, 0, 0, m_blupiPos.x, m_blupiPos.y);
 	}
 	ShareLeave();
+	GoalStepEnd();
 
 	// Has a teleporter brought him here?
 	bFar = (abs(m_blupiPos.x - g_blupi.x) > DIMOBJX || abs(m_blupiPos.y - g_blupi.y) > DIMOBJY);
 	g_blupi = m_blupiPos;
 
 	pGrab = &g_grab[CoopGetSelf()];
-	if (pGrab->nb != 0 && CoopGetStep() - pGrab->step > CRATEHOLD * CoopGetSpeed()) ShareRelease(FALSE);
+	if (pGrab->nb != 0 && CoopGetStep() - pGrab->step > CRATEHOLD * CoopGetSpeed() / SPEEDONE) ShareRelease(FALSE);
 
 	for (i = 0; i < MAXMOVEOBJECT; i++)
 	{
@@ -1953,6 +2275,12 @@ BOOL ShareCheck(CoopAction* pAction)
 		if (pAction->x < -30 || pAction->x >= MAXCELX * DIMOBJX - 30 || pAction->y < -30 || pAction->y >= MAXCELY * DIMOBJY - 30) return FALSE; // see IsWorld
 		if (pAction->kind == SHARE_LEAVE && (pAction->player != 0 || id < 0 || id >= MAXCOOP)) return FALSE;
 		return pAction->value > 0 && pAction->value <= MAXDOOR;
+
+	case SHARE_GOAL:
+	case SHARE_ALLGOAL:
+		if (CoopIsBattle() || pAction->x < 0 || pAction->x >= MAXCELX * DIMOBJX || pAction->y < 0 || pAction->y >= MAXCELY * DIMOBJY) return FALSE;
+		if (pAction->kind == SHARE_ALLGOAL) return pAction->player == 0 && id >= 0 && id < MAXCOOP;
+		return pAction->value == FALSE || pAction->value == TRUE;
 
 	case SHARE_ALLDOORS:
 		return pAction->value == FALSE || pAction->value == TRUE;

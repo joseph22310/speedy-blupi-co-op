@@ -392,10 +392,12 @@ void CDecor::MoveStep()
 		if (CoopIsWatching()) WatchStep(); // not in the original
 		else
 		{
-			// not in the original: BringStep, FreeIsOn, EmoteStep
+			// not in the original: BringStep, FreeIsOn, GoalBegin, GoalMove, EmoteStep
 			BringStep();
 			if (FreeIsOn()) m_keyPress = 0; // they are for the camera
+			GoalBegin();
 			BlupiStep();
+			GoalMove();
 			EmoteStep();
 			if (CheatIsOn(CHEAT_FREECAM)) m_keyPress = keys;
 		}
@@ -573,7 +575,7 @@ int CDecor::GetIconColor()
 
 	if (m_bMulti || m_bDemoPlay) return 0;
 	if (CoopIsTogether()) return CoopGetOwnColor();
-	return (color < 1 || color >= MAXTEAM) ? 0 : color;
+	return (color < 1 || color >= MAXCOLOR) ? 0 : color;
 }
 
 // Not in the original: the picture of the personal bomb in the color of Blupi.
@@ -616,6 +618,15 @@ void CDecor::PictureNext()
 		StepSet(0, to);
 	}
 	g_bPictureWait = g_bPictureNew = TRUE;
+}
+
+// The time for what lasts so many steps, or happens in every second, third... one. In the original this is m_time, which
+// counts the pictures: with x2, both steps of a picture have the same. With x1.5, every second picture has one step more,
+// so the time of a shield would depend on where these are. There, the steps themselves are counted.
+
+int CDecor::GetRuleTime()
+{
+	return (g_levelSpeed % SPEEDONE == 0) ? m_time : g_levelStep;
 }
 
 void CDecor::PictureEnd()
@@ -1310,25 +1321,25 @@ void CDecor::DrawInfo()
 }
 
 // Not in the original: the sway after the sting of a wasp follows the speed of the game, so that it does
-// not go on when the sting is over. Returns how many places of table_decor_action it goes in a step. The
-// other shakes always go to the next place, like everything in the original.
+// not go on when the sting is over. Returns how far it has gone in table_decor_action since the beginning of this step
+// (STEPONE for a place), clock is how much of its time is over. The other shakes always go to the next place, like
+// everything in the original.
 
-static int GetShakeSpeed(int action)
+static int GetShakeWay(int action, int clock)
 {
-	return (action == DECOR_BALLOON) ? g_levelSpeed : 1;
+	return (action == DECOR_BALLOON) ? StepLevel(clock) : clock;
 }
 
-// Not in the original: returns where a shake has moved the picture. A step moves it on by speed places of
-// table_decor_action (pTable, with total places), and phase is the first one of them; the pictures between
-// two steps show it on its way.
+// Not in the original: returns where a shake has moved the picture. It goes from one place of table_decor_action
+// (pTable, with total places) to the next one, and phase is where it was at the beginning of the step; the pictures
+// between two steps show it on its way.
 
-static POINT GetShake(int* pTable, int phase, int total, int speed)
+static POINT GetShake(int* pTable, int phase, int total, int way)
 {
 	POINT	place[2] = { { 0, 0 }, { 0, 0 } };
-	int		way, i, n;
+	int		i, n;
 
 	// Counted from the place before the first one, where the picture has not moved yet.
-	way = speed * (g_levelClock == 0 ? STEPONE : g_levelClock); // 0: the step is finished
 	phase += way / STEPONE;
 	way %= STEPONE;
 	for (i = 0; i < 2; i++)
@@ -1359,7 +1370,7 @@ POINT CDecor::DecorNextAction()
 			if (m_decorPhase < table_decor_action[num + 1] ||
 				(m_decorPhase == table_decor_action[num + 1] && g_levelClock != 0))
 			{
-				POINT shake = GetShake(&table_decor_action[num + 2], m_decorPhase, table_decor_action[num + 1], GetShakeSpeed(m_decorAction));
+				POINT shake = GetShake(&table_decor_action[num + 2], m_decorPhase, table_decor_action[num + 1], GetShakeWay(m_decorAction, g_levelClock == 0 ? STEPONE : g_levelClock)); // 0: the step is finished
 
 				posDecor.x += shake.x;
 				posDecor.y += shake.y;
@@ -1424,7 +1435,7 @@ void CDecor::DecorEndAction()
 	{
 		if (m_decorAction == table_decor_action[num])
 		{
-			if (m_decorPhase < table_decor_action[num + 1]) m_decorPhase += GetShakeSpeed(m_decorAction);
+			if (m_decorPhase < table_decor_action[num + 1]) m_decorPhase += GetShakeWay(m_decorAction, STEPONE) / STEPONE;
 			else m_decorAction = 0;
 			return;
 		}
@@ -1708,6 +1719,11 @@ void CDecor::CheatAction(int cheat)
 			if (mob->type == TYPE_GOAL || mob->type == TYPE_CLE)
 			{
 				m_blupiPos = mob->posCurrent;
+				if (m_nbTresor >= m_totalTresor && ShareIsGoalForAll()) // not in the original
+				{
+					GoalWait(i);
+					break;
+				}
 				if (m_nbTresor >= m_totalTresor)
 				{
 					if (mob->type == TYPE_CLE)

@@ -20,6 +20,11 @@
 
 #define STEPONE		50000
 
+// The speed of the level is counted in halves: 2 is the usual one, 3 is x1.5. With such a speed, the level is in the middle
+// of a step at the end of every second time.
+
+#define SPEEDONE	2
+
 extern int		g_stepFrom;
 extern int		g_stepTo;
 extern BOOL		g_bStepBegin;
@@ -27,12 +32,16 @@ extern BOOL		g_bStepEnd;
 extern int		g_stepClock;	// how much of the step that is being made is already done (0 between two steps)
 extern int		g_levelClock;	// the same for the level: it can be stopped in the middle of a step, and then goes on from there
 extern int		g_moveClock;	// how much of its last step the level has made: with a faster speed it makes several of them in this time
-extern int		g_levelSpeed;	// how many steps the level makes in this time (1, or more with a faster speed)
+extern int		g_levelSpeed;	// how many steps the level makes in this time (SPEEDONE for one, or more with a faster speed)
+extern int		g_levelBegin;	// how much of its step the level had already made at the beginning of this time
+extern int		g_nbReset;		// changes with each StepReset
+extern int		g_levelStep;	// counts the steps of the levels
 extern BOOL	g_bStepPicture;	// is the next picture the first one of its step?
 
 extern void		StepSet(int from, int to);
 extern void		StepReset();
 extern int		StepPart(int way);
+extern int		StepLevel(int clock);
 extern int		StepWay(int way, int time, int total);
 extern int		StepShown(int way, int time, int total);
 extern BOOL		StepSound();		// in decor.cpp
