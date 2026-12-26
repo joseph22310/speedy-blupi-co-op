@@ -92,6 +92,8 @@ protected:
 	void	ReleaseAll();
 	BOOL	CacheRegion(int game);
 	BOOL	CacheCheat();
+	BOOL	CacheCoop();
+	BOOL	CacheCoopSettings();
 	void	CacheColors();
 	int		GetExistingChannel(int channel);
 	void	CoverSetup();

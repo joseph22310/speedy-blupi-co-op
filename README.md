@@ -274,31 +274,40 @@ network or the internet. They can go through a whole game together, or play one 
   kinds of games changes it later. It is kept in `data\netname.def` and has nothing to do with the names of your saved
   games.
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
-  new: the game makes them from its own yellow Blupi when it starts. The host chooses the game (first or second) and
-  where to begin: in the hub, with the doors to all areas, or in one of the levels. The lobby also shows all keys for
-  the level.
+  new: the game makes them from its own yellow Blupi when it starts. The lobby also shows all keys for the level, and
+  below the small map what the host has chosen.
+- The host has a page with all settings of the game. The button with the gauge, below the small map, opens it:
+  - **Rules**: the lives for each player, how many players a door needs, who has to be at the end of a level, a key to
+    go to a teammate (Tab), and who can cheat.
+  - **Connection**: whether friends can [join over the internet](#over-the-internet).
+  - **What you play**: the levels of the first game, those of the second or custom levels, then the level, and the saved
+    game. A game can begin in the hub, with the doors to all areas, or in one of the levels.
+
+  The others can come and write while the host is there, the last messages are at the bottom. Every change counts at
+  once and is kept for the next lobby, except the choice of a custom level. To go to the next level, the arrows on the
+  map in the lobby are enough.
 - From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
-  doors are those of the host's saved game, and what the players win together is kept there. In the lobby, the host can
-  go through all eight saved games with the arrows next to its name. An empty one begins a new game. At first, it is the
-  one that was used last. The lives of the host's saved game are not changed.
+  doors are those of the host's saved game, and what the players win together is kept there. The host can go through all
+  eight saved games on the settings page. An empty one begins a new game. At first, it is the one that was used last.
+  The lives of the host's saved game are not changed.
 - In a game that begins in the hub, each of the other players gets a copy of the host's saved game in a free slot, with
   the name of the host: "Bob's Save File". It is updated after each level, also in later games with the same host. If the
   host plays with another saved game than the first one, there is a copy for each: "Bob's Save File 3" is the third. Doors
   are only opened in it and never closed, so you can go on with it alone. Your other saved games are never changed. If
   you give the copy another name, it is yours and stays as it is. A button in the lobby turns this off.
-- The host can also choose the levels made in the level editor, with the tools button in the lobby and then the arrows.
-  They are those of the saved game that the lobby shows. The arrows next to it go to the other ones that have some. The
-  others don't need the files, they get the level from the host.
+- The host can also choose the levels made in the level editor: "Custom levels" on the settings page. They are those of
+  the saved game that is chosen there. Its arrows go to the other ones that have some. The others don't need the files,
+  they get the level from the host.
 - The host can give each player 1 to 10 lives, or play without counting them, which is the default. The lives of all
   players are at the bottom left, and everybody has their own. After a level that has been finished, everybody has at
   least the chosen number again. If the players only go through a door to another area, who had none left goes on with
   one. If nobody has a life left, the level is lost.
 - Who has no lives left watches the others until the end of the level: Left and Right go to another player, and Space
   changes to a free camera, which the arrows move. A red cross at the bottom left shows who is out.
-- One player at a door is enough to open it for everybody: all Blupis are brought there, wave together and go through it.
-  The host can change how many players a door needs, with the number in the lobby: from one to all of them, for example
-  3 of 4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the
-  game that the number cannot be reached, all who are left are enough.
+- One player at a door is enough to open it for everybody: all Blupis are brought there, wave together and go through
+  it. The host can change how many players a door needs, on the settings page: from one to all of them, for example 3 of
+  4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the game
+  that the number cannot be reached, all who are left are enough.
 - "Quit" in the host's menu leads everybody from a level back to the area, from there to the hub, and then to the lobby.
   The others leave the game with it.
 - Friends can join while the others play: the list says "in progress" behind the name of such a game, and its lobby
@@ -307,10 +316,10 @@ network or the internet. They can go through a whole game together, or play one 
   joined, with the name in the color of the Blupi.
 - A level goes on until one player reaches the goal. The cameras of all the others go there for the end of the level
   (their Blupis stay where they are).
-- With the arrow button in the lobby, the host can also choose that everybody has to be at the end, the red arrow or the
-  key. Those who get there first stop and wait for the others, and nothing can hurt them. This also works where the end
-  hangs in the air, and under water they need no air there. An arrow key or a jump lets them go on, for example to help
-  somebody. Players who have no lives left don't count.
+- On the settings page, the host can also choose that everybody has to be at the end, the red arrow or the key. Those
+  who get there first stop and wait for the others, and nothing can hurt them. This also works where the end hangs in
+  the air, and under water they need no air there. An arrow key or a jump lets them go on, for example to help somebody.
+  Players who have no lives left don't count.
 - After a single level, everybody is back in the lobby, and nothing is kept. After an accident, Blupi comes back at the
   last safe place.
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
@@ -341,11 +350,9 @@ network or the internet. They can go through a whole game together, or play one 
 - The shots of a teammate do nothing to you. Dynamite does.
 - Only the host can change the speed (F5 to F8) or pause the game (Pause key), for everybody. The menus pause nobody,
   not even those of the host: the level goes on behind them, also for your own Blupi.
-- What the host chooses in the lobby is kept for the next one: the game and the level, the lives, the players for a door,
-  the end of a level, and the buttons that are on or off.
-- The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
-  of only the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat
-  here, so the two cheats that begin with it (`tenbombs` and `tinyblupi`) only work from the cheats menu.
+- Two of the host's settings are off at first: a key to go to a teammate (Tab), and cheats for everybody instead of only
+  the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat here, so
+  the two cheats that begin with it (`tenbombs` and `tinyblupi`) only work from the cheats menu.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
 - Everybody should have the same version of the game. Players who still have version 1.1 can join as usual, but
@@ -385,7 +392,8 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
 - The code and all addresses are hidden in the lobby: it shows `********` in their place. The button with the eye, at the
   top right, shows them and hides them again. Copying works all the time. Each new game begins with them hidden.
 - The port is closed again when the game ends. If the program is stopped by force, most routers close it within an hour.
-  The button with the globe in the lobby switches all this off, and the game remembers it.
+  The button with the globe switches all this off, and the game remembers it. It is on the settings page of the host, and
+  for battles in the lobby.
 - Only the host needs an open port. Windows may ask the host whether the game may use the network: without a yes, nobody
   can come in.
 - **The code contains the internet address of the host**, it is not encrypted. Give it only to people who may know the

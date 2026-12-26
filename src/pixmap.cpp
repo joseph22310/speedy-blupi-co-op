@@ -848,6 +848,8 @@ BOOL CPixmap::CacheBack(const char* pFilename)
 	if (strcmp(pFilename, PICTURE_FIRST "region.blp") == 0) return CacheRegion(GAME_FIRST);
 	if (strcmp(pFilename, "region.blp") == 0) return CacheRegion(GAME_SECOND);
 	if (strcmp(pFilename, "cheat.blp") == 0) return CacheCheat();
+	if (strcmp(pFilename, "coop.blp") == 0) return CacheCoop();
+	if (strcmp(pFilename, "coopset.blp") == 0) return CacheCoopSettings();
 
 	if (GetLook() == GAME_FIRST)
 	{
@@ -945,6 +947,38 @@ BOOL CPixmap::CacheCheat()
 	{
 		m_pSurface[CHBACK]->Cover(RECT(*pPos, YREGION, *pPos + DXREGION, YREGION + DYREGION));
 	}
+	return TRUE;
+}
+
+// Not in the original: the lobby of a game together. The panel of the map is longer than in the one of a battle, down
+// over the small panel below it: there is a list of what the host has chosen.
+
+BOOL CPixmap::CacheCoop()
+{
+	BOOL		bFirst = (GetLook() == GAME_FIRST);
+	RECT		rect = bFirst ? RECT(369, 145, 590, 243) : RECT(371, 155, 592, 243);
+	CSurface*	pPart;
+
+	if (!CacheBack("multi.blp")) return FALSE;
+	pPart = new CSurface(rect.right - rect.left, rect.bottom - rect.top);
+	pPart->BltFast(0, 0, m_pSurface[CHBACK], rect, FALSE);
+	m_pSurface[CHBACK]->BltFast(rect.left, rect.top + 71, pPart, RECT(0, 0, rect.right - rect.left, rect.bottom - rect.top), FALSE);
+	delete pPart;
+	return TRUE;
+}
+
+// Not in the original: the settings of the host. It is the picture of the usual settings, with the big panel also at the
+// left, over the three small ones.
+
+BOOL CPixmap::CacheCoopSettings()
+{
+	BOOL		bFirst = (GetLook() == GAME_FIRST);
+	CSurface*	pBack;
+
+	if (!CacheBack("setup.blp")) return FALSE;
+	pBack = m_pSurface[CHBACK];
+	if (bFirst) pBack->BltFast(26, 64, pBack, RECT(324, 64, 616, 366), FALSE);
+	else pBack->BltFast(40, 64, pBack, RECT(337, 64, 605, 386), FALSE);
 	return TRUE;
 }
 

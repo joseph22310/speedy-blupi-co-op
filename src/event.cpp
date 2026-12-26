@@ -2611,7 +2611,7 @@ static Phase table[] =
 	},
 	{
 		WM_PHASE_COOP, // not in the original
-		"multi.blp",
+		"coop.blp",
 		FALSE,
 		FALSE,
 		{
@@ -2664,51 +2664,33 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
-				WM_BUTTON15,
-				0,{ 1, IC_BT_TEAM2 },
-				417, 249,
-				{ 1, TX_BUTTON_COOPGAME }
-			},
-			{
-				WM_PREV,
-				0,{ 1, 50 },
-				459, 249,
+				WM_PREV,				// on the map, see CoopDrawLobby
+				0,{ 1, IC_BT_ARROWLEFT },
+				377, 194,
 				{ 1, 107 }
 			},
 			{
 				WM_NEXT,
-				0,{ 1, 51 },
-				501, 249,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				541, 194,
 				{ 1, 108 }
 			},
 			{
-				WM_BUTTON18,
-				0,{ 0 }, // the number is written on it: CoopDrawLobby
-				551, 249,
-				{ 1, TX_BUTTON_DOORS }
+				WM_PHASE_COOPSET,		// all that the host can choose
+				0,{ 1, IC_BT_SETUP },
+				545, 257,
+				{ 1, TX_BUTTON_COOPSET }
 			},
 			{
-				WM_BUTTON16,
-				0,{ 1, IC_BT_TELEPORTER },
-				405, 296,
-				{ 1, TX_BUTTON_WARPOFF }
-			},
-			{
-				WM_BUTTON17,
-				0,{ 1, IC_BT_KEY },
-				405, 337,
-				{ 1, TX_BUTTON_CHEATOFF }
-			},
-			{
-				WM_BUTTON19,
-				0,{ 1, IC_BT_MULTI },
-				364, 296,
-				{ 1, TX_BUTTON_NETOFF }
+				WM_BUTTON24,			// only for the others: a copy of the save of the host
+				0,{ 0 },
+				545, 257,
+				{ 0 }
 			},
 			{
 				WM_BUTTON21,
 				0,{ 1, IC_BT_WRITE },
-				364, 337,
+				507, 14,
 				{ 1, TX_BUTTON_COPYCODE }
 			},
 			{
@@ -2730,52 +2712,115 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COOPENTER }
 			},
 			{
-				WM_BUTTON28,			// one or all at the goal. It is written on it: CoopDrawLobby
-				0,{ 0 },
-				446, 291,
-				{ 1, TX_BUTTON_GOALONE }
-			},
-			{
-				WM_BUTTON22,			// the levels of the host, or those of the games
-				0,{ 0 },
-				372, 249,
-				{ 0 }
-			},
-			{
-				WM_BUTTON23,			// how many lives. The number is written on it: CoopDrawLobby
-				0,{ 0 },
-				331, 249,
-				{ 1, TX_BUTTON_LIVES }
-			},
-			{
 				WM_BUTTON27,		// are the code and the addresses hidden?
 				0,{ 1, IC_BT_HIDE },
 				548, 14,
 				{ 1, TX_BUTTON_CODESHOW }
 			},
 			{
-				WM_BUTTON25,			// the save of the host: the one before, and the next one
+				WM_PHASE_COOPLEAVE,
+				0,{ 1, 36 },
+				508, 330,
+				{ 1, TX_BUTTON_COOPLEAVE }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_COOPSET, // not in the original: see CoopSetDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON33,
 				0,{ 1, IC_BT_ARROWLEFT },
-				377, 194,
+				214, 98,
+				{ 1, TX_BUTTON_LIVES }
+			},
+			{
+				WM_BUTTON23,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 98,
+				{ 1, TX_BUTTON_LIVES }
+			},
+			{
+				WM_BUTTON34,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 139,
+				{ 1, TX_BUTTON_DOORS }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 139,
+				{ 1, TX_BUTTON_DOORS }
+			},
+			{
+				WM_BUTTON28,
+				0,{ 1, IC_BT_GOAL },
+				254, 180,
+				{ 1, TX_BUTTON_GOALONE }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, IC_BT_TELEPORTER },
+				254, 221,
+				{ 1, TX_BUTTON_WARPOFF }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, IC_BT_KEY },
+				254, 262,
+				{ 1, TX_BUTTON_CHEATOFF }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 1, IC_BT_MULTI },
+				254, 332,
+				{ 1, TX_BUTTON_NETOFF }
+			},
+			{
+				WM_BUTTON35,
+				0,{ 1, IC_BT_ARROWLEFT },
+				513, 98,
+				{ 1, TX_BUTTON_LIST }
+			},
+			{
+				WM_BUTTON36,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				553, 98,
+				{ 1, TX_BUTTON_LIST }
+			},
+			{
+				WM_PREV,
+				0,{ 1, IC_BT_ARROWLEFT },
+				513, 139,
+				{ 1, 107 }
+			},
+			{
+				WM_NEXT,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				553, 139,
+				{ 1, 108 }
+			},
+			{
+				WM_BUTTON25,
+				0,{ 1, IC_BT_ARROWLEFT },
+				513, 180,
 				{ 1, TX_BUTTON_SAVEPREV }
 			},
 			{
 				WM_BUTTON26,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				541, 194,
+				553, 180,
 				{ 1, TX_BUTTON_SAVENEXT }
 			},
 			{
-				WM_BUTTON24,			// only for the others: a copy of the save of the host
-				0,{ 0 },
-				405, 296,
-				{ 0 }
-			},
-			{
-				WM_PHASE_COOPLEAVE,
-				0,{ 1, 36 },
-				508, 330,
-				{ 1, TX_BUTTON_COOPLEAVE }
+				WM_PHASE_COOP,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
 			},
 			{ 0 }
 		},
@@ -3962,6 +4007,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_ADDRESS) AddressDraw();
 	if (m_phase == WM_PHASE_PORT) PortDraw();
 	if (m_phase == WM_PHASE_COOP) CoopDrawLobby();
+	if (m_phase == WM_PHASE_COOPSET) CoopSetDraw();
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
@@ -4673,6 +4719,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		c = (wParam >= 'A' && wParam <= 'Z') ? (char)wParam : 0;
 		if (wParam == '1' || wParam == VK_NUMPAD1) c = '1'; // not in the original: "flymode1"
 		if (wParam == '2' || wParam == VK_NUMPAD2) c = '2';
+		if (m_phase == WM_PHASE_COOPSET) c = 0;
 		if (c != 0 && IsCheatKey(c))
 		{
 			g_cheatTyped[m_posCheat++] = c;
@@ -4779,6 +4826,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_COOP: // not in the original
 					ChangePhase(WM_PHASE_COOPLEAVE);
 					return TRUE;
+				case WM_PHASE_COOPSET:
+					ChangePhase(WM_PHASE_COOP);
+					return TRUE;
 				case WM_PHASE_BYE:
 					PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 					return FALSE;
@@ -4847,6 +4897,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				return TRUE;
 			case WM_PHASE_COOP: // not in the original
 				CoopSendChat();
+				return TRUE;
+			case WM_PHASE_COOPSET:
+				ChangePhase(WM_PHASE_COOP);
 				return TRUE;
 			case WM_PHASE_GAMEREAD:
 			case WM_PHASE_GAMEREADp:
@@ -5133,6 +5186,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_COOPSTART:
 	case WM_PHASE_COOPLEAVE:
 	case WM_PHASE_COOPENTER:
+	case WM_PHASE_COOP:
+	case WM_PHASE_COOPSET:
 	case WM_PHASE_CREATE:
 	case WM_PHASE_DP_DOCREATE:
 	case WM_PHASE_DP_CANCELCREATE:
@@ -5200,7 +5255,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		ChangeButtons(message);
 		return FALSE;
 	case WM_PREV:
-		if (m_phase == WM_PHASE_COOP) // not in the original
+		if (IsCoopLobby()) // not in the original
 		{
 			CoopButton(message);
 			return TRUE;
@@ -5228,7 +5283,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		break;
 	case WM_NEXT:
-		if (m_phase == WM_PHASE_COOP) // not in the original
+		if (IsCoopLobby()) // not in the original
 		{
 			CoopButton(message);
 			return TRUE;
@@ -6452,6 +6507,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_ADDRESS) AddressInit(); // not in the original, like the next ones
 	if (m_phase == WM_PHASE_PORT) PortInit();
 	if (m_phase == WM_PHASE_COOP) CoopInit();
+	if (m_phase == WM_PHASE_COOPSET) CoopSetInit();
 	if (m_phase == WM_PHASE_CREATE)
 	{
 		m_textHiliStart = 0;
@@ -7439,7 +7495,7 @@ void CEvent::ChangeButtons(int message)
 {
 	int choice;
 
-	if (m_phase == WM_PHASE_COOP) // not in the original
+	if (IsCoopLobby()) // not in the original
 	{
 		CoopButton(message);
 		return;

@@ -335,7 +335,7 @@ void CEvent::CopySave()
 
 // While the others are in a level, the lobby doesn't know if they have begun at the hub.
 
-static BOOL IsCopyShown()
+BOOL CEvent::IsCopyShown()
 {
 	return !CoopIsHost() && (CoopGetMission() == COOP_HUB || CoopIsAway());
 }
@@ -357,15 +357,4 @@ void CEvent::CopyButton()
 	SetSetting(SET_COOPCOPY, GetSetting(SET_COOPCOPY) == 0);
 	g_told = 0;
 	CopyLobby();
-}
-
-void CEvent::CopyDraw()
-{
-	char	text[100];
-	POINT	pos;
-
-	if (!IsCopyShown()) return;
-	pos = GetButtonPos(GetButtonIndex(WM_BUTTON24));
-	LoadString((GetSetting(SET_COOPCOPY) != 0) ? TX_COPYON : TX_COPYOFF, text, 100);
-	DrawText(m_pPixmap, POINT(pos.x + DIMBUTTONX + 4, pos.y + 11), text, FONTLITTLE);
 }
