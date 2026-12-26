@@ -423,9 +423,9 @@ void CDecor::BringAsk(int player, POINT pos, POINT valid)
 	g_bringValid = valid;
 }
 
-// Is there a place for him near pos, on the ground below it?
+// Is there a place for him near pos, on the ground below it? This is where player is.
 
-BOOL CDecor::BringFind(POINT pos, POINT* pPlace)
+BOOL CDecor::BringFind(int player, POINT pos, POINT* pPlace)
 {
 	POINT	place, end;
 	RECT	rect;
@@ -440,7 +440,7 @@ BOOL CDecor::BringFind(POINT pos, POINT* pPlace)
 	if (i == BRINGDOWN) return FALSE;
 
 	// To one side of him or the other, if there is no wall.
-	for (i = 0; i < CoopGetSelf(); i++) rank += (i != g_bringPlayer && CoopIsFighting(i));
+	for (i = 0; i < CoopGetSelf(); i++) rank += (i != player && CoopIsFighting(i));
 	*pPlace = pos;
 	side = (rank % 2) ? 1 : -1;
 	dist = (rank / 2 + 1) * BRINGNEAR;
@@ -453,6 +453,29 @@ BOOL CDecor::BringFind(POINT pos, POINT* pPlace)
 		return TRUE;
 	}
 	return TRUE;
+}
+
+// The place for one who goes to this player: beside him, or exactly where he is if there is no room, for example between
+// two walls. His last safe place can be far away: where something moves around, there is none. So it only counts if
+// nobody can be where he is, or after an accident. pValid: where he comes back after an accident of his own.
+
+BOOL CDecor::BringFindPlayer(int player, const CoopSample* pSample, POINT* pPlace, POINT* pValid)
+{
+	POINT	pos = { pSample->x, pSample->y }, valid = { pSample->validX, pSample->validY };
+	BOOL	bValid = !DecorDetect(BlupiRect(valid)), bPlace = FALSE; // this level can have something there, he would be stuck
+
+	if (pSample->bodyLeft != 0)
+	{
+		bPlace = BringFind(player, pos, pPlace);
+		if (!bPlace)
+		{
+			*pPlace = pos;
+			bPlace = IdleIsPlace(pPlace, FALSE); // at a switch, on a bridge
+		}
+	}
+	if (!bPlace) *pPlace = valid;
+	*pValid = (bValid && !StandIsPlace(*pPlace, 2)) ? valid : *pPlace;
+	return bPlace || bValid;
 }
 
 // Before BlupiStep. After an accident, or with something in his hands, he comes a bit later.
@@ -470,7 +493,7 @@ void CDecor::BringStep()
 	g_bringTime = 0;
 	num = GoalGet(g_bringPlayer);
 	if (num != -1) place = m_moveObject[num].posCurrent;
-	else if (!BringFind(g_bringPos, &place) && !BringFind(g_bringValid, &place))
+	else if (!BringFind(g_bringPlayer, g_bringPos, &place) && !BringFind(g_bringPlayer, g_bringValid, &place))
 	{
 		CoopTell(TX_COOPNOPLACE);
 		return;

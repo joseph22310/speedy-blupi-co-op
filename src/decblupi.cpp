@@ -3859,7 +3859,7 @@ void CDecor::BlupiStep()
 			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 10);
 			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -10);
 		}
-		if (m_moveObject[num].type == TYPE_EGG && m_nbVies < 10 && m_blupiFocus)
+		if (m_moveObject[num].type == TYPE_EGG && LivesComing() < MAXLIVES && m_blupiFocus) // original: m_nbVies
 		{
 			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
@@ -4189,7 +4189,7 @@ void CDecor::BlupiStep()
 			{
 				end.x = m_blupiPos.x + 55;
 			}
-			if (!TestPushCaisse(num, end, TRUE))
+			if (!TestPushCaisse(num, end, TRUE) && !ShareHoldOn(num, blupiPos.x)) // original: only TestPushCaisse
 			{
 				StopBlupi();
 			}

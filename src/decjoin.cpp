@@ -376,11 +376,11 @@ void CDecor::IdleAsk()
 	}
 	if (CoopIsWatching()) return;
 	if (!CoopGetOption(COOPOPTION_IDLE)) CoopTell(TX_IDLEOLDHOST);
-	else if (!CoopCanIdle()) CoopTell(TX_IDLEALONE);
 	else g_idleTime = (g_idleTime == 0) ? IDLETIME : 0;
 }
 
-// Nobody else is in the level any more who plays. If they were about to leave it, this is over too.
+// The host has version 1.23, and nobody else is in the level any more who plays. If they were about to leave it, this is
+// over too.
 
 void CDecor::IdleWake()
 {
@@ -409,8 +409,7 @@ void CDecor::IdleStep()
 	if (CoopIsWatching() || ShareIsLeaving()) g_idleTime = 0;
 	if (g_idleTime == 0 || (!m_blupiFocus && !ShareIsWaiting())) return;
 	g_idleTime = 0;
-	if (CoopCanIdle()) IdleBegin(TRUE);
-	else CoopTell(TX_IDLEALONE);
+	IdleBegin(TRUE);
 }
 
 // bNow: he goes at this moment. Otherwise a level begins, and he was already idle in the one before.
@@ -497,30 +496,16 @@ BOOL CDecor::IdleFindPlayer(int player, POINT* pPos, POINT* pValid, int* pGoal)
 {
 	CoopSample	from, to;
 	double		part;
-	POINT		list[2];
-	BOOL		bNear;
-	int			i, safe;
 
 	if (!CoopGetPlace(player, &from, &to, &part, TRUE) || !(to.flags & COOPFLAG_SAFE)) return FALSE;
-	list[0] = POINT(to.x, to.y);
-	list[1] = *pValid = POINT(to.validX, to.validY);
+	*pValid = POINT(to.validX, to.validY);
 	*pGoal = GoalGet(player);
 	if (*pGoal != -1)
 	{
 		*pPos = m_moveObject[*pGoal].posCurrent;
 		return TRUE;
 	}
-	bNear = (abs(list[0].x - list[1].x) <= JOINAWAY && abs(list[0].y - list[1].y) <= JOINAWAY); // see JoinPlaces
-	for (safe = 1; safe >= 0; safe--)
-	{
-		for (i = (bNear || safe == 0); i < 2; i++)
-		{
-			if (!JoinIsPlace(list[i], safe)) continue;
-			*pPos = *pValid = list[i];
-			return TRUE;
-		}
-	}
-	return FALSE;
+	return BringFindPlayer(player, &to, pPos, pValid);
 }
 
 void CDecor::IdleEnd()

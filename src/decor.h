@@ -14,6 +14,7 @@
 /////////////////////////////////////////////////////////////////////////////
 
 #define MAXQUART		441
+#define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
 #define SCROLL_MARGY	40
@@ -329,6 +330,7 @@ public:
 	void	PictureReset();
 	int		PictureTime();
 	void	VoyageSmoke();
+	void	VoyageSmokeAt(POINT pos, int phase);
 	void	KeyChange(int keys);
 	void	SetJoystickEnable(BOOL bJoystick);
 	void	SetDemoPlay(BOOL param_1);
@@ -364,6 +366,7 @@ public:
 	void	SetTeam(int team);
 	POINT	VoyageGetPosVie(int nbVies);
 	void	VoyageInit(POINT start, POINT end, int icon, int channel);
+	int		LivesComing();
 	void	VoyageStep();
 	void	VoyageDraw();
 	BOOL	DrawMap(BOOL bPlay, int team);
@@ -499,6 +502,8 @@ public:
 	BOOL	CoopGetBlupi(int player, POINT* pPos, CoopSample* pSample, BOOL bHidden = FALSE);
 	void	CoopDraw(POINT posDecor, BOOL bFront);
 	void	CoopSounds();
+	void	AngelDraw(POINT posDecor);
+	void	AngelSmoke();
 	void	CoopDrawNames();
 	void	CoopDrawBubbles(const int* pTop, const RECT* pList, int nb);
 	void	CoopTell(int text, const char* pName = "");
@@ -596,7 +601,8 @@ public:
 	void	SizeEnd();
 	void	BringAll();
 	void	BringAsk(int player, POINT pos, POINT valid);
-	BOOL	BringFind(POINT pos, POINT* pPlace);
+	BOOL	BringFind(int player, POINT pos, POINT* pPlace);
+	BOOL	BringFindPlayer(int player, const CoopSample* pSample, POINT* pPlace, POINT* pValid);
 	void	BringStep();
 	BOOL	SwitchGet(int cheat);
 	void	SwitchSet(int cheat, BOOL bOn);
@@ -625,6 +631,7 @@ public:
 	void	SharePlace(int rank, POINT pos);
 	void	ShareCheat();
 	void	ShareLeave();
+	void	ShareLeaveIdle();
 	void	ShareGetOut(POINT pos, int type);
 	void	ShareTakeBlupi();
 	void	ShareGoToDoor(int door, int player, POINT pos);
@@ -643,6 +650,7 @@ public:
 	void	GoalMove();
 	void	GoalStepEnd();
 	void	GoalAll(int player);
+	int		GoalFind(int player);
 	int		GoalGet(int player);
 	BOOL	ShareCanPush(int move);
 	void	SharePush(int move);
@@ -654,14 +662,18 @@ public:
 	BOOL	ShareHasBody();
 	void	ShareGetBody(CoopSample* pSample);
 	BOOL	ShareHasRoom(int move);
+	int		ShareGetSide(int move, BOOL* pPush, int* pFirst);
+	int		ShareGetHelp(int* pMax);
+	int		ShareGetFast(int max, int help);
 	int		ShareFollow(int rank, int x);
+	BOOL	ShareHoldOn(int rank, int x);
 	BOOL	ShareIsOnCrate(int rank, int x);
 	int		ShareMoveBlupi(const int* pId, int nb, int way);
 	void	ShareSetGhost(const int* pId, int nb);
 	int		ShareGetWay(RECT rect, int way, BOOL bCaisse);
 	int		ShareFindOut(int out);
 	void	ShareGetFree();
-	int		ShareFindShift(int player, POINT pos, const CoopSample* pSample);
+	int		ShareFindShift(int player, POINT pos, const CoopSample* pSample, BOOL* pHold);
 	int		ShareGetShift(int player, POINT pos, const CoopSample* pSample);
 	void	ShareShift();
 
@@ -671,6 +683,7 @@ public:
 	void	NotifFlush();
 	void	NotifPop();
 	void	NotifPush(char *str);
+	void	NotifRemove(const char *str);
 	void	NotifStep();
 
 	// DecIO.cpp

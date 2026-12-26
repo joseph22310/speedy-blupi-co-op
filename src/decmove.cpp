@@ -1974,7 +1974,8 @@ int CDecor::CaisseInFront()
 
 int CDecor::CaisseGetMove(int max)
 {
-	max -= (m_nbLinkCaisse - 1) / 2;
+	int help = ShareGetHelp(&max); // not in the original: the others who push or pull it too
+	max -= (m_nbLinkCaisse - 1) / 2 / (help + 1);
 	if (max < 1)
 	{
 		max = 1;
@@ -1983,6 +1984,7 @@ int CDecor::CaisseGetMove(int max)
 	{
 		max *= 2;
 	}
+	max = ShareGetFast(max, help);
 	if (m_blupiPhase < 20)
 	{
 		max = max * m_blupiPhase / 20;

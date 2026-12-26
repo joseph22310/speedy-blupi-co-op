@@ -364,6 +364,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_WATCHKEYS3                   863
 #define TX_RESULTCLOSE                  862
 #define TX_RESULTDIED                   861
 #define TX_RESULTCHEST                  860
@@ -397,7 +398,7 @@
 #define TX_COOPKEY_IDLE                 832
 #define TX_IDLEOLDHOST                  831
 #define TX_IDLEWAKE                     830
-#define TX_IDLEALONE                    829
+#define TX_WATCHNOBODY                  829
 #define TX_IDLEBACK                     828
 #define TX_IDLE                         827
 #define TX_WATCHIDLE                    826

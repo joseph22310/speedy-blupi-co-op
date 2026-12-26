@@ -51,7 +51,7 @@ enum
 	COOPMSG_PREVIEW,		// host: the level that is chosen in the lobby, if the others don't have it
 	COOPMSG_REVIVE,			// player: all who are out may come back. The host tells it to everybody
 	COOPMSG_BACK,			// player: he is not out any more. The host tells it to everybody
-	COOPMSG_WAKE,			// host: this player can't be idle any longer
+	COOPMSG_WAKE,			// host with version 1.23: this player can't be idle any longer
 	COOPMSG_RESULT,			// host: how the level was, right before its end
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
@@ -1858,7 +1858,6 @@ void CoopReady()
 	if ( !g_bHost )  LinkSend(0, &msg, sizeof(msg), TRUE);
 }
 
-static void CheckIdle(int player = -1);
 
 static void Go()
 {
@@ -1868,7 +1867,6 @@ static void Go()
 	g_played = 0;
 	SendDied(0);
 	g_timeSend = g_timeDelay = GetTime();
-	CheckIdle();
 }
 
 static void CheckReady()
@@ -1938,6 +1936,13 @@ void CoopFinish(int way, int number)
 	else            LinkSend(0, &msg, sizeof(msg), TRUE);
 }
 
+// Host: the player who should do it is idle.
+
+void CoopFinishFor(int player, int way, int number)
+{
+	if ( g_bHost && g_state == COOP_PLAY && !g_bBattle )  Finish(player, way, number);
+}
+
 void CoopStop(int reason)
 {
 	if ( CoopIsHost() && CoopIsRunning() )  End(reason, 0);
@@ -1963,7 +1968,7 @@ static void Release(int player)
 }
 
 // Host: a battle is over when nobody is left in it. The last one tells that he has won, and is out too. The other
-// levels are lost then.
+// levels are lost then, but not as long as somebody is idle.
 
 static void CheckOut()
 {
@@ -1972,9 +1977,7 @@ static void CheckOut()
 	if ( !CoopIsRunning() || CoopGetNbFighter() > 0 )  return;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
-		if ( !g_player[i].bPresent || !g_player[i].bIdle )  continue;
-		CheckIdle();	// they still have their lives
-		return;
+		if ( g_player[i].bPresent && g_player[i].bIdle )  return;	// he still has his lives, and can come back
 	}
 	if ( g_bBattle )
 	{
@@ -2109,29 +2112,6 @@ BOOL CoopIsIdle(int player)
 	return CoopIsPlayer(player) && g_player[player].bIdle;
 }
 
-BOOL CoopCanIdle()
-{
-	return g_state == COOP_PLAY && !g_bBattle && CoopIsFighting(g_self) && CoopGetNbFighter() > 1;
-}
-
-// Host: if nobody is in the level who plays, this one must come back, or with -1 all who are idle. While a level is
-// loaded, it is too early for it: see Go.
-
-static void CheckIdle(int player)
-{
-	MsgOut	msg = { COOPMSG_WAKE, g_level, 0, 0 };
-	int		i;
-
-	if ( !g_bHost || g_state != COOP_PLAY || CoopGetNbFighter() > 0 )  return;
-	for ( i=0 ; i<MAXCOOP ; i++ )
-	{
-		if ( !g_player[i].bPresent || !g_player[i].bIdle || (player != -1 && player != i) )  continue;
-		msg.player = i;
-		if ( i == 0 )  PushEvent(COOPEVENT_WAKE);
-		else           LinkSend(i, &msg, sizeof(msg), TRUE);
-	}
-}
-
 // Host. The player has already done it on his own computer. This can have been in the level before this one, or he is
 // back in the lobby: it counts all the same.
 
@@ -2160,7 +2140,6 @@ static void SetIdle(int player, BOOL bIdle)
 		PushEvent(bIdle ? COOPEVENT_OUT : COOPEVENT_BACK, player, COOPOUT_IDLE);
 	}
 	SendLobby();
-	if ( bIdle )  CheckIdle(player);	// the last two have done it at the same time
 }
 
 void CoopSetIdle(BOOL bIdle)
@@ -2168,7 +2147,7 @@ void CoopSetIdle(BOOL bIdle)
 	MsgOut	msg = { (BYTE)(bIdle ? COOPMSG_OUT : COOPMSG_BACK), g_level, (BYTE)(bIdle ? COOPOUT_IDLE : 0), (BYTE)g_self };
 
 	if ( g_state == COOP_OFF || g_bBattle || CoopIsIdle(g_self) == (bIdle != FALSE) )  return;
-	if ( bIdle && (!CoopCanIdle() || !CoopGetOption(COOPOPTION_IDLE)) )  return;
+	if ( bIdle && (g_state != COOP_PLAY || !CoopIsFighting(g_self) || !CoopGetOption(COOPOPTION_IDLE)) )  return;
 	if ( g_bHost )
 	{
 		SetIdle(0, bIdle);

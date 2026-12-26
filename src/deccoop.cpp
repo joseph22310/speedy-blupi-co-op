@@ -267,6 +267,93 @@ BOOL CDecor::CoopGetBlupiPos(int player, POINT* pPos, CoopSample* pSample, BOOL 
 	return TRUE;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// The angel of another player
+
+// After most accidents, Blupi only has other pictures. But after an explosion he can disappear, and an angel flies up. In
+// the lava, he goes up himself, with a lot of smoke. Both belong to BlupiDead and VoyageInit, and only the player himself
+// has them. The others know it from the sound, which also comes from the older versions.
+
+#define ANGELTIME	100		// ACTION_CLEAR2 in BlupiStep
+#define ANGELWAY	300
+#define LAVATIME	70		// ACTION_CLEAR3
+#define LAVABEGIN	30		// so long he can still be seen in the lava, see VoyageDraw
+#define LAVAWAY		2000
+
+typedef struct
+{
+	int		time;			// steps, or -1
+	BOOL	bLava;
+	POINT	pos;
+}
+Angel;
+
+static Angel	g_angel[MAXCOOP];
+
+void AngelReset()
+{
+	int		i;
+
+	for (i = 0; i < MAXCOOP; i++) g_angel[i].time = -1;
+}
+
+void AngelStart(int player, POINT pos, BOOL bLava)
+{
+	g_angel[player].time = 0;
+	g_angel[player].bLava = bLava;
+	g_angel[player].pos = pos;
+}
+
+void AngelStep()
+{
+	int		i;
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (g_angel[i].time == -1) continue;
+		if (++g_angel[i].time >= (g_angel[i].bLava ? LAVATIME : ANGELTIME)) g_angel[i].time = -1;
+	}
+}
+
+void CDecor::AngelDraw(POINT posDecor)
+{
+	POINT	pos;
+	int		i, time;
+
+	if (!CoopIsPlaying()) return;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		time = g_angel[i].time;
+		if (time == -1) continue;
+		pos = g_angel[i].pos - posDecor;
+		if (!g_angel[i].bLava)
+		{
+			pos.y += StepShown(-ANGELWAY, time, ANGELTIME);
+			m_pPixmap->QuickIcon(CHELEMENT, 230 + time / 2 % 12, pos);
+		}
+		else if (time > LAVABEGIN)
+		{
+			pos.y += StepShown(-LAVAWAY, time - LAVABEGIN, LAVATIME);
+			m_pPixmap->QuickIcon(CHELEMENT, 40, pos);
+		}
+	}
+}
+
+// Once per picture, like VoyageSmoke.
+
+void CDecor::AngelSmoke()
+{
+	int		i, phase;
+
+	if (!CoopIsPlaying()) return;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (g_angel[i].time == -1 || !g_angel[i].bLava || ShareFindPlace(FALSE) == -1) continue;
+		phase = max(g_angel[i].time - LAVABEGIN, 0);
+		VoyageSmokeAt(POINT(g_angel[i].pos.x, g_angel[i].pos.y - phase * LAVAWAY / LAVATIME), phase);
+	}
+}
+
 // In a battle, the others are in g_netBlupi, so that all the rest is like in the original.
 
 void CDecor::CoopFillNet()
@@ -586,13 +673,13 @@ void CDecor::CoopTell(int text, const char* pName)
 	NotifPush(str);
 }
 
-// Goes to the last safe place of another player: with each call, to the next one.
+// Goes to another player: with each call, to the next one.
 
 void CDecor::CoopWarp()
 {
 	static int	last = 0;
 	CoopSample	sample, to;
-	POINT		pos;
+	POINT		pos, valid;
 	double		part;
 	int			i, player, num;
 
@@ -607,11 +694,10 @@ void CDecor::CoopWarp()
 	{
 		player = (last + i) % MAXCOOP;
 		if (!CoopGetPlace(player, &to, &sample, &part) || !(sample.flags & COOPFLAG_SAFE)) continue;
-		pos = POINT(sample.validX, sample.validY);
 		num = GoalGet(player);
 		if (num != -1 && ShareIsWaiting()) continue; // both are already there
 		if (num != -1) pos = m_moveObject[num].posCurrent;
-		if (num == -1 && DecorDetect(BlupiRect(pos))) continue; // this level has something there, he would be stuck
+		else if (!BringFindPlayer(player, &sample, &pos, &valid)) continue;
 		if (m_mission == 10 && !m_bPrivate && ((m_nbTresor == 0 && pos.x > 212) || (m_nbTresor == 1 && pos.x > 788))) continue; // see DrawInfo
 		last = player;
 
@@ -620,7 +706,7 @@ void CDecor::CoopWarp()
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, 20);
 		ObjectStart(m_blupiPos, TYPE_MAGICTRACK, -20);
 		m_blupiPos = pos;
-		if (num == -1) m_blupiValidPos = pos;
+		if (num == -1) m_blupiValidPos = valid;
 		m_blupiFifoNb = 0;
 		m_blupiVitesse = POINT(0, 0);
 		m_blupiAir = FALSE;

@@ -124,6 +124,9 @@ extern int	ShareCountGoal(int* pNb);			// if he waits: how many have reached it,
 extern void	ShareGoalEnter();					// somebody has come into the level: he has to know who has reached the goal
 extern BOOL	ShareAcceptDoor(int door);			// host: may the group go through it?
 extern void	ShareAllDoors(BOOL bOpen);
+extern void	AngelReset();						// deccoop.cpp: another player has died, and his angel flies up
+extern void	AngelStart(int player, POINT pos, BOOL bLava);
+extern void	AngelStep();
 extern void	ShareStopCloud(int player);
 extern void	ShareDie(int nbVies);
 extern void	ShareSize(int size);

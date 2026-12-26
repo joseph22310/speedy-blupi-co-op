@@ -97,6 +97,23 @@ void CDecor::NotifPush(char *str)
 	m_pSound->PlayImage(CoopIsTogether() ? SOUND_BLUP : SOUND_TRESOR, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
 }
 
+// Not in the original: this text is not true any more.
+
+void CDecor::NotifRemove(const char *str)
+{
+	int i, j;
+
+	for (i = MAXNOTIF - 1; i >= 0; i--)
+	{
+		if (m_notifText[i][0] == '\0' || strcmp(m_notifText[i], str) != 0) continue;
+		for (j = i; j < MAXNOTIF - 1; j++)
+		{
+			strcpy(m_notifText[j], m_notifText[j + 1]);
+		}
+		m_notifText[MAXNOTIF - 1][0] = '\0';
+	}
+}
+
 void CDecor::NotifStep()
 {
 	if (m_notifTime == 0)

@@ -260,6 +260,14 @@ static int CountPlayer()
 	return nb;
 }
 
+// All the others are idle or have no life left: the camera stays where it is, and the arrows move it. As soon as
+// somebody is there again, it goes to him.
+
+static BOOL IsNobody()
+{
+	return g_watched == -1 && !CoopIsBattle() && !CoopIsReplay();
+}
+
 void WatchPlayer(int player)
 {
 	if (g_bFree || player != g_watched) g_bGlide = TRUE;
@@ -281,7 +289,7 @@ static void NextPlayer(int step)
 
 static void Press(int key)
 {
-	if (ShareIsWatching() || IsWon()) return;
+	if (ShareIsWatching() || IsWon() || IsNobody()) return;
 	if (key & (KEY_FIRE | KEY_JUMP))
 	{
 		if (g_bFree) g_bGlide = TRUE;
@@ -325,7 +333,7 @@ BOOL CDecor::WatchKey(UINT key, BOOL bRepeat)
 
 void CDecor::WatchClick(BOOL bRight)
 {
-	if (!g_bWatch || ShareIsWatching() || IsWon()) return;
+	if (!g_bWatch || ShareIsWatching() || IsWon() || IsNobody()) return;
 	NextPlayer(bRight ? -1 : 1);
 }
 
@@ -474,7 +482,7 @@ void CDecor::WatchMove()
 	}
 	if (IsWon() && g_bFree) WatchPlayer(g_watched);
 
-	if (g_bFree)
+	if (g_bFree || IsNobody())
 	{
 		MoveFree(m_keyPress, time);
 	}
@@ -544,7 +552,7 @@ void CDecor::WatchDraw()
 
 	if (g_bFree || g_watched == -1)
 	{
-		LoadString(TX_WATCHFREE, text, 100);
+		LoadString(IsNobody() ? TX_WATCHNOBODY : TX_WATCHFREE, text, 100);
 	}
 	else
 	{
@@ -562,7 +570,7 @@ void CDecor::WatchDraw()
 	DrawText(m_pPixmap, pos, text, FONTWHITE);
 	if (bWon) return;
 
-	LoadString((g_bFree || g_watched == -1) ? TX_WATCHKEYS2 : (CountPlayer() > 1) ? TX_WATCHKEYS : TX_WATCHKEYS1, text, 100);
+	LoadString(IsNobody() ? TX_WATCHKEYS3 : (g_bFree || g_watched == -1) ? TX_WATCHKEYS2 : (CountPlayer() > 1) ? TX_WATCHKEYS : TX_WATCHKEYS1, text, 100);
 	pos = HudPos(LXIMAGE / 2, WATCHY + 2 * DIMTEXTY + 7);
 	pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
 	DrawLittle(m_pPixmap, pos, text);

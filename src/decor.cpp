@@ -638,6 +638,7 @@ void CDecor::PictureEnd()
 	g_bPictureWait = FALSE;
 	DecorEndAction();
 	VoyageSmoke();
+	AngelSmoke();
 	m_time++;
 	if (m_time > 0x7fff) m_time = 0; // original: 0x40527b
 }
@@ -1178,6 +1179,7 @@ void CDecor::Build(RECT rect)
 		SizeEnd();
 	}
 	DrawInfo();
+	if (m_phase == WM_PHASE_PLAY) AngelDraw(posDecor); // not in the original
 	VoyageDraw();
 	m_pPixmap->SetClipping(lastClip); // original: 0x405244
 	g_bPictureDraw = g_bPictureNew = FALSE;
@@ -1588,7 +1590,7 @@ int CDecor::GetNbVies()
 
 void CDecor::SetNbVies(int nbVies)
 {
-	m_nbVies = nbVies;
+	m_nbVies = min(nbVies, MAXLIVES); // original: nbVies
 }
 
 BOOL CDecor::GetPause()
@@ -2091,6 +2093,13 @@ void CDecor::VoyageInit(POINT start, POINT end, int icon, int channel)
 	}
 }
 
+// The lives, together with one that still flies to the counter. In the original, one could get an eleventh life then.
+
+int CDecor::LivesComing()
+{
+	return m_nbVies + (m_voyageIcon == 21 && m_voyageChannel == CHELEMENT);
+}
+
 void CDecor::VoyageStep()
 {
 	int v3; // eax
@@ -2120,7 +2129,7 @@ void CDecor::VoyageStep()
 			if (m_voyageIcon == 21 && m_voyageChannel == 10)
 			{
 				y = m_voyageEnd.y;
-				++m_nbVies;
+				if (m_nbVies < MAXLIVES) ++m_nbVies; // original: always
 				v17.y = y;
 				v17.x = m_voyageEnd.x;
 				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v17, -1);
@@ -2292,17 +2301,24 @@ void CDecor::VoyageDraw()
 
 void CDecor::VoyageSmoke()
 {
-	const int speed[7] = {
-		-8, -6, -4, 0, 4, 6, 8
-	};
-	int phase, v9, v10;
+	int phase;
 	POINT pos;
 
 	if (m_voyageIcon != 40 || m_voyageChannel != 10) return;
 
 	phase = max(m_voyagePhase - 30, 0);
-	pos.x = m_voyageStart.x + phase * (m_voyageEnd.x - m_voyageStart.x) / m_voyageTotal;
-	pos.y = m_voyageStart.y + phase * (m_voyageEnd.y - m_voyageStart.y) / m_voyageTotal;
+	pos.x = m_posDecor.x + m_voyageStart.x + phase * (m_voyageEnd.x - m_voyageStart.x) / m_voyageTotal;
+	pos.y = m_posDecor.y + m_voyageStart.y + phase * (m_voyageEnd.y - m_voyageStart.y) / m_voyageTotal;
+	VoyageSmokeAt(pos, phase);
+}
+
+void CDecor::VoyageSmokeAt(POINT pos, int phase)
+{
+	const int speed[7] = {
+		-8, -6, -4, 0, 4, 6, 8
+	};
+	int v9, v10;
+
 	v9 = speed[Random(0, 6)];
 	v10 = Random(-10, 10);
 	if (!phase)
@@ -2310,8 +2326,8 @@ void CDecor::VoyageSmoke()
 		v9 /= 2;
 		v10 *= 4;
 	}
-	pos.x += m_posDecor.x - 34;
-	pos.y += m_posDecor.y + v10;
+	pos.x -= 34;
+	pos.y += v10;
 	ObjectStart(pos, TYPE_EXPLO8, v9, TRUE);
 }
 

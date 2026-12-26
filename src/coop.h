@@ -47,13 +47,14 @@
 //
 // In the levels for one player, somebody can also be idle (bIdle): he wants to do something else for a while. Then he is
 // out too, but he has kept his lives and all that he had, and comes back when he wants (CDecor::IdleStep). He stays idle
-// when they go to another level. At least one player must be in the level: when nobody else is, the idle ones have to
-// come back.
+// when they go to another level. All can be idle at the same time: then the level just goes on without a Blupi, and
+// it is not lost as long as somebody is idle, because he still has his lives.
 //
 // - COOPMSG_OUT with COOPOUT_IDLE from him, and from the host to all. Version 1.22 and the older ones don't know this
 //   reason, but COOPMSG_LOBBY tells them that he is out. With an older host (no COOPOPTION_IDLE), nobody can do it
 // - COOPMSG_BACK from him, and from the host to all
-// - COOPMSG_WAKE from the host: he has to come back
+// - COOPMSG_WAKE from a host with version 1.23: he has to come back, because there at least one player must be in the
+//   level who is not idle
 //
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
 // what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
@@ -98,7 +99,7 @@ enum // CoopGetEvent
 	COOPEVENT_PREVIEW,		// the level is there that the host has chosen in the lobby: CoopGetPreview
 	COOPEVENT_REVIVE,		// a cheat of this player: who is out comes back (CoopComeBack)
 	COOPEVENT_BACK,			// player is not idle any more
-	COOPEVENT_WAKE,			// this player can't be idle any longer, because nobody else is in the level
+	COOPEVENT_WAKE,			// this player can't be idle any longer: only from a host with version 1.23
 	COOPEVENT_OLD,			// host: player wants to watch the battle, but his version doesn't know its start places
 	COOPEVENT_RESULT,		// a level has been won, it ends right after this one: CoopGetResult
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
@@ -282,12 +283,12 @@ extern void		CoopSetSave(int gamer);		// host: the save that a game from the hub
 extern const BYTE*	CoopGetHubDoors(int* pGame, int* pSave);	// for the others: those of the host, and the number of his save. Also after the game. NULL if it doesn't begin at the hub
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
+extern void		CoopFinishFor(int player, int way, int number);	// host: the same for a player who has gone idle at this moment
 extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby
 extern void		CoopOut(int reason);			// this player is out, or has won a battle
 extern void		CoopRevive();			// a cheat: all who are out in this level come back. Not in a battle
 extern void		CoopComeBack();			// this player does it
 extern BOOL		CoopIsIdle(int player);	// also in the lobby, between two levels
-extern BOOL		CoopCanIdle();			// is there somebody else in the level who is not idle?
 extern void		CoopSetIdle(BOOL bIdle);	// this player is idle from now on, or not any more
 
 // The host can throw somebody out. Then nobody can come back from the same address, until the host allows it or begins

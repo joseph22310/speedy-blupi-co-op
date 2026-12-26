@@ -326,8 +326,8 @@ network or the internet. They can go through a whole game together, or play one 
   others in the same way. I or the button again brings them back: next to the player they were watching if the host
   allows the Tab key, otherwise to where they were, in the same vehicle. They keep their lives and all they carry, and
   what is left of a shield waits for them. The game goes on without them: doors and the end of a level don't need them,
-  and they stay idle in the next level too. It needs at least one other player who is not idle. If the last one leaves
-  or has no life left, those who are idle come back by themselves.
+  and they stay idle in the next level too. Everybody can be idle at the same time: the level simply goes on, and the
+  first one who comes back continues where they were.
 - One player at a door is enough to open it for everybody: all Blupis are brought there, wave together and go through
   it. The host can change how many players a door needs, on the settings page: from one to all of them, for example 3 of
   4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the game
@@ -372,8 +372,9 @@ network or the internet. They can go through a whole game together, or play one 
   bridges and lifts. The number of chests and the keys are the same for everybody. If two players take the same thing
   at the same moment, it counts once.
 - A crate that somebody pushes or pulls moves the other players along, and carries those who stand on it. If there is no
-  room behind them, it stops like at a wall. Nobody is ever crushed. If two players push a crate from both sides, it
-  stands still, and if they push it the same way, they walk together.
+  room behind them, it stops like at a wall. Nobody is ever crushed. Several players can push and pull the same crate
+  together: with each player more, it gets faster (up to walking speed), and a heavy row of crates slows them down less.
+  If they do it against each other, the side with more players wins, and with the same number it stands still.
 - Shields, ammunition and the things that Blupi carries belong to the player who has taken them. A shield in the level is
   there for each player once.
 - The vehicles of the level (jeeps, tanks, helicopters, hovercrafts and skateboards) stay at their places, so that every
@@ -383,10 +384,10 @@ network or the internet. They can go through a whole game together, or play one 
 - The shots of a teammate do nothing to you. Dynamite does.
 - Only the host can change the speed (F5 to F8) or pause the game (Pause key), for everybody. The menus pause nobody,
   not even those of the host: the level goes on behind them, also for your own Blupi.
-- Two of the host's settings are off at first: a key to go to a teammate (Tab), and cheats for everybody instead of only
-  the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat here and I
-  is for going idle, so the cheats that begin with these letters (`tenbombs`, `tinyblupi` and `iovercraft`) only work
-  from the cheats menu.
+- Two of the host's settings are off at first: a key to go to a teammate (Tab), which brings you right beside them, and
+  cheats for everybody instead of only the host. The cheat that opens all doors does it for everybody, but not in the
+  saved game. T opens the chat here and I is for going idle, so the cheats that begin with these letters (`tenbombs`,
+  `tinyblupi` and `iovercraft`) only work from the cheats menu.
 - The host's cheats menu has the switch "All players" on both pages. While it is on, every cheat that the host uses, with
   a button or as a word, is for all players, also if the others may not cheat themselves. Everybody gets the jeep, the
   shield or the ten lives, and what can be on or off, such as flying, is on for all until the host switches it off.
@@ -398,7 +399,8 @@ network or the internet. They can go through a whole game together, or play one 
   `reviveall`, `bringall` and the host's cheats for all players don't reach them, and they see everybody in the usual
   size. If one of them reaches the goal, the level is over for all. At x1.5 speed, they are a little behind the others.
   Going idle only works if the host has a newer version than 1.22, and the table after a level if it is newer than 1.23.
-  For players with an older version than the host, it shows "-" in place of the lost lives.
+  For players with an older version than the host, it shows "-" in place of the lost lives. If the host has version 1.23,
+  the last player who is still there can't go idle.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
 
