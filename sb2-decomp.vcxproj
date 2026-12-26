@@ -239,6 +239,7 @@
     <ClCompile Include="src\notice.cpp" />
     <ClCompile Include="src\replay.cpp" />
     <ClCompile Include="src\watch.cpp" />
+    <ClCompile Include="src\decundo.cpp" />
     <ClCompile Include="src\cheats.cpp" />
     <ClCompile Include="src\decjoin.cpp" />
     <ClCompile Include="src\emote.cpp" />

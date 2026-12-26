@@ -174,6 +174,8 @@ protected:
 	BOOL	BuildDown(POINT pos, int fwKeys, BOOL bMix=TRUE);
 	BOOL	BuildMove(POINT pos, int fwKeys);
 	BOOL	BuildUp(POINT pos, int fwKeys);
+	void	BuildButtons();
+	void	BuildUndo(BOOL bRedo);
 
 	BOOL	PlayDown(POINT pos, int fwKeys);
 	BOOL	PlayMove(POINT pos, int fwKeys);
@@ -277,6 +279,13 @@ protected:
 	void	CoopSetInit();
 	void	CoopSetChange();
 	void	CoopSetDraw();
+	void	CoopDrawChat();
+	void	GetPlayerText(int player, char* pText);
+	void	PlayersInit(UINT from);
+	void	PlayersChange();
+	void	PlayersDraw();
+	void	PlayersButton(int message);
+	BOOL	PlayersKey(BOOL bReturn);
 	int		ListGet();
 	void	ListButton(int step);
 	void	CoopSendChat();

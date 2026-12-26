@@ -25,7 +25,8 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   [over the internet](#over-the-internet) with a short join code. Everybody has their own color, doors and chests are
   shared, vehicles never run out, and there is a chat with bubbles above the heads. Friends can also join a game that is
   already running. The levels that you made yourself can be played together too, and lives can be counted for each
-  player. The demos on the title screen show how that looks.
+  player. After a level, a table shows who was how good, and the host can remove players. The demos on the title screen
+  show how all that looks.
 - **Emotes:** hold V in co-op and battles to wave, laugh, dance, explode and more, with the game's own animations and
   sounds.
 - **[Battles](#battles):** the original's battles are for up to 8 players now. They use the same connection as co-op,
@@ -42,7 +43,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
 - **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with ten new ones: flying, also
   through walls, a free camera, moon jumps, a giant Blupi and more. In co-op, the host can use them for all players.
-- **Level editor:** it has the items of both games, and never writes over the game's own levels.
+- **Level editor:** it has the items of both games, undo and redo, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
 With the original view and 20 FPS, the levels look and play like in the original. All of this is in the branch `co-op`;
@@ -250,6 +251,10 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
   the sixth button, and looks the same on every background. The usual lava looks like that of the game that the
   background comes from. Your own levels can mix everything.
+- The level editor can undo the last 100 steps: Ctrl+Z or the button with the arrow to the left, and Ctrl+Y or the other
+  arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
+  If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
+  after a look at its page, until you open another level.
 - When you import a level of the first game from a file, it gets the first game's lava, background and rules. The files
   don't say which game they are from, so it is known by its Dream blocks, or by lava without anything that only the
   second game has. For other levels, choose one of the first game's backgrounds.
@@ -327,6 +332,11 @@ network or the internet. They can go through a whole game together, or play one 
   it. The host can change how many players a door needs, on the settings page: from one to all of them, for example 3 of
   4. Until there are enough, those who are at the door wait, and can go away again. If so many players leave the game
   that the number cannot be reached, all who are left are enough.
+- The host can remove a player, with the button with three Blupis in the lobby or in the menu of a level (Esc). It opens a
+  page with all players, and a click on the X asks once more before somebody has to go. Who was removed can't come back
+  into this game until the host allows it on the same page. The game knows them by their internet address: so another
+  player behind the same connection can't come in either, and somebody who gets a new address can. This works in battles
+  too.
 - "Quit" in the host's menu leads everybody from a level back to the area, from there to the hub, and then to the lobby.
   The others leave the game with it.
 - Friends can join while the others play: the list says "in progress" behind the name of such a game, and its lobby
@@ -340,6 +350,9 @@ network or the internet. They can go through a whole game together, or play one 
   be there at the same time. Who gets there stops and waits for the others, and nothing can hurt him. This also works
   where the end hangs in the air, and under water nobody needs air there. An arrow key or a jump lets him go on, for
   example to help somebody, and his touch still counts. Players who have no lives left are not needed.
+- When a level has been won, a table shows how it was: how long it took, without the pauses, and for each player the
+  chests and the lost lives. The best number of chests is golden, the most lost lives are red. In the lobby, a click on
+  the table or Esc closes it. In a game that began in the hub, everybody sees it for ten seconds in the area after it.
 - After a single level, everybody is back in the lobby, and nothing is kept. After an accident, Blupi comes back at the
   last safe place.
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
@@ -384,7 +397,8 @@ network or the internet. They can go through a whole game together, or play one 
 - Everybody should have the same version of the game. Players who still have version 1.1 can join as usual, but
   `reviveall`, `bringall` and the host's cheats for all players don't reach them, and they see everybody in the usual
   size. If one of them reaches the goal, the level is over for all. At x1.5 speed, they are a little behind the others.
-  Going idle only works if the host has a newer version than 1.22.
+  Going idle only works if the host has a newer version than 1.22, and the table after a level if it is newer than 1.23.
+  For players with an older version than the host, it shows "-" in place of the lost lives.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
 

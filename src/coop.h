@@ -92,7 +92,7 @@ enum // CoopGetEvent
 	COOPEVENT_END,			// the level is over for everybody: value = a COOPEND
 	COOPEVENT_OUT,			// a player is out: player, value = a COOPOUT
 	COOPEVENT_JOIN,			// player
-	COOPEVENT_LEAVE,		// player, text = his name
+	COOPEVENT_LEAVE,		// player, text = his name, value = has the host removed him? Only the host knows it
 	COOPEVENT_ENTER,		// a player has come into the level that is already running
 	COOPEVENT_STATE,		// this is what he gets for it: take it (CoopTakeState), then call CoopEntered
 	COOPEVENT_PREVIEW,		// the level is there that the host has chosen in the lobby: CoopGetPreview
@@ -100,6 +100,7 @@ enum // CoopGetEvent
 	COOPEVENT_BACK,			// player is not idle any more
 	COOPEVENT_WAKE,			// this player can't be idle any longer, because nobody else is in the level
 	COOPEVENT_OLD,			// host: player wants to watch the battle, but his version doesn't know its start places
+	COOPEVENT_RESULT,		// a level has been won, it ends right after this one: CoopGetResult
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
 };
 
@@ -146,6 +147,22 @@ typedef struct
 }
 CoopEvent;
 
+typedef struct				// how a level was, the best player first
+{
+	int		mission;
+	int		time;			// in seconds, without the pauses
+	int		nb;				// players
+	struct
+	{
+		char	name[COOP_NAME + 1];
+		int		look;		// see CoopGetLook
+		int		nbChest;
+		int		nbDied;		// lives that he has lost. -1: his version doesn't tell it
+	}
+	player[MAXCOOP];
+}
+CoopResult;
+
 #pragma pack(push, 1)
 
 typedef struct				// a Blupi at the end of a step, as it is sent
@@ -190,6 +207,8 @@ CoopAction;
 #define COOPFLAG_LEFT	64	// he pushes to the left against a crate of another player: it can't move him to the right
 #define COOPFLAG_RIGHT	128
 
+#define COOP_REMOVED	6		// names that CoopGetRemoved knows
+
 extern BOOL		CoopHost(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
 extern BOOL		CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
 extern void		CoopReplay();			// a demo: see replay.h
@@ -198,6 +217,12 @@ extern int		CoopPackMoves(BYTE* pBuffer, int step, int nb, const BYTE* pPlayer, 
 extern void		CoopClose();
 extern void		CoopUpdate();
 extern BOOL		CoopGetEvent(CoopEvent* pEvent);
+
+// The host counts who has taken the chests and who has lost lives, and tells it when a level has been won.
+
+extern void		CoopCountChest(int player);
+extern void		CoopDied();				// this player has lost a life
+extern const CoopResult* CoopGetResult();
 
 extern BOOL		CoopCheckLevel(BYTE* pData, int size);	// makes a level safe that comes from somewhere else
 extern void		CoopSetProgress(BOOL bProgress);		// evcoop.cpp
@@ -264,6 +289,13 @@ extern void		CoopComeBack();			// this player does it
 extern BOOL		CoopIsIdle(int player);	// also in the lobby, between two levels
 extern BOOL		CoopCanIdle();			// is there somebody else in the level who is not idle?
 extern void		CoopSetIdle(BOOL bIdle);	// this player is idle from now on, or not any more
+
+// The host can throw somebody out. Then nobody can come back from the same address, until the host allows it or begins
+// another game.
+extern void		CoopRemove(int player);
+extern int		CoopGetNbRemoved();
+extern const char*	CoopGetRemoved(int index);	// his name, the last one first. NULL if it is not known
+extern void		CoopLetBack();			// all of them may come back
 
 // To come into a level that is already running, see above.
 extern BOOL		CoopIsInLevel(int player);	// does he play at the moment? Also for those who are in the lobby

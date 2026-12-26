@@ -4355,6 +4355,7 @@ void CDecor::BlupiStep()
 			m_nbVies = -1;
 			m_term = -1; // original: PK_LOST for the others in a battle, see CoopOut
 			if (!CoopIsTogether()) DoorsLost(); // not in the original: the others go on
+			else CoopDied(); // the last one
 		}
 		if (!HasFirstRules() || bSaw) m_blupiFront = FALSE;
 	}

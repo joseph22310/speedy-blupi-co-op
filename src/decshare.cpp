@@ -323,7 +323,11 @@ int ShareGetRank(int id)
 
 static void ShareTell(int player, int type, int step)
 {
-	if (type == TYPE_TRESOR) NoticeTake(player, NOTICE_CHEST, step);
+	if (type == TYPE_TRESOR)
+	{
+		NoticeTake(player, NOTICE_CHEST, step);
+		CoopCountChest(player);
+	}
 	if (type == TYPE_CLE1) NoticeTake(player, NOTICE_KEYRED, step);
 	if (type == TYPE_CLE2) NoticeTake(player, NOTICE_KEYGREEN, step);
 	if (type == TYPE_CLE3) NoticeTake(player, NOTICE_KEYBLUE, step);
@@ -838,6 +842,7 @@ void ShareStopCloud(int player)
 
 void ShareDie(int nbVies)
 {
+	if (ShareIsOn() && CoopIsTogether()) CoopDied();
 	if (ShareIsOn() && CoopIsBattle()) Act(SHARE_DIE, 0, 0, 0, 0, max(nbVies, 0));
 }
 

@@ -694,6 +694,12 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COPYCODE }
 			},
 			{
+				WM_PHASE_PLAYERS,
+				0,{ 1, IC_BT_FORALL },
+				507, 14,
+				{ 1, TX_BUTTON_PLAYERS }
+			},
+			{
 				WM_BUTTON27,		// are the code and the addresses hidden?
 				0,{ 1, IC_BT_HIDE },
 				548, 14,
@@ -854,6 +860,12 @@ static Phase table[] =
 				0,{ 1, IC_BT_IDLE },
 				300, 292,
 				{ 1, TX_BUTTON_IDLE }
+			},
+			{
+				WM_PHASE_PLAYERS,	// not in the original: for a host
+				0,{ 1, IC_BT_FORALL },
+				300, 246,
+				{ 1, TX_BUTTON_PLAYERS }
 			},
 			{ 0 }
 		},
@@ -1595,6 +1607,18 @@ static Phase table[] =
 				0,{ 8, 11, 5, 96, 97, 98, 63, 62, 64 },
 				11, 431,
 				{ 8, 1008, 1055, 1056, 1057, 1058, 1035, 1034, 1036 }
+			},
+			{
+				WM_BUILDUNDO,			// not in the original, like the next one
+				0,{ 1, IC_BT_UNDO },
+				544, 389,
+				{ 1, TX_BUTTON_UNDO }
+			},
+			{
+				WM_BUILDREDO,
+				0,{ 1, IC_BT_REDO },
+				586, 389,
+				{ 1, TX_BUTTON_REDO }
 			},
 			{
 				WM_PHASE_PLAYTEST,
@@ -2695,6 +2719,12 @@ static Phase table[] =
 				{ 1, TX_BUTTON_COOPSET }
 			},
 			{
+				WM_PHASE_PLAYERS,
+				0,{ 1, IC_BT_FORALL },
+				404, 337,
+				{ 1, TX_BUTTON_PLAYERS }
+			},
+			{
 				WM_BUTTON24,			// only for the others: a copy of the save of the host
 				0,{ 0 },
 				545, 257,
@@ -2831,6 +2861,81 @@ static Phase table[] =
 			},
 			{
 				WM_PHASE_COOP,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_PLAYERS, // not in the original: see PlayersDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON2,				// the players 1 to 7: the host is number 0
+				0,{ 1, IC_BT_DELETE },
+				254, 94,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_DELETE },
+				254, 135,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_DELETE },
+				254, 176,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_DELETE },
+				254, 217,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_DELETE },
+				254, 258,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 1, IC_BT_DELETE },
+				254, 299,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 1, IC_BT_DELETE },
+				254, 340,
+				{ 1, TX_BUTTON_REMOVE }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_ACCEPT },
+				356, 252,
+				{ 1, TX_REMOVEYES }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_DELETE },
+				356, 298,
+				{ 1, 175 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_JOIN },
+				356, 298,
+				{ 1, TX_BUTTON_LETBACK }
+			},
+			{
+				WM_BUTTON14,
 				0,{ 1, IC_BT_ACCEPT },
 				549, 410,
 				{ 1, 174 }
@@ -4079,6 +4184,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_PORT) PortDraw();
 	if (m_phase == WM_PHASE_COOP) CoopDrawLobby();
 	if (m_phase == WM_PHASE_COOPSET) CoopSetDraw();
+	if (m_phase == WM_PHASE_PLAYERS) PlayersDraw();
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
@@ -4807,10 +4913,17 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		{
 			if (TreatTextInput(WM_KEYDOWN, wParam, lParam)) return TRUE;
 		}
+		if (m_phase == WM_PHASE_BUILD && (wParam == 'Z' || wParam == 'Y') && ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0)) // not in the original
+		{
+			m_posCheat = 0;
+			if (m_pDecor->UndoIsPossible(wParam == 'Y')) m_pSound->PlayImage(SOUND_CLICK, POINT( LXIMAGE / 2, LYIMAGE / 2 ), -1);
+			BuildUndo(wParam == 'Y');
+			return TRUE;
+		}
 		c = (wParam >= 'A' && wParam <= 'Z') ? (char)wParam : 0;
 		if (wParam == '1' || wParam == VK_NUMPAD1) c = '1'; // not in the original: "flymode1"
 		if (wParam == '2' || wParam == VK_NUMPAD2) c = '2';
-		if (m_phase == WM_PHASE_COOPSET) c = 0;
+		if (m_phase == WM_PHASE_COOPSET || m_phase == WM_PHASE_PLAYERS) c = 0;
 		if (c != 0 && IsCheatKey(c))
 		{
 			g_cheatTyped[m_posCheat++] = c;
@@ -4915,11 +5028,14 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					ChangePhase(WM_PHASE_CANCELADDRESS);
 					return TRUE;
 				case WM_PHASE_COOP: // not in the original
+					if (NoticeCloseResult()) return TRUE;
 					ChangePhase(WM_PHASE_COOPLEAVE);
 					return TRUE;
 				case WM_PHASE_COOPSET:
 					ChangePhase(WM_PHASE_COOP);
 					return TRUE;
+				case WM_PHASE_PLAYERS:
+					return PlayersKey(FALSE);
 				case WM_PHASE_BYE:
 					PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 					return FALSE;
@@ -4992,6 +5108,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			case WM_PHASE_COOPSET:
 				ChangePhase(WM_PHASE_COOP);
 				return TRUE;
+			case WM_PHASE_PLAYERS:
+				return PlayersKey(TRUE);
 			case WM_PHASE_GAMEREAD:
 			case WM_PHASE_GAMEREADp:
 				if (m_fileIndex >= 0 && CurrentRead(m_fileIndex))
@@ -5124,6 +5242,12 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_LBUTTONDOWN:
 	case WM_RBUTTONDOWN:
 		m_bMousePress = TRUE;
+		if (m_phase == WM_PHASE_BUILD) m_pDecor->UndoStroke(); // not in the original
+		if (m_phase == WM_PHASE_COOP && NoticeIsOnResult(pos))
+		{
+			NoticeCloseResult();
+			return TRUE;
+		}
 		MouseSprite(pos);
 		if (EventButtons(message, wParam, lParam)) return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
@@ -5279,6 +5403,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_COOPENTER:
 	case WM_PHASE_COOP:
 	case WM_PHASE_COOPSET:
+	case WM_PHASE_PLAYERS:
 	case WM_PHASE_CREATE:
 	case WM_PHASE_DP_DOCREATE:
 	case WM_PHASE_DP_CANCELCREATE:
@@ -5325,6 +5450,10 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_NEWVERSION:
 		NewVersionOpen(m_hWnd);
 		m_demoTime = 0;
+		return TRUE;
+	case WM_BUILDUNDO:
+	case WM_BUILDREDO:
+		if (m_phase == WM_PHASE_BUILD) BuildUndo(message == WM_BUILDREDO);
 		return TRUE;
 	case WM_REGIONGAME:
 		return ChangePhase(m_phase == WM_PHASE_REGION ? WM_PHASE_REGIONFIRST : WM_PHASE_REGION);
@@ -5708,7 +5837,8 @@ int CEvent::MousePosToSprite(POINT pos)
 		m_phase != WM_PHASE_PLAYTEST &&
 		m_phase != WM_PHASE_BUILD &&
 		m_phase != WM_PHASE_BYE &&
-		!(m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos)) && // not in the original
+		!(m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos)) && // not in the original, like the next one
+		!(m_phase == WM_PHASE_COOP && NoticeIsOnResult(pos)) &&
 		!MouseOnButton(pos))
 	{
 		sprite = SPRITE_ARROW;
@@ -6064,6 +6194,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_SETUPp && // original: 0x41fd38 tests 0x605
 		phase != WM_PHASE_HELP &&
 		phase != WM_PHASE_CHEAT && // not in the original
+		phase != WM_PHASE_PLAYERS &&
 		phase != WM_PHASE_GAMEREAD &&
 		phase != WM_PHASE_GAMEREADp &&
 		phase != WM_PHASE_GAMEWRITE)
@@ -6086,6 +6217,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_SETUPp &&
 		phase != WM_PHASE_HELP &&
 		phase != WM_PHASE_CHEAT && // not in the original
+		phase != WM_PHASE_PLAYERS &&
 		phase != WM_PHASE_GAMEREAD &&
 		phase != WM_PHASE_GAMEREADp &&
 		phase != WM_PHASE_GAMEWRITE)
@@ -6226,6 +6358,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 
 	int oldPhase = m_phase;
+	if (oldPhase == WM_PHASE_BUILD) m_pDecor->UndoClose(); // not in the original
 	if ((oldPhase == WM_PHASE_BUILD && phase == WM_PHASE_INFO) ||
 		oldPhase == WM_PHASE_REGION ||
 		oldPhase == WM_PHASE_REGIONFIRST ||
@@ -6268,6 +6401,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
+		oldPhase != WM_PHASE_PLAYERS &&
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -6301,6 +6435,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
+		oldPhase != WM_PHASE_PLAYERS &&
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -6333,6 +6468,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
+		oldPhase != WM_PHASE_PLAYERS &&
 		oldPhase != WM_PHASE_GAMEREAD &&
 		oldPhase != WM_PHASE_GAMEREADp &&
 		oldPhase != WM_PHASE_GAMEWRITE &&
@@ -6373,6 +6509,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetMenu(WM_DECOR10, m_menuDecor[9]);
 		SetMenuBlupi(m_menuDecor[10]); // original: SetMenu(WM_DECOR11...
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
+		m_pDecor->UndoOpen(GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0)); // not in the original
+		BuildButtons();
 	}
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
 	{
@@ -6602,6 +6740,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PORT) PortInit();
 	if (m_phase == WM_PHASE_COOP) CoopInit();
 	if (m_phase == WM_PHASE_COOPSET) CoopSetInit();
+	if (m_phase == WM_PHASE_PLAYERS) PlayersInit(oldPhase);
 	if (m_phase == WM_PHASE_CREATE)
 	{
 		m_textHiliStart = 0;
@@ -6618,6 +6757,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 #endif
 		if (CoopIsTogether()) SetEnable(WM_PHASE_CHEAT, CoopCanCheat()); // not in the original, like the next one
 		IdleMenu();
+		SetHide(WM_PHASE_PLAYERS, !CoopIsPlaying() || !CoopIsHost());
 		if (m_bMulti || CoopIsPlaying())
 		{
 			SetEnable(WM_PHASE_GAMEWRITE, FALSE);
@@ -6851,6 +6991,7 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 	if (pos.x < 0 || pos.x > g_viewDim.x ||
 		pos.y < 0 || pos.y > g_viewDim.y) return FALSE;
 
+	m_pDecor->UndoBefore(); // not in the original
 	if (fwKeys & MK_RBUTTON)
 	{
 		cel = m_pDecor->ScreenPosToCelPos(pos);
@@ -6903,7 +7044,23 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 			m_pDecor->PlaceDecor10(cel, GetMenuBlupi(), fwKeys, bMix);
 		}
 	}
+	m_pDecor->UndoAfter((fwKeys & MK_RBUTTON) != 0); // not in the original
+	BuildButtons();
 	return TRUE;
+}
+
+// Not in the original, see decundo.cpp.
+
+void CEvent::BuildButtons()
+{
+	SetEnable(WM_BUILDUNDO, m_pDecor->UndoIsPossible(FALSE));
+	SetEnable(WM_BUILDREDO, m_pDecor->UndoIsPossible(TRUE));
+}
+
+void CEvent::BuildUndo(BOOL bRedo)
+{
+	m_pDecor->Undo(bRedo);
+	BuildButtons();
 }
 
 BOOL CEvent::BuildMove(POINT pos, int fwKeys)
@@ -7627,6 +7784,11 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_STOP) // not in the original
 	{
 		IdleButton();
+		return;
+	}
+	if (m_phase == WM_PHASE_PLAYERS) // not in the original
+	{
+		PlayersButton(message);
 		return;
 	}
 	if (m_phase == WM_PHASE_CHEAT) // not in the original

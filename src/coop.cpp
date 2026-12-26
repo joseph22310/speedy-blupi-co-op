@@ -39,6 +39,7 @@ enum
 	COOPMSG_TEAM,			// player: another team, please
 	COOPMSG_TICK,			// player: he is ready for the battle, or not
 	COOPMSG_ENTER,			// player: he wants to come into the level that is running
+	COOPMSG_DIED,			// player: he has lost a life. Without one, when he begins: his version tells it
 	COOPMSG_LOBBY = 20,		// host: all about the lobby
 	COOPMSG_LEVEL,			// host: a level, everybody must load it
 	COOPMSG_GO,				// host: everybody has it, it begins
@@ -51,6 +52,7 @@ enum
 	COOPMSG_REVIVE,			// player: all who are out may come back. The host tells it to everybody
 	COOPMSG_BACK,			// player: he is not out any more. The host tells it to everybody
 	COOPMSG_WAKE,			// host: this player can't be idle any longer
+	COOPMSG_RESULT,			// host: how the level was, right before its end
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -165,6 +167,31 @@ typedef struct
 	BYTE	player;
 }
 MsgEnd;
+
+typedef struct
+{
+	BYTE	type;
+	BYTE	level;
+	BYTE	nb;					// 0 or 1
+}
+MsgDied;
+
+#define RESULT_NONE		255		// nbChest: he wasn't in the level. nbDied: nobody knows it
+
+typedef struct
+{
+	BYTE	type;
+	BYTE	level;
+	short	mission;
+	WORD	time;				// in seconds
+	struct
+	{
+		BYTE	nbChest;
+		BYTE	nbDied;
+	}
+	player[MAXCOOP];
+}
+MsgResult;
 
 typedef struct
 {
@@ -304,8 +331,17 @@ static int			g_part;				// and how much of the next one
 static double		g_timeSend;
 static double		g_timeHello[MAXCOOP];	// host: when this computer was connected, 0 after it has said hello
 static double		g_timeDelay;
+static BOOL			g_bRemoved[MAXCOOP];	// host: he has thrown him out
+static char			g_removed[COOP_REMOVED][COOP_NAME+1];	// their names, the last one first
+static int			g_nbRemoved = 0;
 
 static CoopEvent	g_event[MAXEVENT];
+
+static int			g_nbChest[MAXCOOP];			// host: in this level. -1: he isn't in it
+static int			g_nbDied[MAXCOOP];			// -1: nobody knows it
+static double		g_played;					// how long it goes on already, in ms
+static BOOL			g_bWon;						// with the hub, somebody has reached the goal
+static CoopResult	g_result;
 static int			g_nbEvent = 0;
 
 static CoopAction	g_out[MAXCOOP][MAXACTION];	// what has to be sent. A player only sends to the host
@@ -355,7 +391,7 @@ static void CopyText(char* pDst, const char* pSrc, int max)
 static BOOL IsNeeded(int event)
 {
 	return event == COOPEVENT_LEVEL || event == COOPEVENT_NEXT || event == COOPEVENT_END || event == COOPEVENT_LOST ||
-		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE;
+		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE || event == COOPEVENT_RESULT;
 }
 
 static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "", int number = 0)
@@ -398,6 +434,7 @@ BOOL CoopGetEvent(CoopEvent* pEvent)
 static void ClearPlayer(int player)
 {
 	ZeroMemory(&g_player[player], sizeof(Player));
+	g_nbChest[player] = g_nbDied[player] = -1;
 }
 
 static int FindColor(int color, int player)
@@ -501,10 +538,12 @@ static void Reset(CLink* pLink, BOOL bBattle)
 	g_lives   = 0;
 	g_bHostRuns = FALSE;
 	g_bSendLobby = FALSE;
+	g_nbRemoved = 0;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
 		ClearPlayer(i);
 		g_timeHello[i] = 0;
+		g_bRemoved[i] = FALSE;
 	}
 }
 
@@ -965,6 +1004,7 @@ static double GetClock()
 
 static void SetClock(double clock)
 {
+	if ( g_state == COOP_PLAY && !g_bPause )  g_played += GetTime()-g_clockTime;	// also with another speed
 	g_clock     = clock;
 	g_clockTime = GetTime();
 }
@@ -1545,6 +1585,79 @@ static void ReceiveActions(int peer, const BYTE* pData, int size)
 /////////////////////////////////////////////////////////////////////////////
 // The level
 
+// How it was: who has taken how many chests, who has lost how many lives, and the time. The host counts it.
+
+void CoopCountChest(int player)
+{
+	if ( g_bHost && CoopIsRunning() && player >= 0 && player < MAXCOOP )  g_nbChest[player] = max(g_nbChest[player], 0)+1;
+}
+
+static void SendDied(int nb)
+{
+	MsgDied		msg = { COOPMSG_DIED, g_level, (BYTE)nb };
+
+	if ( g_bBattle )  return;
+	if ( g_bHost )  g_nbDied[0] = max(g_nbDied[0], 0)+nb;
+	else            LinkSend(0, &msg, sizeof(msg), TRUE);
+}
+
+void CoopDied()
+{
+	if ( CoopIsPlaying() )  SendDied(1);
+}
+
+const CoopResult* CoopGetResult()
+{
+	return &g_result;
+}
+
+// The names are kept too: somebody can go away while it is shown.
+
+static void TakeResult(const MsgResult* pMsg)
+{
+	int		i, j, nbChest, nbDied;
+
+	ZeroMemory(&g_result, sizeof(g_result));
+	g_result.mission = pMsg->mission;
+	g_result.time    = pMsg->time;
+	for ( i=0 ; i<MAXCOOP ; i++ )
+	{
+		if ( !g_player[i].bPresent || pMsg->player[i].nbChest == RESULT_NONE )  continue;
+		nbChest = pMsg->player[i].nbChest;
+		nbDied  = (pMsg->player[i].nbDied == RESULT_NONE) ? -1 : pMsg->player[i].nbDied;
+		for ( j=g_result.nb++ ; j>0 ; j-- )
+		{
+			if ( g_result.player[j-1].nbChest > nbChest )  break;
+			if ( g_result.player[j-1].nbChest == nbChest && (nbDied == -1 || (g_result.player[j-1].nbDied != -1 && g_result.player[j-1].nbDied <= nbDied)) )  break;
+			g_result.player[j] = g_result.player[j-1];
+		}
+		strcpy(g_result.player[j].name, g_player[i].name);
+		g_result.player[j].look    = CoopGetLook(i);
+		g_result.player[j].nbChest = nbChest;
+		g_result.player[j].nbDied  = nbDied;
+	}
+	if ( g_result.nb > 0 )  PushEvent(COOPEVENT_RESULT);
+}
+
+static void SendResult()
+{
+	MsgResult	msg;
+	int			i;
+
+	SetClock(GetClock());
+	msg.type    = COOPMSG_RESULT;
+	msg.level   = g_level;
+	msg.mission = g_mission;
+	msg.time    = (WORD)min(g_played/1000, 65535.0);
+	for ( i=0 ; i<MAXCOOP ; i++ )
+	{
+		msg.player[i].nbChest = (g_nbChest[i] == -1) ? RESULT_NONE : min(g_nbChest[i], RESULT_NONE-1);
+		msg.player[i].nbDied  = (g_nbDied[i] == -1) ? RESULT_NONE : min(g_nbDied[i], RESULT_NONE-1);
+	}
+	SendSure(&msg, sizeof(msg));
+	TakeResult(&msg);
+}
+
 // The level begins again at 0 for everybody.
 
 static void InitLevel()
@@ -1560,6 +1673,7 @@ static void InitLevel()
 	g_bFinish = FALSE;
 	g_bNext   = FALSE;
 	g_bAllOut = FALSE;
+	g_bWon    = FALSE;
 	g_bLate   = FALSE;
 	g_battleWinner = -1;
 	FreeActions();
@@ -1572,6 +1686,8 @@ static void InitLevel()
 		g_player[i].bReady   = FALSE;
 		g_player[i].bTick    = FALSE;	// for the next battle, each one has to say it again
 		g_player[i].bOut     = g_player[i].bAway || g_player[i].bIdle;
+		g_nbChest[i] = CoopIsInLevel(i) ? 0 : -1;
+		g_nbDied[i]  = (i == g_self) ? 0 : -1;
 		g_player[i].bRevive  = FALSE;
 		g_player[i].late     = 1.0*g_speed;
 		g_player[i].delay    = 2.5*g_speed;
@@ -1669,6 +1785,8 @@ BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const 
 	if ( !SetLevel(pLevel, size) )  return FALSE;
 
 	SendLobbyNow();
+	if ( g_bWon && g_mission != COOP_HUB && (g_mission%10 != 0 || g_mission > COOP_CUSTOM) )  SendResult();	// not for an area
+	g_bWon = FALSE;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
 		// Who was just coming in gets this level like all the others. Who is in the lobby can stay there.
@@ -1747,6 +1865,8 @@ static void Go()
 	g_state = COOP_PLAY;
 	g_bPause = FALSE;
 	SetClock(0);
+	g_played = 0;
+	SendDied(0);
 	g_timeSend = g_timeDelay = GetTime();
 	CheckIdle();
 }
@@ -1772,6 +1892,7 @@ static void End(int reason, int player)
 
 	if ( g_bHost )
 	{
+		if ( !g_bBattle && (reason == COOPEND_WIN || reason == COOPEND_ALL) )  SendResult();
 		msg.type   = COOPMSG_END;
 		msg.level  = g_level;
 		msg.reason = reason;
@@ -1803,6 +1924,7 @@ static void Finish(int player, int way, int number)
 	if ( g_bNext )  return;
 	if ( way == COOPWAY_DOOR && !ShareAcceptDoor(number) )  return; // the group goes somewhere else
 	g_bNext = TRUE;
+	g_bWon  = (way != COOPWAY_DOOR);
 	PushEvent(COOPEVENT_NEXT, player, way, "", number);
 }
 
@@ -2182,6 +2304,7 @@ void CoopSendState(int player, const void* pState, int size)
 
 	g_player[player].bJoin = FALSE;
 	g_player[player].bAway = FALSE;
+	g_nbChest[player] = max(g_nbChest[player], 0);
 	g_player[player].bOut  = g_bBattle;		// he can only look at the others
 	InitSamples(player);
 	g_nbOut[player] = 0;
@@ -2252,6 +2375,7 @@ void CoopEntered()
 	g_player[g_self].bOut = g_bLate = g_bBattle;
 	InitSamples(g_self);
 	FreeState();
+	SendDied(0);
 	PushEvent(COOPEVENT_ENTER, g_self);
 }
 
@@ -2497,6 +2621,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 	MsgChat		chat;
 	MsgFinish	finish;
 	MsgOut		out;
+	MsgDied		died;
 	MsgByte		msg;
 
 	if ( pData[0] == COOPMSG_HELLO && size == sizeof(hello) && !g_player[peer].bPresent )
@@ -2550,6 +2675,13 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		return;
 	}
 
+	if ( pData[0] == COOPMSG_DIED && size == sizeof(died) )
+	{
+		memcpy(&died, pData, sizeof(died));
+		if ( died.level == g_level && CoopIsRunning() )  g_nbDied[peer] = max(g_nbDied[peer], 0)+(died.nb != 0);
+		return;
+	}
+
 	if ( size != sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
 	if ( msg.type == COOPMSG_COLOR )  ChangeColor(peer);
@@ -2570,6 +2702,7 @@ static void ReceivePlayer(const BYTE* pData, int size)
 	MsgByte		msg;
 	MsgClock	clock;
 	MsgEnd		end;
+	MsgResult	result;
 	MsgOut		out;
 
 	switch ( pData[0] )
@@ -2611,6 +2744,12 @@ static void ReceivePlayer(const BYTE* pData, int size)
 			if ( size != sizeof(end) )  break;
 			memcpy(&end, pData, sizeof(end));
 			if ( end.level == g_level && end.player < MAXCOOP && CoopIsRunning() )  End(end.reason, end.player);
+			break;
+
+		case COOPMSG_RESULT:
+			if ( size != sizeof(result) )  break;
+			memcpy(&result, pData, sizeof(result));
+			if ( result.level == g_level && CoopIsRunning() && !g_bBattle )  TakeResult(&result);
 			break;
 
 		case COOPMSG_OUT:
@@ -2704,6 +2843,7 @@ static void PeerLeave(int peer)
 {
 	char	name[COOP_NAME+1];
 	int		end;
+	BOOL	bRemoved;
 
 	if ( !g_bHost )
 	{
@@ -2714,14 +2854,47 @@ static void PeerLeave(int peer)
 	}
 	if ( peer < 1 || peer >= MAXCOOP )  return;
 	g_timeHello[peer] = 0;
+	bRemoved = g_bRemoved[peer];
+	g_bRemoved[peer] = FALSE;
 	if ( !g_player[peer].bPresent )  return;
 	strcpy(name, g_player[peer].name);
 	Release(peer);
 	ClearPlayer(peer);
 	g_nbOut[peer] = 0;
-	PushEvent(COOPEVENT_LEAVE, peer, 0, name);
+	PushEvent(COOPEVENT_LEAVE, peer, bRemoved, name);
 	SendLobby();
 	CheckOut();
+}
+
+// Everything else comes with PeerLeave, like for somebody who goes away himself.
+
+void CoopRemove(int player)
+{
+	if ( !g_bHost || g_state == COOP_OFF || player < 1 || player >= MAXCOOP )  return;
+	if ( !g_player[player].bPresent || g_bRemoved[player] || !g_pLink->IsPeer(player) )  return;
+
+	memmove(g_removed[1], g_removed[0], (COOP_REMOVED-1)*sizeof(g_removed[0]));
+	strcpy(g_removed[0], g_player[player].name);
+	g_nbRemoved ++;
+	g_bRemoved[player] = TRUE;
+	g_pLink->Ban(player);
+}
+
+int CoopGetNbRemoved()
+{
+	return CoopIsHost() ? g_nbRemoved : 0;
+}
+
+const char* CoopGetRemoved(int index)
+{
+	return (index >= 0 && index < min(CoopGetNbRemoved(), COOP_REMOVED)) ? g_removed[index] : NULL;
+}
+
+void CoopLetBack()
+{
+	if ( !CoopIsHost() )  return;
+	g_nbRemoved = 0;
+	g_pLink->Unban();
 }
 
 // The next message, for a demo from its recording. The level must be there before the ones that follow it.

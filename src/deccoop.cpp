@@ -538,6 +538,7 @@ void CDecor::CoopDrawNames()
 	if (!IsRectEmpty(&rect)) name[nbName++] = rect;
 	CoopDrawBubbles(top, name, nbName);
 	NoticeDraw(m_pPixmap);
+	if (CoopGetState() == COOP_PLAY) NoticeDrawResult(m_pPixmap, FALSE);
 	if (CoopGetState() == COOP_PLAY) NoticeDrawJoin(m_pPixmap);
 
 	// He waits at a door until all are there.
@@ -687,6 +688,7 @@ void CDecor::CoopFall()
 	m_blupiPhase = 0;
 	m_blupiFront = FALSE;
 	m_blupiPos = m_blupiValidPos;
+	CoopDied();
 	if (!LivesLeft())
 	{
 		m_nbVies = 0;

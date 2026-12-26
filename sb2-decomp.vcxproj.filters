@@ -320,6 +320,9 @@
     <ClCompile Include="src\watch.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\decundo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\cheats.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

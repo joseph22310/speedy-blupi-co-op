@@ -301,6 +301,14 @@ public:
 	int	    GetTime();
 	void	PlayPrepare(BOOL bTest);
 	void	BuildPrepare();
+	void	UndoOpen(int level);	// decundo.cpp, not in the original
+	void	UndoClose();
+	void	UndoKeep(void* pDest);
+	void	UndoStroke();
+	void	UndoBefore();
+	void	UndoAfter(BOOL bDelete);
+	BOOL	UndoIsPossible(BOOL bRedo);
+	BOOL	Undo(BOOL bRedo);
 	int		IsTerminated();
 	void	MoveStep();
 	void	MoveStepDemo();

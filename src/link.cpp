@@ -87,6 +87,7 @@ enum
 #define MAXREAD			4000				// packets in one Update: a flood must not stop the game
 #define MAXDELAYED		10000
 #define MAXGONE			32
+#define MAXBAN			32
 #define MAXCARD			8					// network cards of this computer
 #define NBBYE			3
 
@@ -257,6 +258,8 @@ struct LinkData
 	int			nbOwn;
 	LinkGone	gone[MAXGONE];				// the last connections that have ended
 	int			nextGone;
+	DWORD		ban[MAXBAN];				// addresses that may not come in any more, the last one first
+	int			nbBan;
 
 	// For the others.
 	SOCKADDR_IN	host;
@@ -1397,6 +1400,19 @@ static void SendWelcome(LinkData* p, int index)
 	SendPacket(p, p->socket, &p->peer[index].address, &packet);
 }
 
+// The host has removed somebody with this address. Without its port, because this is another one each time.
+
+static BOOL IsBanned(LinkData* p, const SOCKADDR_IN* pAddress)
+{
+	int		i;
+
+	for ( i=0 ; i<p->nbBan ; i++ )
+	{
+		if ( p->ban[i] == pAddress->sin_addr.s_addr )  return TRUE;
+	}
+	return FALSE;
+}
+
 // Someone wants to come in.
 
 static void ReadJoin(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
@@ -1430,6 +1446,12 @@ static void ReadJoin(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 		reason = p->gone[i].reason;
 		if ( p->gone[i].idGuest != idGuest )  continue;
 		if ( reason == LINKEND_FULL || reason == LINKEND_CLOSED )  SendRefuse(p, pFrom, idGuest, reason);
+		if ( reason == LINKEND_KICKED && IsBanned(p, pFrom) )
+		{
+			// The older versions don't expect this reason. They ignore it and ask again: for them, there is another one.
+			SendRefuse(p, pFrom, idGuest, LINKEND_KICKED);
+			SendRefuse(p, pFrom, idGuest, LINKEND_CLOSED);
+		}
 		return;
 	}
 
@@ -1441,6 +1463,13 @@ static void ReadJoin(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader)
 		Put(&packet, cookie[0], 4);
 		Put(&packet, cookie[1], 4);
 		SendPacket(p, p->socket, pFrom, &packet);
+		return;
+	}
+
+	if ( index == -1 && IsBanned(p, pFrom) )
+	{
+		AddGone(p, 0, idGuest, LINKEND_KICKED);
+		SendRefuse(p, pFrom, idGuest, LINKEND_KICKED);
 		return;
 	}
 
@@ -1652,7 +1681,7 @@ static void GuestRead(LinkData* p, const SOCKADDR_IN* pFrom, LinkReader* pReader
 	{
 		value = Get(pReader, 1);
 		if ( pReader->left < 0 )  return;
-		if ( value != LINKEND_VERSION && value != LINKEND_FULL && value != LINKEND_CLOSED )  return;
+		if ( value != LINKEND_VERSION && value != LINKEND_FULL && value != LINKEND_CLOSED && value != LINKEND_KICKED )  return;
 		EndJoin(p, value);
 	}
 }
@@ -1801,6 +1830,7 @@ BOOL CLink::Host(int port, int maxPeer, BOOL bLocal, int searchPort)
 	p->nbOwn = bLocal ? 0 : GetOwnAddresses(p->own, MAXCARD);
 	GetRandom(p->secret, sizeof(p->secret));
 	ZeroMemory(p->gone, sizeof(p->gone));
+	p->nbBan = 0;
 	return TRUE;
 }
 
@@ -2188,6 +2218,25 @@ void CLink::SetInfo(const void* pInfo, int size)
 void CLink::Kick(int peer)
 {
 	if ( GetState() == LINK_HOSTING && IsPeer(peer) )  EndPeer(m_p, peer, LINKEND_KICKED);
+}
+
+void CLink::Ban(int peer)
+{
+	LinkData*	p = m_p;
+
+	if ( GetState() != LINK_HOSTING || !IsPeer(peer) )  return;
+	if ( !IsBanned(p, &p->peer[peer].address) )
+	{
+		memmove(&p->ban[1], &p->ban[0], (MAXBAN-1) * sizeof(DWORD));
+		p->ban[0] = p->peer[peer].address.sin_addr.s_addr;
+		p->nbBan = min(p->nbBan+1, MAXBAN);
+	}
+	EndPeer(p, peer, LINKEND_KICKED);
+}
+
+void CLink::Unban()
+{
+	if ( m_p != NULL )  m_p->nbBan = 0;
 }
 
 /////////////////////////////////////////////////////////////////////////////

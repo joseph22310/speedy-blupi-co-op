@@ -111,7 +111,9 @@ public:
 	// For the host.
 	void	SetOpen(BOOL bOpen);			// may new players come in?
 	void	SetInfo(const void* pInfo, int size);
-	void	Kick(int peer);
+	void	Kick(int peer);					// he can come back
+	void	Ban(int peer);					// he can't, and nobody else with his address, until Unban or the next Host
+	void	Unban();						// all of them
 
 	// Looks for games in the local network. Works next to everything else.
 	BOOL	SearchStart(int port, BOOL bLocal = FALSE);

@@ -33,7 +33,7 @@ static BOOL		g_bColor = FALSE;		// the player has asked for another color
 static int		g_map = 0;				// the level that the lobby shows
 static BYTE		g_doors[200];			// host: the doors in his save, for the game that they play
 static char		g_save[2][150] = { "", "" };	// host: the name of his save, and how many doors are open in it
-static BOOL		g_bOptions = FALSE;				// he comes back from its settings
+static BOOL		g_bOptions = FALSE;				// he comes back from its settings, or from the page of the players
 static BOOL		g_bSecret = TRUE;		// host: the code and the addresses of his game can't be seen on the screen
 static char		g_address[41] = "";		// the last one that was typed
 static BOOL		g_bTalk = FALSE;		// he is typing a message in a level
@@ -62,7 +62,8 @@ static BOOL IsLevelPhase(UINT phase)
 		phase == WM_PHASE_STOP ||
 		phase == WM_PHASE_SETUPp ||
 		phase == WM_PHASE_HELP ||
-		phase == WM_PHASE_CHEAT;
+		phase == WM_PHASE_CHEAT ||
+		phase == WM_PHASE_PLAYERS;
 }
 
 BOOL CEvent::IsLevelRunning()
@@ -409,7 +410,7 @@ void CEvent::CoopInternetStep()
 	char	code[16], address[32], own[40], res[250], text[300];
 	int		state;
 
-	if ((!IsCoopLobby() && m_phase != WM_PHASE_MULTI) || !CoopIsHost()) return;
+	if ((!IsCoopLobby() && m_phase != WM_PHASE_MULTI) || !CoopIsHost()) return; // from the page of the players, he comes back
 	state = m_pNetwork->GetInternet(code);
 	if (state == g_internet && (state != ROUTER_OPEN || strcmp(code, g_code) == 0)) return;
 	g_internet = state;
@@ -798,6 +799,7 @@ void CEvent::CoopChange()
 		SetSetting(SET_COOPCOLOR, CoopGetOwnColor());
 	}
 	if (bHost) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), CoopIsRunning());
+	if (m_phase == WM_PHASE_PLAYERS) PlayersChange();
 	if (!IsCoopLobby()) return;
 
 	CoopShowMap();
@@ -820,6 +822,7 @@ void CEvent::CoopChange()
 		SetEnable(WM_BUTTON1 + i, i == CoopGetSelf());
 	}
 	SetHide(WM_PHASE_COOPSET, !bHost);
+	SetHide(WM_PHASE_PLAYERS, !bHost);
 	CopyLobby();
 	EnterLobby();
 	SetHide(WM_PHASE_COOPSTART, !bHost);
@@ -1138,9 +1141,8 @@ static void DrawSetting(CPixmap* pPixmap, POINT pos, char* pName, char* pValue)
 
 void CEvent::CoopSetDraw()
 {
-	char	name[300], value[300], res[100], line[CHATLINE];
-	int		i, nb, y;
-	RECT	rect;
+	char	name[300], value[300], res[100], line[100];
+	int		i;
 
 	LoadString(TX_BUTTON_COOPSET, name, 100);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(name) / 2, 36), name, FONTGOLD);
@@ -1189,6 +1191,16 @@ void CEvent::CoopSetDraw()
 		}
 		if (m_bDrawMap) m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(368, 222));
 	}
+	CoopDrawChat();
+}
+
+// These pages don't have the panel for the chat. The last lines of it are at the bottom.
+
+void CEvent::CoopDrawChat()
+{
+	char	line[CHATLINE];
+	int		i, nb, y;
+	RECT	rect;
 
 	for (nb = 0; nb < MAXCHAT && m_chatZone[nb][0] != 0; nb++);
 	i = max(nb - SETCHAT, 0);
@@ -1205,13 +1217,175 @@ void CEvent::CoopSetDraw()
 	m_pPixmap->SetInk(256);
 }
 
+// The host can remove a player who disturbs the others. The page for it can be opened in both lobbies, and in the menu of
+// a level: there, the level goes on. The game asks before it does it.
+
+#define PLAYERSX	50			// the list. Each player keeps his place in it, also when another one leaves
+#define PLAYERSTEXT	236			// width at the right
+
+static UINT		g_playersFrom = WM_PHASE_COOP;
+static int		g_remove = -1;	// the player that the question is about
+
+void CEvent::PlayersInit(UINT from)
+{
+	g_playersFrom = from;
+	g_remove = -1;
+	if (from != WM_PHASE_STOP)
+	{
+		g_bOptions = TRUE;
+		g_map = 0;
+	}
+	PlayersChange();
+}
+
+// Something is different, see CoopChange.
+
+void CEvent::PlayersChange()
+{
+	int		i;
+	BOOL	bAsk = (g_remove != -1);
+
+	for (i = 1; i < MAXCOOP; i++) SetHide(WM_BUTTON1 + i, !CoopIsPlayer(i) || bAsk);
+	SetHide(WM_BUTTON11, !bAsk);
+	SetHide(WM_BUTTON12, !bAsk);
+	SetHide(WM_BUTTON13, bAsk || CoopGetNbRemoved() == 0);
+	SetHide(WM_BUTTON14, bAsk);
+	LobbyTip();
+}
+
+void CEvent::PlayersButton(int message)
+{
+	int		i = message - WM_BUTTON1;
+
+	if (i > 0 && i < MAXCOOP && CoopIsPlayer(i)) g_remove = i;
+	if (message == WM_BUTTON11 && g_remove != -1)
+	{
+		CoopRemove(g_remove); // the list changes with COOPEVENT_LEAVE
+		g_remove = -1;
+	}
+	if (message == WM_BUTTON12) g_remove = -1;
+	if (message == WM_BUTTON13) CoopLetBack();
+	if (message == WM_BUTTON14)
+	{
+		ChangePhase((g_playersFrom == WM_PHASE_STOP) ? WM_PHASE_STOP : CoopIsBattle() ? WM_PHASE_MULTI : WM_PHASE_COOP);
+		return;
+	}
+	PlayersChange();
+}
+
+// Return doesn't answer the question: nobody should be removed because of a key that was pressed too often.
+
+BOOL CEvent::PlayersKey(BOOL bReturn)
+{
+	if (g_remove == -1) PlayersButton(WM_BUTTON14);
+	else if (!bReturn) PlayersButton(WM_BUTTON12);
+	return TRUE;
+}
+
+static int DrawLines(CPixmap* pPixmap, POINT pos, const char* pText, int width)
+{
+	char	line[100];
+
+	while (*pText != 0)
+	{
+		pText = GetTextLine(pText, line, width, FONTWHITE);
+		DrawTextLeft(pPixmap, pos, line, FONTWHITE);
+		pos.y += DIMTEXTY;
+	}
+	return pos.y;
+}
+
+void CEvent::PlayersDraw()
+{
+	char	res[300], text[400];
+	int		i, y, nb = 0;
+	POINT	pos;
+
+	LoadString(TX_BUTTON_PLAYERS, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 36), text, FONTGOLD);
+	LoadString(TX_PLAYERSHERE, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(SETLABELX, 74), text, FONTGOLD);
+
+	for (i = 1; i < MAXCOOP; i++)
+	{
+		if (!CoopIsPlayer(i)) continue;
+		nb++;
+		pos = POINT(PLAYERSX, GetButtonPos(GetButtonIndex(WM_BUTTON1 + i)).y);
+		m_pPixmap->DrawIcon(-1, CHCOLOR, ICON_COLORHEAD + CoopGetLook(i), pos);
+		strcpy(text, CoopGetName(i));
+		FitText(text, 156);
+		pos.x += DIMBUTTONX + 4;
+		if (i == g_remove) DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + 8), text, FONTGOLD);
+		else DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + 8), text, FONTWHITE);
+		GetPlayerText(i, text);
+		DrawText(m_pPixmap, POINT(pos.x, pos.y + 24), text, FONTLITTLE);
+	}
+	if (nb == 0)
+	{
+		LoadString(TX_PLAYERSNONE, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(SETLABELX, 102), text, FONTWHITE);
+	}
+
+	if (g_remove != -1)
+	{
+		LoadString(TX_REMOVEASK, res, 100);
+		sprintf(text, res, CoopGetName(g_remove));
+		FitText(text, PLAYERSTEXT);
+		DrawTextLeft(m_pPixmap, POINT(SETPLAYX, 74), text, FONTGOLD);
+		LoadString(TX_REMOVETEXT, text, 300);
+		DrawLines(m_pPixmap, POINT(SETPLAYX, 102), text, PLAYERSTEXT);
+		LoadString(TX_REMOVEYES, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(SETPLAYX + DIMBUTTONX + 8, GetButtonPos(GetButtonIndex(WM_BUTTON11)).y + 12), text, FONTWHITE);
+		LoadString(175, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(SETPLAYX + DIMBUTTONX + 8, GetButtonPos(GetButtonIndex(WM_BUTTON12)).y + 12), text, FONTWHITE);
+	}
+	else
+	{
+		LoadString(TX_REMOVED, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(SETPLAYX, 74), text, FONTGOLD);
+		LoadString((CoopGetNbRemoved() == 0) ? TX_REMOVEDNONE : TX_REMOVEDINFO, text, 300);
+		y = DrawLines(m_pPixmap, POINT(SETPLAYX, 102), text, PLAYERSTEXT) + 10;
+		for (i = 0; CoopGetRemoved(i) != NULL; i++)
+		{
+			strcpy(text, CoopGetRemoved(i));
+			FitText(text, PLAYERSTEXT - 20);
+			if (i == COOP_REMOVED - 1 && CoopGetNbRemoved() > COOP_REMOVED) strcat(text, " ..");
+			DrawTextLeft(m_pPixmap, POINT(SETPLAYX, y), text, FONTGOLD);
+			y += DIMTEXTY;
+		}
+		if (i > 0)
+		{
+			LoadString(TX_BUTTON_LETBACK, text, 100);
+			DrawTextLeft(m_pPixmap, POINT(SETPLAYX + DIMBUTTONX + 8, GetButtonPos(GetButtonIndex(WM_BUTTON13)).y + 12), text, FONTWHITE);
+		}
+	}
+	CoopDrawChat();
+}
+
 // The lobby
+
+// What there is to say about a player, below his name.
+
+void CEvent::GetPlayerText(int player, char* pText)
+{
+	char	res[100];
+	int		ping = CoopGetPing(player);
+
+	pText[0] = 0;
+	if (player == 0) LoadString(TX_COOPHOST, pText, 100);
+	if (ping >= 0) sprintf(pText + strlen(pText), "%s%d ms", (player == 0) ? "  " : "", ping);
+	if (CoopIsIdle(player))
+	{
+		LoadString(TX_LOBBYIDLE, res, 100);
+		sprintf(pText + strlen(pText), "%s%s", (pText[0] != 0) ? "  " : "", res);
+	}
+}
 
 void CEvent::CoopDrawLobby()
 {
 	char	res[100], text[100], line[CHATLINE];
 	POINT	pos;
-	int		i, ping;
+	int		i;
 
 	GetLobbyTitle(text);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 32), text, FONTGOLD);
@@ -1232,15 +1406,7 @@ void CEvent::CoopDrawLobby()
 		if (i == CoopGetSelf()) DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y), text, FONTGOLD);
 		else DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y), text, FONTWHITE);
 
-		text[0] = 0;
-		ping = CoopGetPing(i);
-		if (i == 0) LoadString(TX_COOPHOST, text, 100);
-		if (ping >= 0) sprintf(text + strlen(text), "%s%d ms", (i == 0) ? "  " : "", ping);
-		if (CoopIsIdle(i))
-		{
-			LoadString(TX_LOBBYIDLE, res, 100);
-			sprintf(text + strlen(text), "%s%s", (text[0] != 0) ? "  " : "", res);
-		}
+		GetPlayerText(i, text);
 		pos.y += 16;
 		DrawText(m_pPixmap, pos, text, FONTLITTLE);
 	}
@@ -1261,6 +1427,7 @@ void CEvent::CoopDrawLobby()
 	SetEnable(WM_BUTTON20, m_textInput[0] != '\0');
 	CoopDrawKeys();
 	EnterDraw();
+	NoticeDrawResult(m_pPixmap, TRUE);
 }
 
 // Draws the keys for the level. Each text has two parts: the key, and what it does. With more than four
@@ -1801,11 +1968,16 @@ BOOL CEvent::BattleCreate()
 void CEvent::BattleInit()
 {
 	char	text[100];
+	BOOL	bBack = g_bOptions && !g_bNewGame;
 
-	LobbyInit();
-	m_bDrawMap = FALSE;
+	g_bOptions = FALSE;
+	if (!bBack)
+	{
+		LobbyInit();
+		m_bDrawMap = FALSE;
+	}
 	CoopChange();
-	if (CoopIsRunning())
+	if (!bBack && CoopIsRunning())
 	{
 		LoadString(TX_BATTLEGOES, text, 100);
 		CoopPushChat(text);
@@ -1829,6 +2001,7 @@ void CEvent::BattleChange()
 		strcpy(pPlayer->name, CoopGetName(i));
 	}
 	if (CoopIsHost()) m_pNetwork->UpdateInfo(CoopGetNbPlayer(), CoopIsRunning());
+	if (m_phase == WM_PHASE_PLAYERS) PlayersChange();
 	if (m_phase != WM_PHASE_MULTI) return;
 
 	if (CoopGetMission() > COOP_BATTLE)
@@ -1845,6 +2018,7 @@ void CEvent::BattleChange()
 	}
 	NetAdjustLobbyButtons();
 	LobbyInternet();
+	SetHide(WM_PHASE_PLAYERS, !CoopIsHost());
 	EnterLobby();
 	LobbyTip();
 }
@@ -2269,6 +2443,7 @@ void CEvent::CoopBack()
 
 BOOL CEvent::CoopLeave()
 {
+	NoticeCloseResult();
 	CoopClose();
 	CoopKeepCheats(FALSE);
 	NetEnumSessions();
@@ -2341,12 +2516,12 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 
 	case COOPEVENT_JOIN:
 	case COOPEVENT_LEAVE:
-		LoadString((pEvent->event == COOPEVENT_JOIN) ? TX_COOPJOIN : TX_COOPLEFT, res, 100);
+		id = (pEvent->event == COOPEVENT_JOIN) ? TX_COOPJOIN : pEvent->value ? TX_COOPREMOVED : TX_COOPLEFT;
+		if (pEvent->event == COOPEVENT_LEAVE && pEvent->player == g_remove) g_remove = -1; // another one can have his place now
+		LoadString(id, res, 100);
 		sprintf(text, res, (pEvent->event == COOPEVENT_JOIN) ? CoopGetName(pEvent->player) : pEvent->text);
-		if (CoopIsPlaying())
-		{
-			m_pDecor->CoopTell((pEvent->event == COOPEVENT_JOIN) ? TX_COOPJOIN : TX_COOPLEFT, (pEvent->event == COOPEVENT_JOIN) ? CoopGetName(pEvent->player) : pEvent->text);
-		}
+		if (CoopIsPlaying()) m_pDecor->CoopTell(id, (pEvent->event == COOPEVENT_JOIN) ? CoopGetName(pEvent->player) : pEvent->text);
+		if (m_phase == WM_PHASE_PLAYERS) PlayersChange();
 		break;
 
 	case COOPEVENT_OUT:
@@ -2458,6 +2633,20 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		if (CoopIsHub()) CoopNext(pEvent->value, pEvent->number);
 		return;
 
+	case COOPEVENT_RESULT:
+		if (CoopIsReplay()) return;
+		strcpy(text, (m_phase == WM_PHASE_COOP) ? "" : m_pDecor->GetMissionTitle()); // it is still the same level
+		if (text[0] == 0 && CoopGetResult()->mission == COOP_HUB) LoadString(TX_SETHUB, text, 100);
+		if (text[0] == 0)
+		{
+			LoadString((CoopGetResult()->mission > COOP_CUSTOM) ? TX_CUSTOMLEVEL : TX_SETLEVELNB, res, 100);
+			sprintf(text, res, CoopGetResult()->mission % COOP_CUSTOM);
+		}
+		text[99] = 0;
+		FitText(text, 290);
+		NoticeResult(CoopGetResult(), text);
+		return;
+
 	case COOPEVENT_END:
 		if (CoopIsBattle())
 		{
@@ -2502,6 +2691,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		break;
 
 	case COOPEVENT_LOST:
+		NoticeCloseResult();
 		CopySave();
 		CoopKeepCheats(FALSE);
 		NetEnumSessions();

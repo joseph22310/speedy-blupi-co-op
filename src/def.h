@@ -655,7 +655,10 @@ enum {
 	WM_NEWEST,				// shows the newest version of this program in the browser, see newversion.h
 	WM_NEWVERSION,			// the same one, when there is a newer version
 	WM_PHASE_NEWVERSION,	// says so, before a game with others
-	WM_PHASE_COOPSET		// the settings of the host, from WM_PHASE_COOP
+	WM_PHASE_COOPSET,		// the settings of the host, from WM_PHASE_COOP
+	WM_PHASE_PLAYERS,		// the host can remove a player: from a lobby, or from WM_PHASE_STOP
+	WM_BUILDUNDO,				// in the editor, see decundo.cpp
+	WM_BUILDREDO
 };
 
 // Types de gestion de la souris.
@@ -829,6 +832,8 @@ enum {
 	IC_BT_BLUPIGIANT,
 	IC_BT_FORALL,
 	IC_BT_IDLE, // UI: being idle
+	IC_BT_UNDO,
+	IC_BT_REDO,
 	IC_BT_MAX
 };
 

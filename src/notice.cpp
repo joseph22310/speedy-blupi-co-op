@@ -328,6 +328,135 @@ void NoticeDrawJoin(CPixmap* pPixmap)
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// How the last level was
+
+// In the lobby, it is above everything until the player clicks on it, or for a while. With the hub, everybody is in the
+// next level at once: there it goes away soon.
+
+#define RESULTWIDTH		330
+#define RESULTY			92		// in the lobby
+#define RESULTLEVELY	36		// in a level
+#define RESULTEDGE		12
+#define RESULTLINE		17
+#define RESULTCHEST		216		// middle of the columns
+#define RESULTDIED		284
+#define RESULTBEGIN		250		// ms
+#define RESULTFADE		700
+#define RESULTTIME		10000
+#define RESULTLOBBY		30000
+
+enum
+{
+	RESULT_OFF,
+	RESULT_NEW,					// the level where it comes from is still there
+	RESULT_ON
+};
+
+static CoopResult	g_result;
+static char			g_resultTitle[100];
+static int			g_resultState = RESULT_OFF;
+static double		g_resultTime;		// 0: not yet drawn
+static RECT			g_resultRect = { 0, 0, 0, 0 };
+
+void NoticeResult(const CoopResult* pResult, const char* pTitle)
+{
+	g_result = *pResult;
+	strcpy(g_resultTitle, pTitle);
+	g_resultState = RESULT_NEW;
+	g_resultTime = 0;
+	SetRectEmpty(&g_resultRect);
+}
+
+BOOL NoticeCloseResult()
+{
+	BOOL	bOn = !IsRectEmpty(&g_resultRect);
+
+	g_resultState = RESULT_OFF;
+	SetRectEmpty(&g_resultRect);
+	return bOn;
+}
+
+BOOL NoticeIsOnResult(POINT pos)
+{
+	return PtInRect(&g_resultRect, pos);
+}
+
+static void DrawResultText(CPixmap* pPixmap, int x, int y, const char* pText, int font)
+{
+	DrawText(pPixmap, POINT( x - GetTextWidth((char*)pText, font) / 2, y ), (char*)pText, font);
+}
+
+void NoticeDrawResult(CPixmap* pPixmap, BOOL bLobby)
+{
+	double	now = GetClock(), time, life = bLobby ? RESULTLOBBY : RESULTTIME;
+	char	res[100], text[100], line[200];
+	RECT	rect;
+	POINT	pos;
+	int		i, part, bestChest = 1, bestDied = 1;
+
+	if (g_resultState == RESULT_OFF || (g_resultState == RESULT_NEW && !bLobby)) return;
+	g_resultState = RESULT_ON;
+	if (g_resultTime == 0) g_resultTime = now;
+	time = now - g_resultTime;
+	part = min(GetFade(time, RESULTBEGIN), GetFade(life - time, RESULTFADE));
+	if (time >= life)
+	{
+		NoticeCloseResult();
+		return;
+	}
+
+	if (bLobby) pos = POINT(LXIMAGE / 2, RESULTY);
+	else pos = HudPos(LXIMAGE / 2, RESULTLEVELY);
+	pos.x -= RESULTWIDTH / 2;
+	SetRect(&rect, pos.x, pos.y, pos.x + RESULTWIDTH, pos.y + 2 * RESULTEDGE + 2 * DIMTEXTY + 8 + DIMLITTLEY + 4 + g_result.nb * RESULTLINE + (bLobby ? DIMLITTLEY + 6 : 0));
+	if (bLobby) g_resultRect = rect;
+	pPixmap->DrawPanel(rect, RGB(255, 210, 60), bLobby ? part : part * 3 / 4);
+	pPixmap->SetInk(part);
+
+	pos.y += RESULTEDGE;
+	DrawResultText(pPixmap, pos.x + RESULTWIDTH / 2, pos.y, g_resultTitle, FONTGOLD);
+	pos.y += DIMTEXTY;
+	if (g_result.time < 3600) sprintf(text, "%d:%02d", g_result.time / 60, g_result.time % 60);
+	else sprintf(text, "%d:%02d:%02d", g_result.time / 3600, g_result.time / 60 % 60, g_result.time % 60);
+	LoadString(TX_RESULTTIME, res, 100);
+	sprintf(line, res, text);
+	DrawResultText(pPixmap, pos.x + RESULTWIDTH / 2, pos.y, line, FONTWHITE);
+	pos.y += DIMTEXTY + 8;
+
+	LoadString(TX_RESULTCHEST, text, 100);
+	DrawResultText(pPixmap, pos.x + RESULTCHEST, pos.y, text, FONTLITTLE);
+	LoadString(TX_RESULTDIED, text, 100);
+	DrawResultText(pPixmap, pos.x + RESULTDIED, pos.y, text, FONTLITTLE);
+	pos.y += DIMLITTLEY + 4;
+
+	for (i = 0; i < g_result.nb; i++)
+	{
+		bestChest = max(bestChest, g_result.player[i].nbChest);
+		bestDied = max(bestDied, g_result.player[i].nbDied);
+	}
+	for (i = 0; i < g_result.nb; i++)
+	{
+		pPixmap->SetTint(part, GetBlupiColor(g_result.player[i].look));
+		DrawText(pPixmap, POINT( pos.x + RESULTEDGE + 6, pos.y ), g_result.player[i].name, FONTWHITE);
+		pPixmap->SetInk(part);
+		sprintf(text, "%d", g_result.player[i].nbChest);
+		DrawResultText(pPixmap, pos.x + RESULTCHEST, pos.y, text, (g_result.player[i].nbChest == bestChest) ? FONTGOLD : FONTWHITE);
+		if (g_result.player[i].nbDied == -1) strcpy(text, "-");
+		else sprintf(text, "%d", g_result.player[i].nbDied);
+		if (g_result.player[i].nbDied == bestDied) pPixmap->SetTint(part, RGB(255, 100, 80));
+		DrawResultText(pPixmap, pos.x + RESULTDIED, pos.y, text, FONTWHITE);
+		pPixmap->SetInk(part);
+		pos.y += RESULTLINE;
+	}
+	if (bLobby)
+	{
+		LoadString(TX_RESULTCLOSE, text, 100);
+		DrawResultText(pPixmap, pos.x + RESULTWIDTH / 2, pos.y + 6, text, FONTLITTLE);
+	}
+	pPixmap->SetInk(256);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // A newer version of the program
 
 // The bubble stays as long as the title page. A click on it is like one on the button below.
@@ -381,6 +510,8 @@ void NoticeReset(BOOL bSaid)
 	int		i, j;
 
 	g_nbChest = 0;
+	if (g_resultState == RESULT_NEW) g_resultState = RESULT_ON; // this is the next level
+	else NoticeCloseResult();
 	if (bSaid) g_nbJoin = 0;
 	for (i = 0; i < MAXCOOP; i++)
 	{
