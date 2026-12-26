@@ -9,6 +9,8 @@ to 8 players. It is a fork of [jummy0/sb2-decomp](https://github.com/jummy0/sb2-
 > started and largely written by **HMVocaloid** and **jummy**. They were not involved in this fork and have
 > not endorsed it, so please don't blame them for its mistakes. [Details below.](#how-ai-was-used)
 
+https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
+
 <p align="center">
   <img src="screenshot-coop.png" width="98.5%" alt="Eight players in a level of the first game: one flies a helicopter, one drives a jeep, one pushes a crate, others wave, laugh and dance, with chat bubbles and the lives of all players">
   <img src="screenshot-lobby.png" width="42%" alt="The lobby of a co-op game with eight players, each in their own color, and a join code">
