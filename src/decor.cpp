@@ -10,6 +10,7 @@
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "cheats.h"
 #include "text.h"
 #include "misc.h"
 #include "event.h"
@@ -343,8 +344,9 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_time = 0;
 	PictureReset();
 	m_bPause = FALSE;
-	ShareInit(); // not in the original, like the next one
+	ShareInit(); // not in the original, like the next ones
 	EmoteReset();
+	CheatInit();
 }
 
 void CDecor::BuildPrepare()
@@ -383,24 +385,31 @@ void CDecor::MoveStep()
 	ShareScan();
 
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
+		int keys = m_keyPress;
 		g_bShareMine = TRUE;
 		if (ShareIsWatching()) m_keyPress = 0;
 		CoopFillNet();
 		if (CoopIsWatching()) WatchStep(); // not in the original
 		else
 		{
+			// not in the original: BringStep, FreeIsOn, EmoteStep
+			BringStep();
+			if (FreeIsOn()) m_keyPress = 0; // they are for the camera
 			BlupiStep();
-			EmoteStep(); // not in the original
+			EmoteStep();
+			if (CheatIsOn(CHEAT_FREECAM)) m_keyPress = keys;
 		}
 		ShareScan();
 		g_bShareMine = FALSE;
 		ShareShift();
 		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
+		if (g_bStepEnd) CheatStep(); // not in the original
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original, like the next one
 		if (g_bStepEnd && CoopIsPlaying()) JoinStep();
 		if (CoopIsWatching()) WatchMove();
+		if (FreeIsOn()) FreeMove();
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
@@ -783,13 +792,14 @@ void CDecor::Build(RECT rect)
 	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original
 
 	if (m_phase != WM_PHASE_BUILD) m_blupiSec = 0; // original: 0x4045a2
-	if (!m_blupiFront && m_phase != WM_PHASE_BUILD)
+	if (!BlupiIsFront() && m_phase != WM_PHASE_BUILD)
 	{
 		BOOL bDrawBlupi = TRUE;
 		// original: 0x4045ca, no offset for the jeep
 		tinyPoint.x = m_blupiPos.x - posDecor.x;
 		tinyPoint.y = m_blupiPos.y - posDecor.y;
 		tinyPoint = EmotePos(-1, tinyPoint); // not in the original
+		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
@@ -848,6 +858,7 @@ void CDecor::Build(RECT rect)
 		}
 		if (bDrawBlupi) m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // original: 0x404771
 		EmoteEffect(-1, tinyPoint); // not in the original
+		SizeEnd();
 	}
 
 	for (i = MAXMOVEOBJECT - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
@@ -1142,11 +1153,13 @@ void CDecor::Build(RECT rect)
 #endif
 	}
 	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original
-	if (m_blupiFront && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
+	if (BlupiIsFront() && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
+		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);
 		m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint);
 		EmoteEffect(-1, tinyPoint);
+		SizeEnd();
 	}
 	DrawInfo();
 	VoyageDraw();
@@ -1167,6 +1180,7 @@ void CDecor::DrawInfo()
 		m_pPixmap->HudBegin();
 		if (m_phase == WM_PHASE_PLAY) CoopDrawNames(); // not in the original, like the next ones
 		if (m_phase == WM_PHASE_PLAY) WatchDraw();
+		FreeDraw();
 		if (m_phase == WM_PHASE_PLAY) EmoteDraw();
 		pos = HudPos(10, 10);
 		for (i = 0; i < MAXNOTIF; i++) {
@@ -1447,6 +1461,7 @@ void CDecor::SetJoystickEnable(BOOL bJoystick)
 void CDecor::SetDemoPlay(BOOL param)
 {
 	m_bDemoPlay = param;
+	CheatsDemo(param); // not in the original
 }
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
@@ -1858,6 +1873,7 @@ int CDecor::GetCheatState(int cheat)
 	const int allKeys = CLE_RED | CLE_GREEN | CLE_BLUE;
 	int i;
 
+	if (cheat >= CHEAT_FREECAM) return GetNewCheatState(cheat);
 	switch (cheat)
 	{
 	case 2: // cleanall

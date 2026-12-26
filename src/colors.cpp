@@ -606,6 +606,9 @@ CSurface* MakeColorArrows()
 // - an arrow that goes down into a box: a black one for the newest version of this program, and a yellow one when there
 //   is a newer version, like the two crosses
 // - an eye, for what the host sees of the code and the address of his game, and the same one with a red line
+//
+// The new cheats come below them, so the picture gets longer: a camera, arrows to all sides, a ghost, two arrows that go
+// up, the moon, bubbles, a heart, arrows to the middle, and Blupi with two other sizes.
 
 #define DIMSYMBOL	20
 
@@ -681,7 +684,220 @@ static const char* table_hide[DIMSYMBOL] =
 	".r..................",
 };
 
-void DrawOwnIcons(CSurface* pButton)
+static const char* table_camera[DIMSYMBOL] =
+{
+	"....####...####.....",
+	"...##oo##.##oo##....",
+	"..##oooo###oooo##...",
+	"..#oo##oo#oo##oo#...",
+	"..#oo##oo#oo##oo#...",
+	"..##oooo###oooo##...",
+	"...##oo##.##oo##....",
+	"....############....",
+	".###############...#",
+	".#############.#..##",
+	".#############.#.###",
+	".###############.###",
+	".###############.###",
+	".#############.#.###",
+	".#############.#..##",
+	".###############...#",
+	".....##..##.........",
+	"....##....##........",
+	"...##......##.......",
+	"...#........#.......",
+};
+
+static const char* table_fly[DIMSYMBOL] =
+{
+	".........##.........",
+	"........####........",
+	".......######.......",
+	"......########......",
+	".........##.........",
+	".........##.........",
+	"...#.....##.....#...",
+	"..##.....##.....##..",
+	".###.....##.....###.",
+	"####################",
+	"####################",
+	".###.....##.....###.",
+	"..##.....##.....##..",
+	"...#.....##.....#...",
+	".........##.........",
+	".........##.........",
+	"......########......",
+	".......######.......",
+	"........####........",
+	".........##.........",
+};
+
+static const char* table_ghost[DIMSYMBOL] =
+{
+	"......########......",
+	"....###oooooo###....",
+	"...##oooooooooo##...",
+	"..##oooooooooooo##..",
+	"..#oooooooooooooo#..",
+	".##ooo##oooo##ooo##.",
+	".#ooo####oo####ooo#.",
+	".#ooo####oo####ooo#.",
+	".#ooo####oo####ooo#.",
+	".#oooo##oooo##oooo#.",
+	".#oooooooooooooooo#.",
+	".#oooooooooooooooo#.",
+	".#ooooooo##ooooooo#.",
+	".#ooooooo##ooooooo#.",
+	".#oooooooooooooooo#.",
+	".#oooooooooooooooo#.",
+	".#ooo#ooo##ooo#ooo#.",
+	".#oo###o####o###oo#.",
+	".#o#..#oo##oo#..#o#.",
+	".##....##..##....##.",
+};
+
+static const char* table_airjump[DIMSYMBOL] =
+{
+	".........##.........",
+	"........####........",
+	".......######.......",
+	"......########......",
+	".....##########.....",
+	"....############....",
+	"...####.####.####...",
+	".......######.......",
+	".......######.......",
+	"....................",
+	".........##.........",
+	"........####........",
+	".......######.......",
+	"......########......",
+	".....##########.....",
+	"....############....",
+	"...####.####.####...",
+	".......######.......",
+	".......######.......",
+	".......######.......",
+};
+
+static const char* table_moon[DIMSYMBOL] =
+{
+	"....................",
+	".....######.........",
+	"...######...........",
+	"..###yy#............",
+	".##yyy##............",
+	".##yyy#.............",
+	"##yyy##.............",
+	"##yyy##.............",
+	"#yyyy##.............",
+	"#yyyy##.............",
+	"#yyyy##.............",
+	"#yyyyy#.............",
+	"##yyyy##............",
+	"##yyyyy##...........",
+	".##yyyy###..........",
+	".##yyyyyy##.........",
+	"..###yyyyy######....",
+	"...####yyyy####.....",
+	".....########.......",
+	"....................",
+};
+
+static const char* table_lungs[DIMSYMBOL] =
+{
+	"......#.............",
+	"....#####...........",
+	"....#bb##...........",
+	"....#bbb#....#####..",
+	"....#####...##bb###.",
+	".....###...##bobb##.",
+	"...........##obbbb#.",
+	".....####..##bbbbb#.",
+	"...##########bbbb##.",
+	"..##bbbbbb####bb###.",
+	".##bbobbbbb#.#####..",
+	".#bboobbbbb##.......",
+	".#bbobbbbbbb#.......",
+	".#bbbbbbbbbb#.......",
+	".#bbbbbbbbb##.......",
+	".#bbbbbbbbb##.......",
+	".##bbbbbbb##........",
+	"..##bbbbb###........",
+	"...#######..........",
+	".....###............",
+};
+
+static const char* table_revive[DIMSYMBOL] =
+{
+	"...######..######...",
+	"...#rrrrr##rrrrr#...",
+	"..#rrrrrrrrrrrrrr#..",
+	"..#rrrrrrrrrrrrrr#..",
+	"..#rrrrrrrrrrrrrr#..",
+	"..#rrrrrrrrrrrrrr#..",
+	"..#rroorrrrrrrrrr#..",
+	"..#rrorrrrrrrrrrr#..",
+	"...#rrrrrrrrrrrr#...",
+	"...#rrrrrrrrrrrr#...",
+	"....#rrrrrrrrrr#....",
+	"....#rrrrrrrrrr#....",
+	".....#rrrrrrrr#.....",
+	"......#rrrrrr#......",
+	".......#rrrr#.......",
+	"........#rr#........",
+	".........##.........",
+	"....................",
+	"....................",
+	"....................",
+};
+
+static const char* table_bring[DIMSYMBOL] =
+{
+	"##................##",
+	"###..............###",
+	".###............###.",
+	"..###..#....#..###..",
+	"...###.#....#.###...",
+	"....####....####....",
+	".....###....###.....",
+	"...#####....#####...",
+	"....................",
+	".........##.........",
+	".........##.........",
+	"....................",
+	"...#####....#####...",
+	".....###....###.....",
+	"....####....####....",
+	"...###.#....#.###...",
+	"..###..#....#..###..",
+	".###............###.",
+	"###..............###",
+	"##................##",
+};
+
+// Draws an icon of the picture again, with another size.
+
+static void DrawSized(CSurface* pButton, int icon, int from, double zoom, int y)
+{
+	CSurface	cell(DIMBUTTONX, DIMBUTTONY);
+	RECT		src, all = { 0, 0, DIMBUTTONX, DIMBUTTONY };
+	int			i, x = DIMBUTTONX/2 - (int)(DIMBUTTONX/2 * zoom);
+	DWORD*		pPixel = cell.GetRow(0);
+
+	icon += 6;
+	from += 6;
+	SetRect(&src, from % 6 * DIMBUTTONX, from / 6 * DIMBUTTONY, (from % 6 + 1) * DIMBUTTONX, (from / 6 + 1) * DIMBUTTONY);
+	pButton->SetColorKey(RGB(0, 0, 255));
+	cell.Clear();
+	cell.BltZoom(x, y, pButton, src, zoom, all, 256, NOPIXEL, FALSE);
+	for ( i=0 ; i<DIMBUTTONX*DIMBUTTONY ; i++ )  pPixel[i] = ((pPixel[i] >> 24) > 128) ? TRANSPARENT_PIXEL : pPixel[i] & 0xFFFFFF;
+	pButton->BltFast(icon % 6 * DIMBUTTONX, icon / 6 * DIMBUTTONY, &cell, all, FALSE);
+}
+
+// Returns the picture that takes its place.
+
+CSurface* DrawOwnIcons(CSurface* pButton)
 {
 	static const struct
 	{
@@ -695,13 +911,28 @@ void DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_UPDATE,	table_version,	0xFFFF00 },
 		{ IC_BT_SHOW,	table_show,		0x000000 },
 		{ IC_BT_HIDE,	table_hide,		0x000000 },
+		{ IC_BT_FREECAM,	table_camera,	0x000000 },
+		{ IC_BT_FLY,		table_fly,		0x000000 },
+		{ IC_BT_GHOST,		table_ghost,	0x000000 },
+		{ IC_BT_AIRJUMP,	table_airjump,	0x000000 },
+		{ IC_BT_MOONJUMP,	table_moon,		0x000000 },
+		{ IC_BT_LUNGS,		table_lungs,	0x000000 },
+		{ IC_BT_REVIVE,		table_revive,	0x000000 },
+		{ IC_BT_BRING,		table_bring,	0x000000 },
 	};
+	CSurface*	pOld = pButton;
 	int		i, x, y, icon;
 	char	c;
 	RECT	rect;
 	DWORD*	pRow;
 
-	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < ((IC_BT_HIDE+6) / 6 + 1) * DIMBUTTONY )  return;
+	if ( pButton == NULL || pButton->GetDx() != 6 * DIMBUTTONX || pButton->GetDy() < ((IC_BT_HIDE+6) / 6 + 1) * DIMBUTTONY )  return pButton;
+
+	pButton = new CSurface(6 * DIMBUTTONX, max(pOld->GetDy(), ((IC_BT_MAX-1+6) / 6 + 1) * DIMBUTTONY));
+	pButton->Fill(TRANSPARENT_PIXEL);
+	SetRect(&rect, 0, 0, pOld->GetDx(), pOld->GetDy());
+	pButton->BltFast(0, 0, pOld, rect, FALSE);
+	delete pOld;
 
 	for ( i=0 ; i<sizeof(symbol)/sizeof(symbol[0]) ; i++ )
 	{
@@ -721,7 +952,12 @@ void DrawOwnIcons(CSurface* pButton)
 				if ( c == '#' )  pRow[x] = symbol[i].color;
 				if ( c == 'o' )  pRow[x] = 0xFFFFFF;
 				if ( c == 'r' )  pRow[x] = 0xFF0000;
+				if ( c == 'y' )  pRow[x] = 0xFFDC30;
+				if ( c == 'b' )  pRow[x] = 0x60B0FF;
 			}
 		}
 	}
+	DrawSized(pButton, IC_BT_BLUPITINY, IC_BT_BLUPI, 0.5, 14);
+	DrawSized(pButton, IC_BT_BLUPIGIANT, IC_BT_BLUPI, 1.4, -8);
+	return pButton;
 }

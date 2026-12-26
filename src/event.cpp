@@ -13,6 +13,7 @@
 //#include "pixmap.h"
 //#include "sound.h"
 #include "decor.h"
+#include "cheats.h"
 #include "movie.h"
 #include "screen.h"
 #include "view.h"
@@ -61,7 +62,7 @@ static int GetBlupiColor()
 // Toutes les premières lettres doivent
 // être différentes !
 
-static char cheat_code[25][15] =
+static char cheat_code[NBCHEAT][15] =
 {
 	"XMISSION",		// 0 (xnjttjpo)
 	"OPENDOORS",	// 1
@@ -88,6 +89,16 @@ static char cheat_code[25][15] =
 	"IOVERCRAFT",
 	"UDYNAMITE",
 	"WELLKEYS",
+	"FREECAM",		// not in the original, like the next ones: see cheats.h
+	"FLYMODE1",
+	"FLYMODE2",
+	"AIRJUMP",
+	"MOONJUMP",
+	"WATERLUNGS",
+	"REVIVEALL",
+	"BRINGALL",
+	"TINYBLUPI",
+	"GIANTBLUPI",
 };
 
 
@@ -2414,6 +2425,78 @@ static Phase table[] =
 				{ 1, TX_CHEATTIP_20 }
 			},
 			{
+				WM_BUTTON26,
+				0,{ 1, IC_BT_FREECAM },
+				44, 78,
+				{ 1, TX_CHEATTIP_25 }
+			},
+			{
+				WM_BUTTON27,
+				0,{ 1, IC_BT_FLY },
+				44, 118,
+				{ 1, TX_CHEATTIP_26 }
+			},
+			{
+				WM_BUTTON28,
+				0,{ 1, IC_BT_GHOST },
+				44, 158,
+				{ 1, TX_CHEATTIP_27 }
+			},
+			{
+				WM_BUTTON29,
+				0,{ 1, IC_BT_AIRJUMP },
+				44, 198,
+				{ 1, TX_CHEATTIP_28 }
+			},
+			{
+				WM_BUTTON30,
+				0,{ 1, IC_BT_MOONJUMP },
+				44, 238,
+				{ 1, TX_CHEATTIP_29 }
+			},
+			{
+				WM_BUTTON31,
+				0,{ 1, IC_BT_LUNGS },
+				44, 278,
+				{ 1, TX_CHEATTIP_30 }
+			},
+			{
+				WM_BUTTON32,
+				0,{ 1, IC_BT_REVIVE },
+				484, 78,
+				{ 1, TX_CHEATTIP_31 }
+			},
+			{
+				WM_BUTTON33,
+				0,{ 1, IC_BT_BRING },
+				484, 118,
+				{ 1, TX_CHEATTIP_32 }
+			},
+			{
+				WM_BUTTON34,
+				0,{ 1, IC_BT_BLUPITINY },
+				234, 78,
+				{ 1, TX_CHEATTIP_33 }
+			},
+			{
+				WM_BUTTON35,
+				0,{ 1, IC_BT_BLUPIGIANT },
+				234, 118,
+				{ 1, TX_CHEATTIP_34 }
+			},
+			{
+				WM_BUTTON36,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				484, 411,
+				{ 1, TX_CHEATMORE }
+			},
+			{
+				WM_BUTTON37,
+				0,{ 1, IC_BT_ARROWLEFT },
+				484, 411,
+				{ 1, TX_CHEATLESS }
+			},
+			{
 				WM_PHASE_PLAY,
 				0,{ 1, IC_BT_ACCEPT },
 				541, 411,
@@ -2684,7 +2767,6 @@ CEvent::CEvent()
 	m_mouseType = MOUSETYPEGRA;
 	m_index = -1;
 	m_saveIndex = -1;	// original: 0x41ca40
-	m_rankCheat = -1;
 	m_nbVies = 3;
 	m_mission = 1;
 	m_private = 1;
@@ -3287,6 +3369,10 @@ BOOL CEvent::DrawButtons()
 		if (m_pDecor->GetDrawSecret())
 		{
 			AddCheatCode(text, cheat_code[11]);
+		}
+		for (i = CHEAT_FREECAM; i < NBCHEAT; i++) // not in the original
+		{
+			if (CheatIsOn(i)) AddCheatCode(text, cheat_code[i]);
 		}
 		if (m_pDecor->GetNetDebug()) // original: CDecor::OutputNetDebug adds what the battles have sent
 		{
@@ -4161,12 +4247,37 @@ POINT CEvent::GetLastMousePos()
 	return m_oldMousePos;
 }
 
-// Not in the original: the letter that would go on with the word of a cheat, or 0.
+// Not in the original: the word of a cheat, letter by letter. The first one is not the one in the table.
 
-char CEvent::GetCheatLetter()
+static char		g_cheatTyped[15];		// m_posCheat letters
+
+static char GetCheatChar(int cheat, int pos)
 {
-	if (m_posCheat == 0 || m_rankCheat == -1) return 0;
-	return cheat_code[m_rankCheat][m_posCheat] + (m_rankCheat == 0 ? 1 : 0);
+	char	c = cheat_code[cheat][pos];
+
+	return (cheat == 0 && pos > 0 && c != 0) ? c + 1 : c;
+}
+
+static BOOL IsCheatBegin(int cheat, int lg)
+{
+	int		i;
+
+	for (i = 0; i < lg && GetCheatChar(cheat, i) == g_cheatTyped[i]; i++);
+	return i == lg;
+}
+
+// Not in the original: does this key begin the word of a cheat, or go on with it? In the original, all words have
+// different first letters.
+
+BOOL CEvent::IsCheatKey(char key)
+{
+	int		i;
+
+	for (i = 0; i < NBCHEAT; i++)
+	{
+		if (IsCheatBegin(i, m_posCheat) && GetCheatChar(i, m_posCheat) == key) return TRUE;
+	}
+	return FALSE;
 }
 
 // Not in the original: most of them give something to Blupi, or change the level where he is. Who has no life left and
@@ -4174,7 +4285,7 @@ char CEvent::GetCheatLetter()
 
 static BOOL IsCheatForBlupi(int cheat)
 {
-	return cheat != 1 && cheat != 3 && cheat != 11 && cheat != 20;
+	return cheat != 1 && cheat != 3 && cheat != 11 && cheat != 20 && cheat != CHEAT_REVIVE;
 }
 
 // Uses a cheat, whether its word has been typed or its button pressed. In the original, this is a part of
@@ -4203,7 +4314,14 @@ void CEvent::UseCheat(int cheat)
 		}
 	}
 
+	if (cheat >= CHEAT_FREECAM && CoopIsOn() && CoopIsBattle())
+	{
+		m_pDecor->CoopTell(TX_CHEATNOBATTLE);
+		return;
+	}
+
 	bEnable = FALSE;  // original: 0x4241f9
+	if (cheat >= CHEAT_FREECAM) bEnable = m_pDecor->UseNewCheat(cheat, bLevel); // not in the original
 	if (cheat == 0)
 	{
 		// original: 0x4241ff
@@ -4312,32 +4430,61 @@ void CEvent::UseCheat(int cheat)
 
 // Not in the original: the menu of the cheats. Each of them has its button, its name and the word to type.
 
-static struct { short cheat, x, y; } table_cheat[] =
+static struct { short cheat, page, x, y; } table_cheat[] =
 {
-	{ 6, 44, 78 },
-	{ 8, 44, 118 },
-	{ 7, 44, 158 },
-	{ 22, 44, 198 },
-	{ 16, 44, 238 },
-	{ 10, 44, 278 },
-	{ 12, 184, 78 },
-	{ 13, 184, 118 },
-	{ 17, 184, 158 },
-	{ 18, 184, 198 },
-	{ 4, 184, 238 },
-	{ 5, 184, 278 },
-	{ 14, 324, 78 },
-	{ 15, 324, 118 },
-	{ 23, 324, 158 },
-	{ 24, 324, 198 },
-	{ 9, 324, 238 },
-	{ 2, 324, 278 },
-	{ 3, 484, 78 },
-	{ 11, 484, 118 },
-	{ 1, 484, 158 },
-	{ 0, 484, 198 },
-	{ 20, 484, 257 },
+	{ 6, 0, 44, 78 },
+	{ 8, 0, 44, 118 },
+	{ 7, 0, 44, 158 },
+	{ 22, 0, 44, 198 },
+	{ 16, 0, 44, 238 },
+	{ 10, 0, 44, 278 },
+	{ 12, 0, 184, 78 },
+	{ 13, 0, 184, 118 },
+	{ 17, 0, 184, 158 },
+	{ 18, 0, 184, 198 },
+	{ 4, 0, 184, 238 },
+	{ 5, 0, 184, 278 },
+	{ 14, 0, 324, 78 },
+	{ 15, 0, 324, 118 },
+	{ 23, 0, 324, 158 },
+	{ 24, 0, 324, 198 },
+	{ 9, 0, 324, 238 },
+	{ 2, 0, 324, 278 },
+	{ 3, 0, 484, 78 },
+	{ 11, 0, 484, 118 },
+	{ 1, 0, 484, 158 },
+	{ 0, 0, 484, 198 },
+	{ 20, 0, 484, 257 },
+	{ CHEAT_FREECAM, 1, 44, 78 },
+	{ CHEAT_FLY, 1, 44, 118 },
+	{ CHEAT_GHOST, 1, 44, 158 },
+	{ CHEAT_AIRJUMP, 1, 44, 198 },
+	{ CHEAT_MOONJUMP, 1, 44, 238 },
+	{ CHEAT_LUNGS, 1, 44, 278 },
+	{ CHEAT_TINY, 1, 234, 78 },
+	{ CHEAT_GIANT, 1, 234, 118 },
+	{ CHEAT_REVIVE, 1, 484, 78 },
+	{ CHEAT_BRING, 1, 484, 118 },
 };
+
+static struct { int page, text; POINT pos; int font; } table_cheatText[] =
+{
+	{ 0, TX_CHEATONCE, { 46, 58 }, FONTWHITE },
+	{ 0, TX_CHEATSWITCH, { 486, 58 }, FONTWHITE },
+	{ 0, TX_CHEATNET, { 486, 241 }, FONTWHITE },
+	{ 0, TX_CHEATTYPE1, { 46, 334 }, FONTWHITE },
+	{ 0, TX_CHEATTYPE2, { 46, 350 }, FONTWHITE },
+	{ 1, TX_CHEATSWITCH, { 46, 58 }, FONTWHITE },
+	{ 1, TX_CHEATSIZE, { 236, 58 }, FONTWHITE },
+	{ 1, TX_CHEATNET, { 486, 58 }, FONTWHITE },
+	{ 1, TX_CHEATNOTE1, { 46, 334 }, FONTWHITE },
+	{ 1, TX_CHEATNOTE2, { 46, 350 }, FONTWHITE },
+};
+
+#define WM_CHEATMORE	WM_BUTTON36		// the two buttons for the other page
+#define WM_CHEATLESS	WM_BUTTON37
+
+static int		g_cheatPage = 0;
 
 // Shows which cheats are on. Those that would not change anything are disabled.
 
@@ -4358,10 +4505,13 @@ void CEvent::UpdateCheats()
 		if (CoopIsOn() && !CoopIsBattle() && (cheat == 0 || ((cheat == 4 || cheat == 5) && !LivesAreCounted()))) state = -1; // see UseCheat
 		if (cheat == 5 && LivesAreCounted() && m_pDecor->GetNbVies() <= 1) state = -1;
 		if (IsCheatForBlupi(cheat) && CoopIsWatching()) state = -1;
+		SetHide(button, table_cheat[i].page != g_cheatPage);
 		SetEnable(button, state != -1);
 		if (state == -1) state = 0;
 		if (GetState(button) != state) SetState(button, state);
 	}
+	SetHide(WM_CHEATMORE, g_cheatPage != 0);
+	SetHide(WM_CHEATLESS, g_cheatPage == 0);
 }
 
 void CEvent::DrawCheats()
@@ -4371,29 +4521,22 @@ void CEvent::DrawCheats()
 
 	LoadString(TX_CHEATS, text, 100);
 	DrawTextLeft(m_pPixmap, POINT( LXIMAGE / 2 - GetTextWidth(text) / 2, 26 ), text, FONTGOLD);
-	LoadString(TX_CHEATONCE, text, 100);
-	DrawTextLeft(m_pPixmap, POINT( 46, 58 ), text, FONTWHITE);
-	LoadString(TX_CHEATSWITCH, text, 100);
-	DrawTextLeft(m_pPixmap, POINT( 486, 58 ), text, FONTWHITE);
-	LoadString(TX_CHEATNET, text, 100);
-	DrawTextLeft(m_pPixmap, POINT( 486, 241 ), text, FONTWHITE);
-	LoadString(TX_CHEATTYPE1, text, 100);
-	DrawTextLeft(m_pPixmap, POINT( 46, 334 ), text, FONTWHITE);
-	LoadString(TX_CHEATTYPE2, text, 100);
-	DrawTextLeft(m_pPixmap, POINT( 46, 350 ), text, FONTWHITE);
+	for (i = 0; i < sizeof(table_cheatText) / sizeof(table_cheatText[0]); i++)
+	{
+		if (table_cheatText[i].page != g_cheatPage) continue;
+		LoadString(table_cheatText[i].text, text, 100);
+		DrawTextLeft(m_pPixmap, table_cheatText[i].pos, text, table_cheatText[i].font);
+	}
 
 	for (i = 0; i < sizeof(table_cheat) / sizeof(table_cheat[0]); i++)
 	{
+		if (table_cheat[i].page != g_cheatPage) continue;
 		cheat = table_cheat[i].cheat;
-		LoadString(TX_CHEAT_0 + cheat, res, 100);
+		LoadString((cheat < CHEAT_FREECAM) ? TX_CHEAT_0 + cheat : TX_CHEAT_25 + cheat - CHEAT_FREECAM, res, 100);
 		sprintf(text, res, m_pDecor->GetNbVies());
 		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 4 ), text, FONTWHITE);
 
-		for (j = 0; cheat_code[cheat][j] != 0; j++)
-		{
-			text[j] = tolower(cheat_code[cheat][j]);
-			if (cheat == 0 && j > 0) text[j]++; // this word is not the one in the table, see TreatEventBase
-		}
+		for (j = 0; cheat_code[cheat][j] != 0; j++) text[j] = tolower(GetCheatChar(cheat, j));
 		text[j] = 0;
 		DrawTextLeft(m_pPixmap, POINT( table_cheat[i].x + 44, table_cheat[i].y + 20 ), text, FONTGOLD);
 	}
@@ -4454,39 +4597,22 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		{
 			if (TreatTextInput(WM_KEYDOWN, wParam, lParam)) return TRUE;
 		}
-		if (wParam >= 'A' && wParam <= 'Z')
+		c = (wParam >= 'A' && wParam <= 'Z') ? (char)wParam : 0;
+		if (wParam == '1' || wParam == VK_NUMPAD1) c = '1'; // not in the original: "flymode1"
+		if (wParam == '2' || wParam == VK_NUMPAD2) c = '2';
+		if (c != 0 && IsCheatKey(c))
 		{
-			if (m_posCheat == 0)
+			g_cheatTyped[m_posCheat++] = c;
+			for (i = 0; i < NBCHEAT; i++)
 			{
-				m_rankCheat = -1;
-				for (i = 0; i < 25; i++)
-				{
-					if ((char)wParam == cheat_code[i][0])
-					{
-						m_rankCheat = i;
-						break;
-					}
-				}
+				if (!IsCheatBegin(i, m_posCheat) || cheat_code[i][m_posCheat] != 0) continue;
+				m_posCheat = 0;
+				UseCheat(i);
+				break;
 			}
-			if (m_rankCheat != -1)
-			{
-				c = cheat_code[m_rankCheat][m_posCheat];
-				if (m_posCheat != 0 && m_rankCheat == 0) c++;
-				if ((char)wParam == c)
-				{
-					m_posCheat++;
-					if (cheat_code[m_rankCheat][m_posCheat] == 0)
-					{
-						UseCheat(m_rankCheat);
-						m_rankCheat = -1;
-						m_posCheat = 0;
-					}
-					return TRUE;
-				}
-			}
+			return TRUE;
 		}
 		// original: 0x4244c8 (reset for every key that does not continue a cheat code)
-		m_rankCheat = -1;
 		m_posCheat = 0;
 		if (m_phase == WM_PHASE_BYE) PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 
@@ -6261,6 +6387,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_textCursorIndex = 0;
 		m_textHiliEnd = strlen(m_textInput);
 	}
+	if (m_phase == WM_PHASE_CHEAT) g_cheatPage = 0; // not in the original
 	if (m_phase == WM_PHASE_STOP)
 	{
 #if _DEMO || _VALUE
@@ -6430,11 +6557,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	{
 		DisableMouse(TRUE);
 	}
-	if (IsLevelRunning()) // not in the original: with others, the level goes on, but the host can stop it
-	{
-		if (oldPhase != m_phase) FlushInput();
-		if (CoopIsHost()) CoopSetPause(m_phase != WM_PHASE_PLAY);
-	}
+	if (IsLevelRunning() && oldPhase != m_phase) FlushInput(); // not in the original: with others, the level goes on
 	m_pDecor->ChangePhase(GetLevelPhase()); // original: phase
 	OutputNetDebug("CEvent::ChangePhase [End]\r\n");
 	
@@ -7196,7 +7319,12 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_CHEAT) // not in the original
 	{
-		if (message >= WM_BUTTON1 && message <= WM_BUTTON25) UseCheat(message - WM_BUTTON1);
+		if (message >= WM_BUTTON1 && message < WM_BUTTON1 + NBCHEAT) UseCheat(message - WM_BUTTON1);
+		if (message == WM_CHEATMORE || message == WM_CHEATLESS)
+		{
+			g_cheatPage = (message == WM_CHEATMORE);
+			m_textToolTips[0] = 0; // the other button is there now
+		}
 		return;
 	}
 	if (m_phase == WM_PHASE_GAMER && message >= WM_BUTTON1 && message <= WM_BUTTON10)

@@ -168,7 +168,7 @@ void CDecor::CoopStep()
 		else if (m_blupiCloud) sample.sec = SEC_CLOUD;
 		else if (m_blupiHide)  sample.sec = SEC_HIDE;
 	}
-	if (m_blupiFront) sample.flags |= COOPFLAG_FRONT;
+	if (BlupiIsFront()) sample.flags |= COOPFLAG_FRONT;
 	sample.flags |= COOPFLAG_SAFE;
 	if (m_bHelicoMarch) sample.flags |= COOPFLAG_ENGINE;
 	if (m_bHelicoStop) sample.flags |= COOPFLAG_ENGINE << 1;
@@ -307,6 +307,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		pos = pos - posDecor;
 		if (sample.emote == 0 && (pos.x < -2 * DIMOBJX || pos.y < -2 * DIMOBJY || pos.x > g_viewDim.x + DIMOBJX || pos.y > g_viewDim.y + DIMOBJY)) continue;
 		pos = EmotePos(i, pos);
+		SizeBegin(i, pos, sample.channel, sample.icon);
 
 		if (sample.sec == SEC_SHIELD && HasFirstLook())
 		{
@@ -343,6 +344,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 			m_pPixmap->QuickIcon(channel, sample.icon, pos);
 		}
 		EmoteEffect(i, pos);
+		SizeEnd();
 	}
 }
 
@@ -385,7 +387,7 @@ void CDecor::CoopDrawBubbles(const int* pTop, const RECT* pList, int nb)
 	CoopSample	sample;
 	POINT		pos, head, foot, posView = GetPosView(), dimHud = GetHudDim(), dim, tip[MAXCOOP];
 	RECT		used[2 * MAXCOOP + 1], rect[MAXCOOP];
-	int			i, j, step, most, best, away[MAXCOOP], player[MAXCOOP], nbBubble = 0;
+	int			i, j, higher, step, most, best, away[MAXCOOP], player[MAXCOOP], nbBubble = 0;
 
 	if (!IsHud()) dimHud = POINT(LXIMAGE, LYIMAGE);
 	memcpy(used, pList, nb * sizeof(RECT));
@@ -398,17 +400,19 @@ void CDecor::CoopDrawBubbles(const int* pTop, const RECT* pList, int nb)
 			if (m_bMulti && m_blupiHide) continue; // in a battle, an invisible player stays invisible
 			if (CoopIsWatching()) continue;
 			pos = m_blupiPos;
+			higher = SizeTop(i, m_blupiChannel, m_blupiIcon);
 		}
 		else
 		{
 			if (!CoopGetBlupi(i, &pos, &sample)) continue;
 			if (m_bMulti && sample.sec == SEC_HIDE && !CoopIsWatching()) continue;
+			higher = SizeTop(i, sample.channel, sample.icon);
 		}
 		pos.x += DIMBLUPIX / 2 - posView.x;
 		pos.y += DIMBLUPIY / 2 - posView.y;
 		if (pos.x < -DIMBLUPIX / 4 || pos.x > g_viewDim.x + DIMBLUPIX / 4 || pos.y < -DIMBLUPIY / 4 || pos.y > g_viewDim.y + DIMBLUPIY / 4) continue;
 
-		head = ViewToHud(POINT(pos.x, pos.y - DIMBLUPIY / 2 - (m_bMulti ? BUBBLEDISC : 0)));
+		head = ViewToHud(POINT(pos.x, pos.y - DIMBLUPIY / 2 - higher - (m_bMulti ? BUBBLEDISC : 0)));
 		foot = ViewToHud(POINT(pos.x, pos.y + DIMBLUPIY / 2));
 		if (pTop[i] != 0) head.y = min(head.y, pTop[i]);
 		head.x = foot.x = max(6, min(head.x, dimHud.x - 7));
@@ -479,7 +483,7 @@ void CDecor::CoopDrawNames()
 
 		if (pos.x > -DIMBLUPIX / 4 && pos.x < g_viewDim.x + DIMBLUPIX / 4 && pos.y > -DIMBLUPIY / 4 && pos.y < g_viewDim.y + DIMBLUPIY / 4)
 		{
-			pos.y -= DIMBLUPIY / 2 + (m_bMulti ? BUBBLEDISC : 0);
+			pos.y -= DIMBLUPIY / 2 + SizeTop(i, sample.channel, sample.icon) + (m_bMulti ? BUBBLEDISC : 0);
 			pos = ViewToHud(pos);
 			pos.x = max(2, min(pos.x - width / 2, dim.x - width - 2));
 			pos.y = max(2, pos.y - DIMLITTLEY);
@@ -578,7 +582,7 @@ void CDecor::CoopWarp()
 	int			i, player;
 
 	if (CoopGetState() != COOP_PLAY || CoopGetPause()) return;
-	if (!m_blupiFocus || IsBlupiVehicle() || m_blupiBalloon || m_blupiEcrase || m_blupiNage || m_blupiSurf)
+	if (!m_blupiFocus || IsBlupiVehicle() || m_blupiBalloon || m_blupiEcrase || (m_blupiNage && !FlyIsOn()) || m_blupiSurf)
 	{
 		CoopTell(TX_COOPNOWARP);
 		return;

@@ -502,6 +502,8 @@ public:
 	int		JoinPlaces(POINT* pList, BOOL* pValid);
 	BOOL	JoinIsPlace(POINT pos, int safe);
 	void	JoinAppear();
+	POINT	JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos);
+	void	JoinAgain();
 
 	// Watch.cpp (not in the original)
 	BOOL	LivesLeft();
@@ -511,9 +513,13 @@ public:
 	void	WatchStep();
 	void	WatchTakeView();
 	void	WatchMove();
+	void	WatchSetView();
 	void	WatchDraw();
 	BOOL	WatchKey(UINT key, BOOL bRepeat);
 	void	WatchClick(BOOL bRight);
+	BOOL	FreeIsOn();
+	void	FreeMove();
+	void	FreeDraw();
 
 	// Emote.cpp (not in the original)
 	void	EmoteStep();
@@ -524,6 +530,34 @@ public:
 	void	EmoteOpen();
 	POINT	EmotePos(int player, POINT pos);
 	void	EmoteEffect(int player, POINT pos);
+
+	// Cheats.cpp (not in the original)
+	BOOL	StandIsPlace(POINT pos, int safe);
+	void	CheatStars();
+	BOOL	FlyIsOn();
+	BOOL	FlyIsGhost();
+	POINT	FlyGetPlace();
+	BOOL	BlupiIsFront();
+	void	FlyComeOut();
+	void	FlyLand();
+	void	FlyBegin();
+	void	FlyMove(POINT* pEnd);
+	void	FlyPath(RECT rect, POINT* pEnd);
+	void	FlyEnd();
+	int		FallSpeed(int speed);
+	BOOL	AirJumpBegins();
+	void	SizeSet(int player, int size);
+	int		SizeTop(int player, int channel, int icon);
+	void	SizeBegin(int player, POINT pos, int channel, int icon);
+	void	SizeEnd();
+	void	BringAll();
+	void	BringAsk(int player, POINT pos, POINT valid);
+	BOOL	BringFind(POINT pos, POINT* pPlace);
+	void	BringStep();
+	void	CheatInit();
+	void	CheatStep();
+	int		GetNewCheatState(int cheat);
+	BOOL	UseNewCheat(int cheat, BOOL bLevel);
 
 	// DecShare.cpp (not in the original)
 	void	ShareInit();

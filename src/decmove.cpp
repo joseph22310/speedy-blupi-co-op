@@ -540,7 +540,8 @@ void CDecor::MoveObjectStepLine(int i)
 	if ((m_moveObject[i].type == TYPE_ASCENSEUR ||
 		m_moveObject[i].type == TYPE_ASCENSEURs ||
 		m_moveObject[i].type == TYPE_ASCENSEURsi) &&
-		!m_blupiSuspend)
+		!m_blupiSuspend &&
+		!FlyIsOn()) // not in the original
 	{
 		RECT src;
 		src.left = m_blupiPos.x + 20;

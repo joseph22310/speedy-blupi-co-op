@@ -3,6 +3,7 @@
 
 #include "misc.h"
 #include "decor.h"
+#include "cheats.h"
 #include "game.h"
 #include "settings.h"
 #include "text.h" // debug
@@ -308,7 +309,7 @@ RECT CDecor::BlupiRect(POINT pos)
 		result.top = pos.y + 11;
 		result.bottom = pos.y + DIMBLUPIY - 2;
 	}
-	else if (m_blupiNage || m_blupiSurf)
+	else if ((m_blupiNage || m_blupiSurf) && !FlyIsOn())
 	{
 		result.left = pos.x + 12;
 		result.right = pos.x + DIMBLUPIX - 12;
@@ -501,11 +502,12 @@ static LONGLONG ScrollFaster(int from, int to, int margin)
 // handle Blupi's movement and current state.
 void CDecor::BlupiStep()
 {
+	FlyBegin(); // not in the original, like all the others of cheats.h
 	BOOL bNear;
 	int icon;
 	POINT tinyPoint;
 	POINT tinyPoint2 = m_blupiPos; // = m_blupiPos ?
-	if (g_bStepBegin && !HasFirstRules()) BlupiAdjust();
+	if (g_bStepBegin && !HasFirstRules() && !FlyIsGhost()) BlupiAdjust();
 	//m_blupiLastPos = m_blupiPos;
 	POINT end = m_blupiPos;
 	int lastBlupiAction = m_blupiAction;
@@ -539,7 +541,7 @@ void CDecor::BlupiStep()
 	else if (bWasAir && !m_blupiAir) bLanded = TRUE;
 	bWasAir = m_blupiAir;
 	if (m_blupiTransport == -1 && !m_blupiJeep && !m_blupiTank && !m_blupiSkate
-		&& m_blupiFocus)
+		&& m_blupiFocus && !FlyIsOn())
 	{
 		num = m_decor[(end.x + DIMBLUPIX / 2) / DIMOBJX][(end.y + DIMBLUPIY / 2) / DIMOBJY].icon;
 		if (num == 110)
@@ -657,7 +659,8 @@ void CDecor::BlupiStep()
 		bLastBlupiAir = TRUE;
 		PlaySound(SOUND_RESSORT, end);
 	}
-	if (m_keyPress & KEY_JUMP &&
+	BOOL bAirJump = AirJumpBegins(); // not in the original
+	if ((m_keyPress & KEY_JUMP || bAirJump) &&
 		!IsBlupiMotorVehicle() &&
 		!m_blupiBalloon &&
 		!m_blupiEcrase &&
@@ -673,7 +676,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_JUMP;
 			m_blupiPhase = 0;
 		}
-		if (m_blupiAction == ACTION_JUMP && m_blupiPhase == 3 && g_bStepBegin)
+		if ((m_blupiAction == ACTION_JUMP && m_blupiPhase == 3 && g_bStepBegin) || bAirJump)
 		{
 			if (m_blupiTransport != -1) g_jumpLift = LiftWay(m_moveObject[m_blupiTransport]);
 			m_blupiAction = ACTION_AIR;
@@ -721,9 +724,9 @@ void CDecor::BlupiStep()
 			m_blupiVitesse.y = 1;
 		}
 		end.y += StepPart(m_blupiVitesse.y * 2);
-		if (g_bStepEnd && m_blupiVitesse.y < 20)
+		if (g_bStepEnd)
 		{
-			m_blupiVitesse.y += 2;
+			m_blupiVitesse.y = FallSpeed(m_blupiVitesse.y);
 		}
 		rect = BlupiRect(end);
 		rect.top = end.y + DIMBLUPIY - 30;
@@ -786,9 +789,9 @@ void CDecor::BlupiStep()
 				m_blupiPhase = 0;
 			}
 		}
-		if (!m_blupiAir && !g_bStepEnd && m_blupiVitesse.y < 20)
+		if (!m_blupiAir && !g_bStepEnd)
 		{
-			m_blupiVitesse.y += 2; // the end of the step doesn't do it anymore
+			m_blupiVitesse.y = FallSpeed(m_blupiVitesse.y); // the end of the step doesn't do it anymore
 		}
 	} // if (m_blupiAir)
 
@@ -2224,7 +2227,11 @@ void CDecor::BlupiStep()
 			StopBlupi(TRUE);
 		}
 	}
-	if (m_blupiNage && m_blupiFocus)
+	if (FlyIsOn() && m_blupiFocus)
+	{
+		FlyMove(&end);
+	}
+	else if (m_blupiNage && m_blupiFocus)
 	{
 		if (m_blupiTransport == -1)
 		{
@@ -2310,7 +2317,12 @@ void CDecor::BlupiStep()
 		}
 		if (m_time % 5 == 0)
 		{
-			if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi) // original: 0x40dc50
+			if (CheatIsOn(CHEAT_LUNGS))
+			{
+				m_blupiLevel = 100;
+				m_jauges[JAUGE_AIR].SetType(2);
+			}
+			else if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi) // original: 0x40dc50
 			{
 				m_blupiLevel--;
 			}
@@ -2571,12 +2583,12 @@ void CDecor::BlupiStep()
 		}
 	}
 	rect = BlupiRect(m_blupiPos);
-	if (HasFirstRules() && (m_blupiNage || m_blupiSurf))
+	if (HasFirstRules() && (m_blupiNage || m_blupiSurf) && !FlyIsOn())
 	{
 		rect.top = m_blupiPos.y + 15;
 		rect.bottom = m_blupiPos.y + DIMBLUPIY - 10;
 	}
-	if (!(g_bStepBegin && g_bStepEnd) && m_blupiTransport == -1 && (m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase || m_blupiJeep || m_blupiTank || m_blupiSkate || m_blupiNage || m_blupiSurf))
+	if (!(g_bStepBegin && g_bStepEnd) && m_blupiTransport == -1 && !FlyIsOn() && (m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase || m_blupiJeep || m_blupiTank || m_blupiSkate || m_blupiNage || m_blupiSurf))
 	{
 		// In a whole step, he only goes along a floor or a ceiling that he is pressed against if his way
 		// is longer in x than in y. The ways of a small part don't tell this.
@@ -2593,7 +2605,8 @@ void CDecor::BlupiStep()
 		}
 	}
 	tinyPoint4 = end;
-	TestPath(rect, m_blupiPos, &end);
+	if (FlyIsOn()) FlyPath(rect, &end);
+	else TestPath(rect, m_blupiPos, &end);
 	if (bLastBlupiAir && m_blupiPos.x == end.x && m_blupiPos.x != tinyPoint4.x)
 	{
 		end.y = tinyPoint4.y;
@@ -2624,6 +2637,7 @@ void CDecor::BlupiStep()
 	}
 	POINT blupiPos = m_blupiPos;
 	m_blupiPos = end;
+	FlyEnd();
 	if (g_bStepEnd &&
 		(m_blupiAction == ACTION_STOP ||
 		m_blupiAction == ACTION_STOPMARCH ||
@@ -3059,7 +3073,7 @@ void CDecor::BlupiStep()
 			PlaySound(SOUND_BOUM, m_blupiPos);
 		}
 	}
-	if (!m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && m_blupiFocus)
+	if (!m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !FlyIsOn() && m_blupiFocus)
 	{
 		// From the air, he only comes into the water where a step ends: how deep depends on how fast he falls. And
 		// not if he just begins to jump out of it.
@@ -4452,7 +4466,8 @@ void CDecor::BlupiStep()
 	{
 		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
 			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
-			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint)) // what the first game doesn't have
+			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && // what the first game doesn't have
+			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
 		{
 			if (m_blupiFifoNb > 0)
 			{
@@ -4482,7 +4497,8 @@ void CDecor::BlupiStep()
 		!IsBlitz(m_blupiPos, TRUE) &&
 		!IsTemp(m_blupiPos) &&
 		!IsBalleTraj(m_blupiPos) &&
-		!IsMoveTraj(m_blupiPos))
+		!IsMoveTraj(m_blupiPos) &&
+		(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
 	{
 		if (m_blupiFifoNb > 0)
 		{
@@ -4688,6 +4704,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 			return TRUE;
 		}
 	}
+	if (g_bNoWalls) return FALSE; // not in the original
 	int num2 = rect.left / 16;
 	int num3 = (rect.right + 16 - 1) / 16;
 	int num4 = rect.top / 16;

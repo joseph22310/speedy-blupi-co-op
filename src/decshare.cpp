@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <math.h>
+#include "cheats.h"
 #include "dectables.h"
 #include "decor.h"
 #include "misc.h"
@@ -506,6 +507,16 @@ void ShareDie(int nbVies)
 	if (ShareIsOn() && CoopIsBattle()) Act(SHARE_DIE, 0, 0, 0, 0, max(nbVies, 0));
 }
 
+void ShareSize(int size)
+{
+	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_SIZE, 0, 0, 0, 0, size);
+}
+
+void ShareBring(POINT pos, POINT valid)
+{
+	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_BRING, 0, 0, max(pos.x, 0), max(pos.y, 0), 0, max(valid.x, 0), max(valid.y, 0));
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // Doors to other levels
 //
@@ -815,7 +826,7 @@ RECT CDecor::ShareRect(POINT pos)
 {
 	RECT	rect = BlupiRect(pos);
 
-	if (HasFirstRules() && (m_blupiNage || m_blupiSurf))
+	if (HasFirstRules() && (m_blupiNage || m_blupiSurf) && !FlyIsOn())
 	{
 		rect.top = pos.y + 15;
 		rect.bottom = pos.y + DIMBLUPIY - 10;
@@ -837,7 +848,7 @@ BOOL CDecor::ShareIntersect(int rank, int most)
 
 BOOL CDecor::ShareHasBody()
 {
-	return !CoopIsWatching() && !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_DROWN && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE && m_blupiAction != ACTION_WIN && m_blupiAction != ACTION_BYE;
+	return !CoopIsWatching() && !FlyIsGhost() && !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_DROWN && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE && m_blupiAction != ACTION_WIN && m_blupiAction != ACTION_BYE;
 }
 
 // Does he stand on this crate, if it is at x? If there are two below him, it is the one in the middle that counts.
@@ -1676,6 +1687,14 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		NotifPush(text);
 		break;
 
+	case SHARE_SIZE:
+		SizeSet(pAction->player, pAction->value);
+		break;
+
+	case SHARE_BRING:
+		BringAsk(pAction->player, pos, POINT(pAction->endX, pAction->endY));
+		break;
+
 	case SHARE_GRAB:
 		if (pGrab->nb == 0 || pGrab->serial != pAction->value)
 		{
@@ -1944,6 +1963,13 @@ BOOL ShareCheck(CoopAction* pAction)
 	case SHARE_DIE:
 		return CoopIsBattle() && pAction->value >= 0 && pAction->value < 100;
 
+	case SHARE_SIZE:
+		return !CoopIsBattle() && pAction->value >= 0 && pAction->value < NBSIZE;
+
+	case SHARE_BRING:
+		if (pAction->endX < 0 || pAction->endX >= MAXCELX * DIMOBJX || pAction->endY < 0 || pAction->endY >= MAXCELY * DIMOBJY) return FALSE;
+		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+
 	case SHARE_GRAB:
 	case SHARE_PLACE:
 		return IsLevelId(id) && pAction->x >= ((pAction->kind == SHARE_PLACE) ? -1 : 0) && pAction->x <= (MAXCELX - 1) * DIMOBJX && pAction->value > 0 && pAction->value <= 255;
@@ -2013,6 +2039,7 @@ int ShareAccept(int player, CoopAction* pList, int nb)
 			bOK = (IsFollow(id) && (g_holder[id] == -1 || g_holder[id] == player));
 			if (bOK) g_holder[id] = player;
 		}
+		if (pList[i].kind == SHARE_BRING) bOK = (player == 0 || CoopGetOption(COOPOPTION_CHEAT));
 		if (pList[i].kind == SHARE_GO) bOK = (IsFollow(id) && g_holder[id] == player);
 
 		for (k = i; k < j && bOK; k++) pList[n++] = pList[k];

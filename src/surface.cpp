@@ -264,9 +264,14 @@ void CSurface::Cover(RECT rect)
 
 void CSurface::Clear()
 {
+	Fill(NOPIXEL);
+}
+
+void CSurface::Fill(DWORD color)
+{
 	int		i;
 
-	for ( i=0 ; i<m_dx*m_dy ; i++ )  m_pPixels[i] = NOPIXEL;
+	for ( i=0 ; i<m_dx*m_dy ; i++ )  m_pPixels[i] = color;
 }
 
 // Draws another picture with another size. Its pixels with NOPIXEL are transparent.
@@ -374,6 +379,45 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 		for ( i=max(0, -x) ; i<rect.right-rect.left && x+i<m_dx ; i++ )
 		{
 			if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
+		}
+	}
+}
+
+// The same with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that it
+// covers. If it gets bigger, the pixels stay sharp.
+
+void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
+{
+	int		i, j, c, sx, sy, left, top, right, bottom, nb, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
+	DWORD	*s, color;
+
+	if ( pSrc == NULL || !pSrc->IsInside(rect) || zoom <= 0 )  return;
+	for ( j=max(y, max(clip.top, 0)) ; j<min(clip.bottom, m_dy) ; j++ )
+	{
+		top = (int)((j - y) / zoom);
+		if ( top >= dy )  break;
+		bottom = min(max((int)((j - y + 1) / zoom), top + 1), dy);
+		for ( i=max(x, max(clip.left, 0)) ; i<min(clip.right, m_dx) ; i++ )
+		{
+			left = (int)((i - x) / zoom);
+			if ( left >= dx )  break;
+			right = min(max((int)((i - x + 1) / zoom), left + 1), dx);
+
+			nb = sum[0] = sum[1] = sum[2] = 0;
+			for ( sy=top ; sy<bottom ; sy++ )
+			{
+				s = pSrc->GetRow(rect.top + sy) + rect.left;
+				for ( sx=left ; sx<right ; sx++ )
+				{
+					if ( s[sx] == pSrc->m_colorKey )  continue;
+					for ( c=0 ; c<3 ; c++ )  sum[c] += (s[sx] >> (c * 8)) & 0xFF;
+					nb ++;
+				}
+			}
+			if ( nb == 0 )  continue;
+			color = (sum[0] / nb) | ((sum[1] / nb) << 8) | ((sum[2] / nb) << 16);
+			if ( ink != NOPIXEL )  color = bTint ? Tint(color, ink) : ink;
+			Blend(GetRow(j) + i, color, part * nb / ((bottom - top) * (right - left)));
 		}
 	}
 }

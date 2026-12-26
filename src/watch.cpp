@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <math.h>
 #include <stdio.h>
+#include "cheats.h"
 #include "colors.h"
 #include "coop.h"
 #include "decor.h"
@@ -413,6 +414,30 @@ static double Limit(double pos, double* pSpeed, BOOL bScroll, int dimView, int d
 	return limit;
 }
 
+// The player moves the camera.
+
+static void MoveFree(int keys, double time)
+{
+	double	part;
+
+	if (keys & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN)) g_freeTime = min(g_freeTime + time, FREETIME);
+	else g_freeTime = 0;
+	part = g_freeTime / FREETIME;
+	part = FREEBEGIN + (FREEFAST - FREEBEGIN) * part * part;
+	g_freeX = GetSpeed(g_freeX, keys & KEY_LEFT, keys & KEY_RIGHT, part, time);
+	g_freeY = GetSpeed(g_freeY, keys & KEY_UP, keys & KEY_DOWN, part, time);
+	g_camX += g_freeX * time;
+	g_camY += g_freeY * time;
+}
+
+void CDecor::WatchSetView()
+{
+	g_camX = Limit(g_camX, &g_freeX, m_dimDecor.x != 0, g_viewDim.x, MAXCELX * DIMOBJX);
+	g_camY = Limit(g_camY, &g_freeY, m_dimDecor.y != 0, g_viewDim.y, MAXCELY * DIMOBJY);
+	m_posDecor.x = (int)floor(g_camX + 0.5) - LXIMAGE / 2;
+	m_posDecor.y = (int)floor(g_camY + 0.5) - LYIMAGE / 2;
+}
+
 // At the end of each part of a step, when the clock is right for the places of the others.
 
 void CDecor::WatchMove()
@@ -437,14 +462,7 @@ void CDecor::WatchMove()
 
 	if (g_bFree)
 	{
-		if (m_keyPress & (KEY_LEFT | KEY_RIGHT | KEY_UP | KEY_DOWN)) g_freeTime = min(g_freeTime + time, FREETIME);
-		else g_freeTime = 0;
-		part = g_freeTime / FREETIME;
-		part = FREEBEGIN + (FREEFAST - FREEBEGIN) * part * part;
-		g_freeX = GetSpeed(g_freeX, m_keyPress & KEY_LEFT, m_keyPress & KEY_RIGHT, part, time);
-		g_freeY = GetSpeed(g_freeY, m_keyPress & KEY_UP, m_keyPress & KEY_DOWN, part, time);
-		g_camX += g_freeX * time;
-		g_camY += g_freeY * time;
+		MoveFree(m_keyPress, time);
 	}
 	else if (g_watched != -1 && CoopGetBlupi(g_watched, &pos, &sample, TRUE))
 	{
@@ -471,11 +489,7 @@ void CDecor::WatchMove()
 		g_camX = g_placeX + g_glideX * part;
 		g_camY = g_placeY + g_glideY * part;
 	}
-
-	g_camX = Limit(g_camX, &g_freeX, m_dimDecor.x != 0, g_viewDim.x, MAXCELX * DIMOBJX);
-	g_camY = Limit(g_camY, &g_freeY, m_dimDecor.y != 0, g_viewDim.y, MAXCELY * DIMOBJY);
-	m_posDecor.x = (int)floor(g_camX + 0.5) - LXIMAGE / 2;
-	m_posDecor.y = (int)floor(g_camY + 0.5) - LYIMAGE / 2;
+	WatchSetView();
 }
 
 POINT WatchGetPlace()
@@ -525,6 +539,36 @@ void CDecor::WatchDraw()
 
 	LoadString((g_bFree || g_watched == -1) ? TX_WATCHKEYS2 : (CountPlayer() > 1) ? TX_WATCHKEYS : TX_WATCHKEYS1, text, 100);
 	pos = HudPos(LXIMAGE / 2, WATCHY + 2 * DIMTEXTY + 7);
+	pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
+	DrawLittle(m_pPixmap, pos, text);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The cheat "freecam": the player moves the camera in the same way, and Blupi stands still. The level goes on.
+
+BOOL CDecor::FreeIsOn()
+{
+	return CheatIsOn(CHEAT_FREECAM) && !CoopIsWatching() && !ShareIsWatching() && m_blupiAction != ACTION_BYE && m_blupiAction != ACTION_WIN;
+}
+
+void CDecor::FreeMove()
+{
+	MoveFree(m_keyPress, (double)(g_stepTo - g_stepFrom) / STEPONE / g_levelSpeed);
+	WatchSetView();
+}
+
+#define FREEY			416
+
+void CDecor::FreeDraw()
+{
+	char	text[100];
+	POINT	pos;
+
+	if (!FreeIsOn()) return;
+	LoadString(TX_WATCHFREE, text, 100);
+	DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, FREEY), text, FONTGOLD);
+	LoadString(TX_FREEKEYS, text, 100);
+	pos = HudPos(LXIMAGE / 2, FREEY + DIMTEXTY + 2);
 	pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
 	DrawLittle(m_pPixmap, pos, text);
 }

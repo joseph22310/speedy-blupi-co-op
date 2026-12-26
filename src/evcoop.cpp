@@ -5,6 +5,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include "cheats.h"
 #include "colors.h"
 #include "coop.h"
 #include "decor.h"
@@ -639,6 +640,7 @@ void CEvent::CoopKeepCheats(BOOL bBegin)
 
 	if (bBegin == bKeep) return;
 	bKeep = bBegin;
+	CheatsKeep(bBegin);
 	if (bBegin)
 	{
 		keep[0] = m_bAllMissions;
@@ -1808,8 +1810,7 @@ BOOL CEvent::TalkKey(WPARAM wParam, LPARAM lParam)
 	if (!g_bTalk)
 	{
 		if (wParam != 'T' || bRepeat) return FALSE;
-		if (GetCheatLetter() == 'T') return FALSE;
-		m_rankCheat = -1;
+		if (m_posCheat != 0 && IsCheatKey('T')) return FALSE; // it goes on with the word of a cheat
 		m_posCheat = 0;
 		TalkOpen(TRUE);
 		return TRUE;
@@ -2105,6 +2106,12 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			else m_mission = CoopGetMission();
 			m_pDecor->SetDoors((BYTE*)CoopGetDoors());
 			m_pDecor->CoopSetAllDoors(CoopGetAllDoors());
+			if (!CoopCanCheat()) // the host has changed his mind
+			{
+				CheatsClear();
+				m_pDecor->SetSuperBlupi(FALSE);
+				m_pDecor->SetDrawSecret(FALSE);
+			}
 		}
 		m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
@@ -2129,7 +2136,14 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		EnterState();
 		return;
 
+	case COOPEVENT_REVIVE:
+		if (!CoopIsPlaying()) return;
+		m_pDecor->CoopTell(TX_REVIVED, CoopGetName(pEvent->player));
+		m_pDecor->JoinAgain();
+		return;
+
 	case COOPEVENT_ENTER:
+		CheatsEnter();
 		if (CoopIsPlaying()) NoticeJoin(pEvent->player, CoopIsBattle()); // in a battle, he can only look at the others
 		return;
 

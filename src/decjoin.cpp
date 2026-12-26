@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "coop.h"
 #include "decor.h"
+#include "watch.h"
 #include "share.h"
 #include "step.h"
 
@@ -294,6 +295,38 @@ void CDecor::JoinAppear()
 	g_bShareMine = FALSE;
 }
 
+// The cheat "reviveall": this player had no life left and has only looked at the others. Now he has all his lives
+// again, and comes back to them.
+
+void CDecor::JoinAgain()
+{
+	POINT	place[MAXPLACE], pos;
+	BOOL	bValid[MAXPLACE];
+	int		nb;
+
+	if (!CoopIsWatching() || !LivesAreCounted() || ShareIsLeaving()) return;
+	WatchHide(); // perhaps the last step was the one where he has lost his life
+	nb = JoinPlaces(place, bValid);
+	pos = JoinChoose(place, bValid, nb, m_blupiStartPos[0]);
+	CoopComeBack();
+	if (CoopIsWatching()) return;
+
+	WatchReset();
+	m_term = 0;
+	m_nbVies = CoopGetLives();
+	m_blupiPos = m_blupiValidPos = pos;
+	m_blupiPosHelico = pos;
+	m_blupiRestart = FALSE;
+	m_scrollPoint = pos;
+	m_scrollAdd = POINT(0, 0);
+	m_posDecor = GetPosDecor(pos);
+	StopBlupi(TRUE);
+	m_blupiShield = TRUE;
+	m_blupiTimeShield = JOINSHIELD;
+	m_blupiPosMagic = pos;
+	JoinAppear();
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // The host
 
@@ -340,6 +373,25 @@ BYTE* CDecor::JoinSave(int player, int* pSize)
 	return NULL;
 }
 
+// At first the places near the others, then their last safe places far away from them, then the safe places also if
+// something is wrong with them now. If there is nothing better, he begins at pos, where the level begins.
+
+POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos)
+{
+	int		i, pass, first;
+
+	for (i = 0, first = nb; i < nb; i++) first -= !pValid[i];
+	for (pass = 0; pass < 5; pass++)
+	{
+		for (i = (pass == 2 || pass == 3) ? first : 0; i < ((pass < 2) ? first : nb); i++)
+		{
+			if (pass == 4 && !pValid[i]) continue;
+			if (JoinIsPlace(pPlace[i], (pass == 4) ? 0 : 2 - pass % 2)) return pPlace[i];
+		}
+	}
+	return pos;
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // The player who comes in
 
@@ -349,9 +401,9 @@ BYTE* CDecor::JoinSave(int player, int* pSize)
 BOOL CDecor::JoinLoad(const BYTE* pData, int size)
 {
 	CState	state((BYTE*)pData, size, TRUE);
-	POINT	place[MAXPLACE], pos = m_blupiPos;
-	BOOL	bValid[MAXPLACE], bFound = FALSE;
-	int		i, pass, first, nb = 0;
+	POINT	place[MAXPLACE], pos;
+	BOOL	bValid[MAXPLACE];
+	int		i, nb = 0;
 
 	state.Num(nb, 0, MAXPLACE);
 	for (i = 0; i < nb; i++)
@@ -371,18 +423,7 @@ BOOL CDecor::JoinLoad(const BYTE* pData, int size)
 		if (!CoopIsBattle() && ShareGetNb(TYPE_CLE1 + i) > 0) m_blupiCle |= 1 << i;
 	}
 
-	// At first the places near the others, then their last safe places far away from them, then the safe places also if
-	// something is wrong with them now. If there is nothing better, he begins where the level begins.
-	for (i = 0, first = nb; i < nb; i++) first -= !bValid[i];
-	for (pass = 0; pass < 5; pass++)
-	{
-		for (i = (pass == 2 || pass == 3) ? first : 0; i < ((pass < 2) ? first : nb) && !bFound; i++)
-		{
-			if (pass == 4 && !bValid[i]) continue;
-			bFound = JoinIsPlace(place[i], (pass == 4) ? 0 : 2 - pass % 2);
-			if (bFound) pos = place[i];
-		}
-	}
+	pos = JoinChoose(place, bValid, nb, m_blupiPos);
 	m_blupiPos = m_blupiValidPos = pos;
 	m_blupiPosHelico = pos; // a teleporter there does not take him away at once
 	m_scrollPoint = pos;

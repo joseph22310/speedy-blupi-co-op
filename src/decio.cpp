@@ -367,6 +367,15 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	pBuffer->blupiSkate = m_blupiSkate;
 	pBuffer->blupiNage = m_blupiNage;
 	pBuffer->blupiSurf = m_blupiSurf;
+	if (FlyIsOn()) // not in the original: this is not saved. When the game goes on, he falls, or swims
+	{
+		pBuffer->blupiPos = FlyGetPlace();
+		pBuffer->blupiNage = FALSE;
+		pBuffer->blupiAir = TRUE;
+		pBuffer->blupiVitesse = POINT(0, 0);
+		if (m_blupiFocus) pBuffer->blupiAction = ACTION_AIR;
+		if (m_blupiFocus) pBuffer->blupiPhase = 0;
+	}
 	pBuffer->blupiVent = m_blupiVent;
 	pBuffer->blupiSuspend = m_blupiSuspend;
 	pBuffer->blupiJumpAie = m_blupiJumpAie;
@@ -533,6 +542,7 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	memcpy(m_rankCaisse, pBuffer->rankCaisse, sizeof(m_rankCaisse));
 	m_nbLinkCaisse = pBuffer->nbLinkCaisse;
 	memcpy(m_linkCaisse, pBuffer->linkCaisse, sizeof(m_linkCaisse));
+	CheatInit(); // not in the original
 	m_blupiPos = pBuffer->blupiPos;
 	m_blupiValidPos = pBuffer->blupiValidPos;
 	m_blupiAction = pBuffer->blupiAction;

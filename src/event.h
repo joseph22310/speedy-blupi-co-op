@@ -277,7 +277,7 @@ protected:
 	void	TalkPush(const char* pText);
 	void	TalkTell(int text);
 	void	TalkDraw();
-	char	GetCheatLetter();
+	BOOL	IsCheatKey(char key);
 	void	CoopButton(int message);
 	BOOL	HasAllMissions();
 	void	CoopTakeSave();
@@ -382,7 +382,6 @@ protected:
 	BOOL m_bDisableMouse;
 	BOOL m_bShowMouse;
 	BOOL m_bMouseRelease;
-	int m_rankCheat;
 	int m_posCheat;
 	BOOL m_bMovie;
 	BOOL m_9950;

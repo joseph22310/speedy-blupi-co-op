@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <math.h>
 #include <time.h>
 #include <sys/timeb.h>
 #include "def.h"
@@ -247,6 +248,26 @@ void CPixmap::SetTint(int part, COLORREF color)
 {
 	SetInk(part, color);
 	g_bInkTint = TRUE;
+}
+
+// From now on, what is drawn in the picture (not above it, see HudBegin) has another size. pos is the point of the
+// picture that stays where it is.
+
+static double	g_zoom = 1;
+static POINT	g_zoomPos;
+
+void CPixmap::SetZoom(double zoom, POINT pos)
+{
+	g_zoom    = zoom;
+	g_zoomPos = pos;
+}
+
+void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint)
+{
+	int		x = g_zoomPos.x + (int)floor((pos.x - g_zoomPos.x) * g_zoom);
+	int		y = g_zoomPos.y + (int)floor((pos.y - g_zoomPos.y) * g_zoom);
+
+	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom, m_clipRect, part, ink, bTint);
 }
 
 // Draws the bubble of a player who says something. Its tip goes to tip, above or below it.
@@ -571,6 +592,12 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 		rect.bottom = rect.top + rect.bottom;
 	}
 
+	if (g_zoom != 1 && !m_bHud) // not in the original
+	{
+		BltZoom(channel, pos, rect, 256, NOPIXEL, FALSE);
+		return;
+	}
+
 	num = m_clipRect.left;
 	if (pos.x < num)
 	{
@@ -679,6 +706,12 @@ BOOL CPixmap::BltFast(int chDst, int channel,
 					  POINT dst, RECT rcRect, int mode)
 {
 	int			limit;
+
+	if ( g_zoom != 1 && chDst < 0 && !m_bHud )	// not in the original
+	{
+		BltZoom(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint);
+		return TRUE;
+	}
 
 	// Effectue un peu de clipping.
 	if ( dst.x < m_clipRect.left )
@@ -1151,7 +1184,8 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 	{
 		return FALSE;
 	}
-	DrawOwnIcons(m_pSurface[CHBUTTON]); // not in the original
+	m_pSurface[CHBUTTON] = DrawOwnIcons(m_pSurface[CHBUTTON]); // not in the original, like the next one
+	m_totalDim[CHBUTTON].y = m_pSurface[CHBUTTON]->GetDy();
 	SetTransparent(CHBUTTON, RGB(0, 0, 255));
 	if (HasFirstGame()) // not in the original
 	{

@@ -39,6 +39,12 @@
 // - COOPMSG_STATE: how the level is now, at the end of a step of the host (CDecor::JoinSave). It goes on with the
 //   next step, and from now on he gets everything that the others do. All see that he isn't away any more
 //
+// With a cheat, a player can bring back those who are out:
+//
+// - COOPMSG_REVIVE from him to the host, and from the host to all
+// - COOPMSG_BACK from each player who was out, as soon as his Blupi is in the level again, and from the host to all.
+//   Version 1.1 doesn't know these messages. Such a player just stays out, for himself and for all the others
+//
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
 // what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
 
@@ -77,6 +83,7 @@ enum // CoopGetEvent
 	COOPEVENT_ENTER,		// a player has come into the level that is already running
 	COOPEVENT_STATE,		// this is what he gets for it: take it (CoopTakeState), then call CoopEntered
 	COOPEVENT_PREVIEW,		// the level is there that the host has chosen in the lobby: CoopGetPreview
+	COOPEVENT_REVIVE,		// a cheat of this player: who is out comes back (CoopComeBack)
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
 };
 
@@ -231,6 +238,8 @@ extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
 extern void		CoopStop(int reason = COOPEND_HOST);	// host: back to the lobby
 extern void		CoopOut(int reason);			// this player is out, or has won a battle
+extern void		CoopRevive();			// a cheat: all who are out in this level come back. Not in a battle
+extern void		CoopComeBack();			// this player does it
 
 // To come into a level that is already running, see above.
 extern BOOL		CoopIsInLevel(int player);	// does he play at the moment? Also for those who are in the lobby

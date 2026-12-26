@@ -814,7 +814,18 @@ enum {
 	IC_BT_NEWEST, // UI: Newest version (not in the original, like the next ones: see DrawOwnIcons)
 	IC_BT_UPDATE, // UI: New version
 	IC_BT_SHOW, // UI: The code and the address can be seen
-	IC_BT_HIDE // UI: They are hidden
+	IC_BT_HIDE, // UI: They are hidden
+	IC_BT_FREECAM, // UI: the new cheats, see cheats.h. From here on, the picture has no places of its own any more
+	IC_BT_FLY,
+	IC_BT_GHOST,
+	IC_BT_AIRJUMP,
+	IC_BT_MOONJUMP,
+	IC_BT_LUNGS,
+	IC_BT_REVIVE,
+	IC_BT_BRING,
+	IC_BT_BLUPITINY,
+	IC_BT_BLUPIGIANT,
+	IC_BT_MAX
 };
 
 // fabricated enum to describe object IDs

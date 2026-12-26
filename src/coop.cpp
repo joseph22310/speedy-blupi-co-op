@@ -46,6 +46,8 @@ enum
 	COOPMSG_OUT,			// player: he is out. The host tells it to everybody
 	COOPMSG_STATE,			// host: how the level is now, only for a player who comes in
 	COOPMSG_PREVIEW,		// host: the level that is chosen in the lobby, if the others don't have it
+	COOPMSG_REVIVE,			// player: all who are out may come back. The host tells it to everybody
+	COOPMSG_BACK,			// player: he is not out any more. The host tells it to everybody
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -229,6 +231,7 @@ typedef struct
 	BOOL		bAway;				// he is in the lobby, and not in the level
 	BOOL		bJoin;				// host: he comes in, but doesn't have the state of the level yet
 	BOOL		bPush;				// host: a game that stands still has made a step for him
+	BOOL		bRevive;			// host: he may come back
 	char		name[COOP_NAME + 1];
 	CoopSample	sample[MAXSAMPLE];	// the oldest first
 	int			nbSample;
@@ -327,7 +330,7 @@ static void CopyText(char* pDst, const char* pSrc, int max)
 static BOOL IsNeeded(int event)
 {
 	return event == COOPEVENT_LEVEL || event == COOPEVENT_NEXT || event == COOPEVENT_END || event == COOPEVENT_LOST ||
-		   event == COOPEVENT_STATE;
+		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE;
 }
 
 static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "", int number = 0)
@@ -1465,6 +1468,7 @@ static void InitLevel()
 		g_player[i].bReady   = FALSE;
 		g_player[i].bTick    = FALSE;	// for the next battle, each one has to say it again
 		g_player[i].bOut     = g_player[i].bAway;
+		g_player[i].bRevive  = FALSE;
 		g_player[i].late     = 1.0*g_speed;
 		g_player[i].delay    = 2.5*g_speed;
 	}
@@ -1728,6 +1732,7 @@ static void CheckOut()
 }
 
 static void StopEntering();
+static void InitSamples(int player);
 
 static void SetOut(int player, int reason)
 {
@@ -1781,6 +1786,58 @@ void CoopOut(int reason)
 	g_player[g_self].bAway = (reason != COOPOUT_LOST);
 	g_player[g_self].bNew  = FALSE;
 	FreeState();
+	g_pLink->Send(0, &msg, sizeof(msg), TRUE);
+}
+
+// Host: this player brings back all who are out.
+
+static void Revive(int player)
+{
+	MsgOut	msg = { COOPMSG_REVIVE, g_level, 0, (BYTE)player };
+	int		i;
+
+	if ( g_state != COOP_PLAY || g_bBattle || g_lives == 0 || g_bNext )  return;
+	if ( player != 0 && !CoopGetOption(COOPOPTION_CHEAT) )  return;
+	for ( i=0 ; i<MAXCOOP ; i++ )  g_player[i].bRevive = !g_player[i].bAway; // perhaps he is out, and this computer doesn't know it yet
+	SendSure(&msg, sizeof(msg));
+	PushEvent(COOPEVENT_REVIVE, player);
+}
+
+void CoopRevive()
+{
+	MsgOut	msg = { COOPMSG_REVIVE, g_level, 0, (BYTE)g_self };
+
+	if ( g_state != COOP_PLAY || g_bBattle )  return;
+	if ( g_bHost )  Revive(0);
+	else            g_pLink->Send(0, &msg, sizeof(msg), TRUE);
+}
+
+// Host: he is there again.
+
+static void SetBack(int player)
+{
+	MsgOut	msg = { COOPMSG_BACK, g_level, 0, (BYTE)player };
+
+	if ( g_state != COOP_PLAY || !CoopIsPlayer(player) || !g_player[player].bRevive || !g_player[player].bOut || g_bNext )  return;
+	g_player[player].bRevive = FALSE;
+	g_player[player].bOut = FALSE;
+	InitSamples(player);
+	SendSure(&msg, sizeof(msg));
+	SendLobby();
+}
+
+void CoopComeBack()
+{
+	MsgOut	msg = { COOPMSG_BACK, g_level, 0, (BYTE)g_self };
+
+	if ( g_state != COOP_PLAY || g_bBattle || !g_player[g_self].bOut )  return;
+	if ( g_bHost )
+	{
+		SetBack(0);
+		return;
+	}
+	g_player[g_self].bOut = FALSE;
+	InitSamples(g_self);
 	g_pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -2236,6 +2293,14 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		if ( out.level == g_level && out.reason < COOPOUT_MAX )  SetOut(peer, out.reason);
 		return;
 	}
+	if ( (pData[0] == COOPMSG_REVIVE || pData[0] == COOPMSG_BACK) && size == sizeof(out) )
+	{
+		memcpy(&out, pData, sizeof(out));
+		if ( out.level != g_level )  return;
+		if ( out.type == COOPMSG_BACK )  SetBack(peer);
+		else if ( CoopIsInLevel(peer) )  Revive(peer);
+		return;
+	}
 
 	if ( size != sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
@@ -2304,10 +2369,27 @@ static void ReceivePlayer(const BYTE* pData, int size)
 			if ( size != sizeof(out) )  break;
 			memcpy(&out, pData, sizeof(out));
 			if ( out.level != g_level || out.player >= MAXCOOP || out.reason >= COOPOUT_MAX || !CoopIsRunning() )  break;
+			if ( out.player == g_self && out.reason == COOPOUT_LOST && CoopIsPlaying() )  break;	// see CoopOut. Perhaps he is already back
 			g_player[out.player].bOut = TRUE;
 			if ( out.reason != COOPOUT_LOST )  g_player[out.player].bAway = TRUE;
 			if ( out.player == g_self && out.reason != COOPOUT_LOST )  FreeState();	// see StopEntering
 			PushEvent(COOPEVENT_OUT, out.player, out.reason);
+			break;
+
+		case COOPMSG_REVIVE:
+		case COOPMSG_BACK:
+			if ( size != sizeof(out) )  break;
+			memcpy(&out, pData, sizeof(out));
+			if ( out.level != g_level || out.player >= MAXCOOP || g_state != COOP_PLAY || g_bBattle )  break;
+			if ( out.type == COOPMSG_REVIVE )
+			{
+				PushEvent(COOPEVENT_REVIVE, out.player);
+			}
+			else if ( out.player != g_self && g_player[out.player].bOut )
+			{
+				g_player[out.player].bOut = FALSE;
+				InitSamples(out.player);
+			}
 			break;
 
 		case COOPMSG_STATE:

@@ -749,8 +749,7 @@ BOOL CEvent::EmoteKey(WPARAM wParam, LPARAM lParam)
 	if (wParam == 'V')
 	{
 		if (bRepeat) return g_bKey;
-		if (GetCheatLetter() == 'V' || CoopGetPause()) return FALSE;
-		m_rankCheat = -1;
+		if ((m_posCheat != 0 && IsCheatKey('V')) || CoopGetPause()) return FALSE;
 		m_posCheat = 0;
 		g_bKey = TRUE;
 		g_bOpen = g_bDone = FALSE;

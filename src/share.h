@@ -46,6 +46,8 @@ enum // CoopAction::kind
 	SHARE_ALLDOORS,		// value: a cheat opens all doors
 	SHARE_CLOUD,		// battle: id: the cloud of this player has hit somebody, and is used up
 	SHARE_DIE,			// battle: value = how many lives he still has
+	SHARE_SIZE,			// value = SIZE_TINY..., see cheats.h. Version 1.1 doesn't know this one and the next one
+	SHARE_BRING,		// a cheat: all come to him. x, y: his place, endX, endY: the last one where he was safe
 	SHARE_MAX
 };
 
@@ -116,6 +118,8 @@ extern BOOL	ShareAcceptDoor(int door);			// host: may the group go through it?
 extern void	ShareAllDoors(BOOL bOpen);
 extern void	ShareStopCloud(int player);
 extern void	ShareDie(int nbVies);
+extern void	ShareSize(int size);
+extern void	ShareBring(POINT pos, POINT valid);
 extern BOOL	ShareIsLeaving();					// has somebody reached the goal, or does the group go through a door?
 extern void	ShareEnter(int player);				// this player comes into the level
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves

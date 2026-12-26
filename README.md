@@ -40,7 +40,8 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   integer scaling. F9 brings the original 4:3 view back.
 - **More settings:** full screen (Alt+Enter), Blupi's color, and everything is kept for the next start.
 - **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
-- **Cheats menu:** the built-in cheats are in a menu of the pause screen.
+- **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with ten new ones: flying, also
+  through walls, a free camera, moon jumps, a giant Blupi and more.
 - **Level editor:** it has the items of both games, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
@@ -205,10 +206,26 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Blupi's color" in the settings makes Blupi yellow, orange, blue or green when you play alone, in the levels of both
   games. His lives and his own bombs get the same color. The pictures are those that the game already has for several
   players, where the color still shows the team. Only the picture changes: rules and saved games stay the same.
-- The pause menu has a button for the cheats. Its screen lists 23 of the 25 (the other two were for the old
+- The pause menu has a button for the cheats. The first page lists 23 of the 25 (the other two were for the old
   connection of the battles), each with a button and the word that you can type instead while you play. A button does
   the same as the word. It is pressed in while the cheat is on, and disabled when there is nothing to do, for example
   when a level has no enemies left.
+- The arrow at the bottom leads to a second page with ten new cheats, which the original does not have:
+
+  | Word | What it does |
+  | --- | --- |
+  | `freecam` | The arrow keys move the camera, and Blupi stands still. The level goes on, so he can still be hurt. Type it again to go back to him. |
+  | `flymode1` | Blupi flies, with the arrow keys. Walls still stop him. |
+  | `flymode2` | He also flies through walls, but not out of the level. If you switch it off inside a wall, he is back where he went in. |
+  | `airjump` | He can jump again in the air, as often as you like. |
+  | `moonjump` | He jumps higher and falls slowly. |
+  | `waterlungs` | He never runs out of air under water. |
+  | `tinyblupi`, `giantblupi` | He is small or big. This is only for looks: what he can reach and what can hit him stays the same. |
+  | `reviveall` | Co-op: the players who have lost all their lives are back, with all of them. |
+  | `bringall` | Co-op: all the others come to you. |
+
+  They stay on until you switch them off, also in the next level; only the free camera ends with the level. They do
+  nothing in battles and demos. While he flies, Blupi can take chests, reach the goal and get hurt as always.
 - The counters are drawn above the level, with the size and the sharp pixels that they have in the original view.
 - The view never goes past the edges of a level. Levels that do not scroll sideways are shown like in the original,
   and levels that only scroll sideways are wider but not higher.
@@ -315,13 +332,15 @@ network or the internet. They can go through a whole game together, or play one 
   Further off, it stays there, and the next player who takes it has it. There are never more than about 20 of these: the
   one that is furthest away goes first.
 - The shots of a teammate do nothing to you. Dynamite does.
-- Only the host can change the speed (F5 to F8) or pause the game, for everybody. The host's menus pause it too, those
-  of the others don't.
+- Only the host can change the speed (F5 to F8) or pause the game (Pause key), for everybody. The menus pause nobody,
+  not even those of the host: the level goes on behind them, also for your own Blupi.
 - The host has two more buttons, both off at first: a key to go to a teammate (Tab), and cheats for everybody instead
-  of only the host. The cheat that opens all doors does it for everybody, but not in the saved game.
+  of only the host. The cheat that opens all doors does it for everybody, but not in the saved game. T opens the chat
+  here, so the two cheats that begin with it (`tenbombs` and `tinyblupi`) only work from the cheats menu.
 - Everybody's own Blupi moves without any delay. The others are shown a moment later, about 0.1 seconds plus the time
   that the messages need, and move as smoothly as your own.
-- Everybody needs the same version of the game.
+- Everybody should have the same version of the game. Players who still have version 1.1 can join as usual, but
+  `reviveall` and `bringall` don't reach them, and they see everybody in the usual size.
 
 How it works is described in [`src/coop.h`](src/coop.h), [`src/share.h`](src/share.h) and [`src/link.h`](src/link.h).
 
@@ -345,7 +364,8 @@ left wins. The rest is the same as in co-op, because DirectPlay is no longer a p
   lobby with "Quit". This is also true for the host. Then the next battle can begin at once, in the original everybody had
   to make a new game.
 - While a battle is running, newcomers can watch it, or say in the lobby that they are ready for the next one.
-- The host can pause the battle and change the speed. T opens the line to write to the others.
+- The host can pause the battle with the Pause key and change the speed. Menus pause nobody. T opens the line to write to
+  the others.
 
 #### Over the internet
 

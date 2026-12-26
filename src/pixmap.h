@@ -46,6 +46,7 @@ public:
 	void    HudIconZoom(int channel, int rank, POINT pos, double zoom);
 	void    SetInk(int part, COLORREF color = CLR_INVALID);
 	void    SetTint(int part, COLORREF color);
+	void    SetZoom(double zoom, POINT pos);
 	void    DrawBubble(RECT rect, POINT tip, COLORREF color, int part);
 	void    DrawCell(RECT rect, COLORREF color);
 	void    SmallReset();
@@ -95,6 +96,7 @@ protected:
 	int		GetExistingChannel(int channel);
 	void	CoverSetup();
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
+	void	BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint);
 	BOOL	BltFast(int chDst, int channel, POINT dst, RECT rcRect, int mode);
 	BOOL	BltFast(CSurface* pDst,
 					int channel, POINT dst, RECT rcRect, int mode);
