@@ -972,13 +972,38 @@ BOOL CPixmap::CacheCoop()
 
 BOOL CPixmap::CacheCoopSettings()
 {
-	BOOL		bFirst = (GetLook() == GAME_FIRST);
 	CSurface*	pBack;
+	int			i, j, k, x, y, from;
+	static const struct
+	{
+		BOOL	bRight, bBottom;
+		int		size;
+	}
+	corner[3] = { { FALSE, FALSE, 9 }, { TRUE, FALSE, 6 }, { TRUE, TRUE, 9 } };
 
 	if (!CacheBack("setup.blp")) return FALSE;
 	pBack = m_pSurface[CHBACK];
-	if (bFirst) pBack->BltFast(26, 64, pBack, RECT(324, 64, 616, 366), FALSE);
-	else pBack->BltFast(40, 64, pBack, RECT(337, 64, 605, 386), FALSE);
+	if (GetLook() == GAME_FIRST)
+	{
+		pBack->BltFast(26, 64, pBack, RECT(324, 64, 611, 380), FALSE);
+		return TRUE;
+	}
+	pBack->BltFast(40, 64, pBack, RECT(337, 64, 604, 386), FALSE);
+
+	// This panel has its corners cut off. What came along outside of them is replaced by what is next to it.
+	for (k = 0; k < 3; k++)
+	{
+		from = corner[k].bRight ? 307 : 39;
+		for (j = 0; j < corner[k].size; j++)
+		{
+			y = corner[k].bBottom ? 385 - j : 64 + j;
+			for (i = 0; i < corner[k].size - j; i++)
+			{
+				x = corner[k].bRight ? 306 - i : 40 + i;
+				pBack->BltFast(x, y, pBack, RECT(from, y, from + 1, y + 1), FALSE);
+			}
+		}
+	}
 	return TRUE;
 }
 
