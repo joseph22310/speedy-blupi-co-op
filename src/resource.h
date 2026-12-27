@@ -204,6 +204,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_COOPOLDLARGE                 5289
 #define TX_CHEATTIP_40                  5288
 #define TX_CHEAT_40                     5283
 #define TX_CHEATTIP_39                  5287

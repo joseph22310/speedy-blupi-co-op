@@ -113,7 +113,7 @@ void CDecor::BattleReadBombs(const LevelTeams* pTeams)
 {
 	int		i;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<OLDOBJECT ; i++ )	// those behind them have their own type in the file
 	{
 		if ( !(pTeams->bomb[i/8] & 1<<i%8) )  continue;
 		if ( m_moveObject[i].type < TYPE_BOMBEPERSO1 || m_moveObject[i].type >= TYPE_BOMBEPERSO1+MAXTEAM )  continue;
@@ -122,7 +122,21 @@ void CDecor::BattleReadBombs(const LevelTeams* pTeams)
 	}
 }
 
-// pObject: the objects as they will be in the file. Without anything new in it, the file is like that of the original.
+// The level comes from the host, and not all players know these teams: the same for the objects behind the usual ones.
+
+void CDecor::BattleSameBombs()
+{
+	int		i;
+
+	for ( i=OLDOBJECT ; i<g_nbPlace ; i++ )
+	{
+		if ( m_moveObject[i].type < TYPE_BOMBEPERSO1+MAXTEAM || m_moveObject[i].type > TYPE_BOMBEPERSO8 )  continue;
+		m_moveObject[i].type -= MAXTEAM;
+		m_moveObject[i].channel = GetPersoChannel(m_moveObject[i].type);
+	}
+}
+
+// pObject: the objects as they will be in the file, see ObjectsPack. Without anything new in it, the file is like that of the original.
 
 static void WriteTeams(DescFile* pDesc, MoveObject* pObject, int startTeams, int startCoop, const POINT* pPos, const int* pDir)
 {
@@ -145,6 +159,7 @@ static void WriteTeams(DescFile* pDesc, MoveObject* pObject, int startTeams, int
 	{
 		if ( pObject[i].type < TYPE_BOMBEPERSO1+MAXTEAM || pObject[i].type > TYPE_BOMBEPERSO8 )  continue;
 		pTeams->magic = TEAMS_MAGIC;
+		if ( i >= OLDOBJECT )  continue;
 		pTeams->bomb[i/8] |= 1<<i%8;
 		pObject[i].type -= MAXTEAM;
 		pObject[i].channel = GetPersoChannel(pObject[i].type);
@@ -249,7 +264,7 @@ BOOL CDecor::IsUntouched(BOOL bBattle)
 			if ( !bGround && m_decor[x][y].icon != -1 )  return FALSE;
 		}
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 )  continue;
 		if ( bBattle || (m_moveObject[i].type != TYPE_TRESOR && m_moveObject[i].type != TYPE_GOAL) )  return FALSE;
@@ -464,7 +479,7 @@ void CDecor::BattleBombs(const int* pHome)
 {
 	int		i, team, first, second, place;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type < TYPE_BOMBEPERSO1 || m_moveObject[i].type >= TYPE_BOMBEPERSO1+MAXTEAM )  continue;
 		place = m_moveObject[i].type-TYPE_BOMBEPERSO1;
@@ -573,7 +588,7 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 		if ( y >= 0 && IsBadIcon(m_decor[x][y].icon) )  risk = RISK_PASS;
 	}
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		pObject = &m_moveObject[i];
 		type  = pObject->type;

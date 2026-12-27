@@ -2788,12 +2788,32 @@ static void ChooseTeams(DescFile* pDesc)
 	else ZeroMemory(pTeams, sizeof(LevelTeams));
 }
 
+// All must have the same objects: a level with more than OLDOBJECT only begins if nobody has an older version. If it doesn't
+// have so many, then only the places that are free behind them are missing for everybody.
+
+static BOOL ChooseLarge(const BYTE* pLevel, int* pSize, char* pText)
+{
+	char	res[100];
+	int		player = CoopFindOldLarge();
+
+	if (player == -1 || !LevelIsLarge(pLevel, *pSize)) return TRUE;
+	if (LevelGetNbObject(pLevel, *pSize) == OLDOBJECT)
+	{
+		*pSize = LevelGetSize(pLevel, 0);
+		return TRUE;
+	}
+	LoadString(TX_COOPOLDLARGE, res, sizeof(res));
+	sprintf(pText, res, CoopGetName(player));
+	return FALSE;
+}
+
 // Sends a level to everybody. COOPEVENT_LEVEL comes next, for the host like for the others. bRefill: the last one is
 // finished or lost, so they all have their lives again.
 
 BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 {
 	BYTE*	pLevel;
+	char	text[200] = "";
 	int		size;
 	BOOL	bOriginal, bOK = FALSE;
 
@@ -2801,11 +2821,12 @@ BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 	pLevel = m_pDecor->CoopReadLevel((mission > COOP_CUSTOM) ? CustomSave() : m_gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return FALSE;
 
-	if (CoopCheckLevel(pLevel, size))
+	if (CoopCheckLevel(pLevel, size) && ChooseLarge(pLevel, &size, text))
 	{
 		ChooseTeams((DescFile*)pLevel);
 		bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors(), bRefill);
 	}
+	if (text[0] != 0) CoopPushChat(text);
 	free(pLevel);
 	return bOK;
 }
@@ -3054,7 +3075,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		return;
 
 	case COOPEVENT_OLD:
-		m_pDecor->CoopTell(TX_BATTLEOLDWATCH, CoopGetName(pEvent->player));
+		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
 		return;
 	case COOPEVENT_ENTER:
 		CheatsEnter();

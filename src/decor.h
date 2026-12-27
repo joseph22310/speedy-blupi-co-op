@@ -138,9 +138,22 @@ typedef struct
 	short coop;				// not for a battle: which players have a start place of their own in co-op, bit 1 is for the second color. See StartChoose
 	POINT blupiPos[NBTEAM - MAXTEAM];
 	int blupiDir[NBTEAM - MAXTEAM];
-	BYTE bomb[MAXMOVEOBJECT / 8 + 1];	// a bit for each object: it is a bomb of the other team, 4 numbers higher
+	BYTE bomb[OLDOBJECT / 8 + 1];	// a bit for each object: it is a bomb of the other team, 4 numbers higher
 }
 LevelTeams;
+
+// Not in the original: a level can have more than OLDOBJECT objects. The others come behind the usual end of its file, after
+// this. The original doesn't look at them, and neither does an older version: these only show the first ones.
+
+#define MORE_MAGIC		0x65726F4D
+
+typedef struct
+{
+	DWORD magic;
+	int nb;					// 0: only some more places in m_moveObject, see ObjectsPack
+	int reserve[2];
+}
+MoreObjects;
 
 typedef struct
 {
@@ -154,7 +167,7 @@ typedef struct
 	short bigDecor[MAXCELX][MAXCELY];
 	char balleTraj[TRAJBYTEX][MAXCELY];
 	char moveTraj[TRAJBYTEX][MAXCELY];
-	MoveObject moveObject[MAXMOVEOBJECT];
+	MoveObject moveObject[OLDOBJECT];
 
 	short reseve2[100];
 
@@ -170,9 +183,9 @@ typedef struct
 	short reseve3[100];
 
 	int nbRankCaisse;
-	int rankCaisse[MAXMOVEOBJECT];
+	int rankCaisse[OLDOBJECT];
 	int nbLinkCaisse;
-	int linkCaisse[MAXMOVEOBJECT];
+	int linkCaisse[OLDOBJECT];
 
 	short reseve4[100];
 
@@ -311,6 +324,9 @@ public:
 	void	UndoOpen(int level);	// decundo.cpp, not in the original
 	void		UndoForget();
 	void	UndoClose();
+	void	SetPlaces(int nb);
+	BOOL	MorePlaces();
+	void	PlayPlaces();
 	void	UndoKeep(BuildState* pState);
 	void	UndoTake(const BuildState* pLevel);
 	void	UndoLook(RECT area);
@@ -575,6 +591,7 @@ public:
 	// DecBattle.cpp (not in the original)
 	void	BattleReadTeams(const LevelTeams* pTeams);
 	void	BattleReadBombs(const LevelTeams* pTeams);
+	void	BattleSameBombs();
 	void	BattleWriteTeams(DescFile* pDesc, MoveObject* pObject);
 	void	FillDesc(DescFile* pBuffer);
 	void	SetBuildBattle(BOOL bBattle);
@@ -954,6 +971,16 @@ extern BOOL		IsBombePerso(int type);
 extern BOOL		IsBombePersoOf(int type, int team);
 extern int		GetPersoChannel(int type);
 extern LevelTeams*	GetLevelTeams(DescFile* pDesc);
+
+// Not in the original, decio.cpp: more objects than OLDOBJECT.
+extern int		g_nbPlace;				// so many places of m_moveObject are in use for this level. Those behind it are empty
+extern int		ObjectsPack(MoveObject* pObject);
+extern int		ObjectsPlaces(int nbMore);
+extern int		LevelGetSize(const void* pLevel, int size);
+extern BOOL		LevelIsLarge(const void* pLevel, int size);
+extern int		LevelGetPlaces(const void* pLevel, int size);
+extern int		LevelGetNbObject(const void* pLevel, int size);
+extern MoveObject*	LevelGetObject(void* pLevel, int number);
 extern BOOL			IsBattleFile(DescFile* pDesc);
 extern BOOL		BattleGetStart(int player, POINT* pPos, int* pDir);
 

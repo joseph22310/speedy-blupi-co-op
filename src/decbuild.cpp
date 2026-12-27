@@ -289,7 +289,7 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 
 	for ( pass=0 ; pass<3 ; pass++ )	// the picture of an object, where it begins, where its way ends
 	{
-		for ( i=MAXMOVEOBJECT-1 ; i>=0 ; i-- )
+		for ( i=g_nbPlace-1 ; i>=0 ; i-- )
 		{
 			pObject = &m_moveObject[i];
 			if ( pObject->type == 0 )  continue;
@@ -338,7 +338,7 @@ int CDecor::BuildCount()
 {
 	int		i, nb = 0;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type != 0 )  nb ++;
 	}
@@ -417,7 +417,7 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 			pPiece->bigDecor[x][y] = m_bigDecor[area.left+x][area.top+y];
 		}
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 || !IsInside(area, GetCel(m_moveObject[i].posStart)) )  continue;
 		MoveObject* pObject = &pPiece->object[pPiece->nbObject++];
@@ -493,7 +493,7 @@ void CDecor::BuildErase(RECT area, BOOL bEnds)
 			DeleteStart(POINT(x, y));
 		}
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 )  continue;
 		if ( IsInside(area, GetCel(m_moveObject[i].posStart)) || (bEnds && IsInside(area, GetCel(m_moveObject[i].posEnd))) )  m_moveObject[i].type = 0;
@@ -508,7 +508,7 @@ void CDecor::BuildClear(RECT area)
 {
 	int		i;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type != 0 && IsInside(area, GetCel(m_moveObject[i].posStart)) )  m_moveObject[i].type = 0;
 	}
@@ -535,20 +535,19 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 	int		i, x, y, icon, rank, way;
 	BOOL	bGoal = FALSE;
 
+	for ( i=0 ; i<g_nbPlace && bAll ; i++ )
+	{
+		if ( m_moveObject[i].type == 0 )  continue;
+		x = m_moveObject[i].posStart.x/DIMOBJX - cel.x;
+		y = m_moveObject[i].posStart.y/DIMOBJY - cel.y;
+		if ( x >= 0 && x < pPiece->dim.x && y >= 0 && y < pPiece->dim.y )  m_moveObject[i].type = 0;
+	}
 	for ( x=0 ; x<pPiece->dim.x ; x++ )
 	{
 		for ( y=0 ; y<pPiece->dim.y ; y++ )
 		{
 			at = POINT(cel.x+x, cel.y+y);
 			if ( !IsValidCel(at) )  continue;
-			if ( bAll )
-			{
-				for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
-				{
-					if ( m_moveObject[i].type == 0 )  continue;
-					if ( m_moveObject[i].posStart.x/DIMOBJX == at.x && m_moveObject[i].posStart.y/DIMOBJY == at.y )  m_moveObject[i].type = 0;
-				}
-			}
 			icon = pPiece->decor[x][y].icon;
 			if ( icon != -1 || bAll )  m_decor[at.x][at.y].icon = icon;
 			if ( icon != -1 && !IsPassIcon(icon) )  MoveObjectDelete(at);
@@ -562,7 +561,7 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 		at = GetCel(pPiece->object[i].posStart)+cel;
 		if ( IsValidCel(at) )  MoveObjectDelete(at);
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == TYPE_GOAL || m_moveObject[i].type == TYPE_CLE )  bGoal = TRUE;
 	}
@@ -874,7 +873,7 @@ int CDecor::BuildFindLift(POINT cel, BOOL* pbEnd)
 
 	for ( pass=0 ; pass<2 ; pass++ )
 	{
-		for ( i=MAXMOVEOBJECT-1 ; i>=0 ; i-- )
+		for ( i=g_nbPlace-1 ; i>=0 ; i-- )
 		{
 			if ( !IsMovingType(m_moveObject[i].type) )  continue;
 			at = GetCel((pass == 0) ? m_moveObject[i].posEnd : m_moveObject[i].posStart);
@@ -888,7 +887,7 @@ int CDecor::BuildFindLift(POINT cel, BOOL* pbEnd)
 
 BOOL CDecor::BuildIsMoving(int rank)
 {
-	return rank >= 0 && rank < MAXMOVEOBJECT && IsMovingType(m_moveObject[rank].type);
+	return rank >= 0 && rank < g_nbPlace && IsMovingType(m_moveObject[rank].type);
 }
 
 void CDecor::BuildMoveLift(int rank, BOOL bEnd, POINT cel)
@@ -903,7 +902,7 @@ void CDecor::BuildMoveLift(int rank, BOOL bEnd, POINT cel)
 	if ( bEnd )  pObject->posEnd = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
 	else
 	{
-		for ( i=0 ; i<MAXMOVEOBJECT ; i++ )		// like when a new one is placed there
+		for ( i=0 ; i<g_nbPlace ; i++ )		// like when a new one is placed there
 		{
 			at = GetCel(m_moveObject[i].posStart);
 			if ( i != rank && m_moveObject[i].type != 0 && at.x == cel.x && at.y == cel.y )  m_moveObject[i].type = 0;
@@ -927,7 +926,7 @@ void CDecor::BuildDrawPaths(POINT posDecor)
 	POINT	start, end, cel = ScreenPosToCelPos(g_build.mouse);
 	int		i;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( !IsMovingType(m_moveObject[i].type) )  continue;
 		start = m_moveObject[i].posStart;

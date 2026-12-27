@@ -20,11 +20,13 @@
 // Only the host has a file for the level. The others can keep a copy after it, if he allows it (evkeep.cpp). The name of the
 // level, its music and its background can't be changed here.
 //
-// The versions up to 1.3 don't know these messages: such a player stays in the lobby.
+// The versions up to 1.3 don't know these messages: such a player stays in the lobby. Those up to 1.41 only know levels with
+// OLDOBJECT objects. When there are more, such a player goes back to the lobby. If the host has such a version, there can't
+// be more (JointIsLarge).
 //
 // - JOINTMSG_BEGIN from the host: they build this level from now on. Also for somebody who comes later, or asks for it
 // - JOINTMSG_END from the host
-// - JOINTMSG_EDIT from a player to the host, and from the host to all
+// - JOINTMSG_EDIT from a player to the host, and from the host to all. JOINTMSG_EDITLARGE if there are many objects in it
 // - JOINTMSG_HERE: a player goes to the editor, tries the level out, or is in the lobby again
 // - JOINTMSG_AGAIN from a player: his level is not like that of the host any more
 // - JOINTMSG_MOUSE: where the mouse of a player is (fast), and from the host those of all
@@ -38,6 +40,8 @@ enum // JointGetPlayer
 
 extern BOOL		JointIsOn();				// do they build a level?
 extern BOOL		JointIsHere();				// does this player take part?
+extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects?
+extern BOOL		JointIsOut(int player);		// host: his version is too old for this level
 extern int		JointGetPlayer(int player);
 extern int		JointGetGame();
 extern int		JointGetMission();

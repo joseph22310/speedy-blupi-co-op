@@ -77,6 +77,7 @@ MsgHello;
 #define HELLO_STARTS	4			// LevelTeams::coop
 #define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
 #define HELLO_JOINT		16			// COOPMSG_JOINT
+#define HELLO_LARGE		32			// levels with more than OLDOBJECT objects
 
 typedef struct
 {
@@ -112,7 +113,7 @@ typedef struct
 	BYTE	bRunning;			// are they in a level?
 	struct
 	{
-		BYTE	bPresent;		// and LOBBY_KEEP for the host. An older version doesn't mind: he is always there
+		BYTE	bPresent;		// and LOBBY_KEEP, LOBBY_LARGE for the host. An older version doesn't mind: he is always there
 		BYTE	color;
 		BYTE	bFirstGame;
 		BYTE	team;			// the next two are for the battles
@@ -127,6 +128,7 @@ MsgLobby;
 
 #define LOBBY_IDLE		2
 #define LOBBY_KEEP		2
+#define LOBBY_LARGE		4			// his version knows HELLO_LARGE
 
 typedef struct
 {
@@ -345,7 +347,7 @@ static int			g_nbRemoved = 0;
 
 static CoopEvent	g_event[MAXEVENT];
 
-static int			g_nbChest[MAXCOOP+1];		// host: in this level. -1: he isn't in it. The last one is like in g_player
+static int			g_nbChest[MAXCOOP+1];		// in this level, but only the host always knows it. -1: he isn't in it. The last one is like in g_player
 static int			g_nbDied[MAXCOOP+1];		// -1: nobody knows it
 static double		g_played;					// how long it goes on already, in ms
 static BOOL			g_bWon;						// with the hub, somebody has reached the goal
@@ -477,6 +479,7 @@ static void AddPlayer(int player, const char* pName, int color, BOOL bFirstGame)
 
 static BOOL		g_bSendLobby = FALSE;
 static BOOL		g_bKeep = FALSE;		// see CoopMayKeep
+static BOOL			g_bHostLarge = FALSE;	// see LOBBY_LARGE
 
 static void CheckGame()
 {
@@ -515,6 +518,7 @@ static void FillLobby(MsgLobby* pMsg)
 	{
 		pMsg->player[i].bPresent   = g_player[i].bPresent != FALSE;
 		if ( i == 0 && g_bKeep )  pMsg->player[i].bPresent |= LOBBY_KEEP;
+		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE;
 		pMsg->player[i].color      = g_player[i].color;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
 		pMsg->player[i].team       = g_player[i].team;
@@ -701,7 +705,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -1175,6 +1179,23 @@ int CoopFindOldJoint()
 	return -1;
 }
 
+int CoopFindOldLarge()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_LARGE) )  return i;
+	}
+	return -1;
+}
+
+BOOL CoopKnowsLarge(int player)
+{
+	if ( player == g_self )  return TRUE;
+	return g_bHost ? (g_player[player].know & HELLO_LARGE) != 0 : (player == 0 && g_bHostLarge);
+}
+
 void CoopSendJoint(int player, const void* pData, int size, BOOL bSure)
 {
 	int		i;
@@ -1188,7 +1209,7 @@ void CoopSendJoint(int player, const void* pData, int size, BOOL bSure)
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
 		if ( player != -1 && player != i )  continue;
-		if ( g_player[i].bPresent && (g_player[i].know & HELLO_JOINT) )  LinkSend(i, pData, size, bSure);
+		if ( g_player[i].bPresent && (g_player[i].know & HELLO_JOINT) && !JointIsOut(i) )  LinkSend(i, pData, size, bSure);
 	}
 }
 
@@ -1877,7 +1898,7 @@ static void ReceiveActions(int peer, const BYTE* pData, int size)
 
 void CoopCountChest(int player)
 {
-	if ( g_bHost && CoopIsRunning() && player >= 0 && player < MAXCOOP )  g_nbChest[player] = max(g_nbChest[player], 0)+1;
+	if ( CoopIsRunning() && player >= 0 && player < MAXCOOP )  g_nbChest[player] = max(g_nbChest[player], 0)+1;
 }
 
 static void SendDied(int nb)
@@ -1912,6 +1933,7 @@ static void TakeResult(const MsgResult* pMsg)
 	{
 		if ( !g_player[i].bPresent || pMsg->player[i].nbChest == RESULT_NONE )  continue;
 		nbChest = pMsg->player[i].nbChest;
+		if ( nbChest == RESULT_NONE-1 )  nbChest = max(nbChest, g_nbChest[i]);	// there is no room for more in the message
 		nbDied  = (pMsg->player[i].nbDied == RESULT_NONE) ? -1 : pMsg->player[i].nbDied;
 		for ( j=g_result.nb++ ; j>0 ; j-- )
 		{
@@ -1967,7 +1989,7 @@ static void InitLevel()
 	g_bLate   = FALSE;
 	g_battleWinner = -1;
 	FreeActions();
-	ShareReset();
+	ShareReset((g_pLevelData != NULL) ? LevelGetPlaces(g_pLevelData, g_levelSize) : OLDOBJECT);
 	g_timeSend = g_timeDelay = g_timeLevel = GetTime();
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
@@ -2255,7 +2277,7 @@ void CoopStop(int reason)
 
 static void Release(int player)
 {
-	CoopAction	list[MAXMOVEOBJECT];
+	static CoopAction	list[MAXMOVEOBJECT];
 	int			i, nb;
 
 	if ( !CoopIsRunning() )  return;
@@ -2502,7 +2524,8 @@ static void Enter(int player)
 	if ( g_game == GAME_FIRST && !g_player[player].bFirstGame )  return;
 	if ( g_pLevelData == NULL )  return;
 	pTeams = GetLevelTeams((DescFile*)g_pLevelData);
-	if ( pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS) )
+	if ( (pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS)) ||
+		 (LevelIsLarge(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_LARGE)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2685,7 +2708,9 @@ static void SendPreview(int player)
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
 		if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  continue;
-		LinkSend(i, pBuffer, sizeof(msg)+g_previewSize, TRUE);
+		// An older version at least shows the first objects.
+		((MsgPreview*)pBuffer)->size = (g_player[i].know & HELLO_LARGE) ? g_previewSize : LevelGetSize(g_pPreview, 0);
+		LinkSend(i, pBuffer, sizeof(msg)+((MsgPreview*)pBuffer)->size, TRUE);
 	}
 	free(pBuffer);
 }
@@ -2770,7 +2795,7 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 	MoveObject*	pObject;
 	int			i;
 
-	if ( size != sizeof(DescFile)+2*MAXCELX*MAXCELY*sizeof(Cellule)+MAXMOVEOBJECT*sizeof(MoveObject) )  return FALSE;
+	if ( size != LevelGetSize(pData, size) )  return FALSE;
 	if ( !CoopCheckDesc((DescFile*)pData) )  return FALSE;
 
 	pCell = (Cellule*)(pData+sizeof(DescFile));
@@ -2779,26 +2804,26 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 		if ( pCell[i].icon < -1 || pCell[i].icon >= MAXQUART )  pCell[i].icon = -1;
 	}
 
-	pObject = (MoveObject*)(pCell+2*MAXCELX*MAXCELY);
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<LevelGetNbObject(pData, size) ; i++ )
 	{
-		if ( pObject[i].type == 0 )
+		pObject = LevelGetObject(pData, i);
+		if ( pObject->type == 0 )
 		{
-			ZeroMemory(&pObject[i], sizeof(MoveObject));
+			ZeroMemory(pObject, sizeof(MoveObject));
 			continue;
 		}
-		if ( pObject[i].type < 0 || pObject[i].type > TYPE_BOMBEPERSO4 ||
-			 pObject[i].channel < 0 || pObject[i].channel > CHMAX || pObject[i].icon < 0 ||
-			 !CheckPos(&pObject[i].posStart) || !CheckPos(&pObject[i].posEnd) )
+		if ( pObject->type < 0 || pObject->type > ((i < OLDOBJECT) ? TYPE_BOMBEPERSO4 : TYPE_BOMBEPERSO8) ||
+			 pObject->channel < 0 || pObject->channel > CHMAX || pObject->icon < 0 ||
+			 !CheckPos(&pObject->posStart) || !CheckPos(&pObject->posEnd) )
 		{
-			pObject[i].type = 0;
+			pObject->type = 0;
 			continue;
 		}
-		pObject[i].stepAdvance   = max(pObject[i].stepAdvance, 1);
-		pObject[i].stepRecede    = max(pObject[i].stepRecede, 1);
-		pObject[i].timeStopStart = max(pObject[i].timeStopStart, 0);
-		pObject[i].timeStopEnd   = max(pObject[i].timeStopEnd, 0);
-		pObject[i].posCurrent = pObject[i].posStart;
+		pObject->stepAdvance   = max(pObject->stepAdvance, 1);
+		pObject->stepRecede    = max(pObject->stepRecede, 1);
+		pObject->timeStopStart = max(pObject->timeStopStart, 0);
+		pObject->timeStopEnd   = max(pObject->timeStopEnd, 0);
+		pObject->posCurrent = pObject->posStart;
 	}
 	return TRUE;
 }
@@ -2867,6 +2892,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_options = msg.options;
 	g_bHostRuns = msg.bRunning != 0;
 	g_bKeep   = (msg.player[0].bPresent & LOBBY_KEEP) != 0;
+	g_bHostLarge = (msg.player[0].bPresent & LOBBY_LARGE) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{

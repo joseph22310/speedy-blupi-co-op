@@ -10,6 +10,7 @@
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "joint.h"
 #include "build.h"
 #include "keys.h"
 #include "cheats.h"
@@ -130,7 +131,8 @@ void CDecor::InitDecor()
 	m_decor[3][4].icon = 40;
 	m_decor[4][4].icon = 38;
 	m_decor[5][4].icon = 39;
-	for (int k = 0; k < MAXMOVEOBJECT; k++) // original: 0x4036e8, entries 0..199
+	SetPlaces(OLDOBJECT); // not in the original
+	for (int k = 0; k < g_nbPlace; k++) // original: 0x4036e8, entries 0..199
 	{
 		m_moveObject[k].type = 0;
 	}
@@ -287,7 +289,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_blupiDynamite = 0;
 	m_nbTresor = 0;
 	m_totalTresor = 0;
-	for (int i = 0; i < MAXMOVEOBJECT; i++) // original: 0x403b06, entries 0..199
+	for (int i = 0; i < g_nbPlace; i++) // original: 0x403b06, entries 0..199
 	{
 		if (m_moveObject[i].type == TYPE_TRESOR)
 		{
@@ -360,7 +362,8 @@ void CDecor::PlayPrepare(BOOL bTest)
 
 void CDecor::BuildPrepare()
 {
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	if (JointIsHere() && !JointIsLarge()) SetPlaces(OLDOBJECT); // not in the original, see MorePlaces
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
 		m_moveObject[i].step = STEP_STOPSTART;
@@ -900,7 +903,7 @@ void CDecor::Build(RECT rect)
 		SizeEnd();
 	}
 
-	for (i = MAXMOVEOBJECT - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
+	for (i = g_nbPlace - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
 	{
 		if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48)
 		{
@@ -1010,7 +1013,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint.x += DIMOBJX;
 	}
 	if (m_phase == WM_PHASE_BUILD) BuildDrawPaths(posDecor); // not in the original
-	for (int num3 = 0; num3 < MAXMOVEOBJECT; num3++)
+	for (int num3 = 0; num3 < g_nbPlace; num3++)
 	{
 		if ((m_moveObject[num3].type == TYPE_ASCENSEUR ||
 			m_moveObject[num3].type == TYPE_ASCENSEURs ||
@@ -1168,7 +1171,7 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 &&
 			m_moveObject[i].posCurrent.x >= posDecor.x - DIMOBJX &&
@@ -1349,8 +1352,9 @@ void CDecor::DrawInfo()
 			pos = HudPos(200 + GetTextWidth(text) + 20, 460);
 			LoadString(TX_BUILDCOUNT, format, 100);
 			i = BuildCount();
-			sprintf(text, format, i, MAXMOVEOBJECT);
-			DrawText(m_pPixmap, pos, text, (i < MAXMOVEOBJECT) ? FONTWHITE : FONTSELECTED);
+			sprintf(text, format, i);
+			if (JointIsHere() && !JointIsLarge()) sprintf(text + strlen(text), "/%d", OLDOBJECT);
+			DrawText(m_pPixmap, pos, text, FONTWHITE);
 			m_pPixmap->HudEnd();
 		}
 	}
@@ -1669,7 +1673,7 @@ void CDecor::CheatAction(int cheat)
 	switch (cheat)
 	{
 	case 2: // cleanall
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			mob = &m_moveObject[i];
 			switch (mob->type)
@@ -1744,7 +1748,7 @@ void CDecor::CheatAction(int cheat)
 		PlaySound(SOUND_JEEPLOW, m_blupiPos, TRUE);
 		break;
 	case 9: // alltreasure
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			if (m_moveObject[i].type == TYPE_TRESOR)
 			{
@@ -1756,7 +1760,7 @@ void CDecor::CheatAction(int cheat)
 		}
 		break;
 	case 10: // endgoal
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			mob = &m_moveObject[i];
 			if (mob->type == TYPE_GOAL || mob->type == TYPE_CLE)
@@ -1938,7 +1942,7 @@ int CDecor::GetCheatState(int cheat)
 	case 2: // cleanall
 	case 9: // alltreasure
 	case 10: // endgoal
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			switch (m_moveObject[i].type)
 			{
@@ -2376,14 +2380,14 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	POINT oldViewDim = g_viewDim;
 	int oldBlupiChannel = m_blupiChannel;
 	int oldTeam = m_team;
-	int oldType[MAXMOVEOBJECT], oldChannel[MAXMOVEOBJECT];
+	static int oldType[MAXMOVEOBJECT], oldChannel[MAXMOVEOBJECT];
 	m_blupiChannel = CHBLUPI;
 	m_team = 0;
 	m_phase = WM_PHASE_PLAY;
 	LoadImages();
 	if (bPlay) PlayPrepare(TRUE);
 	m_bMulti = FALSE;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		oldType[i] = m_moveObject[i].type;
 		oldChannel[i] = m_moveObject[i].channel;
@@ -2437,7 +2441,7 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	m_pPixmap->DrawMap(CHMAP, RECT(0, 0, 522, 400), RECT(0, 0, 206, 158));
 	g_viewDim = oldViewDim;
 	EnableHud(TRUE);
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		m_moveObject[i].type = oldType[i];
 		m_moveObject[i].channel = oldChannel[i];

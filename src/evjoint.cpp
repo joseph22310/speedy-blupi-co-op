@@ -117,7 +117,7 @@ BOOL CEvent::JointBegin()
 	g_bBackup = g_bFailed = FALSE;
 	if (!JointOpen()) return FALSE;
 	player = CoopFindOldJoint();
-	if (player != -1) JointTell(FALSE, TX_JOINTOLD, CoopGetName(player));
+	if (player != -1 && !JointIsOut(player)) JointTell(FALSE, TX_JOINTOLD, CoopGetName(player));
 	return TRUE;
 }
 
@@ -321,6 +321,10 @@ void CEvent::JointTreat(CoopEvent* pEvent)
 		FlushInput();
 		ChangePhase(GetLobbyPhase());
 		JointTell(TRUE, TX_JOINTEND);
+		break;
+
+	case COOPJOINT_OLD:
+		JointTell(FALSE, TX_JOINTOLD, CoopGetName(pEvent->player));
 		break;
 
 	case COOPJOINT_HERE:

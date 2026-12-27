@@ -80,7 +80,7 @@ enum
 #define MINWINDOW		(8*MAXPACKET)		// also with many losses, which a radio network can have
 #define MAXWINDOW		100000
 #define MAXBACKLOG		4000000				// sure messages that a peer hasn't got yet
-#define MAXQUEUE		2000000				// messages of a peer that the game hasn't taken yet
+#define MAXQUEUE		4000000				// messages of a peer that the game hasn't taken yet
 #define EVENTCOST		64					// also counts for an empty message
 #define SOCKETSIZE		1000000				// what arrives while the game is stopped
 

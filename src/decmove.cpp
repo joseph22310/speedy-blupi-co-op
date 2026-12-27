@@ -158,7 +158,7 @@ void CDecor::MoveObjectPollution()
 
 void CDecor::MoveObjectPlouf(POINT pos)
 {
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_PLOUF) return;
 	}
@@ -169,7 +169,7 @@ void CDecor::MoveObjectPlouf(POINT pos)
 
 void CDecor::MoveObjectTiplouf(POINT pos)
 {
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_TIPLOUF) return;
 	}
@@ -454,7 +454,7 @@ void CDecor::MoveObjectStep()
 	}
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0)
 		{
@@ -1655,7 +1655,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 		}
 		tinyPoint.y++;
 	}
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_BOMBEDOWN ||
 			m_moveObject[i].type == TYPE_BOMBEUP ||
@@ -1732,7 +1732,7 @@ int CDecor::AscenseurDetect(RECT rect, POINT oldpos, POINT newpos)
 	int dy = abs(newpos.y - oldpos.y);
 	int dirY = newpos.y < oldpos.y ? -1 : 1;
 
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_ASCENSEUR ||
 			m_moveObject[i].type == TYPE_ASCENSEURs ||
@@ -1814,7 +1814,7 @@ BOOL CDecor::AscenseurShift(int i)
 
 void CDecor::AscenseurSynchro(int i)
 {
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
 		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
 		m_moveObject[i].step = STEP_STOPSTART;
@@ -1826,7 +1826,7 @@ void CDecor::AscenseurSynchro(int i)
 void CDecor::UpdateCaisse()
 {
 	m_nbRankCaisse = 0;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_CAISSE)
 		{
@@ -2044,7 +2044,7 @@ int CDecor::MockeryDetect(POINT pos)
 	{
 		src.bottom += 90;
 	}
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_BOMBEDOWN ||
 			m_moveObject[i].type == TYPE_BOMBEMOVE ||
@@ -2126,7 +2126,7 @@ void CDecor::MoveObjectFollow(POINT pos)
 	RECT src = BlupiRect(pos);
 	src.left = pos.x + 16;
 	src.right = pos.x + DIMBLUPIX - 16;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_BOMBEFOLLOW1)
 		{
@@ -2156,7 +2156,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 	src2.top = src.top - 40;
 	src2.bottom = src.bottom + 30;
 
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 &&
 			m_moveObject[i].type != TYPE_MAGICTRACK &&
@@ -2259,7 +2259,7 @@ int CDecor::MoveAscenseurDetect(POINT pos, int height)
 	src.right = pos.x + DIMBLUPIX - 12;
 	src.top = pos.y + DIMBLUPIY - 2;
 	src.bottom = pos.y + DIMBLUPIY + height - 1;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_ASCENSEUR || m_moveObject[i].type == TYPE_ASCENSEURs || m_moveObject[i].type == TYPE_ASCENSEURsi)
 		{
@@ -2285,7 +2285,7 @@ int CDecor::MoveChargeDetect(POINT pos)
 	src.right = pos.x + DIMBLUPIX - 16;
 	src.top = pos.y + 11;
 	src.bottom = pos.y + DIMBLUPIY - 2;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_CHARGE)
 		{
@@ -2312,7 +2312,7 @@ int CDecor::MovePersoDetect(POINT pos)
 	src.right = pos.x + DIMBLUPIX - 16;
 	src.top = pos.y + 11;
 	src.bottom = pos.y + DIMBLUPIY - 2;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (IsBombePerso(m_moveObject[i].type))
 		{
@@ -2342,7 +2342,7 @@ int CDecor::MoveBalleDetect(POINT pos)
 	rcSrc2.left = pos.x + 20;
 	rcSrc2.top = pos.y + 10;
 	rcSrc2.bottom = pos.y + 28;
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_BULLDOZER ||
 			m_moveObject[i].type == TYPE_POISSON ||
@@ -2366,7 +2366,7 @@ int CDecor::MoveBalleDetect(POINT pos)
 int CDecor::MoveObjectDelete(POINT cel)
 {
 	int result = -1;
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0)
 		{
@@ -2387,7 +2387,7 @@ int CDecor::MoveObjectDelete(POINT cel)
 
 int CDecor::MoveObjectFree()
 {
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == 0)
 		{
@@ -2396,7 +2396,12 @@ int CDecor::MoveObjectFree()
 			return i;
 		}
 	}
-	if (m_phase == WM_PHASE_BUILD) g_build.bFull = TRUE; // not in the original: the editor says it
+	if (m_phase == WM_PHASE_BUILD) // not in the original
+	{
+		int rank = g_nbPlace;
+		if (MorePlaces()) return rank;
+		g_build.bFull = TRUE; // the editor says it
+	}
 	return -1;
 }
 
@@ -2422,19 +2427,33 @@ void CDecor::MoveObjectSort()
 	int i;
 	int num = 0;
 
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0)
 		{
 			MoveObjectCopy(&m_moveObject[num++], &m_moveObject[i]);
 		}
 	}
-	for (i = num; i < MAXMOVEOBJECT; i++)
+	for (i = num; i < g_nbPlace; i++)
 	{
 		m_moveObject[i].type = 0;
 	}
 	if (num <= 1)
 	{
+		return;
+	}
+	if (num > OLDOBJECT) // not in the original: the same order, but much faster
+	{
+		static MoveObject sorted[MAXMOVEOBJECT];
+		int to = 0;
+		for (int type = 1; type <= 3; type++)
+		{
+			for (i = 0; i < num; i++)
+			{
+				if (SortGetType(m_moveObject[i].type) == type) sorted[to++] = m_moveObject[i];
+			}
+		}
+		memcpy(m_moveObject, sorted, num * sizeof(MoveObject));
 		return;
 	}
 	BOOL flag;
@@ -2461,11 +2480,11 @@ void CDecor::MoveObjectPriority(int rank)
 	int i;
 	if (rank != 0 && m_moveObject[rank].type == TYPE_BALLE) // original: 0x419a00, bullets go before the first other object
 	{
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			if (m_moveObject[i].type != TYPE_BALLE) break;
 		}
-		if (i == MAXMOVEOBJECT) return;
+		if (i == g_nbPlace) return;
 		if (i <= rank)
 		{
 			MoveObjectCopy(&tempMob, &m_moveObject[rank]);
@@ -2482,7 +2501,7 @@ void CDecor::MoveObjectPriority(int rank)
 
 int CDecor::MoveObjectSearch(POINT pos, int type)
 {
-	for (int i = 0; i < MAXMOVEOBJECT; i++)
+	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 && (type == -1 ||
 			m_moveObject[i].type == type))

@@ -3,7 +3,6 @@
 
 #include <windows.h>
 #include <math.h>
-#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include "coop.h"
@@ -32,7 +31,8 @@ enum
 	JOINTMSG_EDIT,
 	JOINTMSG_HERE,
 	JOINTMSG_AGAIN,
-	JOINTMSG_MOUSE
+	JOINTMSG_MOUSE,
+	JOINTMSG_EDITLARGE
 };
 
 #pragma pack(push, 1)
@@ -117,9 +117,15 @@ typedef struct				// JOINTMSG_EDIT. The cells come behind it, then the start pla
 	DWORD	sum;			// from the host: of the whole level after it
 	WORD	nbCell;
 	BYTE	starts;			// one bit for each
-	BYTE	nbRemoved, nbAdded;
+	BYTE	nbRemoved, nbAdded;	// JOINTMSG_EDITLARGE: both are 0, and MsgLarge comes behind it
 }
 MsgEdit;
+
+typedef struct
+{
+	WORD	nbRemoved, nbAdded;
+}
+MsgLarge;
 
 typedef struct				// JOINTMSG_MOUSE from the host
 {
@@ -150,15 +156,14 @@ CellChange;
 typedef struct Edit
 {
 	Edit*		pNext;		// for the ones that wait for the host
+	SmallObject*	pRemoved;	// these three are in the tables for g_edit..., or behind this one (KeepEdit)
+	SmallObject*	pAdded;
+	CellChange*	pCell;
 	int			id;
-	int			nbRemoved, nbAdded;
-	SmallObject	removed[MAXMOVEOBJECT];
-	SmallObject	added[MAXMOVEOBJECT];
+	int			nbRemoved, nbAdded, nbCell;
 	int			starts;
 	StartPlace	oldStart[NBTEAM];
 	StartPlace	start[NBTEAM];
-	int			nbCell;
-	CellChange	cell[MAXCELX*MAXCELY];	// must be the last one: see KeepEdit
 }
 Edit;
 
@@ -205,7 +210,18 @@ static DWORD		g_timeMouse = 0;	// when it was sent
 static POINT		g_sentMouse;
 
 static BYTE			g_buffer[LINK_MAXSURE];
-static Edit			g_edit, g_other, g_check;
+
+// These ones have room for everything.
+static SmallObject	g_removed[3][MAXMOVEOBJECT];
+static SmallObject	g_added[3][MAXMOVEOBJECT];
+static CellChange	g_cell[3][MAXCELX*MAXCELY];
+static Edit			g_edit  = { NULL, g_removed[0], g_added[0], g_cell[0] };
+static Edit			g_other = { NULL, g_removed[1], g_added[1], g_cell[1] };
+static Edit			g_check = { NULL, g_removed[2], g_added[2], g_cell[2] };
+
+static BOOL			g_bOut[MAXCOOP];		// see JointIsOut
+
+static void SendHere(int player);
 
 /////////////////////////////////////////////////////////////////////////////
 // Edits
@@ -314,18 +330,38 @@ static void Clear(Edit* pEdit)
 	pEdit->id = pEdit->nbRemoved = pEdit->nbAdded = pEdit->starts = pEdit->nbCell = 0;
 }
 
+// pDest must have the room for it.
+
+static void CopyEdit(Edit* pDest, const Edit* pEdit)
+{
+	pDest->pNext     = NULL;
+	pDest->id        = pEdit->id;
+	pDest->nbRemoved = pEdit->nbRemoved;
+	pDest->nbAdded   = pEdit->nbAdded;
+	pDest->nbCell    = pEdit->nbCell;
+	pDest->starts    = pEdit->starts;
+	memcpy(pDest->oldStart, pEdit->oldStart, sizeof(pDest->oldStart));
+	memcpy(pDest->start, pEdit->start, sizeof(pDest->start));
+	memcpy(pDest->pRemoved, pEdit->pRemoved, pEdit->nbRemoved*sizeof(SmallObject));
+	memcpy(pDest->pAdded, pEdit->pAdded, pEdit->nbAdded*sizeof(SmallObject));
+	memcpy(pDest->pCell, pEdit->pCell, pEdit->nbCell*sizeof(CellChange));
+}
+
 static Edit* KeepEdit(const Edit* pEdit)
 {
-	int		size = offsetof(Edit, cell)+pEdit->nbCell*sizeof(CellChange);
-	Edit*	pNew = (Edit*)malloc(size);
+	Edit*	pNew = (Edit*)malloc(sizeof(Edit)+pEdit->nbCell*sizeof(CellChange)+(pEdit->nbRemoved+pEdit->nbAdded)*sizeof(SmallObject));
 
-	if ( pNew != NULL )  memcpy(pNew, pEdit, size);
+	if ( pNew == NULL )  return NULL;
+	pNew->pCell    = (CellChange*)(pNew+1);
+	pNew->pRemoved = (SmallObject*)(pNew->pCell+pEdit->nbCell);
+	pNew->pAdded   = pNew->pRemoved+pEdit->nbRemoved;
+	CopyEdit(pNew, pEdit);
 	return pNew;
 }
 
 static void AddCell(Edit* pEdit, int x, int y, int oldIcon, int oldBig, int icon, int big)
 {
-	CellChange*	pCell = &pEdit->cell[pEdit->nbCell++];
+	CellChange*	pCell = &pEdit->pCell[pEdit->nbCell++];
 
 	pCell->x = x;
 	pCell->y = y;
@@ -350,18 +386,18 @@ static void Compare(const BuildState* pBefore, const BuildState* pNow, Edit* pEd
 			AddCell(pEdit, x, y, pBefore->decor[x][y].icon, pBefore->bigDecor[x][y].icon, pNow->decor[x][y].icon, pNow->bigDecor[x][y].icon);
 		}
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<max(pBefore->nbPlace, pNow->nbPlace) ; i++ )
 	{
 		if ( BuildIsSameObject(&pBefore->moveObject[i], &pNow->moveObject[i]) )  continue;
-		if ( pBefore->moveObject[i].type != 0 )  pEdit->removed[pEdit->nbRemoved++] = PackObject(&pBefore->moveObject[i]);
-		if ( pNow->moveObject[i].type != 0 )     pEdit->added[pEdit->nbAdded++] = PackObject(&pNow->moveObject[i]);
+		if ( pBefore->moveObject[i].type != 0 )  pEdit->pRemoved[pEdit->nbRemoved++] = PackObject(&pBefore->moveObject[i]);
+		if ( pNow->moveObject[i].type != 0 )     pEdit->pAdded[pEdit->nbAdded++] = PackObject(&pNow->moveObject[i]);
 	}
 	for ( i=0 ; i<pEdit->nbRemoved ; i++ )		// some only have another place in the table
 	{
-		for ( j=0 ; j<pEdit->nbAdded && !IsSameSmall(&pEdit->removed[i], &pEdit->added[j]) ; j++ );
+		for ( j=0 ; j<pEdit->nbAdded && !IsSameSmall(&pEdit->pRemoved[i], &pEdit->pAdded[j]) ; j++ );
 		if ( j == pEdit->nbAdded )  continue;
-		pEdit->added[j]     = pEdit->added[--pEdit->nbAdded];
-		pEdit->removed[i--] = pEdit->removed[--pEdit->nbRemoved];
+		pEdit->pAdded[j]     = pEdit->pAdded[--pEdit->nbAdded];
+		pEdit->pRemoved[i--] = pEdit->pRemoved[--pEdit->nbRemoved];
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
@@ -375,12 +411,12 @@ static void Compare(const BuildState* pBefore, const BuildState* pNow, Edit* pEd
 // Without the first game, a player sees another picture for some lifts, see CDecor::UndoTake. With bAny, the pictures don't
 // matter: somebody else can have chosen another one in the meantime.
 
-static int FindObject(const MoveObject* pObject, const SmallObject* pSmall, BOOL bAny)
+static int FindObject(const MoveObject* pObject, int nb, const SmallObject* pSmall, BOOL bAny)
 {
 	SmallObject	item;
 	int			i, found = -1;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++, pObject++ )
+	for ( i=0 ; i<nb ; i++, pObject++ )
 	{
 		if ( pObject->type != pSmall->type )  continue;
 		item = PackObject(pObject);
@@ -392,15 +428,25 @@ static int FindObject(const MoveObject* pObject, const SmallObject* pSmall, BOOL
 	return found;
 }
 
-static int FindFree(const BuildState* pState)
+static int FindFree(BuildState* pState)
 {
 	int		i;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<pState->nbPlace ; i++ )
 	{
 		if ( pState->moveObject[i].type == 0 )  return i;
 	}
-	return -1;
+	if ( i >= (JointIsLarge() ? MAXMOVEOBJECT : OLDOBJECT) )  return -1;
+	pState->nbPlace ++;
+	return i;
+}
+
+static int CountObjects(const BuildState* pState)
+{
+	int		i, nb = 0;
+
+	for ( i=0 ; i<pState->nbPlace ; i++ )  nb += (pState->moveObject[i].type != 0);
+	return nb;
 }
 
 // Changes a level. The same edits in the same order must give the same level on each computer: so the places of the objects in
@@ -408,7 +454,7 @@ static int FindFree(const BuildState* pState)
 
 static void Apply(const Edit* pEdit, BuildState* pState)
 {
-	const CellChange*	pCell = pEdit->cell;
+	const CellChange*	pCell = pEdit->pCell;
 	int					i, rank;
 
 	for ( i=0 ; i<pEdit->nbCell ; i++, pCell++ )
@@ -418,15 +464,15 @@ static void Apply(const Edit* pEdit, BuildState* pState)
 	}
 	for ( i=0 ; i<pEdit->nbRemoved ; i++ )
 	{
-		rank = FindObject(pState->moveObject, &pEdit->removed[i], TRUE);
+		rank = FindObject(pState->moveObject, pState->nbPlace, &pEdit->pRemoved[i], TRUE);
 		if ( rank != -1 )  ZeroMemory(&pState->moveObject[rank], sizeof(MoveObject));
 	}
 	for ( i=0 ; i<pEdit->nbAdded ; i++ )
 	{
-		if ( FindObject(pState->moveObject, &pEdit->added[i], TRUE) != -1 )  continue;	// two players have had the same idea
+		if ( FindObject(pState->moveObject, pState->nbPlace, &pEdit->pAdded[i], TRUE) != -1 )  continue;	// two players have had the same idea
 		rank = FindFree(pState);
 		if ( rank == -1 )  break;
-		if ( !UnpackObject(&pEdit->added[i], &pState->moveObject[rank]) )  ZeroMemory(&pState->moveObject[rank], sizeof(MoveObject));
+		if ( !UnpackObject(&pEdit->pAdded[i], &pState->moveObject[rank]) )  ZeroMemory(&pState->moveObject[rank], sizeof(MoveObject));
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
@@ -440,7 +486,7 @@ static void Apply(const Edit* pEdit, BuildState* pState)
 static void Invert(const Edit* pEdit, const BuildState* pState, Edit* pDest)
 {
 	static MoveObject	left[MAXMOVEOBJECT];
-	const CellChange*	pCell = pEdit->cell;
+	const CellChange*	pCell = pEdit->pCell;
 	Cellule				cell;
 	StartPlace			start;
 	int					i, icon, big, rank;
@@ -454,17 +500,17 @@ static void Invert(const Edit* pEdit, const BuildState* pState, Edit* pDest)
 		if ( !BuildIsSameCell(&pState->decor[pCell->x][pCell->y], &cell) || big != pCell->big )  continue;
 		AddCell(pDest, pCell->x, pCell->y, icon, big, pCell->oldIcon, pCell->oldBig);
 	}
-	memcpy(left, pState->moveObject, sizeof(left));
+	memcpy(left, pState->moveObject, pState->nbPlace*sizeof(MoveObject));
 	for ( i=0 ; i<pEdit->nbAdded ; i++ )
 	{
-		rank = FindObject(left, &pEdit->added[i], FALSE);
+		rank = FindObject(left, pState->nbPlace, &pEdit->pAdded[i], FALSE);
 		if ( rank == -1 )  continue;
-		pDest->removed[pDest->nbRemoved++] = pEdit->added[i];
+		pDest->pRemoved[pDest->nbRemoved++] = pEdit->pAdded[i];
 		ZeroMemory(&left[rank], sizeof(MoveObject));	// what comes back can be at the same place, with another picture
 	}
 	for ( i=0 ; i<pEdit->nbRemoved ; i++ )
 	{
-		if ( FindObject(left, &pEdit->removed[i], TRUE) == -1 )  pDest->added[pDest->nbAdded++] = pEdit->removed[i];
+		if ( FindObject(left, pState->nbPlace, &pEdit->pRemoved[i], TRUE) == -1 )  pDest->pAdded[pDest->nbAdded++] = pEdit->pRemoved[i];
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
@@ -487,45 +533,45 @@ static void Join(Edit* pA, const Edit* pB)
 	int				i, j, nb;
 
 	ZeroMemory(place, sizeof(place));
-	for ( i=0 ; i<pA->nbCell ; i++ )  place[pA->cell[i].x][pA->cell[i].y] = i+1;
+	for ( i=0 ; i<pA->nbCell ; i++ )  place[pA->pCell[i].x][pA->pCell[i].y] = i+1;
 	for ( i=0 ; i<pB->nbCell ; i++ )
 	{
-		cell = pB->cell[i];
+		cell = pB->pCell[i];
 		j = place[cell.x][cell.y]-1;
 		if ( j == -1 )
 		{
-			pA->cell[pA->nbCell++] = cell;
+			pA->pCell[pA->nbCell++] = cell;
 			continue;
 		}
-		before.icon = pA->cell[j].icon;
+		before.icon = pA->pCell[j].icon;
 		after.icon  = cell.oldIcon;
-		if ( !BuildIsSameCell(&before, &after) || pA->cell[j].big != cell.oldBig )	// somebody else has changed it since then
+		if ( !BuildIsSameCell(&before, &after) || pA->pCell[j].big != cell.oldBig )	// somebody else has changed it since then
 		{
-			pA->cell[j].oldIcon = cell.oldIcon;
-			pA->cell[j].oldBig  = cell.oldBig;
+			pA->pCell[j].oldIcon = cell.oldIcon;
+			pA->pCell[j].oldBig  = cell.oldBig;
 		}
-		pA->cell[j].icon = cell.icon;
-		pA->cell[j].big  = cell.big;
+		pA->pCell[j].icon = cell.icon;
+		pA->pCell[j].big  = cell.big;
 	}
 	for ( i=nb=0 ; i<pA->nbCell ; i++ )		// some are like before now
 	{
-		before.icon = pA->cell[i].oldIcon;
-		after.icon  = pA->cell[i].icon;
-		if ( !BuildIsSameCell(&before, &after) || pA->cell[i].oldBig != pA->cell[i].big )  pA->cell[nb++] = pA->cell[i];
+		before.icon = pA->pCell[i].oldIcon;
+		after.icon  = pA->pCell[i].icon;
+		if ( !BuildIsSameCell(&before, &after) || pA->pCell[i].oldBig != pA->pCell[i].big )  pA->pCell[nb++] = pA->pCell[i];
 	}
 	pA->nbCell = nb;
 
 	for ( i=0 ; i<pB->nbRemoved ; i++ )
 	{
-		for ( j=0 ; j<pA->nbAdded && !IsSameSmall(&pA->added[j], &pB->removed[i]) ; j++ );
-		if ( j < pA->nbAdded )                      pA->added[j] = pA->added[--pA->nbAdded];
-		else if ( pA->nbRemoved < MAXMOVEOBJECT )  pA->removed[pA->nbRemoved++] = pB->removed[i];
+		for ( j=0 ; j<pA->nbAdded && !IsSameSmall(&pA->pAdded[j], &pB->pRemoved[i]) ; j++ );
+		if ( j < pA->nbAdded )                      pA->pAdded[j] = pA->pAdded[--pA->nbAdded];
+		else if ( pA->nbRemoved < MAXMOVEOBJECT )  pA->pRemoved[pA->nbRemoved++] = pB->pRemoved[i];
 	}
 	for ( i=0 ; i<pB->nbAdded ; i++ )
 	{
-		for ( j=0 ; j<pA->nbRemoved && !IsSameSmall(&pA->removed[j], &pB->added[i]) ; j++ );
-		if ( j < pA->nbRemoved )                  pA->removed[j] = pA->removed[--pA->nbRemoved];
-		else if ( pA->nbAdded < MAXMOVEOBJECT )  pA->added[pA->nbAdded++] = pB->added[i];
+		for ( j=0 ; j<pA->nbRemoved && !IsSameSmall(&pA->pRemoved[j], &pB->pAdded[i]) ; j++ );
+		if ( j < pA->nbRemoved )                  pA->pRemoved[j] = pA->pRemoved[--pA->nbRemoved];
+		else if ( pA->nbAdded < MAXMOVEOBJECT )  pA->pAdded[pA->nbAdded++] = pB->pAdded[i];
 	}
 
 	for ( i=0 ; i<NBTEAM ; i++ )
@@ -560,7 +606,7 @@ static DWORD GetSum(const BuildState* pState)
 		start = GetStart(pState, i);
 		sum = Hash(sum, &start, sizeof(start));
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )		// in any order
+	for ( i=0 ; i<pState->nbPlace ; i++ )		// in any order
 	{
 		if ( pState->moveObject[i].type == 0 )  continue;
 		item = PackObject(&pState->moveObject[i]);
@@ -574,11 +620,19 @@ static DWORD GetSum(const BuildState* pState)
 /////////////////////////////////////////////////////////////////////////////
 // Edits as messages
 
+// An older version doesn't know such a message.
+
+static BOOL IsLarge(const Edit* pEdit)
+{
+	return pEdit->nbRemoved > 255 || pEdit->nbAdded > 255;
+}
+
 // Returns the size.
 
 static int PackEdit(const Edit* pEdit, int player, DWORD sum)
 {
 	MsgEdit		msg;
+	MsgLarge	large;
 	SmallCell	cell;
 	BYTE*		p = g_buffer+sizeof(msg);
 	int			i;
@@ -592,15 +646,26 @@ static int PackEdit(const Edit* pEdit, int player, DWORD sum)
 	msg.sum    = sum;
 	msg.nbCell = pEdit->nbCell;
 	msg.starts = pEdit->starts;
-	msg.nbRemoved = pEdit->nbRemoved;
-	msg.nbAdded   = pEdit->nbAdded;
+	if ( IsLarge(pEdit) )
+	{
+		msg.kind = JOINTMSG_EDITLARGE;
+		large.nbRemoved = pEdit->nbRemoved;
+		large.nbAdded   = pEdit->nbAdded;
+		memcpy(p, &large, sizeof(large));
+		p += sizeof(large);
+	}
+	else
+	{
+		msg.nbRemoved = pEdit->nbRemoved;
+		msg.nbAdded   = pEdit->nbAdded;
+	}
 	memcpy(g_buffer, &msg, sizeof(msg));
 	for ( i=0 ; i<pEdit->nbCell ; i++ )
 	{
-		cell.x    = pEdit->cell[i].x;
-		cell.y    = pEdit->cell[i].y;
-		cell.icon = pEdit->cell[i].icon;
-		cell.big  = pEdit->cell[i].big;
+		cell.x    = pEdit->pCell[i].x;
+		cell.y    = pEdit->pCell[i].y;
+		cell.icon = pEdit->pCell[i].icon;
+		cell.big  = pEdit->pCell[i].big;
 		memcpy(p, &cell, sizeof(cell));
 		p += sizeof(cell);
 	}
@@ -610,9 +675,9 @@ static int PackEdit(const Edit* pEdit, int player, DWORD sum)
 		memcpy(p, &pEdit->start[i], sizeof(StartPlace));
 		p += sizeof(StartPlace);
 	}
-	memcpy(p, pEdit->removed, pEdit->nbRemoved*sizeof(SmallObject));
+	memcpy(p, pEdit->pRemoved, pEdit->nbRemoved*sizeof(SmallObject));
 	p += pEdit->nbRemoved*sizeof(SmallObject);
-	memcpy(p, pEdit->added, pEdit->nbAdded*sizeof(SmallObject));
+	memcpy(p, pEdit->pAdded, pEdit->nbAdded*sizeof(SmallObject));
 	p += pEdit->nbAdded*sizeof(SmallObject);
 	return p-g_buffer;
 }
@@ -629,17 +694,28 @@ static BOOL UnpackEdit(const BYTE* pData, int size, Edit* pEdit, MsgEdit* pMsg)
 	SmallCell	cell;
 	MoveObject	object;
 	StartPlace	start;
+	MsgLarge	large;
 	int			i, nbStart = 0;
 
 	Clear(pEdit);
 	if ( size < (int)sizeof(*pMsg) )  return FALSE;
 	memcpy(pMsg, pData, sizeof(*pMsg));
+	pData += sizeof(*pMsg);
+	size  -= sizeof(*pMsg);
+	large.nbRemoved = pMsg->nbRemoved;
+	large.nbAdded   = pMsg->nbAdded;
+	if ( pMsg->kind == JOINTMSG_EDITLARGE )
+	{
+		if ( size < (int)sizeof(large) )  return FALSE;
+		memcpy(&large, pData, sizeof(large));
+		pData += sizeof(large);
+		size  -= sizeof(large);
+	}
 	for ( i=0 ; i<NBTEAM ; i++ )  nbStart += (pMsg->starts & 1<<i) != 0;
-	if ( pMsg->player >= MAXCOOP || pMsg->nbCell > MAXCELX*MAXCELY || pMsg->nbRemoved > MAXMOVEOBJECT || pMsg->nbAdded > MAXMOVEOBJECT )  return FALSE;
-	if ( size != (int)(sizeof(*pMsg)+pMsg->nbCell*sizeof(SmallCell)+nbStart*sizeof(StartPlace)+(pMsg->nbRemoved+pMsg->nbAdded)*sizeof(SmallObject)) )  return FALSE;
+	if ( pMsg->player >= MAXCOOP || pMsg->nbCell > MAXCELX*MAXCELY || large.nbRemoved > MAXMOVEOBJECT || large.nbAdded > MAXMOVEOBJECT )  return FALSE;
+	if ( size != (int)(pMsg->nbCell*sizeof(SmallCell)+nbStart*sizeof(StartPlace)+(large.nbRemoved+large.nbAdded)*sizeof(SmallObject)) )  return FALSE;
 
 	pEdit->id = pMsg->id;
-	pData += sizeof(*pMsg);
 	for ( i=0 ; i<pMsg->nbCell ; i++ )
 	{
 		memcpy(&cell, pData, sizeof(cell));
@@ -655,15 +731,15 @@ static BOOL UnpackEdit(const BYTE* pData, int size, Edit* pEdit, MsgEdit* pMsg)
 		pEdit->start[i] = start;
 		pEdit->starts |= 1<<i;
 	}
-	memcpy(pEdit->removed, pData, pMsg->nbRemoved*sizeof(SmallObject));
-	pEdit->nbRemoved = pMsg->nbRemoved;
-	pData += pMsg->nbRemoved*sizeof(SmallObject);
-	for ( i=0 ; i<pMsg->nbAdded ; i++ )
+	memcpy(pEdit->pRemoved, pData, large.nbRemoved*sizeof(SmallObject));
+	pEdit->nbRemoved = large.nbRemoved;
+	pData += large.nbRemoved*sizeof(SmallObject);
+	for ( i=0 ; i<large.nbAdded ; i++ )
 	{
-		memcpy(&pEdit->added[pEdit->nbAdded], pData, sizeof(SmallObject));
+		memcpy(&pEdit->pAdded[pEdit->nbAdded], pData, sizeof(SmallObject));
 		pData += sizeof(SmallObject);
-		if ( !UnpackObject(&pEdit->added[pEdit->nbAdded], &object) )  continue;
-		pEdit->added[pEdit->nbAdded++] = PackObject(&object);
+		if ( !UnpackObject(&pEdit->pAdded[pEdit->nbAdded], &object) )  continue;
+		pEdit->pAdded[pEdit->nbAdded++] = PackObject(&object);
 	}
 	return TRUE;
 }
@@ -704,11 +780,36 @@ static void FreeWaiting(int id)
 	if ( g_pFirst == NULL )  g_pLast = NULL;
 }
 
+// Host: the level has become too large for these players. bLarge: they don't even know the message that would come now. They
+// can take part again when they come into the lobby again.
+
+static void PutOut(BOOL bLarge)
+{
+	MsgJoint	msg = { COOPMSG_JOINT, JOINTMSG_END, g_session };
+	int			i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_bOut[i] || !CoopIsPlayer(i) || CoopKnowsLarge(i) )  continue;
+		if ( !bLarge && CountObjects(&g_sure) <= OLDOBJECT )  return;
+		CoopSendJoint(i, &msg, sizeof(msg), TRUE);
+		g_bOut[i]   = TRUE;
+		g_bBegin[i] = FALSE;
+		if ( g_here[i] != JOINT_AWAY )
+		{
+			g_here[i] = JOINT_AWAY;
+			SendHere(i);
+		}
+		ZeroMemory(&g_mouse[i], sizeof(g_mouse[i]));
+		CoopTellJoint(COOPJOINT_OLD, i);
+	}
+}
+
 static void MakeLevel()
 {
 	Edit*	pEdit;
 
-	g_level = g_sure;
+	BuildCopyState(&g_level, &g_sure);
 	for ( pEdit=g_pFirst ; pEdit!=NULL ; pEdit=pEdit->pNext )  Apply(pEdit, &g_level);
 }
 
@@ -719,8 +820,9 @@ static void HostEdit(int player, const Edit* pEdit)
 	int		size;
 
 	Apply(pEdit, &g_sure);
-	g_level = g_sure;
+	BuildCopyState(&g_level, &g_sure);
 	g_bSave = TRUE;
+	PutOut(IsLarge(pEdit));
 	size = PackEdit(pEdit, player, GetSum(&g_sure));
 	CoopSendJoint(-1, g_buffer, size, TRUE);
 }
@@ -771,7 +873,7 @@ BOOL JointEdit(const BuildState* pBefore, const BuildState* pNow, BOOL bSame)
 		return TRUE;
 	}
 	pStep = g_undo.pEdit[g_undo.nb-1];
-	memcpy(&g_other, pStep, offsetof(Edit, cell)+pStep->nbCell*sizeof(CellChange));
+	CopyEdit(&g_other, pStep);
 	Join(&g_other, &g_edit);
 	free(pStep);
 	g_undo.nb --;
@@ -812,9 +914,9 @@ BOOL JointUndo(BOOL bRedo, RECT* pArea)
 	Send(&g_edit);
 	Push(bRedo ? &g_undo : &g_redo, &g_edit);
 
-	for ( i=0 ; i<g_edit.nbCell ; i++ )     AddRect(pArea, g_edit.cell[i].x, g_edit.cell[i].y);
-	for ( i=0 ; i<g_edit.nbRemoved ; i++ )  AddRect(pArea, g_edit.removed[i].x/DIMOBJX, g_edit.removed[i].y/DIMOBJY);
-	for ( i=0 ; i<g_edit.nbAdded ; i++ )    AddRect(pArea, g_edit.added[i].x/DIMOBJX, g_edit.added[i].y/DIMOBJY);
+	for ( i=0 ; i<g_edit.nbCell ; i++ )     AddRect(pArea, g_edit.pCell[i].x, g_edit.pCell[i].y);
+	for ( i=0 ; i<g_edit.nbRemoved ; i++ )  AddRect(pArea, g_edit.pRemoved[i].x/DIMOBJX, g_edit.pRemoved[i].y/DIMOBJY);
+	for ( i=0 ; i<g_edit.nbAdded ; i++ )    AddRect(pArea, g_edit.pAdded[i].x/DIMOBJX, g_edit.pAdded[i].y/DIMOBJY);
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
 		if ( g_edit.starts & 1<<i )  AddRect(pArea, g_edit.start[i].x/DIMOBJX, g_edit.start[i].y/DIMOBJY);
@@ -832,6 +934,16 @@ BOOL JointIsOn()
 BOOL JointIsHere()
 {
 	return g_bOn && g_here[CoopGetSelf()] != JOINT_AWAY;
+}
+
+BOOL JointIsLarge()
+{
+	return CoopKnowsLarge(0);
+}
+
+BOOL JointIsOut(int player)
+{
+	return g_bOut[player];
 }
 
 int JointGetPlayer(int player)
@@ -878,19 +990,31 @@ void JointSaveFailed()
 
 BYTE* JointGetFile(int* pSize)
 {
+	static MoveObject	object[MAXMOVEOBJECT];
+	MoreObjects	more = { MORE_MAGIC };
 	int			cells = MAXCELX*MAXCELY*sizeof(Cellule);
 	BYTE*		pFile;
-	DescFile*	pDesc;
+	BYTE*		p;
 
-	*pSize = sizeof(DescFile)+2*cells+MAXMOVEOBJECT*sizeof(MoveObject);
+	memcpy(object, g_level.moveObject, sizeof(object));
+	more.nb = ObjectsPack(object);
+	*pSize = sizeof(DescFile)+2*cells+OLDOBJECT*sizeof(MoveObject);
+	if ( more.nb >= 0 )  *pSize += sizeof(more)+more.nb*sizeof(MoveObject);
 	pFile = (BYTE*)malloc(*pSize);
 	if ( pFile == NULL )  return NULL;
-	pDesc = (DescFile*)pFile;
 	memcpy(pFile, &g_desc, sizeof(DescFile));
-	memcpy(pFile+sizeof(DescFile), g_level.decor, cells);
-	memcpy(pFile+sizeof(DescFile)+cells, g_level.bigDecor, cells);
-	memcpy(pFile+sizeof(DescFile)+2*cells, g_level.moveObject, MAXMOVEOBJECT*sizeof(MoveObject));
-	BuildWriteTeams(pDesc, (MoveObject*)(pFile+sizeof(DescFile)+2*cells), &g_level);
+	BuildWriteTeams((DescFile*)pFile, object, &g_level);
+	p = pFile+sizeof(DescFile);
+	memcpy(p, g_level.decor, cells);
+	memcpy(p+cells, g_level.bigDecor, cells);
+	p += 2*cells;
+	memcpy(p, object, OLDOBJECT*sizeof(MoveObject));
+	p += OLDOBJECT*sizeof(MoveObject);
+	if ( more.nb >= 0 )
+	{
+		memcpy(p, &more, sizeof(more));
+		memcpy(p+sizeof(more), &object[OLDOBJECT], more.nb*sizeof(MoveObject));
+	}
 	return pFile;
 }
 
@@ -941,7 +1065,7 @@ static int PackBegin()
 	for ( i=0 ; i<NBTEAM ; i++ )  msg.start[i] = GetStart(&g_sure, i);
 	p = PackCells(&g_sure.decor[0][0], p, &msg.nbRun);
 	p = PackCells(&g_sure.bigDecor[0][0], p, &msg.nbRun);
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_sure.nbPlace ; i++ )
 	{
 		if ( g_sure.moveObject[i].type == 0 )  continue;
 		item = PackObject(&g_sure.moveObject[i]);
@@ -960,7 +1084,7 @@ static void SendBegin(int player)
 	CoopSendJoint(player, g_buffer, size, TRUE);
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
-		if ( player != -1 && player != i )  continue;
+		if ( (player != -1 && player != i) || g_bOut[i] )  continue;
 		g_bBegin[i]    = FALSE;
 		g_timeBegin[i] = GetTickCount();
 	}
@@ -1007,6 +1131,7 @@ static BOOL TakeBegin(const BYTE* pData, int size)
 		if ( UnpackObject(&item, &state.moveObject[nb]) )  nb ++;
 		else  ZeroMemory(&state.moveObject[nb], sizeof(MoveObject));
 	}
+	state.nbPlace = nb;
 	for ( i=0 ; i<NBTEAM ; i++ )  SetStart(&state, i, &msg.start[i]);
 	if ( !CoopCheckDesc(&msg.desc) )  return FALSE;
 
@@ -1014,7 +1139,7 @@ static BOOL TakeBegin(const BYTE* pData, int size)
 	g_mission = msg.mission;
 	g_session = msg.session;
 	g_desc    = msg.desc;
-	g_sure    = state;
+	BuildCopyState(&g_sure, &state);
 	SameStarts(&g_sure);
 	g_bAgain  = g_bAsked = FALSE;
 	for ( i=0 ; i<MAXCOOP ; i++ )
@@ -1033,6 +1158,7 @@ static void Reset()
 	ZeroMemory(g_here, sizeof(g_here));
 	ZeroMemory(g_lastId, sizeof(g_lastId));
 	ZeroMemory(g_bBegin, sizeof(g_bBegin));
+	ZeroMemory(g_bOut, sizeof(g_bOut));
 	ZeroMemory(g_mouse, sizeof(g_mouse));
 	g_bOn = g_bChanged = g_bSave = g_bAgain = g_bAsked = FALSE;
 	g_timeAgain = g_timeMouse = 0;
@@ -1051,11 +1177,12 @@ BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mi
 	g_game    = game;
 	g_mission = mission;
 	g_desc    = *pDesc;
-	g_sure    = *pState;
+	BuildCopyState(&g_sure, pState);
 	if ( !TakeBegin(g_buffer, PackBegin()) )  return FALSE;	// he takes it with the same checks as the others
 	g_bOn = TRUE;
 	g_timeSave = GetTickCount();
 	MakeLevel();
+	PutOut(FALSE);
 	SendBegin(-1);
 	return TRUE;
 }
@@ -1087,7 +1214,9 @@ void JointSetHere(int here)
 
 void JointJoin(int player)
 {
-	if ( g_bOn && CoopIsHost() )  SendBegin(player);
+	if ( !g_bOn || !CoopIsHost() )  return;
+	PutOut(FALSE);
+	SendBegin(player);
 }
 
 void JointLeft(int player)
@@ -1096,6 +1225,7 @@ void JointLeft(int player)
 	g_here[player]   = JOINT_AWAY;
 	g_lastId[player] = 0;
 	g_bBegin[player] = FALSE;
+	g_bOut[player]   = FALSE;
 	ZeroMemory(&g_mouse[player], sizeof(g_mouse[player]));
 }
 
@@ -1197,7 +1327,7 @@ void JointReceive(int player, const BYTE* pData, int size)
 	if ( size < 2 || CoopGetState() != COOP_LOBBY )  return;
 	ZeroMemory(&msg, sizeof(msg));
 	memcpy(&msg, pData, min(size, (int)sizeof(msg)));
-	if ( CoopIsHost() && msg.session != g_session )  return;
+	if ( CoopIsHost() && (msg.session != g_session || g_bOut[player]) )  return;
 	switch ( msg.kind )
 	{
 		case JOINTMSG_BEGIN:
@@ -1216,6 +1346,7 @@ void JointReceive(int player, const BYTE* pData, int size)
 			break;
 
 		case JOINTMSG_EDIT:
+		case JOINTMSG_EDITLARGE:
 			ReceiveEdit(player, pData, size);
 			break;
 

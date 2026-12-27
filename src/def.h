@@ -35,7 +35,9 @@
 #define MAXARROW		64 // directions of the arrows in CHARROW
 #define MAXNETMESSAGE	20
 #define MAXSESSION		100 // maximum multiplayer sessions
-#define MAXMOVEOBJECT	200
+#define OLDOBJECT		200 // not in the original: so many objects are in the file of a level, see MoreObjects
+#define MOREPLACES		200 // and so many places are free in a larger level, for shots, explosions...
+#define MAXMOVEOBJECT	(MAXCELX * MAXCELY + MOREPLACES) // original: 200. No level needs more, there is one object in a cell
 #define MAXNOTIF		4 // maximum text notifications
 #define MAXFIFOPOS		10
 #define MAXCHAT			6

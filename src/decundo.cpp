@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
@@ -13,7 +14,8 @@
 // Not in the original: undo and redo in the editor.
 //
 // One step is all that has changed between pressing a button of the mouse and releasing it. A lift needs two clicks,
-// for its start and its end: this is one step too. Before each step, the whole level is kept: it is not big. The name
+// for its start and its end: this is one step too. Before each step, the whole level is kept, but not its free places for
+// objects: so it is not big. The name
 // of the level, its music, its background and its size are not a part of it, because they are not changed here.
 //
 // The steps stay when the player tries the level out, or looks at its page. If it isn't the same level any more when he
@@ -40,6 +42,26 @@ static int			g_level = -1;		// in which level this was
 static BOOL			g_bStroke = FALSE;	// is this step already in the list?
 static BOOL			g_bLift = FALSE;	// before this click, did a lift still need its end?
 
+int BuildGetSize(const BuildState* pState)
+{
+	return offsetof(BuildState, moveObject)+pState->nbPlace*sizeof(MoveObject);
+}
+
+void BuildCopyState(BuildState* pDest, const BuildState* pSource)
+{
+	int		nb = pDest->nbPlace;
+
+	memcpy(pDest, pSource, BuildGetSize(pSource));
+	if ( nb > pDest->nbPlace )  ZeroMemory(&pDest->moveObject[pDest->nbPlace], (nb-pDest->nbPlace)*sizeof(MoveObject));
+}
+
+static const MoveObject* GetKept(const BuildState* pState, int rank)
+{
+	static const MoveObject	none = { 0 };
+
+	return (rank < pState->nbPlace) ? &pState->moveObject[rank] : &none;
+}
+
 static void Empty(BuildList* pList)
 {
 	while ( pList->nb > 0 )  free(pList->pState[--pList->nb]);
@@ -47,10 +69,10 @@ static void Empty(BuildList* pList)
 
 static void Push(BuildList* pList, const BuildState* pState)
 {
-	BuildState*	pNew = (BuildState*)malloc(sizeof(BuildState));
+	BuildState*	pNew = (BuildState*)malloc(BuildGetSize(pState));
 
 	if ( pNew == NULL )  return;
-	*pNew = *pState;
+	memcpy(pNew, pState, BuildGetSize(pState));
 	if ( pList->nb == MAXUNDO )
 	{
 		free(pList->pState[0]);
@@ -96,11 +118,11 @@ static BOOL HasAllObjects(const BuildState* pA, const BuildState* pB)
 {
 	int		i, j;
 
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<pB->nbPlace ; i++ )
 	{
-		if ( pB->moveObject[i].type == 0 || BuildIsSameObject(&pA->moveObject[i], &pB->moveObject[i]) )  continue;
-		for ( j=0 ; j<MAXMOVEOBJECT && !BuildIsSameObject(&pA->moveObject[j], &pB->moveObject[i]) ; j++ );
-		if ( j == MAXMOVEOBJECT )  return FALSE;
+		if ( pB->moveObject[i].type == 0 || BuildIsSameObject(GetKept(pA, i), &pB->moveObject[i]) )  continue;
+		for ( j=0 ; j<pA->nbPlace && !BuildIsSameObject(&pA->moveObject[j], &pB->moveObject[i]) ; j++ );
+		if ( j == pA->nbPlace )  return FALSE;
 	}
 	return TRUE;
 }
@@ -152,11 +174,15 @@ static void AddPos(RECT* pArea, POINT pos)
 
 /////////////////////////////////////////////////////////////////////////////
 
+// pState must have all its places.
+
 void CDecor::UndoKeep(BuildState* pState)
 {
+	if ( pState->nbPlace > g_nbPlace )  ZeroMemory(&pState->moveObject[g_nbPlace], (pState->nbPlace-g_nbPlace)*sizeof(MoveObject));
+	pState->nbPlace = g_nbPlace;
 	memcpy(pState->decor, m_decor, sizeof(pState->decor));
 	memcpy(pState->bigDecor, m_bigDecor, sizeof(pState->bigDecor));
-	memcpy(pState->moveObject, m_moveObject, sizeof(pState->moveObject));
+	memcpy(pState->moveObject, m_moveObject, g_nbPlace*sizeof(MoveObject));
 	memcpy(pState->blupiStartPos, m_blupiStartPos, sizeof(pState->blupiStartPos));
 	memcpy(pState->blupiStartDir, m_blupiStartDir, sizeof(pState->blupiStartDir));
 	pState->startTeams = m_startTeams;
@@ -236,7 +262,8 @@ void CDecor::UndoCancel()
 {
 	memcpy(m_decor, g_before.decor, sizeof(m_decor));
 	memcpy(m_bigDecor, g_before.bigDecor, sizeof(m_bigDecor));
-	memcpy(m_moveObject, g_before.moveObject, sizeof(m_moveObject));
+	SetPlaces(g_before.nbPlace);
+	memcpy(m_moveObject, g_before.moveObject, g_nbPlace*sizeof(MoveObject));
 	memcpy(m_blupiStartPos, g_before.blupiStartPos, sizeof(m_blupiStartPos));
 	memcpy(m_blupiStartDir, g_before.blupiStartDir, sizeof(m_blupiStartDir));
 	m_startTeams = g_before.startTeams;
@@ -255,10 +282,13 @@ BOOL CDecor::UndoIsPossible(BOOL bRedo)
 void CDecor::UndoTake(const BuildState* pLevel)
 {
 	static BuildState	level;
-	BOOL	bFound[MAXMOVEOBJECT] = { FALSE }, bMove = FALSE;
+	static BOOL			bFound[MAXMOVEOBJECT];
+	BOOL	bMove = FALSE;
 	int		i, j, x, y;
 
-	level = *pLevel;
+	BuildCopyState(&level, pLevel);
+	ZeroMemory(bFound, sizeof(bFound));
+	SetPlaces(max(g_nbPlace, level.nbPlace));
 	for ( x=0 ; x<MAXCELX ; x++ )
 	{
 		for ( y=0 ; y<MAXCELY ; y++ )
@@ -270,15 +300,17 @@ void CDecor::UndoTake(const BuildState* pLevel)
 	}
 	memcpy(m_bigDecor, level.bigDecor, sizeof(m_bigDecor));
 
-	for ( i=0 ; i<MAXMOVEOBJECT && !HasFirstGame() ; i++ )
+	for ( i=0 ; i<level.nbPlace && !HasFirstGame() ; i++ )
 	{
 		if ( level.moveObject[i].type == TYPE_ASCENSEUR && level.moveObject[i].icon >= Object::Dream_1 && level.moveObject[i].icon <= Object::Dream_20 )  level.moveObject[i].icon = Object::KidsSquare_1;
 	}
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 )  continue;
-		for ( j=0 ; j<MAXMOVEOBJECT && (bFound[j] || !BuildIsSameObject(&m_moveObject[i], &level.moveObject[j])) ; j++ );
-		if ( j < MAXMOVEOBJECT )
+		j = 0;
+		if ( !bFound[i] && BuildIsSameObject(&m_moveObject[i], &level.moveObject[i]) )  j = i;	// most of them have the same place
+		for ( ; j<level.nbPlace && (bFound[j] || !BuildIsSameObject(&m_moveObject[i], &level.moveObject[j])) ; j++ );
+		if ( j < level.nbPlace )
 		{
 			bFound[j] = TRUE;
 			continue;
@@ -287,11 +319,11 @@ void CDecor::UndoTake(const BuildState* pLevel)
 		if ( m_liftEnd == i )     m_liftEnd = -1;		// somebody has removed it before it had an end
 		if ( g_build.lift == i )  g_build.lift = -1;	// or while this player was moving its end
 	}
-	for ( i=j=0 ; j<MAXMOVEOBJECT ; j++ )
+	for ( i=j=0 ; j<level.nbPlace ; j++ )
 	{
 		if ( level.moveObject[j].type == 0 || bFound[j] )  continue;
-		while ( i < MAXMOVEOBJECT && m_moveObject[i].type != 0 )  i ++;
-		if ( i == MAXMOVEOBJECT )  break;
+		while ( i < g_nbPlace && m_moveObject[i].type != 0 )  i ++;
+		if ( i == g_nbPlace )  break;
 		m_moveObject[i] = level.moveObject[j];
 		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
 		m_moveObject[i].step  = STEP_STOPSTART;
@@ -341,15 +373,16 @@ BOOL CDecor::Undo(BOOL bRedo)
 	memcpy(m_bigDecor, pState->bigDecor, sizeof(m_bigDecor));
 
 	// What is still the same goes on moving from where it is.
-	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	SetPlaces(max(g_nbPlace, pState->nbPlace));
+	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( BuildIsSameObject(&m_moveObject[i], &pState->moveObject[i]) )  continue;
+		if ( BuildIsSameObject(&m_moveObject[i], GetKept(pState, i)) )  continue;
 		if ( m_moveObject[i].type != 0 )
 		{
 			AddPos(&area, m_moveObject[i].posStart);
 			AddPos(&area, m_moveObject[i].posEnd);
 		}
-		m_moveObject[i] = pState->moveObject[i];
+		m_moveObject[i] = *GetKept(pState, i);
 		if ( m_moveObject[i].type == 0 )  continue;
 		AddPos(&area, m_moveObject[i].posStart);
 		AddPos(&area, m_moveObject[i].posEnd);

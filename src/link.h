@@ -20,7 +20,7 @@
 #define LINK_PORT		47620		// the UDP port of the host
 #define LINK_VERSION	8			// must be the same for all players: it changes with the messages of the game
 #define LINK_MAXPEER	8			// players in a game, with the host
-#define LINK_MAXSURE	200000		// longest message that is sure
+#define LINK_MAXSURE	800000		// longest message that is sure. The versions up to 1.41 only take 200000
 #define LINK_MAXFAST	1100		// longest message that is fast
 #define LINK_MAXINFO	200			// longest description of a game
 #define LINK_MAXFOUND	32			// games in the list of a search

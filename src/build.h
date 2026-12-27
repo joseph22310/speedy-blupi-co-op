@@ -62,13 +62,16 @@ struct BuildState
 {
 	Cellule		decor[MAXCELX][MAXCELY];
 	Cellule		bigDecor[MAXCELX][MAXCELY];
-	MoveObject	moveObject[MAXMOVEOBJECT];
 	POINT		blupiStartPos[NBTEAM];
 	int			blupiStartDir[NBTEAM];
 	int			startTeams;
 	int			startCoop;
+	int			nbPlace;		// so many of moveObject are in use. Those behind them are empty, or not even there (see BuildGetSize)
+	MoveObject	moveObject[MAXMOVEOBJECT];	// must be the last one
 };
 
+extern int		BuildGetSize(const BuildState* pState);							// decundo.cpp: without what is empty
+extern void		BuildCopyState(BuildState* pDest, const BuildState* pSource);	// pDest must have all its places
 extern BOOL		BuildHasColor(int type);		// an object with a color that the player chooses (MoveObject::channel)
 extern BOOL		BuildIsSameCell(const Cellule* pA, const Cellule* pB);				// decundo.cpp
 extern BOOL		BuildHasIcon(int type);

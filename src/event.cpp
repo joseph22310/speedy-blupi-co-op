@@ -7180,6 +7180,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PLAYTEST)
 	{
 		if (!JointIsHere()) m_pDecor->Write(m_gamer, 999, TRUE); // original: always
+		m_pDecor->PlayPlaces(); // not in the original
 		m_pDecor->PlayPrepare(TRUE);
 	}
 

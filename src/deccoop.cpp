@@ -28,24 +28,26 @@
 // has less in it, and becomes a new one. Returns NULL if a part of it is missing.
 
 #define CELLSIZE	(MAXCELX * MAXCELY * sizeof(Cellule))
-#define LEVELSIZE	(sizeof(DescFile) + 2 * CELLSIZE + MAXMOVEOBJECT * sizeof(MoveObject))
+#define LEVELSIZE	(sizeof(DescFile) + 2 * CELLSIZE + OLDOBJECT * sizeof(MoveObject))
+#define LARGESIZE	(LEVELSIZE + sizeof(MoreObjects) + (MAXMOVEOBJECT - OLDOBJECT) * sizeof(MoveObject))
 
 static BYTE* ReadCustom(const char* pFilename, int* pSize)
 {
 	FILE*	file = fopen(pFilename, "rb");
-	BYTE*	pData = (BYTE*)calloc(LEVELSIZE, 1);
+	BYTE*	pData = (BYTE*)calloc(LARGESIZE, 1);
 	BYTE*	pObject;
-	int		size = 0, need = LEVELSIZE, half = MAXMOVEOBJECT / 2 * sizeof(MoveObject);
+	int		size = 0, need = LEVELSIZE, half = OLDOBJECT / 2 * sizeof(MoveObject);
 	short	minRev;
 
-	if (file != NULL && pData != NULL) size = fread(pData, 1, LEVELSIZE, file);
+	if (file != NULL && pData != NULL) size = fread(pData, 1, LARGESIZE, file);
 	if (file != NULL) fclose(file);
-	*pSize = LEVELSIZE;
+	*pSize = LevelGetSize(pData, size);
 
 	if (size >= (int)sizeof(DescFile) && ((DescFile*)pData)->majRev == 1 && ((DescFile*)pData)->minRev <= 1) // see CDecor::Read
 	{
 		minRev = ((DescFile*)pData)->minRev;
 		((DescFile*)pData)->minRev = 2;
+		*pSize = LEVELSIZE;
 		pObject = pData + sizeof(DescFile) + (minRev == 0 ? 1 : 2) * CELLSIZE;
 		need = pObject + half - pData;
 		memmove(pData + LEVELSIZE - 2 * half, pObject, half);
@@ -123,10 +125,10 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 	if (pData == NULL) return FALSE;
 	if (CoopCheckLevel(pData, size))
 	{
-		pObject = (MoveObject*)(pData + size) - MAXMOVEOBJECT;
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < LevelGetNbObject(pData, size); i++)
 		{
-			if (pObject[i].type == TYPE_GOAL || pObject[i].type == TYPE_CLE) bLevel = TRUE;
+			pObject = LevelGetObject(pData, i);
+			if (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE) bLevel = TRUE;
 		}
 		// In a level of the editor, a door doesn't lead to another one: who goes through it has won.
 		pCell = (Cellule*)(pData + sizeof(DescFile));

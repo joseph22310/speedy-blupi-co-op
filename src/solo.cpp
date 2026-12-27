@@ -24,13 +24,14 @@ extern BOOL		g_bQuiet;	// decor.cpp
 /////////////////////////////////////////////////////////////////////////////
 // The state of a level, as numbers of 4 bytes
 
-#define MAXUNIT			16000
+#define MAXUNIT			(16000 + (MAXMOVEOBJECT - OLDOBJECT) * (sizeof(MoveObject) / 4 + 2))
 #define MAXCOLUMN		0x400
 #define BLOCK			64		// so many numbers have one flag, if nothing of them has changed
 
 typedef DWORD State[MAXUNIT];
 
-static int		g_nbUnit = 0;
+static int		g_nbUnit = 0;		// depends on g_nbPlace
+static int		g_unitPlace = 0;	// this was it
 static int		g_nbUnitFirst;		// so many are in the first recordings
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
@@ -38,6 +39,8 @@ static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, 
 static BOOL		g_bCell[MAXUNIT];
 
 static DWORD*	g_pMove;			// for the next one
+
+#define STATESIZE		(g_nbUnit * sizeof(DWORD))
 
 static int GetUnits(int size)
 {
@@ -85,11 +88,11 @@ void CDecor::StateList(StateMove move)
 
 	move(m_decor, sizeof(m_decor), MAXCELY * sizeof(Cellule), TRUE);
 	move(m_bigDecor, sizeof(m_bigDecor), MAXCELY * sizeof(Cellule), TRUE);
-	STATEROW(m_moveObject, sizeof(MoveObject));
+	move(m_moveObject, g_nbPlace * sizeof(MoveObject), sizeof(MoveObject), FALSE);
 	STATEROW(m_balleTraj, 4);
 	STATEROW(m_moveTraj, 4);
-	STATEROW(m_rankCaisse, 4);
-	STATEROW(m_linkCaisse, 4);
+	move(m_rankCaisse, g_nbPlace * sizeof(int), sizeof(int), FALSE);
+	move(m_linkCaisse, g_nbPlace * sizeof(int), sizeof(int), FALSE);
 	STATE(m_nbRankCaisse);
 	STATE(m_nbLinkCaisse);
 	STATE(m_lastKeyPress);
@@ -207,7 +210,10 @@ void CDecor::StateList(StateMove move)
 
 static void StateInit()
 {
-	if (g_nbUnit == 0) g_pDecor->StateList(MoveCount);
+	if (g_unitPlace == g_nbPlace) return;
+	g_unitPlace = g_nbPlace;
+	g_nbUnit = g_nbColumn = 0;
+	g_pDecor->StateList(MoveCount);
 }
 
 static void StateSave(State state)
@@ -216,7 +222,7 @@ static void StateSave(State state)
 	g_pDecor->StateList(MoveSave);
 }
 
-static void StateLoad(State state)
+static void StateLoad(DWORD* state)
 {
 	g_pMove = state;
 	g_pDecor->StateList(MoveLoad);
@@ -250,10 +256,10 @@ void CDecor::StateLimit()
 		LIMIT(m_decor[i / MAXCELY][i % MAXCELY].icon, -1, MAXQUART - 1);
 		LIMIT(m_bigDecor[i / MAXCELY][i % MAXCELY].icon, -1, MAXQUART - 1);
 	}
-	for (i = 0; i < MAXMOVEOBJECT; i++)
+	for (i = 0; i < g_nbPlace; i++)
 	{
-		LIMIT(m_rankCaisse[i], 0, MAXMOVEOBJECT - 1);
-		LIMIT(m_linkCaisse[i], 0, MAXMOVEOBJECT - 1);
+		LIMIT(m_rankCaisse[i], 0, g_nbPlace - 1);
+		LIMIT(m_linkCaisse[i], 0, g_nbPlace - 1);
 		pObject = &m_moveObject[i];
 		if (pObject->type == 0) continue; // in the files of the levels, the rest can be anything then
 		LIMIT(pObject->type, 0, SCHAR_MAX * 2 + 1);
@@ -265,8 +271,8 @@ void CDecor::StateLimit()
 		LIMIT(pObject->time, -1, SHRT_MAX);
 		LIMIT(pObject->phase, -1, SHRT_MAX);
 	}
-	LIMIT(m_nbRankCaisse, 0, MAXMOVEOBJECT);
-	LIMIT(m_nbLinkCaisse, 0, MAXMOVEOBJECT);
+	LIMIT(m_nbRankCaisse, 0, g_nbPlace);
+	LIMIT(m_nbLinkCaisse, 0, g_nbPlace);
 	LimitPos(&m_posDecor, 10);
 	m_dimDecor.x = (m_dimDecor.x == 0) ? 0 : MAXCELX;
 	m_dimDecor.y = (m_dimDecor.y == 0) ? 0 : MAXCELY;
@@ -283,7 +289,7 @@ void CDecor::StateLimit()
 	LIMIT(m_blupiPhase, 0, 0xffffff);
 	LIMIT(m_blupiVitesse.x, -DIMOBJX, DIMOBJX);
 	LIMIT(m_blupiVitesse.y, -DIMOBJY, DIMOBJY);
-	LIMIT(m_blupiTransport, -1, MAXMOVEOBJECT - 1);
+	LIMIT(m_blupiTransport, -1, g_nbPlace - 1);
 	LIMIT(m_blupiFifoNb, 0, sizeof(m_blupiFifoPos) / sizeof(m_blupiFifoPos[0]));
 	for (i = 0; i < m_blupiFifoNb; i++) LimitBlupi(&m_blupiFifoPos[i]);
 	for (i = 0; i < NBTEAM; i++) LimitPos(&m_blupiStartPos[i], 1);
@@ -436,7 +442,13 @@ static void PutState(int item)
 	BOOL	bChange;
 
 	PutItem(item);
-	if (g_out.bFirst) PutNumber(g_nbUnit, 2);
+	if (g_out.bFirst && g_nbPlace > OLDOBJECT) // an older version doesn't take it then
+	{
+		PutNumber(0, 2);
+		PutNumber(g_nbPlace, 2);
+		PutNumber(g_nbUnit, 4);
+	}
+	else if (g_out.bFirst) PutNumber(g_nbUnit, 2);
 	for (i = 0; i < g_nbUnit; i = end)
 	{
 		end = min(i + BLOCK, g_nbUnit);
@@ -464,7 +476,7 @@ static void PutState(int item)
 			UnitDone(&g_out, i, value);
 		}
 	}
-	memcpy(g_out.base, g_now, sizeof(State));
+	memcpy(g_out.base, g_now, STATESIZE);
 	g_out.bFirst = FALSE;
 	g_check = g_step;
 }
@@ -534,7 +546,7 @@ void CDecor::SoloBegin()
 	if (m_bPrivate) PutLevel(g_gamer, GetSoloMission());
 	StateSave(g_now);
 	PutState(ITEM_STATE);
-	memcpy(g_known, g_now, sizeof(State));
+	memcpy(g_known, g_now, STATESIZE);
 }
 
 // A level of the editor is there as a file, too: the player can get it back from the recording, see CEvent::TakeLevel.
@@ -682,7 +694,7 @@ Event;
 
 typedef struct
 {
-	WORD	unit;
+	int		unit;
 	DWORD	value;
 }
 Change;
@@ -692,11 +704,12 @@ Change;
 typedef struct
 {
 	int		next, step, from, speed, keys;
-	State	base, state;
+	DWORD	state[1];				// g_nbUnit, then the same for g_playBase
 }
 Point;
 
 #define MAXPOINT		400			// in memory, to go back to them
+#define POINTROOM		64000000	// but not more than this
 #define MAXEVENT		0x2000000
 
 static BYTE*	g_pData = NULL;
@@ -709,6 +722,7 @@ static int*		g_pChangeAt = NULL;	// where the changes of a state begin
 static int		g_nbState, g_maxState;
 static Point*	g_pPoint[MAXPOINT];
 static int		g_nbPoint = 0;
+static int		g_maxPoint;
 static int		g_pointWay;			// steps from one to the next one
 
 static int		g_next;				// event
@@ -758,19 +772,27 @@ static BOOL GetState(int item)
 {
 	static State	now;
 	DWORD	value, number;
-	int		i, j, way = WAY_SAME, end;
+	int		i, j, way = WAY_SAME, end, nbPlace;
 	BOOL	bChange;
 
 	if (g_in.bFirst)
 	{
 		g_in.nbUnit = GetNumber(2);
+		if (g_in.nbUnit == 0)
+		{
+			nbPlace = GetNumber(2);
+			if (nbPlace <= OLDOBJECT || nbPlace > MAXMOVEOBJECT) return FALSE;
+			g_pDecor->SetPlaces(nbPlace);
+			StateInit();
+			g_in.nbUnit = GetNumber(4);
+		}
 		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst) return FALSE;
 	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;
 	if (!AddEvent(item, g_nbState >> 16, g_nbState & 0xffff)) return FALSE;
 	g_nbState++;
-	memcpy(now, g_in.base, sizeof(State));
+	memcpy(now, g_in.base, STATESIZE);
 	for (i = 0; i < g_in.nbUnit; i = end)
 	{
 		end = min(i + BLOCK, g_in.nbUnit);
@@ -798,11 +820,11 @@ static BOOL GetState(int item)
 			now[i] = value;
 			if (value == g_in.base[i]) continue;
 			if (!Grow((void**)&g_pChange, g_nbChange, &g_maxChange, sizeof(Change))) return FALSE;
-			g_pChange[g_nbChange].unit = (WORD)i;
+			g_pChange[g_nbChange].unit = i;
 			g_pChange[g_nbChange++].value = value;
 		}
 	}
-	memcpy(g_in.base, now, sizeof(State));
+	memcpy(g_in.base, now, STATESIZE);
 	g_in.bFirst = FALSE;
 	return TRUE;
 }
@@ -874,6 +896,7 @@ BOOL SoloOpen(BYTE* pData, int size, int last)
 	BOOL	bOK;
 
 	SoloShut();
+	g_pDecor->SetPlaces(OLDOBJECT);
 	StateInit();
 	g_pData = pData;
 	g_nbEvent = g_nbChange = g_nbState = 0;
@@ -885,7 +908,8 @@ BOOL SoloOpen(BYTE* pData, int size, int last)
 		SoloShut();
 		return FALSE;
 	}
-	g_pointWay = max(SOLOCHECK, last / MAXPOINT + 1);
+	g_maxPoint = min(MAXPOINT, POINTROOM / (int)(sizeof(Point) + 2 * STATESIZE));
+	g_pointWay = max(SOLOCHECK, last / g_maxPoint + 1);
 	g_bOpen = TRUE;
 	g_showSpeed = SPEEDONE;
 	g_bShowStop = FALSE;
@@ -1057,15 +1081,15 @@ void CDecor::SoloKeep()
 {
 	Point*	pPoint;
 
-	if (g_playStep != (g_nbPoint + 1) * g_pointWay || g_nbPoint >= MAXPOINT || g_playFrom != 0) return;
-	pPoint = (Point*)malloc(sizeof(Point));
+	if (g_playStep != (g_nbPoint + 1) * g_pointWay || g_nbPoint >= g_maxPoint || g_playFrom != 0) return;
+	pPoint = (Point*)malloc(sizeof(Point) + 2 * STATESIZE);
 	if (pPoint == NULL) return;
 	pPoint->next = g_next;
 	pPoint->step = g_playStep;
 	pPoint->from = g_playFrom;
 	pPoint->speed = g_playSpeed;
 	pPoint->keys = m_keyPress;
-	memcpy(pPoint->base, g_playBase, sizeof(State));
+	memcpy(pPoint->state + g_nbUnit, g_playBase, STATESIZE);
 	StateSave(pPoint->state);
 	g_pPoint[g_nbPoint++] = pPoint;
 }
@@ -1099,7 +1123,7 @@ void CDecor::SoloSeek(int step)
 			g_playStep = pPoint->step;
 			g_playFrom = pPoint->from;
 			g_playSpeed = pPoint->speed;
-			memcpy(g_playBase, pPoint->base, sizeof(State));
+			memcpy(g_playBase, pPoint->state + g_nbUnit, STATESIZE);
 			StateLoad((DWORD*)pPoint->state);
 			m_keyPress = pPoint->keys;
 		}

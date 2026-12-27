@@ -16,7 +16,7 @@
 // Not in the original: a player comes into a level that is already running. See coop.h.
 
 #define JOINVERSION		1			// of what JoinState writes
-#define MAXSTATE		180000		// it has to fit into a message (LINK_MAXSURE)
+#define MAXSTATE		780000		// it has to fit into a message (LINK_MAXSURE)
 #define JOINNEARX		LXIMAGE		// all players are near each other if they fit into this
 #define JOINNEARY		LYIMAGE
 #define JOINAWAY		320			// this far from his last safe place, a player perhaps isn't there any more
@@ -107,13 +107,13 @@ void CDecor::JoinObjects(CState* pState)
 	MoveObject*	pObject;
 	int			i, nb = 0, rank = -1;
 
-	for (i = 0; i < MAXMOVEOBJECT && !pState->IsLoad(); i++) nb += (m_moveObject[i].type != 0);
+	for (i = 0; i < g_nbPlace && !pState->IsLoad(); i++) nb += (m_moveObject[i].type != 0);
 	if (pState->IsLoad()) ZeroMemory(m_moveObject, sizeof(m_moveObject));
-	pState->Num(nb, 0, MAXMOVEOBJECT);
+	pState->Num(nb, 0, g_nbPlace);
 	for (i = 0; i < nb && pState->IsOK(); i++)
 	{
 		for (rank++; !pState->IsLoad() && m_moveObject[rank].type == 0; rank++);
-		pState->Num(rank, 0, MAXMOVEOBJECT - 1);
+		pState->Num(rank, 0, g_nbPlace - 1);
 		pObject = &m_moveObject[rank];
 		if (pState->IsLoad() && pObject->type != 0) pState->Fail();
 		pState->Num(pObject->type, 1, TYPE_BOMBEDUO4);
@@ -168,8 +168,8 @@ void CDecor::JoinState(CState* pState)
 	if (version != JOINVERSION) pState->Fail();
 	pState->Num(time, 0, 0x7FFF);
 	m_time = pState->IsLoad() ? time : m_time;
-	pState->Num(m_nbTresor, 0, MAXMOVEOBJECT);
-	pState->Num(m_totalTresor, 0, MAXMOVEOBJECT);
+	pState->Num(m_nbTresor, 0, g_nbPlace);
+	pState->Num(m_totalTresor, 0, g_nbPlace);
 	pState->Num(m_bCheatDoors, FALSE, TRUE);
 	for (i = 0; i < MAXTEAM; i++)
 	{

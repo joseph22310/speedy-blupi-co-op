@@ -579,8 +579,9 @@ the button with the question mark shows all keys.
 - **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
 - **Ways of the lifts:** a dotted line shows where a lift or an enemy goes. With the lift tool, you can drag both ends
   of it.
-- **Objects:** a level can have 200 moving things, chests, bombs and so on. The number at the bottom shows how many there
-  are.
+- **Objects:** a level can have as many moving things, chests, bombs and so on as you like: one in each of its 10,000
+  cells (the original: 200). The number at the bottom shows how many there are. Version 1.41 and older only show the
+  first 200 of them, and a co-op game or a battle in a larger level only begins if nobody has such a version.
 - It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
   the sixth button, and looks the same on every background. The usual lava looks like that of the game that the

@@ -143,6 +143,6 @@ extern BOOL	ShareCheck(CoopAction* pAction);
 extern int	ShareAccept(int player, CoopAction* pList, int nb);	// host: returns how many are left
 extern void	ShareArrive(const CoopAction* pList, int nb);
 extern int	ShareLeft(int player, CoopAction* pList, int max);	// host: he leaves the game
-extern void	ShareReset();						// another level comes
+extern void	ShareReset(int nbPlace);			// another level comes. nbPlace: see g_nbPlace, it will be the same
 
 #endif

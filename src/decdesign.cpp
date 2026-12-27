@@ -1285,7 +1285,7 @@ void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 0)
 	{
 		MoveObjectDelete(cel);
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			if (m_moveObject[i].type == TYPE_GOAL ||
 				m_moveObject[i].type == TYPE_CLE)
@@ -1367,7 +1367,7 @@ void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 7)
 	{
 		MoveObjectDelete(cel);
-		for (i = 0; i < MAXMOVEOBJECT; i++)
+		for (i = 0; i < g_nbPlace; i++)
 		{
 			if (m_moveObject[i].type == TYPE_GOAL ||
 				m_moveObject[i].type == TYPE_CLE)

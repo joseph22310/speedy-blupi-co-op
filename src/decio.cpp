@@ -6,6 +6,104 @@
 #include "game.h"
 #include "resource.h"
 #include "misc.h"
+#include "joint.h"
+
+/////////////////////////////////////////////////////////////////////////////
+// Not in the original: more objects than OLDOBJECT
+//
+// The file of a level has OLDOBJECT objects, like in the original. All others come behind them (MoreObjects). A level without
+// this has exactly OLDOBJECT places in m_moveObject. When all of them are taken, there is no room for a shot or an explosion:
+// the levels of the games must stay like that. A larger one always has some more places than objects.
+// For several players, this number must be the same on all computers. So only the file decides it.
+
+#define MOREFREE		50		// with less free places, a level becomes a larger one when the editor writes it
+#define LEVELSIZE		(sizeof(DescFile) + 2 * MAXCELX * MAXCELY * sizeof(Cellule) + OLDOBJECT * sizeof(MoveObject))
+
+int		g_nbPlace = OLDOBJECT;
+
+// pObject has MAXMOVEOBJECT places. The free ones at the beginning are filled first. Returns how many objects come behind the
+// usual end of the file, or -1 if it is a level like in the original.
+
+int ObjectsPack(MoveObject* pObject)
+{
+	int		i, to = 0, dest, nb = 0, nbMore = 0;
+
+	for (i = 0; i < OLDOBJECT; i++) nb += (pObject[i].type != 0);
+	for (i = OLDOBJECT; i < MAXMOVEOBJECT; i++)
+	{
+		if (pObject[i].type == 0) continue;
+		while (to < OLDOBJECT && pObject[to].type != 0) to++;
+		dest = (to < OLDOBJECT) ? to : OLDOBJECT + nbMore++;
+		nb++;
+		if (dest == i) continue;
+		pObject[dest] = pObject[i];
+		ZeroMemory(&pObject[i], sizeof(MoveObject));
+	}
+	return (nb > OLDOBJECT - MOREFREE) ? nbMore : -1;
+}
+
+int ObjectsPlaces(int nbMore)
+{
+	return (nbMore < 0) ? OLDOBJECT : min(OLDOBJECT + nbMore + MOREPLACES, MAXMOVEOBJECT);
+}
+
+void CDecor::SetPlaces(int nb)
+{
+	g_nbPlace = min(max(nb, OLDOBJECT), MAXMOVEOBJECT);
+	ZeroMemory(&m_moveObject[g_nbPlace], (MAXMOVEOBJECT - g_nbPlace) * sizeof(MoveObject));
+}
+
+// The editor always gets more places, unless the host of a level that is built together has an older version.
+
+BOOL CDecor::MorePlaces()
+{
+	int		limit = (JointIsHere() && !JointIsLarge()) ? OLDOBJECT : MAXMOVEOBJECT;
+
+	if (g_nbPlace >= limit) return FALSE;
+	SetPlaces(min(g_nbPlace + MOREPLACES, limit));
+	return TRUE;
+}
+
+// The level of the editor is played: like when it comes from its file.
+
+void CDecor::PlayPlaces()
+{
+	SetPlaces(ObjectsPlaces(ObjectsPack(m_moveObject)));
+}
+
+// How much of it is a level? Shorter than that, it is damaged.
+
+int LevelGetSize(const void* pLevel, int size)
+{
+	const MoreObjects*	pMore = (const MoreObjects*)((const BYTE*)pLevel + LEVELSIZE);
+
+	if (size < (int)(LEVELSIZE + sizeof(MoreObjects))) return LEVELSIZE;
+	if (pMore->magic != MORE_MAGIC || pMore->nb < 0 || pMore->nb > MAXMOVEOBJECT - OLDOBJECT) return LEVELSIZE;
+	if (size < (int)(LEVELSIZE + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject))) return LEVELSIZE;
+	return LEVELSIZE + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject);
+}
+
+BOOL LevelIsLarge(const void* pLevel, int size)
+{
+	return LevelGetSize(pLevel, size) > (int)LEVELSIZE;
+}
+
+int LevelGetNbObject(const void* pLevel, int size)
+{
+	return OLDOBJECT + (LevelIsLarge(pLevel, size) ? ((const MoreObjects*)((const BYTE*)pLevel + LEVELSIZE))->nb : 0);
+}
+
+int LevelGetPlaces(const void* pLevel, int size)
+{
+	return ObjectsPlaces(LevelIsLarge(pLevel, size) ? LevelGetNbObject(pLevel, size) - OLDOBJECT : -1);
+}
+
+MoveObject* LevelGetObject(void* pLevel, int number)
+{
+	return (MoveObject*)((BYTE*)pLevel + LEVELSIZE + ((number < OLDOBJECT) ? 0 : sizeof(MoreObjects))) + number - OLDOBJECT;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 
 void CDecor::GetMissionPath(char* str, int user, int mission, BOOL bUser)
 {
@@ -45,7 +143,7 @@ void CDecor::ImportMission(char* filename)
 {
 	static DescFile		desc;
 	static Cellule		decor[MAXCELX][MAXCELY];
-	static MoveObject	moveObject[MAXMOVEOBJECT];
+	static MoveObject	moveObject[OLDOBJECT];
 	BOOL	bFirst = FALSE, bSecond = FALSE;
 	int		x, y, i;
 	FILE*	file;
@@ -76,7 +174,7 @@ void CDecor::ImportMission(char* filename)
 					if (icon >= MAXCEL_FIRST || icon == CEL_LAVAFIRST) bSecond = TRUE;
 				}
 			}
-			for (i = 0; i < MAXMOVEOBJECT; i++)
+			for (i = 0; i < OLDOBJECT; i++)
 			{
 				// from here on, the types up to those of the bombs of several players are new
 				if (moveObject[i].type >= TYPE_INVERT && moveObject[i].type < TYPE_BOMBEPERSO1) bSecond = TRUE;
@@ -128,6 +226,7 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	char filename[FILENAME_MAX];
 	DescFile* pBuffer = NULL;
 	static MoveObject moveObject[MAXMOVEOBJECT];	// not in the original, see BattleWriteTeams
+	MoreObjects more = { MORE_MAGIC };
 	FILE* file;
 	int nb;
 
@@ -141,6 +240,7 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	FillDesc(pBuffer); // the original does it here
 
 	memcpy(moveObject, m_moveObject, sizeof(moveObject));
+	more.nb = ObjectsPack(moveObject);
 	BattleWriteTeams(pBuffer, moveObject);
 
 	nb = fwrite(pBuffer, sizeof(DescFile), 1, file);
@@ -152,8 +252,16 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	nb = fwrite(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file);
 	if (nb < MAXCELX * MAXCELY) goto error;
 
-	nb = fwrite(moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file); // original: m_moveObject
-	if (nb < MAXMOVEOBJECT) goto error;
+	nb = fwrite(moveObject, sizeof(MoveObject), OLDOBJECT, file); // original: m_moveObject
+	if (nb < OLDOBJECT) goto error;
+
+	if (more.nb >= 0) // not in the original
+	{
+		nb = fwrite(&more, sizeof(more), 1, file);
+		if (nb < 1) goto error;
+		nb = fwrite(&moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file);
+		if (nb < more.nb) goto error;
+	}
 
 	free(pBuffer);
 	fclose(file);
@@ -206,6 +314,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	int rest = 0;
 	LevelTeams* pTeams;
 	BOOL bHost;
+	MoreObjects more;
 
 	char debug[100];
 	sprintf(debug, "CDecor::Read(%d, %d, %d) start\n", gamer, mission, bUser);
@@ -289,19 +398,29 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	if (majRev == 1 && minRev <= 1)
 	{
 		memset(m_moveObject, 0, sizeof(MoveObject) * MAXMOVEOBJECT);
-		nb = ReadPart(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT / 2, file, &pLevel, &rest);
-		if (nb < MAXMOVEOBJECT / 2) goto error;
+		nb = ReadPart(m_moveObject, sizeof(MoveObject), OLDOBJECT / 2, file, &pLevel, &rest);
+		if (nb < OLDOBJECT / 2) goto error;
 	}
 	else
 	{
-		nb = ReadPart(m_moveObject, sizeof(MoveObject), MAXMOVEOBJECT, file, &pLevel, &rest);
-		if (nb < MAXMOVEOBJECT) goto error;
+		nb = ReadPart(m_moveObject, sizeof(MoveObject), OLDOBJECT, file, &pLevel, &rest);
+		if (nb < OLDOBJECT) goto error;
+
+		// not in the original. If a part of it is missing, it is as if it weren't there, like in LevelGetSize
+		nb = ReadPart(&more, sizeof(more), 1, file, &pLevel, &rest);
+		if (nb == 1 && more.magic == MORE_MAGIC && more.nb >= 0 && more.nb <= MAXMOVEOBJECT - OLDOBJECT)
+		{
+			SetPlaces(ObjectsPlaces(more.nb));
+			nb = ReadPart(&m_moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file, &pLevel, &rest);
+			if (nb < more.nb) SetPlaces(OLDOBJECT);
+		}
 	}
 
 	if (pTeams != NULL) BattleReadBombs(pTeams);
+	else if (bHost) BattleSameBombs();
 
 	// not in the original: the same for a lift that is a Dream block
-	for (i = 0; i < MAXMOVEOBJECT && !HasFirstGame(); i++)
+	for (i = 0; i < g_nbPlace && !HasFirstGame(); i++)
 	{
 		if (m_moveObject[i].type != 0 && m_moveObject[i].channel == CHOBJECT &&
 			m_moveObject[i].icon >= Object::Dream_1 && m_moveObject[i].icon <= Object::Dream_20)
@@ -331,6 +450,23 @@ BOOL CDecor::DeleteMission(int user, int mission, BOOL bUser)
 	return TRUE; 
 }
 
+// Not in the original: in a larger level, the objects behind the usual ones come behind the usual file, then the same for the
+// two lists of crates. The length at its beginning tells it, so an older version doesn't take the file for one of its own.
+
+#define MOREGAME		(sizeof(MoveObject) + 2 * sizeof(int))
+
+// How many are there? -1: this is no saved game.
+
+static int GetMoreGame(const DescGameFile* pBuffer)
+{
+	int		size = pBuffer->lg - (int)sizeof(DescGameFile);
+
+	if (size == 0) return 0;
+	size -= sizeof(MoreObjects);
+	if (size <= 0 || size % MOREGAME != 0 || size / MOREGAME > MAXMOVEOBJECT - OLDOBJECT) return -1;
+	return size / MOREGAME;
+}
+
 BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 {
 	char filename[MAX_PATH];
@@ -338,6 +474,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	DescGameFile* pBuffer = NULL;
 	int nb, i, x, y;
 	int majRev, minRev;
+	MoreObjects more = { MORE_MAGIC, g_nbPlace - OLDOBJECT }; // not in the original
 
 	sprintf(filename, "data\\s%.3d-%.3d.blp", gamer, mission);
 	AddUserPath(filename);
@@ -349,7 +486,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	if (pBuffer == NULL) goto error;
 
 	memset(pBuffer, 0, sizeof(DescGameFile));
-	pBuffer->lg = sizeof(DescGameFile);
+	pBuffer->lg = sizeof(DescGameFile) + ((more.nb > 0) ? sizeof(more) + more.nb * MOREGAME : 0); // original: sizeof(DescGameFile)
 	pBuffer->majRev = 1;
 	pBuffer->minRev = 4;
 	pBuffer->reseve1[0] = (GetGame() == GAME_FIRST) ? GAME_FIRST : 0; // original: always 0
@@ -466,7 +603,11 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	pBuffer->decorAction = m_decorAction;
 	pBuffer->decorPhase = m_decorPhase;
 
-	if (fwrite(pBuffer, sizeof(DescGameFile), 1, file) >= 1)
+	if (fwrite(pBuffer, sizeof(DescGameFile), 1, file) >= 1 &&
+		(more.nb == 0 || (fwrite(&more, sizeof(more), 1, file) == 1 && // not in the original
+			fwrite(&m_moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file) == more.nb &&
+			fwrite(&m_rankCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb &&
+			fwrite(&m_linkCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb)))
 	{
 		free(pBuffer);
 		fclose(file);
@@ -515,6 +656,8 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	DescGameFile* pBuffer = NULL;
 	int majRev, minRev;
 	int nb, i, x, y;
+	static BYTE more[sizeof(MoreObjects) + (MAXMOVEOBJECT - OLDOBJECT) * MOREGAME]; // not in the original
+	int nbMore;
 
 	sprintf(filename, "data\\s%.3d-%.3d.blp", gamer, mission);
 	AddUserPath(filename);
@@ -526,7 +669,10 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	if (pBuffer == NULL) goto error;
 
 	nb = fread(pBuffer, sizeof(DescGameFile), 1, file);
-	if (nb < 1 || pBuffer->lg != sizeof(DescGameFile)) goto error;
+	if (nb < 1) goto error; // original: also if lg is not sizeof(DescGameFile)
+	nbMore = GetMoreGame(pBuffer);
+	if (nbMore == -1) goto error;
+	if (nbMore != 0 && (fread(more, sizeof(MoreObjects) + nbMore * MOREGAME, 1, file) != 1 || ((MoreObjects*)more)->nb != nbMore)) goto error;
 
 	majRev = pBuffer->majRev;
 	minRev = pBuffer->minRev;
@@ -551,7 +697,9 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 		memcpy(m_moveTraj, pBuffer->moveTraj, sizeof(m_moveTraj));
 	}
 
-	memcpy(m_moveObject, pBuffer->moveObject, sizeof(m_moveObject));
+	SetPlaces(OLDOBJECT + nbMore);
+	memcpy(m_moveObject, pBuffer->moveObject, sizeof(pBuffer->moveObject));
+	memcpy(&m_moveObject[OLDOBJECT], more + sizeof(MoreObjects), nbMore * sizeof(MoveObject));
 	m_posDecor = pBuffer->posDecor;
 	m_dimDecor = pBuffer->dimDecor;
 	m_phase = pBuffer->phase;
@@ -562,9 +710,11 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	PictureReset();
 	memcpy(m_missionTitle, pBuffer->missionTitle, sizeof(m_missionTitle));
 	m_nbRankCaisse = pBuffer->nbRankCaisse;
-	memcpy(m_rankCaisse, pBuffer->rankCaisse, sizeof(m_rankCaisse));
+	memcpy(m_rankCaisse, pBuffer->rankCaisse, sizeof(pBuffer->rankCaisse));
+	memcpy(&m_rankCaisse[OLDOBJECT], more + sizeof(MoreObjects) + nbMore * sizeof(MoveObject), nbMore * sizeof(int));
 	m_nbLinkCaisse = pBuffer->nbLinkCaisse;
-	memcpy(m_linkCaisse, pBuffer->linkCaisse, sizeof(m_linkCaisse));
+	memcpy(m_linkCaisse, pBuffer->linkCaisse, sizeof(pBuffer->linkCaisse));
+	memcpy(&m_linkCaisse[OLDOBJECT], more + sizeof(MoreObjects) + nbMore * (sizeof(MoveObject) + sizeof(int)), nbMore * sizeof(int));
 	CheatInit(); // not in the original
 	m_blupiPos = pBuffer->blupiPos;
 	m_blupiValidPos = pBuffer->blupiValidPos;
@@ -680,7 +830,7 @@ BOOL CDecor::FileExist(int gamer, int rank, char* name)
 	if (pBuffer == NULL) goto error;
 
 	nb = fread(pBuffer, sizeof(DescGameFile), 1, file);
-	if (nb < 1 || pBuffer->lg != sizeof(DescGameFile)) goto error;
+	if (nb < 1 || GetMoreGame(pBuffer) == -1) goto error; // original: lg must be sizeof(DescGameFile)
 
 	for (int i = 0; i < sizeof(pBuffer->doors); i++)
 	{
