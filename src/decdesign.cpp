@@ -55,7 +55,7 @@ void CDecor::DeleteCel(POINT cel)
 void CDecor::PlaceDecor(short *pCel, int *pTable, int *pLastIndex, int fwKeys, BOOL bMix, BOOL bRand)
 {
 	if (fwKeys & MK_CONTROL) {
-		if (bRand) *pCel = pTable[rand() % pTable[0] + 1];
+		if (bRand) *pCel = pTable[Chance() % pTable[0] + 1];
 		else *pCel = pTable[*pLastIndex + 1];
 	}
 	else if (fwKeys & MK_LBUTTON) {
@@ -169,7 +169,7 @@ void CDecor::PlaceDecor3(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 2) PlaceDecor(pIcon, table_36548, &m_lastDecorIndexes[22], fwKeys, bMix, FALSE);
 
 	// Cave
-	if (index == 3) *pIcon = rand() % 2 ? Object::Cave_1 : Object::Cave_2;
+	if (index == 3) *pIcon = Chance() % 2 ? Object::Cave_1 : Object::Cave_2;
 
 	// Secret cave
 	if (index == 4) *pIcon = Object::CaveSecret;

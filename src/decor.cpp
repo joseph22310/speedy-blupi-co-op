@@ -10,6 +10,7 @@
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "keys.h"
 #include "cheats.h"
 #include "text.h"
 #include "misc.h"
@@ -19,6 +20,8 @@
 #include "jauge.h"
 #include "view.h"
 #include "watch.h"
+#include "record.h"
+#include "solo.h"
 #include "game.h"
 //#include "network.h"
 #include "colors.h"
@@ -304,7 +307,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 			m_moveObject[i].type == TYPE_BOMBEFOLLOW1 ||
 			m_moveObject[i].type == TYPE_BOMBEFOLLOW2)
 		{
-			m_moveObject[i].phase = rand() % 23;
+			m_moveObject[i].phase = Chance() % 23;
 		}
 
 		if (m_moveObject[i].type == TYPE_BALLE)
@@ -380,7 +383,7 @@ int CDecor::IsTerminated()
 	return m_term;
 }
 
-static BOOL g_bQuiet = FALSE;	// not in the original: a step without sounds (see MoveStepDemo)
+BOOL g_bQuiet = FALSE;	// not in the original: a step without sounds (see MoveStepDemo)
 
 void CDecor::MoveStep()
 {
@@ -455,7 +458,7 @@ void CDecor::MoveStepDemo()
 {
 	static char		start[sizeof(CDecor)], whole[sizeof(CDecor)];
 	static BOOL		bBalloonEnd, bWhole = FALSE;
-	unsigned int	random;
+	DWORD			random;
 
 	if (g_bStepBegin) bWhole = !g_bStepEnd;
 	if (!bWhole)
@@ -470,8 +473,7 @@ void CDecor::MoveStepDemo()
 		BOOL bBalloonStart = g_bBalloonEnd;
 
 		memcpy(start, (void*)this, sizeof(CDecor));
-		random = rand();
-		srand(random);
+		random = ChanceGet();
 
 		StepSet(0, STEPONE);
 		MoveStep();
@@ -481,7 +483,7 @@ void CDecor::MoveStepDemo()
 
 		memcpy((void*)this, start, sizeof(CDecor));
 		g_bBalloonEnd = bBalloonStart;
-		srand(random); // the same chance for the parts
+		ChanceSet(random); // the same chance for the parts
 		StepSet(0, to);
 	}
 
@@ -579,6 +581,7 @@ int CDecor::GetIconColor()
 {
 	int color = GetSetting(SET_BLUPICOLOR);
 
+	if (RecIsSolo()) return min(RecGetLook(), MAXCOLOR - 1);
 	if (m_bMulti || m_bDemoPlay) return 0;
 	if (CoopIsTogether()) return CoopGetOwnColor();
 	return (color < 1 || color >= MAXCOLOR) ? 0 : color;
@@ -614,7 +617,20 @@ static BOOL g_bPictureWait = FALSE;		// PictureEnd is still to do for the last s
 static BOOL g_bPictureNew = TRUE;		// there was no picture since the last step has begun
 static BOOL g_bPictureDraw = FALSE;		// Build is drawing
 
+void PictureState(StateMove move)
+{
+	move(&g_bPictureWait, sizeof(g_bPictureWait), 4, FALSE);
+}
+
 void CDecor::PictureNext()
+{
+	BOOL bSolo = SoloPicture(TRUE);
+
+	PictureBegin();
+	if (bSolo) SoloPictureDone();
+}
+
+void CDecor::PictureBegin()
 {
 	if (g_bPictureWait)
 	{
@@ -808,7 +824,8 @@ void CDecor::Build(RECT rect)
 		}
 	}
 
-	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original
+	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original, like the next one
+	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, FALSE);
 
 	if (m_phase != WM_PHASE_BUILD) m_blupiSec = 0; // original: 0x4045a2
 	if (!BlupiIsFront() && m_phase != WM_PHASE_BUILD)
@@ -1171,7 +1188,8 @@ void CDecor::Build(RECT rect)
 		}
 #endif
 	}
-	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original
+	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original, like the next one
+	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, TRUE);
 	if (BlupiIsFront() && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
@@ -1185,7 +1203,12 @@ void CDecor::Build(RECT rect)
 	VoyageDraw();
 	m_pPixmap->SetClipping(lastClip); // original: 0x405244
 	g_bPictureDraw = g_bPictureNew = FALSE;
-	if (g_stepClock == 0 && (g_bPictureWait || !CoopIsPlaying())) PictureEnd(); // with others, the level can stand still
+	if (g_stepClock == 0 && (g_bPictureWait || !CoopIsPlaying()) && !RecIsSolo()) // with others, the level can stand still
+	{
+		BOOL bSolo = SoloPicture(FALSE);
+		PictureEnd();
+		if (bSolo) SoloPictureDone();
+	}
 }
 
 void CDecor::DrawInfo()
@@ -1284,6 +1307,7 @@ void CDecor::DrawInfo()
 						{
 							LoadString(table_tutorial[i * 6 + 5], text, 100);
 						}
+						KeysFix(text); // not in the original
 						DrawTextCenter(m_pPixmap, HudPos(360, 460), text);
 						break;
 					}

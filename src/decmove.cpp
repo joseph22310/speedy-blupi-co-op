@@ -7,6 +7,7 @@
 #include "record.h"
 #include "dectables.h"
 #include "game.h"
+#include "solo.h"
 #include "step.h"
 
 void CDecor::MoveObjectPollution()
@@ -435,6 +436,12 @@ BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 
 static int g_liftBegin = -1;	// the lift that Blupi was on when the step has begun
 static int g_liftBack = 0;		// how far this lift puts him back up in this step while he falls from its edge
+
+void LiftState(StateMove move)
+{
+	move(&g_liftBegin, sizeof(g_liftBegin), 4, FALSE);
+	move(&g_liftBack, sizeof(g_liftBack), 4, FALSE);
+}
 
 void CDecor::MoveObjectStep()
 {

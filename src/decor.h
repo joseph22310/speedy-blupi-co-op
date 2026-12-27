@@ -10,6 +10,7 @@
 #include "network.h"
 #include "share.h"
 #include "step.h"
+#include "solo.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -316,6 +317,25 @@ public:
 	int		IsTerminated();
 	void	MoveStep();
 	void	MoveStepDemo();
+	void	MoveStepSolo();			// solo.cpp, not in the original, like the next ones
+	void	StateList(StateMove move);
+	void	StateLimit();
+	void	SoloBegin();
+	void	SoloCount();
+	void	PutLevel(int gamer, int mission);
+	void	GhostBegin(int gamer, const char* pName, BOOL bSaved);	// see ghost.h
+	void	GhostGetPlace(short* pX, short* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront);
+	void	GhostDraw(POINT posDecor, BOOL bFront);
+	int		GetSoloMission();
+	int		GetKeys();
+	void	SoloRewind();
+	void	SoloState(const void* pState);
+	void	SoloDifferent(const DWORD* pNow, const DWORD* pThen);
+	void	SoloPrepare();
+	void	SoloRun();
+	void	SoloKeep();
+	void	SoloSeek(int step);
+	void	SoloSounds(BOOL bOn);
 	int		GetBlupiChannelStandard();
 	int		GetBlupiChannelActual();
 	int		GetIconPerso();
@@ -329,6 +349,7 @@ public:
 	POINT	DecorNextAction();
 	void	DecorEndAction();
 	void	PictureNext();
+	void	PictureBegin();
 	void	PictureEnd();
 	void	PictureReset();
 	int		PictureTime();

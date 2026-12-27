@@ -661,7 +661,10 @@ enum {
 	WM_PHASE_PLAYERS,		// the host can remove a player: from a lobby, or from WM_PHASE_STOP
 	WM_PHASE_RECORDS,		// the recorded games, see evrecord.cpp
 	WM_BUILDUNDO,				// in the editor, see decundo.cpp
-	WM_BUILDREDO
+	WM_BUILDREDO,
+	WM_PHASE_BEST,			// the best times of the levels, see evbest.cpp
+	WM_PHASE_KEYS,			// the keys that the player can choose, see evkeys.cpp
+	WM_PHASE_KEYSp			// in a level, like WM_PHASE_SETUPp
 };
 
 // Types de gestion de la souris.
@@ -846,6 +849,10 @@ enum {
 	IC_BT_RECPAUSE,
 	IC_BT_LEVELBACK,
 	IC_BT_LEVELNEXT,
+	IC_BT_RACE, // UI: the best times
+	IC_BT_KEYCAP, // UI: choosing the keys
+	IC_BT_KEYBOARD,
+	IC_BT_PAD,
 	IC_BT_MAX
 };
 

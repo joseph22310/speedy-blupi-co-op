@@ -15,6 +15,7 @@
 #include "replay.h"
 #include "resource.h"
 #include "settings.h"
+#include "solo.h"
 #include "sound.h"
 #include "step.h"
 #include "text.h"
@@ -25,7 +26,9 @@
 // played again (see replay.h) in WM_PHASE_PLAY, with a bar at the bottom: there the player can stop it, make it faster and
 // go to any moment of it.
 
-void FitText(char* pText, int width);	// evcoop.cpp
+void FitText(char* pText, int width);	// evcoop.cpp
+
+extern CDecor*	g_pDecor;
 
 /////////////////////////////////////////////////////////////////////////////
 // The list
@@ -43,6 +46,7 @@ static int		g_nbRec = 0;
 static int		g_rec = 0;			// the chosen one, or -1: all games together
 static int		g_recFirst = 0;		// the first one on this page
 static BOOL		g_bRecAsk = FALSE;	// is it to be deleted?
+static char		g_recTaken[200] = "";	// what has happened with the levels in it, see evkeep.cpp
 static int		g_recError = 0;		// why it can't be shown
 
 static void GetTimeText(int steps, char* pText)
@@ -71,8 +75,9 @@ static void GetDateText(const RecordHead* pHead, char* pText)
 
 // "Level 21", or its name if somebody has given it one.
 
-static void GetLevelText(int mission, BOOL bBattle, const char* pTitle, char* pText)
+void GetLevelText(int mission, int kind, const char* pTitle, char* pText)
 {
+	BOOL	bBattle = (kind == RECORD_BATTLE);
 	char	res[100];
 
 	if (pTitle[0] != 0)
@@ -114,13 +119,14 @@ void CEvent::RecChange()
 	const RecordHead*	pHead = RecordGetHead(g_rec);
 	const RecordHead*	pRow;
 	int		i, icon;
+	BOOL	bTake;
 
 	if (g_rec >= 0 && (g_rec < g_recFirst || g_rec >= g_recFirst + RECROWS)) g_recFirst = g_rec / RECROWS * RECROWS;
 	if (g_recFirst >= g_nbRec) g_recFirst = max(g_nbRec - 1, 0) / RECROWS * RECROWS;
 	for (i = 0; i < RECROWS; i++)
 	{
 		pRow = RecordGetHead(g_recFirst + i);
-		icon = (pRow == NULL) ? IC_BT_DEMO : pRow->bBattle ? IC_BT_BATTLE : IC_BT_TOGETHER;
+		icon = (pRow == NULL) ? IC_BT_DEMO : (pRow->kind == RECORD_BATTLE) ? IC_BT_BATTLE : (pRow->kind == RECORD_SOLO) ? IC_BT_LEVELSTART : IC_BT_TOGETHER;
 		SetHide(WM_BUTTON1 + i, g_recFirst + i >= g_nbRec);
 		SetState(WM_BUTTON1 + i, g_recFirst + i == g_rec);
 		SetIconMenu(WM_BUTTON1 + i, &icon, 1);
@@ -132,7 +138,10 @@ void CEvent::RecChange()
 	SetEnable(WM_BUTTON11, g_recFirst + RECROWS < g_nbRec);
 	SetHide(WM_BUTTON12, g_rec == -1 || g_bRecAsk);
 	SetEnable(WM_BUTTON12, pHead != NULL && pHead->nbLevel > 0);
-	SetHide(WM_BUTTON13, g_rec == -1 || g_bRecAsk);
+	bTake = (g_rec != -1 && !g_bRecAsk && TakeIsRecorded(g_rec));
+	SetHide(WM_BUTTON13, g_rec == -1 || g_bRecAsk || bTake);
+	SetHide(WM_BUTTON17, !bTake);
+	SetHide(WM_BUTTON18, !bTake);
 	SetHide(WM_BUTTON14, !g_bRecAsk);
 	SetHide(WM_BUTTON15, !g_bRecAsk);
 	SetState(WM_BUTTON16, RecordIsOn());
@@ -141,6 +150,7 @@ void CEvent::RecChange()
 static void RecChoose(int rec)
 {
 	g_rec = rec;
+	g_recTaken[0] = 0;
 	g_bRecAsk = FALSE;
 	g_recError = 0;
 }
@@ -166,7 +176,8 @@ void CEvent::RecButton(int message)
 	{
 		if (RecPlay()) return;
 	}
-	if (message == WM_BUTTON13) g_bRecAsk = TRUE;
+	if (message == WM_BUTTON13 || message == WM_BUTTON17) g_bRecAsk = TRUE;
+	if (message == WM_BUTTON18) TakeRecorded(g_rec, g_recTaken);
 	if (message == WM_BUTTON14 && g_bRecAsk)
 	{
 		RecordDelete(g_rec);
@@ -217,26 +228,26 @@ BOOL CEvent::RecEscape()
 	return TRUE;
 }
 
-static int DrawNames(CPixmap* pPixmap, POINT pos, const char* pText, int width, int nbLine)
+static int DrawNames(CPixmap* pPixmap, POINT pos, const char* pText, int width, int nbLine, int font = FONTWHITE)
 {
 	char	line[400];
 
 	while (*pText != 0 && nbLine-- > 0)
 	{
-		if (nbLine > 0) pText = GetTextLine(pText, line, width, FONTWHITE);
+		if (nbLine > 0) pText = GetTextLine(pText, line, width, font);
 		else
 		{
 			strcpy(line, pText);
 			FitText(line, width);
 			pText = "";
 		}
-		DrawTextLeft(pPixmap, pos, line, FONTWHITE);
+		DrawTextLeft(pPixmap, pos, line, font);
 		pos.y += RECLINE;
 	}
 	return pos.y;
 }
 
-static int DrawBig(CPixmap* pPixmap, POINT pos, int text, int width)
+int DrawBig(CPixmap* pPixmap, POINT pos, int text, int width)
 {
 	char	res[300], line[200];
 	const char*	pNext;
@@ -266,7 +277,7 @@ static void DrawStat(CPixmap* pPixmap, POINT* pPos, int right, int stat, const c
 
 // What there was none of isn't shown. At the right there is how he has lost his lives, the most frequent first.
 
-static void DrawStats(CPixmap* pPixmap, POINT pos, const int* pStat)
+static void DrawStats(CPixmap* pPixmap, POINT pos, const int* pStat, BOOL bAlone)
 {
 	static const struct
 	{
@@ -302,10 +313,12 @@ static void DrawStats(CPixmap* pPixmap, POINT pos, const int* pStat)
 	DrawStat(pPixmap, &left, pos.x + RECCOLUMN - 10, STAT_TIME, text);
 	for (i = 0; i < sizeof(line) / sizeof(line[0]); i++)
 	{
-		// "The team" is about the chests too: the line before it is there as well.
+		if (bAlone && line[i].stat == STAT_CHESTSALL) continue; // it is the line before it
+		// "All players" is about the chests too: the line before it is there as well.
 		if (pStat[line[i].stat] == 0 && (line[i].of == -1 || pStat[line[i].of] == 0) &&
 			(line[i].stat != STAT_CHESTS || pStat[STAT_CHESTSTOTAL] == 0)) continue;
-		if (line[i].of == -1) sprintf(text, "%d", pStat[line[i].stat] / line[i].part);
+		if (bAlone && line[i].stat == STAT_CHESTS) sprintf(text, "%d/%d", pStat[STAT_CHESTSALL], pStat[STAT_CHESTSTOTAL]);
+		else if (line[i].of == -1) sprintf(text, "%d", pStat[line[i].stat] / line[i].part);
 		else sprintf(text, "%d/%d", pStat[line[i].stat], pStat[line[i].of]);
 		DrawStat(pPixmap, &left, pos.x + RECCOLUMN - 10, line[i].stat, text);
 	}
@@ -369,7 +382,7 @@ void CEvent::RecDraw()
 		}
 		else
 		{
-			GetLevelText(pHead->mission, pHead->bBattle, pHead->title, text);
+			GetLevelText(pHead->mission, pHead->kind, pHead->title, text);
 			FitText(text, 196 - GetTextWidth(time) - 12);
 		}
 		strcat(text, ", ");
@@ -393,7 +406,7 @@ void CEvent::RecDraw()
 		LoadString(TX_STAT + STAT_GAMES, text, 100);
 		sprintf(res, "%s: %d", text, RecordGetStats()[STAT_GAMES]);
 		DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + DIMTEXTY + 2), res, FONTWHITE);
-		DrawStats(m_pPixmap, POINT(pos.x, pos.y + 48), RecordGetStats());
+		DrawStats(m_pPixmap, POINT(pos.x, pos.y + 48), RecordGetStats(), FALSE);
 		return;
 	}
 	if (g_bRecAsk)
@@ -411,7 +424,7 @@ void CEvent::RecDraw()
 	else
 	{
 		LoadString((pHead->game == GAME_FIRST) ? TX_GAMEFIRST : TX_GAMESECOND, res, 100);
-		LoadString(pHead->bBattle ? TX_MODEBATTLE : TX_MODECOOP, text, 100);
+		LoadString((pHead->kind == RECORD_BATTLE) ? TX_MODEBATTLE : (pHead->kind == RECORD_SOLO) ? TX_RECALONE : TX_MODECOOP, text, 100);
 		strcat(text, ", ");
 		strcat(text, res);
 		DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
@@ -425,11 +438,18 @@ void CEvent::RecDraw()
 			strcat(text, pHead->name[i]);
 		}
 		y = DrawNames(m_pPixmap, POINT(pos.x, pos.y + DIMTEXTY + 2), text, RECWIDTH, 3) + 6;
+		if (g_recTaken[0] != 0) y = DrawNames(m_pPixmap, POINT(pos.x, y), g_recTaken, RECWIDTH, 3, FONTGOLD) + 4;
 		if (g_recError != 0) y = DrawBig(m_pPixmap, POINT(pos.x, y), g_recError, RECWIDTH) + 4;
-		DrawStats(m_pPixmap, POINT(pos.x, max(y, pos.y + 48)), pHead->stat);
+		DrawStats(m_pPixmap, POINT(pos.x, max(y, pos.y + 48)), pHead->stat, pHead->kind == RECORD_SOLO);
 	}
 	LoadString(TX_RECWATCH, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(RECRIGHT + DIMBUTTONX + 6, 339 + 12), text, FONTWHITE);
+	if (GetHide(WM_BUTTON13))
+	{
+		LoadString(TX_TAKE, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(438 + DIMBUTTONX + 4, 339 + 12), text, FONTWHITE);
+		return;
+	}
 	LoadString(TX_RECDELETE, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(474 + DIMBUTTONX + 6, 339 + 12), text, FONTWHITE);
 }
@@ -454,6 +474,7 @@ static const int	g_barX[] = { 14, 56, 98, 536, 580 };	// of the buttons
 static const int	g_barSpeed[] = { 1, 2, 4, 8 };
 
 static BOOL		g_bShow = FALSE;
+static int		g_look;				// the color of this player
 static int		g_part;				// the level that is shown
 static int		g_speedNb = 0;		// of g_barSpeed
 static BOOL		g_bStop;			// the player has stopped it
@@ -469,6 +490,21 @@ static int		g_barPress = BAR_NONE;
 BOOL RecIsShown()
 {
 	return g_bShow;
+}
+
+BOOL RecIsSolo()
+{
+	return g_bShow && SoloIsOpen();
+}
+
+int RecGetLook()
+{
+	return g_look;
+}
+
+static int GetStep()
+{
+	return SoloIsOpen() ? SoloGetStep() : CoopGetStep();
 }
 
 // All levels are one line, one after the other.
@@ -491,7 +527,7 @@ static int GetPartAt(int step)
 
 static int GetNow()
 {
-	return GetPartBegin(g_part) + min(max(CoopGetStep(), RecordGetPart(g_part)->first), RecordGetPart(g_part)->last) - RecordGetPart(g_part)->first;
+	return GetPartBegin(g_part) + min(max(GetStep(), RecordGetPart(g_part)->first), RecordGetPart(g_part)->last) - RecordGetPart(g_part)->first;
 }
 
 static int GetLineX(int step)
@@ -501,7 +537,15 @@ static int GetLineX(int step)
 
 static void SetPace()
 {
-	CoopReplaySpeed(g_barSpeed[g_speedNb], g_bStop || g_bEnd || g_bDrag);
+	BOOL	bStop = (g_bStop || g_bEnd || g_bDrag);
+
+	if (!SoloIsOpen())
+	{
+		CoopReplaySpeed(g_barSpeed[g_speedNb], bStop);
+		return;
+	}
+	if (bStop != SoloIsStopped()) g_pDecor->SoloSounds(!bStop);
+	SoloSpeed(g_barSpeed[g_speedNb] * SPEEDONE, bStop);
 }
 
 // Shows the chosen one. FALSE: it isn't possible, g_recError tells why.
@@ -531,6 +575,7 @@ BOOL CEvent::RecPlay()
 	CoopKeepCheats(TRUE);
 	m_pSound->StopMusic();
 	g_bShow = TRUE;
+	g_look = pHead->look[0];
 	g_part = -1;
 	g_speedNb = 0;
 	g_bStop = g_bEnd = g_bDrag = FALSE;
@@ -555,9 +600,10 @@ BOOL CEvent::RecLevel(int part)
 	CoopClose();
 	if (!bSame) m_pSound->StopMusic(); // otherwise it goes on
 	g_part = part;
+	if (RecordGetPart(part)->kind == RECORD_SOLO) return RecSolo(part, bSame);
 	if (bSame) ReplayRewind();
 	else if (!RecordLoad(part)) return FALSE;
-	CoopReplay(RecordGetPart(part)->bBattle);
+	CoopReplay(RecordGetPart(part)->kind == RECORD_BATTLE);
 	InitRandom(); // each time the same
 	NetStep(); // the players and the level: see COOPEVENT_LEVEL
 	if (m_phase != WM_PHASE_PLAY || !CoopIsPlaying()) return FALSE;
@@ -571,6 +617,29 @@ BOOL CEvent::RecLevel(int part)
 	return TRUE;
 }
 
+// The same for a level of one player, see solo.h. It doesn't come from the files of the game: all is in the recording.
+
+BOOL CEvent::RecSolo(int part, BOOL bSame)
+{
+	const RecordPart*	pPart = RecordGetPart(part);
+
+	if (bSame) m_pDecor->SoloRewind();
+	else if (!RecordLoad(part)) return FALSE;
+	ChooseGame(pPart->game);
+	m_bMulti = FALSE;
+	m_pDecor->SetMulti(FALSE);
+	m_pDecor->SetTeam(0);
+	m_bPrivate = (pPart->mission > COOP_CUSTOM);
+	SetMission(m_bPrivate ? pPart->mission - COOP_CUSTOM : pPart->mission);
+	m_phase = WM_PHASE_STOP; // it goes on from there, so nothing is read
+	if (!ChangePhase(WM_PHASE_PLAY) || m_phase != WM_PHASE_PLAY) return FALSE;
+	m_pDecor->SoloRewind();
+	StepReset();
+	SetPace();
+	if (g_bBar) DisableMouse(FALSE);
+	return TRUE;
+}
+
 // Everything is like before it.
 
 void CEvent::RecStop()
@@ -579,6 +648,8 @@ void CEvent::RecStop()
 	DisableMouse(TRUE);
 	StepReset();
 	DemoCoopStop();
+	SoloShut();
+	CoopKeepCheats(FALSE);
 	RecordShut();
 	m_pSound->StopAllSounds();
 	ReadInfo(m_gamer);
@@ -607,32 +678,35 @@ void CEvent::RecSeek(int step)
 	step += RecordGetPart(part)->first - GetPartBegin(part);
 
 	g_bEnd = FALSE;
-	from = (part == g_part) ? CoopGetStep() : RecordGetPart(part)->first;
+	from = (part == g_part) ? GetStep() : RecordGetPart(part)->first;
 	nb = (step >= from) ? step - from : step - RecordGetPart(part)->first;
 	if (nb > 20000) WaitMouse(TRUE);
 	m_pSound->SetState(FALSE);
 	m_pSound->StopAllSounds();
-	if ((part != g_part || step < from) && !RecLevel(part))
+	if ((part != g_part || (step < from && !SoloIsOpen())) && !RecLevel(part))
 	{
 		m_pSound->SetState(TRUE);
 		g_recError = TX_RECBAD;
 		RecStop();
 		return;
 	}
-	if (g_moveClock != 0) // the rest of the step that has begun
+	if (SoloIsOpen()) m_pDecor->SoloSeek(step);
+	else if (g_moveClock != 0) // the rest of the step that has begun
 	{
 		StepSet(g_moveClock, STEPONE);
 		m_pDecor->MoveStep();
 	}
-	while (CoopGetStep() < step) RecStep();
+	while (GetStep() < step) RecStep();
 	StepSet(0, STEPONE);
 	StepReset();
 	m_pSound->SetState(TRUE);
 	if (nb > 20000) WaitMouse(FALSE);
 
 	NoticeReset(TRUE);
-	m_pDecor->NotifFlush();
+	if (SoloIsOpen()) m_pDecor->SoloSounds(!SoloIsStopped());
+	else m_pDecor->NotifFlush();
 	TalkClear();
+	if (SoloIsOpen() && step >= RecordGetPart(part)->last) g_bEnd = TRUE; // nothing comes any more
 	SetPace();
 	RecBarShow();
 }
@@ -641,7 +715,7 @@ void CEvent::RecSeek(int step)
 
 void CEvent::RecNext()
 {
-	if (CoopGetStep() < RecordGetPart(g_part)->last || g_bEnd) return;
+	if (GetStep() < RecordGetPart(g_part)->last || g_bEnd) return;
 	StepReset();
 	if (g_part + 1 < RecordGetNbPart())
 	{
@@ -661,7 +735,7 @@ void CEvent::RecSkip(int step)
 {
 	int		part = g_part + step;
 
-	if (step < 0 && CoopGetStep() - RecordGetPart(g_part)->first > 60) part = g_part;
+	if (step < 0 && GetStep() - RecordGetPart(g_part)->first > 60) part = g_part;
 	if (part >= RecordGetNbPart()) return;
 	RecSeek(GetPartBegin(max(part, 0)));
 }
@@ -915,7 +989,7 @@ void CEvent::RecBarDraw()
 	else
 	{
 		if (g_bDrag) pPart = RecordGetPart(GetPartAt(now));
-		GetLevelText(pPart->mission, pPart->bBattle, pPart->title, text);
+		GetLevelText(pPart->mission, pPart->kind, pPart->title, text);
 	}
 	while (text[0] != 0 && GetTextWidth(text, FONTLITTLE) > LINERIGHT - LINELEFT - x - 12) text[strlen(text) - 1] = 0;
 	DrawText(m_pPixmap, HudPos(LINELEFT, BARTOP + 6), text, FONTLITTLE);

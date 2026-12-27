@@ -996,6 +996,102 @@ static const char* table_record[DIMSYMBOL] =
 	"....................",
 };
 
+static const char* table_race[DIMSYMBOL] =
+{
+	"........####........",
+	"........####........",
+	".........##...##....",
+	".......######.###...",
+	".....##oooooo####...",
+	"....#oooooooooo#....",
+	"...#oooooo#ooooo#...",
+	"..#ooooooo#oooooo#..",
+	"..#ooooooo#oooooo#..",
+	".#oooooooo#ooooooo#.",
+	".#oooooooo#ooooooo#.",
+	".#oooooooo#rrrroooo#",
+	".#ooooooooooooooooo#",
+	".#oooooooooooooooo#.",
+	"..#oooooooooooooo#..",
+	"..#oooooooooooooo#..",
+	"...#oooooooooooo#...",
+	"....#oooooooooo#....",
+	".....##oooooo##.....",
+	".......######.......",
+};
+
+static const char* table_key[DIMSYMBOL] =
+{
+	"....................",
+	"..################..",
+	".#oooooooooooooooo#.",
+	".#o##############o#.",
+	".#o#oooooooooooo#o#.",
+	".#o#oooooooooooo#o#.",
+	".#o#oooooooooooo#o#.",
+	".#o#ooooo##ooooo#o#.",
+	".#o#oooo####oooo#o#.",
+	".#o#oooo#oo#oooo#o#.",
+	".#o#ooo##oo##ooo#o#.",
+	".#o#ooo######ooo#o#.",
+	".#o#oo##oooo##oo#o#.",
+	".#o#oooooooooooo#o#.",
+	".#o#oooooooooooo#o#.",
+	".#o##############o#.",
+	".#oooooooooooooooo#.",
+	".#oooooooooooooooo#.",
+	"..################..",
+	"....................",
+};
+
+static const char* table_keyboard[DIMSYMBOL] =
+{
+	"....................",
+	"....................",
+	"....................",
+	"....................",
+	"####################",
+	"#oooooooooooooooooo#",
+	"#o##o##o##o##o##oo##",
+	"#o##o##o##o##o##oo##",
+	"#oooooooooooooooooo#",
+	"#oo##o##o##o##o##oo#",
+	"#oo##o##o##o##o##oo#",
+	"#oooooooooooooooooo#",
+	"#o##oo########oo##o#",
+	"#o##oo########oo##o#",
+	"#oooooooooooooooooo#",
+	"####################",
+	"....................",
+	"....................",
+	"....................",
+	"....................",
+};
+
+static const char* table_pad[DIMSYMBOL] =
+{
+	"....................",
+	"....................",
+	"....................",
+	"....####....####....",
+	"...#oooo####oooo#...",
+	"..#oooooooooooooo#..",
+	".#ooo#oooooooobooo#.",
+	".#ooo#oooooooooooo#.",
+	".#o#####ooooobobob#.",
+	"#oooo#oooooooooooo##",
+	"#oooo#oooooooobooo##",
+	"#oooooooooooooooooo#",
+	"#oooooo######oooooo#",
+	"#ooooo#......#ooooo#",
+	"#oooo#........#oooo#",
+	".#oo#..........#oo#.",
+	"..##............##..",
+	"....................",
+	"....................",
+	"....................",
+};
+
 static const char* table_stats[DIMSYMBOL] =
 {
 	"....................",
@@ -1181,6 +1277,10 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_RECPAUSE,	table_recpause,	0x000000 },
 		{ IC_BT_LEVELBACK,	table_levelback,	0x000000 },
 		{ IC_BT_LEVELNEXT,	table_levelnext,	0x000000 },
+		{ IC_BT_RACE,		table_race,		0x000000 },
+		{ IC_BT_KEYCAP,		table_key,		0x000000 },
+		{ IC_BT_KEYBOARD,	table_keyboard,	0x000000 },
+		{ IC_BT_PAD,		table_pad,		0x000000 },
 	};
 	static const SizedIcon sized[] =
 	{

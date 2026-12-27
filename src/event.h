@@ -337,6 +337,33 @@ protected:
 	void	CoopTakeSave();
 	BOOL	CoopGo(int mission, BOOL bRefill);
 	void	TalkClear();
+	void	BestInit();			// the best times, see evbest.cpp
+	void	BestPage(int step);
+	void	BestButton(int message);
+	BOOL	BestKey(WPARAM wParam);
+	void	BestDraw();
+	int		TakeLevel(BYTE* pLevel, int size, int* pNumber);	// see evkeep.cpp
+	void	TakeText(int result, int number, char* pText);
+	BOOL	TakeIsShown();
+	void	TakeMenu();
+	void	TakeButton();
+	void	TakeMenuDraw();
+	BOOL	TakeIsRecorded(int index);
+	void	TakeRecorded(int index, char* pText);
+	void	RaceSwitch(int button);
+	BOOL	IsKeysPage();		// choosing the keys, see evkeys.cpp
+	void	KeysInit();
+	void	KeysShow();
+	void	KeysWait(int row);
+	void	KeysButton(int message);
+	void	KeysTake(int key);
+	BOOL	KeysKey(WPARAM wParam);
+	void	KeysDraw();
+	void	KeysHelp(int line, char* pText);
+	void	PadKeys();
+	UINT	GetPadCross(DWORD angle);
+	void	RaceMenu();
+	void	RaceMenuDraw();
 	void	RecInit();			// the recorded games, see evrecord.cpp
 	void	RecChange();
 	void	RecPage(int step);
@@ -346,6 +373,8 @@ protected:
 	void	RecDraw();
 	BOOL	RecPlay();
 	BOOL	RecLevel(int part);
+	BOOL	RecSolo(int part, BOOL bSame);
+	void	SoloPhase(UINT oldPhase);
 	void	RecStop();
 	void	RecStep();
 	void	RecSeek(int step);

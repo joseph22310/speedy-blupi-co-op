@@ -104,6 +104,15 @@
     <ClInclude Include="src\record.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\solo.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ghost.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\keys.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\watch.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -327,6 +336,24 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\record.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\solo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ghost.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\keys.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evbest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evkeep.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evkeys.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\evrecord.cpp">

@@ -6,6 +6,7 @@
 #include <math.h>
 #include "colors.h"
 #include "coop.h"
+#include "keys.h"
 #include "decor.h"
 #include "dectables.h"
 #include "emote.h"
@@ -662,6 +663,7 @@ void CDecor::CoopDrawNames()
 		sprintf(str, res, i, j);
 		DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 150), str, FONTGOLD);
 		LoadString(TX_GOALKEYS, str, 100);
+		KeysFix(str);
 		pos.x -= GetTextWidth(str, FONTLITTLE) / 2;
 		DrawText(m_pPixmap, pos, str, FONTLITTLE);
 	}
@@ -683,6 +685,7 @@ void CDecor::CoopTell(int text, const char* pName)
 	char	res[100], str[100];
 
 	LoadString(text, res, 100);
+	if (text == TX_EMOTEHINT) KeysFix(res);
 	sprintf(str, res, pName);
 	NotifPush(str);
 }

@@ -11,6 +11,7 @@
 #include "obstacle.h"
 #include "record.h"
 #include "dectables.h"
+#include "solo.h"
 #include "step.h"
 #include "colors.h"
 
@@ -237,6 +238,12 @@ void CDecor::BlupiSearchIcon()
 // Not in the original: Blupi just has lost his balloon, the bomb that did it leaves him alone until he is
 // away from it. The levels of the first game only have this, not the same for the vehicles.
 BOOL g_bBalloonEnd = FALSE;
+
+// Not in the original either: what BlupiStep keeps from one part of a step to the next one.
+static BOOL		bWasAir, bLanded;	// who lands during a step stays on the ground until its end
+static POINT	posGlu;				// it leaves when the helicopter is out of its way
+static int		timeShield;
+static POINT	scrollStart, scrollBlupi, scrollAdd;
 
 BOOL CDecor::BlupiIsGround()
 {
@@ -486,6 +493,21 @@ static POINT LiftWay(const MoveObject& lift)
 // anymore, but he goes its way until the end of the step, as if the step was made in one part.
 static POINT g_jumpLift = { 0, 0 };
 
+#define STATE(name)	move(&name, sizeof(name), 4, FALSE)
+
+void BlupiState(StateMove move)
+{
+	STATE(g_bBalloonEnd);
+	STATE(bWasAir);
+	STATE(bLanded);
+	STATE(posGlu);
+	STATE(timeShield);
+	STATE(scrollStart);
+	STATE(scrollBlupi);
+	STATE(scrollAdd);
+	STATE(g_jumpLift);
+}
+
 // Not in the original: how much faster than SCROLL_SPEED the camera is, if Blupi is further away from it than
 // margin (see 0x413116). from is his distance at the beginning of the step and to is the one now, both from where
 // the camera was at the beginning. Returns the way since then, STEPONE for each pixel.
@@ -537,7 +559,6 @@ void CDecor::BlupiStep()
 		TestPath(rect, m_blupiPos, &end);
 	}
 	m_blupiVent = FALSE;
-	static BOOL bWasAir, bLanded; // who lands during a step stays on the ground until its end
 	if (g_bStepBegin) bLanded = FALSE;
 	else if (bWasAir && !m_blupiAir) bLanded = TRUE;
 	bWasAir = m_blupiAir;
@@ -814,7 +835,6 @@ void CDecor::BlupiStep()
 	case ACTION_HELICOGLU:
 		if (m_blupiPhase == 8)
 		{
-			static POINT posGlu; // it leaves when the helicopter is out of its way
 			if (g_bStepBegin)
 			{
 				posGlu.x = m_blupiPos.x;
@@ -2867,7 +2887,6 @@ void CDecor::BlupiStep()
 			StopBlupi();
 		}
 	}
-	static int timeShield;
 	if (g_bStepBegin) timeShield = m_blupiTimeShield;
 	BOOL bTimeShield = g_bStepEnd && m_blupiTimeShield == timeShield; // not for what has begun during this step
 	BlupiSearchIcon();
@@ -4541,7 +4560,6 @@ void CDecor::BlupiStep()
 	// original: 0x413116
 	// Not in the original: the camera goes from where it was at the beginning of the step. If Blupi begins or
 	// ends to look up or down in the middle of a step, it follows with the next one.
-	static POINT scrollStart, scrollBlupi, scrollAdd;
 	if (g_bStepBegin)
 	{
 		scrollStart = m_scrollPoint;
@@ -4587,7 +4605,7 @@ void CDecor::BlupiDead(int action1, int action2)
 	}
 	else
 	{
-		m_blupiAction = ((rand() % 2 == 0) ? action1 : action2);
+		m_blupiAction = ((Chance() % 2 == 0) ? action1 : action2);
 	}
 	// original: 0x4132c0 (m_blupiVent is not reset here)
 	m_blupiPhase = 0;

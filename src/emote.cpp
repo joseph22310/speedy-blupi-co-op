@@ -10,6 +10,7 @@
 #include "colors.h"
 #include "emote.h"
 #include "event.h"
+#include "keys.h"
 #include "misc.h"
 #include "pixmap.h"
 #include "record.h"
@@ -699,6 +700,7 @@ void CDecor::EmoteDraw()
 	if (bHint)
 	{
 		LoadString(TX_EMOTEKEYS, text, 100);
+		KeysFix(text);
 		pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
 		pos.y += DIMTEXTY - 1;
 		m_pPixmap->SetInk(256, RGB(24, 20, 16));
@@ -751,7 +753,7 @@ BOOL CEvent::EmoteKey(WPARAM wParam, LPARAM lParam)
 	if (wParam == 'V')
 	{
 		if (bRepeat) return g_bKey;
-		if ((m_posCheat != 0 && IsCheatKey('V')) || CoopGetPause()) return FALSE;
+		if ((m_posCheat != 0 && IsCheatKey((char)KeysReal())) || CoopGetPause()) return FALSE;
 		m_posCheat = 0;
 		g_bKey = TRUE;
 		g_bOpen = g_bDone = FALSE;

@@ -48,4 +48,15 @@ extern void			PackMessage(const void* pData, int size);
 extern void			PackPlaces(int nb, const BYTE* pPlayer, const CoopSample* pSample);
 extern BYTE*		PackEnd(int* pSize);	// free it. NULL: there was not enough memory
 
+// The levels of one player have something else in them, see solo.h: between PackBegin and PackEnd, only these.
+extern void			PackByte(int context, BYTE byte);
+extern void			PackBlock(const BYTE* pLevel, int size);	// the file of a level
+extern BYTE*		UnpackBlock(int size);	// free it. NULL: it is damaged
+extern BOOL			UnpackOpen(const BYTE* pData, int size);
+extern BYTE			UnpackByte(int context);
+extern BOOL			UnpackIsOver();			// nothing comes any more
+extern void			UnpackShut();
+
+extern DWORD		ReplaySum(const BYTE* pData, int size);
+
 #endif

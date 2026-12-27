@@ -109,7 +109,7 @@ typedef struct
 	BYTE	bRunning;			// are they in a level?
 	struct
 	{
-		BYTE	bPresent;
+		BYTE	bPresent;		// and LOBBY_KEEP for the host. An older version doesn't mind: he is always there
 		BYTE	color;
 		BYTE	bFirstGame;
 		BYTE	team;			// the next two are for the battles
@@ -123,6 +123,7 @@ typedef struct
 MsgLobby;
 
 #define LOBBY_IDLE		2
+#define LOBBY_KEEP		2
 
 typedef struct
 {
@@ -471,6 +472,7 @@ static void AddPlayer(int player, const char* pName, int color, BOOL bFirstGame)
 // The host tells everything about the lobby after each change (SendLobbyNow).
 
 static BOOL		g_bSendLobby = FALSE;
+static BOOL		g_bKeep = FALSE;		// see CoopMayKeep
 
 static void CheckGame()
 {
@@ -508,6 +510,7 @@ static void FillLobby(MsgLobby* pMsg)
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
 		pMsg->player[i].bPresent   = g_player[i].bPresent != FALSE;
+		if ( i == 0 && g_bKeep )  pMsg->player[i].bPresent |= LOBBY_KEEP;
 		pMsg->player[i].color      = g_player[i].color;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
 		pMsg->player[i].team       = g_player[i].team;
@@ -655,6 +658,7 @@ static void Reset(CLink* pLink, BOOL bBattle)
 	g_lives   = 0;
 	g_bHostRuns = FALSE;
 	g_bSendLobby = FALSE;
+	g_bKeep   = FALSE;
 	g_nbRemoved = 0;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
@@ -1051,6 +1055,34 @@ void CoopSetDoorChoice(int nb)
 int CoopGetLives()
 {
 	return g_lives;
+}
+
+BOOL CoopMayKeep()
+{
+	return g_bKeep;
+}
+
+void CoopSetKeep(BOOL bKeep)
+{
+	if ( !CoopIsHost() )  return;
+	g_bKeep = bKeep;
+	SendLobby();
+}
+
+BOOL CoopReplayMayKeep()
+{
+	BYTE*	pData = (BYTE*)malloc(LINK_MAXSURE);
+	int		size;
+	BOOL	bSure, bKeep = FALSE;
+
+	while ( pData != NULL )
+	{
+		size = LINK_MAXSURE;
+		if ( !ReplayGet(-1, pData, &size, &bSure) )  break;
+		if ( pData[0] == COOPMSG_LOBBY && size == sizeof(MsgLobby) )  bKeep = (((MsgLobby*)pData)->player[0].bPresent & LOBBY_KEEP) != 0;
+	}
+	free(pData);
+	return bKeep;
 }
 
 void CoopSetLives(int nb)
@@ -2778,6 +2810,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 
 	g_options = msg.options;
 	g_bHostRuns = msg.bRunning != 0;
+	g_bKeep   = (msg.player[0].bPresent & LOBBY_KEEP) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{

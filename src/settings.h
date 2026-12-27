@@ -37,7 +37,12 @@ enum
 	SET_COOPGOAL,		// 1 -> in it, a level only ends when all players are at the goal
 	SET_COOPCHEATALL,	// 1 -> in it, the cheats of the host are for all players
 	SET_HOSTBATTLE,		// 1 -> the last game with others that the player has made was a battle
-	SET_RECORD,			// 0 -> the games with others are not recorded, see record.h
+	SET_RECORD,			// 0 -> the games are not recorded, see record.h
+	SET_COOPKEEP,		// 0 -> the others can't keep the levels that he has made and plays with them, see CoopMayKeep
+	SET_RACE,			// 1 -> the best run of a level goes along, see ghost.h
+	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
+	SET_PAD = SET_KEY + 11,
+	SET_PADLAST = SET_PAD + 9,
 	SET_MAX
 };
 

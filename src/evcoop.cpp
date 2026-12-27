@@ -8,6 +8,7 @@
 #include "cheats.h"
 #include "colors.h"
 #include "coop.h"
+#include "keys.h"
 #include "decor.h"
 #include "emote.h"
 #include "event.h"
@@ -63,6 +64,7 @@ static BOOL IsLevelPhase(UINT phase)
 	return phase == WM_PHASE_PLAY ||
 		phase == WM_PHASE_STOP ||
 		phase == WM_PHASE_SETUPp ||
+		phase == WM_PHASE_KEYSp ||
 		phase == WM_PHASE_HELP ||
 		phase == WM_PHASE_CHEAT ||
 		phase == WM_PHASE_PLAYERS;
@@ -748,6 +750,7 @@ BOOL CEvent::GameCreate()
 	CoopHost(m_pNetwork->GetLink(), GetNetName(), color, HasFirstGame(), bBattle);
 	if (bBattle) BattleRestore();
 	else CoopRestore();
+	CoopSetKeep(GetSetting(SET_COOPKEEP) != 0);
 	g_bNewGame = TRUE;
 	return ChangePhase(GetLobbyPhase());
 }
@@ -992,6 +995,12 @@ void CEvent::LobbyInternet()
 	SetIconMenu(WM_BUTTON27, &icon, 1);
 	SetTip(WM_BUTTON27, g_bSecret ? TX_BUTTON_CODESHOW : TX_BUTTON_CODEHIDE);
 
+	// The levels that he has made: see evkeep.cpp. With co-op, his button is on the page with the settings.
+	SetHide(WM_BUTTON29, !bHost || (m_phase == WM_PHASE_MULTI && CoopGetMission() <= COOP_CUSTOM));
+	SetState(WM_BUTTON29, CoopMayKeep());
+	SetTip(WM_BUTTON29, CoopMayKeep() ? TX_BUTTON_KEEPON : TX_BUTTON_KEEPOFF);
+	SetHide(WM_BUTTON30, !TakeIsShown());
+
 	for (i = 0; i < 2; i++)
 	{
 		SetHide(WM_BUTTON37 + i, !bHost);
@@ -1147,11 +1156,13 @@ void CEvent::CoopDrawMap()
 	if (m_bDrawMap) m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(377, 75));
 	m_buttons[GetButtonIndex(WM_PREV)].Draw();
 	m_buttons[GetButtonIndex(WM_NEXT)].Draw();
+	m_buttons[GetButtonIndex(WM_BUTTON30)].Draw();
 
 	text[0][0] = text[1][0] = text[2][0] = 0;
 	if (CoopGetMission() > COOP_CUSTOM)
 	{
 		strcpy(text[0], g_title);
+		if (TakeIsShown()) FitText(text[0], 116); // the button is beside it
 		LoadString(TX_CUSTOMLEVEL, res, 100);
 		sprintf(text[CoopIsHost() ? 1 : 2], res, CoopGetMission() - COOP_CUSTOM);
 		if (CoopIsHost())
@@ -1191,7 +1202,8 @@ enum
 	OPTION_WARP,
 	OPTION_CHEAT,
 	OPTION_COPY,		// only for the others: each of them chooses it for himself
-	OPTION_NET,			// only for the host
+	OPTION_KEEP,		// only for the host, like the next one
+	OPTION_NET,
 	OPTION_MAX
 };
 
@@ -1199,7 +1211,7 @@ enum
 
 static const int g_optionName[OPTION_MAX] =
 {
-	TX_BUTTON_LIVES, TX_BUTTON_DOORS, TX_SETGOAL, TX_SETWARP, TX_SETCHEAT, TX_SETCOPY, TX_SETJOIN
+	TX_BUTTON_LIVES, TX_BUTTON_DOORS, TX_SETGOAL, TX_SETWARP, TX_SETCHEAT, TX_SETCOPY, TX_SETKEEP, TX_SETJOIN
 };
 
 BOOL CEvent::GetOption(int option, char* pName, char* pValue)
@@ -1228,6 +1240,9 @@ BOOL CEvent::GetOption(int option, char* pName, char* pValue)
 		break;
 	case OPTION_COPY:
 		text = (GetSetting(SET_COOPCOPY) != 0) ? TX_SETON : TX_SETOFF;
+		break;
+	case OPTION_KEEP:
+		text = CoopMayKeep() ? TX_SETALL : TX_SETHOST;
 		break;
 	case OPTION_NET:
 		net = m_pNetwork->GetInternet(code);
@@ -1309,6 +1324,7 @@ g_setRow[] =
 	{ OPTION_GOAL,	WM_BUTTON28 },
 	{ OPTION_WARP,	WM_BUTTON16 },
 	{ OPTION_CHEAT,	WM_BUTTON17 },
+	{ OPTION_KEEP,	WM_BUTTON29 },
 	{ OPTION_NET,	WM_BUTTON19 }
 };
 
@@ -1367,11 +1383,9 @@ void CEvent::CoopSetDraw()
 	LoadString(TX_BUTTON_COOPSET, name, 100);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(name) / 2, 36), name, FONTGOLD);
 	LoadString(TX_SETRULES, name, 100);
-	DrawTextLeft(m_pPixmap, POINT(SETLABELX, 76), name, FONTGOLD);
-	LoadString(TX_SETNET, name, 100);
-	DrawTextLeft(m_pPixmap, POINT(SETLABELX, 312), name, FONTGOLD);
+	DrawTextLeft(m_pPixmap, POINT(SETLABELX, 74), name, FONTGOLD);
 	LoadString(TX_SETPLAY, name, 100);
-	DrawTextLeft(m_pPixmap, POINT(SETPLAYX, 76), name, FONTGOLD);
+	DrawTextLeft(m_pPixmap, POINT(SETPLAYX, 74), name, FONTGOLD);
 
 	for (i = 0; i < sizeof(g_setRow) / sizeof(g_setRow[0]); i++)
 	{
@@ -1657,22 +1671,41 @@ static const struct
 	int		text;
 	int		option;		// only with it, or 0
 	BOOL	bHost;		// only for the host
+	int		key;		// the player can have chosen another one, see keys.h
 }
 g_key[] =
 {
-	{ TX_COOPKEY_MOVE,	0,					FALSE },
-	{ TX_COOPKEY_JUMP,	0,					FALSE },
-	{ TX_COOPKEY_FIRE,	0,					FALSE },
-	{ TX_COOPKEY_CHAT,	0,					FALSE },
-	{ TX_COOPKEY_EMOTE,	0,					FALSE },
-	{ TX_COOPKEY_WARP,	COOPOPTION_WARP,	FALSE },
-	{ TX_COOPKEY_IDLE,	COOPOPTION_IDLE,	FALSE },
-	{ TX_COOPKEY_MENU,	0,					FALSE },
-	{ TX_COOPKEY_HELP,	0,					FALSE },
-	{ TX_COOPKEY_SETUP,	0,					FALSE },
-	{ TX_COOPKEY_PAUSE,	0,					TRUE },
-	{ TX_COOPKEY_SPEED,	0,					TRUE }
+	{ TX_COOPKEY_MOVE,	0,					FALSE,	KEYS_LEFT },
+	{ TX_COOPKEY_JUMP,	0,					FALSE,	KEYS_JUMP },
+	{ TX_COOPKEY_FIRE,	0,					FALSE,	KEYS_FIRE },
+	{ TX_COOPKEY_CHAT,	0,					FALSE,	KEYS_CHAT },
+	{ TX_COOPKEY_EMOTE,	0,					FALSE,	KEYS_EMOTE },
+	{ TX_COOPKEY_WARP,	COOPOPTION_WARP,	FALSE,	KEYS_WARP },
+	{ TX_COOPKEY_IDLE,	COOPOPTION_IDLE,	FALSE,	KEYS_IDLE },
+	{ TX_COOPKEY_MENU,	0,					FALSE,	KEYS_MENU },
+	{ TX_COOPKEY_HELP,	0,					FALSE,	-1 },
+	{ TX_COOPKEY_SETUP,	0,					FALSE,	-1 },
+	{ TX_COOPKEY_PAUSE,	0,					TRUE,	KEYS_PAUSE },
+	{ TX_COOPKEY_SPEED,	0,					TRUE,	-1 }
 };
+
+// Returns FALSE if it isn't there in this game.
+
+static BOOL GetKeyLine(int i, char* pKey, char* pWhat)
+{
+	char*	pText;
+
+	if (g_key[i].option != 0 && !CoopGetOption(g_key[i].option)) return FALSE;
+	if (g_key[i].bHost && !CoopIsHost()) return FALSE;
+	LoadString(g_key[i].text, pKey, 100);
+	pText = strchr(pKey, '|');
+	if (pText == NULL) return FALSE;
+	strcpy(pWhat, pText + 1);
+	*pText = 0;
+	if (g_key[i].key == KEYS_LEFT) KeysFix(pKey);
+	else if (g_key[i].key != -1) KeysGetHint(g_key[i].key, pKey);
+	return TRUE;
+}
 
 #define KEYX		204
 #define KEYWHAT		52		// from a key to what it does
@@ -1681,11 +1714,10 @@ g_key[] =
 
 void CEvent::CoopDrawKeys()
 {
-	char	text[100], line[100];
-	char*	pWhat;
+	char	text[100], what[100], line[200];
 	POINT	pos;
 	BOOL	bList = TRUE;
-	int		i, width;
+	int		i, width, whatX = KEYWHAT;
 
 	for (i = 4; i < MAXCOOP; i++)
 	{
@@ -1700,20 +1732,19 @@ void CEvent::CoopDrawKeys()
 	}
 	for (i = 0; i < sizeof(g_key) / sizeof(g_key[0]); i++)
 	{
-		if (g_key[i].option != 0 && !CoopGetOption(g_key[i].option)) continue;
-		if (g_key[i].bHost && !CoopIsHost()) continue;
-		LoadString(g_key[i].text, text, 100);
-		pWhat = strchr(text, '|');
-		if (pWhat == NULL) continue;
-		*pWhat++ = 0;
+		if (GetKeyLine(i, text, what)) whatX = max(whatX, GetTextWidth(text) + 6);
+	}
+	for (i = 0; i < sizeof(g_key) / sizeof(g_key[0]); i++)
+	{
+		if (!GetKeyLine(i, text, what)) continue;
 		if (bList)
 		{
 			DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
-			DrawTextLeft(m_pPixmap, POINT(pos.x + KEYWHAT, pos.y), pWhat, FONTWHITE);
+			DrawTextLeft(m_pPixmap, POINT(pos.x + whatX, pos.y), what, FONTWHITE);
 			pos.y += KEYLINE;
 			continue;
 		}
-		sprintf(line, "%s: %s", text, pWhat);
+		sprintf(line, "%s: %s", text, what);
 		width = GetTextWidth(line, FONTLITTLE);
 		if (pos.x + width > KEYRIGHT) pos = POINT(48, pos.y + DIMLITTLEY);
 		DrawText(m_pPixmap, pos, line, FONTLITTLE);
@@ -1728,7 +1759,7 @@ static BOOL	g_bIdleMenu;	// what the button shows
 BOOL CEvent::IdleKey(WPARAM wParam, LPARAM lParam)
 {
 	if (wParam != 'I' || m_phase != WM_PHASE_PLAY || !CoopIsTogether()) return FALSE;
-	if (m_posCheat != 0 && IsCheatKey('I')) return FALSE; // it goes on with the word of a cheat
+	if (m_posCheat != 0 && IsCheatKey((char)KeysReal())) return FALSE; // it goes on with the word of a cheat
 	m_posCheat = 0;
 	if (!(lParam & 0x40000000)) m_pDecor->IdleAsk();
 	return TRUE;
@@ -1825,6 +1856,12 @@ void CEvent::CoopButton(int message)
 	if (message == WM_BUTTON25) SaveButton(-1);
 	if (message == WM_BUTTON26) SaveButton(1);
 	if (message == WM_BUTTON27) SecretButton();
+	if (message == WM_BUTTON29)
+	{
+		SetSetting(SET_COOPKEEP, !CoopMayKeep());
+		CoopSetKeep(!CoopMayKeep());
+	}
+	if (message == WM_BUTTON30) TakeButton();
 	if (message == WM_BUTTON35) ListButton(-1);
 	if (message == WM_BUTTON36) ListButton(1);
 	if (message == (CoopIsBattle() ? WM_BUTTON37 : WM_BUTTON38)) LobbySwitch();
@@ -2594,7 +2631,7 @@ BOOL CEvent::TalkKey(WPARAM wParam, LPARAM lParam)
 	if (!g_bTalk)
 	{
 		if (wParam != 'T' || bRepeat) return FALSE;
-		if (m_posCheat != 0 && IsCheatKey('T')) return FALSE; // it goes on with the word of a cheat
+		if (m_posCheat != 0 && IsCheatKey((char)KeysReal())) return FALSE; // it goes on with the word of a cheat
 		m_posCheat = 0;
 		TalkOpen(TRUE);
 		return TRUE;

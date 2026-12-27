@@ -12,6 +12,7 @@
 #include "resource.h"
 #include "settings.h"
 #include "share.h"
+#include "solo.h"
 #include "step.h"
 #include "watch.h"
 
@@ -283,17 +284,27 @@ int CDecor::FallSpeed(int speed)
 	return (speed < MOONFALL) ? speed + 1 : max(speed - 2, MOONFALL);
 }
 
+static BOOL		g_bAsked = FALSE;
+
 // Does he jump again now? The key can be pressed in the middle of a step.
 
 BOOL CDecor::AirJumpBegins()
 {
-	static BOOL	bAsked = FALSE;
-
-	if (!m_blupiAir || !m_blupiFocus || IsBlupiMotorVehicle() || m_blupiBalloon || m_blupiEcrase || m_blupiNage || m_blupiSurf || m_blupiSuspend) bAsked = FALSE;
-	else if ((m_keyPress & ~m_lastKeyPress & KEY_JUMP) && CheatIsOn(CHEAT_AIRJUMP)) bAsked = TRUE;
-	if (!bAsked || !g_bStepBegin) return FALSE;
-	bAsked = FALSE;
+	if (!m_blupiAir || !m_blupiFocus || IsBlupiMotorVehicle() || m_blupiBalloon || m_blupiEcrase || m_blupiNage || m_blupiSurf || m_blupiSuspend) g_bAsked = FALSE;
+	else if ((m_keyPress & ~m_lastKeyPress & KEY_JUMP) && CheatIsOn(CHEAT_AIRJUMP)) g_bAsked = TRUE;
+	if (!g_bAsked || !g_bStepBegin) return FALSE;
+	g_bAsked = FALSE;
 	return TRUE;
+}
+
+void CheatState(StateMove move)
+{
+	move(g_bOn, sizeof(g_bOn), 4, FALSE);
+	move(&g_bFlying, sizeof(g_bFlying), 4, FALSE);
+	move(&g_bGhost, sizeof(g_bGhost), 4, FALSE);
+	move(&g_flyFree, sizeof(g_flyFree), 4, FALSE);
+	move(&g_flyStart, sizeof(g_flyStart), 4, FALSE);
+	move(&g_bAsked, sizeof(g_bAsked), 4, FALSE);
 }
 
 /////////////////////////////////////////////////////////////////////////////

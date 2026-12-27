@@ -81,12 +81,33 @@ POINT ConvLongToPos(LPARAM lParam)
 	return pos;
 }
 
-// Réinitialise le générateus aléatoire.
+// Not in the original, see misc.h.
 
+static DWORD g_chance = 1;
+
+int Chance()
+{
+	g_chance = g_chance * 214013 + 2531011;
+	return (g_chance >> 16) & 0x7fff;
+}
+
+DWORD ChanceGet()
+{
+	return g_chance;
+}
+
+void ChanceSet(DWORD chance)
+{
+	g_chance = chance;
+}
+
+// Réinitialise le générateus aléatoire.
+
 void InitRandom()
 {
-	srand(1);
+	ChanceSet(1); // original: srand
 }
+
 
 // Retourne un nombre aléatoire compris entre
 // deux bornes (inclues).
@@ -95,7 +116,7 @@ int Random(int min, int max)
 {
 	long    n;
 
-	n = rand();
+	n = Chance(); // original: rand
 	n = min+(n%(max-min+1));
 
 	return (int)n;

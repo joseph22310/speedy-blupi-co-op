@@ -27,8 +27,10 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   already running. The levels that you made yourself can be played together too, and lives can be counted for each
   player. After a level, a table shows who was how good, and the host can remove players. The demos on the title screen
   show how all that looks.
-- **[Recordings](#recordings):** every co-op game and every battle is recorded. You can watch it again, go to any moment
-  of it on a timeline, and see your statistics: chests, lost lives and what has cost them, and more.
+- **[Recordings](#recordings):** every game is recorded: alone, in co-op and in battles. You can watch it again, go to any
+  moment of it on a timeline, and see your statistics: chests, lost lives and what has cost them, and more.
+- **[Best times](#best-times):** the game keeps your best run of every level. You can race against it: a see-through Blupi
+  shows where you were then.
 - **Emotes:** hold V in co-op and battles to wave, laugh, dance, explode and more, with the game's own animations and
   sounds.
 - **[Battles](#battles):** the original's battles are for up to 8 players now. They use the same connection as co-op,
@@ -48,6 +50,8 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with eleven new ones: flying,
   also through walls, a free camera, moon jumps, a giant Blupi and more. In co-op, the host can use them for all
   players.
+- **[Your own keys](#this-branch):** choose the keys and the buttons of your controller, which can also chat, use emotes
+  and open the menu now.
 - **Level editor:** it has the items of both games, missions for battles, undo and redo, and never writes over the
   game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
@@ -107,7 +111,7 @@ The setup window doesn't appear when all files are there already:
   the text, multiplayer menus, BASS music and table extraction tools, and maintains
   [jummy0/sb2-decomp](https://github.com/jummy0/sb2-decomp), which this repository is forked from.
 
-This fork starts from the 166 commits in their repository, and about 40% of the source lines in this branch are
+This fork starts from the 166 commits in their repository, and about 38% of the source lines in this branch are
 unchanged from it (92% in `main`).
 
 Thanks also to:
@@ -127,7 +131,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f) (August 4, 2026). In
-  this branch that is about 39,500 added and 5,000 removed lines in 91 source files, the tools in
+  this branch that is about 43,600 added and 5,300 removed lines in 100 source files, the tools in
   [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -157,7 +161,8 @@ to different machine code.
 | Opening the port of a router and joining with a code, with a simulated router in 45 variants (also ones that refuse, answer nonsense or not at all) | Works, or tells what to do. One real router has opened the port too |
 | Checking whether others can get in, with simulated servers in 16 cases: a port that is opened by hand, two routers, a VPN, a firewall, servers that are silent or answer nonsense | Tells what is true, or that it couldn't be checked. Not tried with the real servers and a real router yet |
 | Recordings of co-op games and battles, compared with the real game after every step: up to 8 players, both games, joining late, being idle or out, and a level of 28 minutes | The level is the same at the end of all of them. In between, a few things happen a moment earlier or later |
-| 281 damaged recordings | None could stop the game |
+| Recordings of 126 levels of both games, played alone with random keys, cheats, vehicles and speeds: the whole state of the level after every step, compared with the real game | No differences in 26,207 steps |
+| More than 1,800 damaged recordings | None could stop the game |
 | Playing together over the real internet | Works |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
@@ -210,6 +215,15 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
   until you turn it off; without it, menus and films fill the whole height of the screen.
 - All of these are in the settings screens, with their keys and a full screen button (Alt+Enter). The title screen has a
   settings button too.
+- The button with the keyboard in the settings screens leads to a page for your own keys: moves, jump, action, chat,
+  emotes, teleport, idle and pause. Click the button of one of them and press the new key. If something else had this
+  key, the two change places. Another button brings the usual keys back. They count for the levels; the menus and the
+  editor always have the usual ones. The hints in the game and in the lobby name the keys that you have chosen.
+- With a controller (Settings, "Choose input device"), the same page has its buttons. The first four are jump, high jump,
+  small jump and action, as in the original. New: 5 is for emotes (hold it, choose with the stick), 6 brings you to a
+  teammate, 7 opens the chat and sends what you have typed, and 8 is the menu. Going idle and the pause have no button
+  until you choose one. The cross moves Blupi like the stick. So far, the new buttons have only been tested with a
+  simulated controller.
 - Everything in the settings screens is saved at once in `data\settings.def` and comes back when the game starts:
   also full screen, the volumes, the colors and the input device. The settings are the same for all players. The first
   time, the game starts in full screen (`FullScreen` in `data\config.def` is ignored).
@@ -312,9 +326,9 @@ network or the internet. They can go through a whole game together, or play one 
   new: the game makes them from its own yellow Blupi when it starts. The lobby also shows all keys for the level, and
   below the small map what the host has chosen.
 - The host has a page with all settings of the game. The button with the gauge, below the small map, opens it:
-  - **Rules**: the lives for each player, how many players a door needs, who has to reach the end of a level, a key to
-    go to a teammate (Tab), and who can cheat.
-  - **Connection**: whether friends can [join over the internet](#over-the-internet).
+  - **Rules and connection**: the lives for each player, how many players a door needs, who has to reach the end of a
+    level, a key to go to a teammate (Tab), who can cheat, who can keep your own levels, and whether friends can
+    [join over the internet](#over-the-internet).
   - **What you play**: the levels of the first game, those of the second or custom levels, then the level, and the saved
     game. A game can begin in the hub, with the doors to all areas, or in one of the levels.
 
@@ -334,6 +348,10 @@ network or the internet. They can go through a whole game together, or play one 
 - The host can also choose the levels made in the level editor: "Custom levels" on the settings page. They are those of
   the saved game that is chosen there. Its arrows go to the other ones that have some. The others don't need the files,
   they get the level from the host.
+- If you like a level that the host has made, press "Keep level": on the small map in the lobby, in the pause menu, or
+  next to a [recording](#recordings) of it. It is then one of your own levels, in the first free place of the save that
+  you have used last. The host can switch this off on the settings page, for battles in the lobby. The host needs a
+  newer version than 1.3 for it.
 - In the level editor, the Blupi button has all 8 colors, so each player can have a start point of their own, for example
   in a puzzle for several players. Yellow is the usual start point, and the others only count in co-op. Everybody begins
   at the place of their color. Who has none in this level takes one that is free, and if there is none, the usual one.
@@ -501,11 +519,14 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 
 #### Recordings
 
-- Every co-op game and every battle is recorded, for each player on their own computer. The button with the red dot on
-  the page with the list of games opens the recordings. The newest one is at the top.
+- Every game is recorded: alone, in co-op and in battles. In a game with others, each player has a recording on their own
+  computer. The button with the red dot on the title screen opens the list, and so does the one on the page with the
+  list of games. The newest recording is at the top.
 - It isn't a video: the file only has what the players have done, and the game plays the level again with it. So an hour
-  needs about 0.7 MB with two players and 1.4 MB with eight. The page shows the size of each recording and of all
-  together.
+  needs about 0.5 MB alone, 0.7 MB with two players and 1.4 MB with eight. The page shows the size of each recording and
+  of all together.
+- Alone, a recording goes on until you are back at the list of the saves, with the hub and all levels on the way. Saved
+  games and cheats don't disturb it. The menus are not in it, and trying out a level in the editor is not recorded.
 - You see what you have seen in the game: your own Blupi, or the player that you were watching while you were out or
   idle.
 - Move the mouse for the bar at the bottom. A click on the line goes to this moment, and you can also drag it. The keys:
@@ -521,12 +542,26 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 - Next to the list, there are the statistics of the chosen recording: how long you have played, levels and battles won,
   your chests and those of the team, keys, vehicles, shots, how far you have gone, and what has cost you your lives.
   "All my games" adds up everything since the first game with this version.
+- A level that somebody has made is in the recording itself, so you can still watch it after the level was deleted or
+  changed. "Keep level" makes one of your own levels of it again. In a game with others, this only works if the host
+  has allowed it.
 - The switch at the bottom turns the recording off. The statistics go on. Deleted recordings go to the recycle bin of
   Windows, and still count for "All my games".
 - The files are in `data\records`, the statistics in `data\stats.def`. There is no internet address and no code in them,
   but the names of the players and what they have written in the chat.
 - To watch a recording from the first game, you need its files. If a later version of this game changes a rule, older
   recordings can look a little different there.
+
+#### Best times
+
+- When you finish a level alone, the game keeps the run if it was the fastest one so far. This works for all levels of both
+  games and for your own ones. The button with the stopwatch, on the page with the recordings, shows all best times.
+- "Race my best run" on the same page, or the stopwatch in the pause menu, switches the race on. Then a see-through Blupi
+  goes the way of your best run, a clock is at the top right, and after the level you see how much faster or slower you
+  were. The other Blupi is only a picture: it touches nothing.
+- A run doesn't count if a cheat was used, or if it began with a saved game in the middle of the level. The time goes on
+  while you are in the level, but not while a menu is open or the game is paused.
+- The runs are small files in `data\best`. If you change one of your own levels, it begins with a new time.
 
 ### Intended differences from the original
 
@@ -543,7 +578,7 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
   are followed by three minutes of silence, because of a mistake in the files.
 - The game is not installed from the CD: it takes its files from a disc image or an installed game when it starts for the
   first time. The CD is not needed afterwards, and saves are kept in the game's own `data` folder.
-- Joysticks can move diagonally.
+- Joysticks can move diagonally, also with their cross, and have more buttons than the original's four.
 - The picture is drawn with Direct3D 11 instead of DirectDraw. Menus, films and the original view
   are still the original 640x480 picture, enlarged to fit the window with sharp pixels.
 - The game starts in fullscreen. Alt+Enter switches to a window, which can be resized and maximised. Fullscreen covers the

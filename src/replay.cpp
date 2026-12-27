@@ -21,7 +21,7 @@
 typedef struct
 {
 	DWORD	magic;
-	DWORD	level;			// GetSum of the file of the level
+	DWORD	level;			// ReplaySum of the file of the level
 	int		steps;			// how long it is
 	int		size;			// of the messages, without the packing
 }
@@ -214,18 +214,14 @@ static int GetCellContext(int pos, const BYTE* pData)
 	return CONTEXTCELL + 8 + (pos % CELLSIZE) + ((pos % CELLSIZE == 1) ? 4 + min(pData[pos - 1], 0xbf) : 0);
 }
 
-static BOOL UnpackLevel()
+static BYTE* UnpackCells(int size)
 {
-	int		i, j, size, way = 0;
+	int		i, j, way = 0;
 	BYTE*	pLevel;
 
-	size = GetByte(4);
-	size |= GetByte(5) << 8;
-	size |= GetByte(7) << 16;
-	if (size <= 0 || size > LINK_MAXSURE || g_pReplayLevel != NULL) return FALSE;
-	pLevel = g_pReplayLevel = (BYTE*)malloc(size + CELLSIZE);
-	if (pLevel == NULL) return FALSE;
-	for (i = 0; i < size; i += CELLSIZE)
+	if (size <= 0 || size > LINK_MAXSURE) return NULL;
+	pLevel = (BYTE*)malloc(size + CELLSIZE);
+	for (i = 0; i < size && pLevel != NULL; i += CELLSIZE)
 	{
 		way = GetByte(CONTEXTCELL + (way & 3));
 		if (way == CELL_SAME && i >= CELLSIZE) memcpy(pLevel + i, pLevel + i - CELLSIZE, CELLSIZE);
@@ -234,8 +230,26 @@ static BOOL UnpackLevel()
 		{
 			for (j = 0; j < CELLSIZE; j++) pLevel[i + j] = GetByte(GetCellContext(i + j, pLevel));
 		}
-		else return FALSE;
+		else
+		{
+			free(pLevel);
+			return NULL;
+		}
 	}
+	return pLevel;
+}
+
+static BOOL UnpackLevel()
+{
+	int		i, j, size, way = 0;
+	BYTE*	pLevel;
+
+	size = GetByte(4);
+	size |= GetByte(5) << 8;
+	size |= GetByte(7) << 16;
+	if (g_pReplayLevel != NULL) return FALSE;
+	g_pReplayLevel = UnpackCells(size);
+	if (g_pReplayLevel == NULL) return FALSE;
 	g_replayLevelSize = size;
 	return TRUE;
 }
@@ -434,15 +448,11 @@ BOOL PackBegin()
 	return TRUE;
 }
 
-void PackLevel(const BYTE* pLevel, int size)
+static void PackCells(const BYTE* pLevel, int size)
 {
 	int		i, j, way = 0;
 	BYTE	cell[CELLSIZE];
 
-	PutItem(ITEM_LEVEL);
-	PutByte(4, (BYTE)size);
-	PutByte(5, (BYTE)(size >> 8));
-	PutByte(7, (BYTE)(size >> 16));
 	for (i = 0; i < size; i += CELLSIZE)
 	{
 		if (i + CELLSIZE > size) // its last bytes
@@ -460,6 +470,15 @@ void PackLevel(const BYTE* pLevel, int size)
 		PutByte(CONTEXTCELL + (j & 3), (BYTE)way);
 		for (j = 0; j < CELLSIZE && way == CELL_NEW; j++) PutByte(GetCellContext(i + j, pLevel), pLevel[i + j]);
 	}
+}
+
+void PackLevel(const BYTE* pLevel, int size)
+{
+	PutItem(ITEM_LEVEL);
+	PutByte(4, (BYTE)size);
+	PutByte(5, (BYTE)(size >> 8));
+	PutByte(7, (BYTE)(size >> 16));
+	PackCells(pLevel, size);
 }
 
 void PackStep(int step)
@@ -515,10 +534,46 @@ BYTE* PackEnd(int* pSize)
 	return pOut;
 }
 
+void PackByte(int context, BYTE byte)
+{
+	PutByte(context, byte);
+}
+
+void PackBlock(const BYTE* pLevel, int size)
+{
+	PackCells(pLevel, size);
+}
+
+BYTE* UnpackBlock(int size)
+{
+	return UnpackCells(size);
+}
+
+BOOL UnpackOpen(const BYTE* pData, int size)
+{
+	ReplayClose();
+	return UnpackBegin(pData, size);
+}
+
+BYTE UnpackByte(int context)
+{
+	return GetByte(context);
+}
+
+BOOL UnpackIsOver()
+{
+	return g_pIn >= g_pInEnd;
+}
+
+void UnpackShut()
+{
+	ReplayClose();
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // The recording that is shown
 
-static DWORD GetSum(const BYTE* pData, int size)
+DWORD ReplaySum(const BYTE* pData, int size)
 {
 	DWORD	sum = 0x811C9DC5;
 	int		i;
@@ -556,7 +611,7 @@ BOOL ReplayOpen(int mission)
 	size = SizeofResource(NULL, hInfo);
 	if (size < sizeof(head)) return FALSE;
 	memcpy(&head, pData, sizeof(head));
-	if (head.magic != REPLAYMAGIC || !ReadLevelFile(mission) || GetSum(g_pReplayLevel, g_replayLevelSize) != head.level)
+	if (head.magic != REPLAYMAGIC || !ReadLevelFile(mission) || ReplaySum(g_pReplayLevel, g_replayLevelSize) != head.level)
 	{
 		ReplayClose();
 		return FALSE;

@@ -1,0 +1,167 @@
+// EvKeep.cpp
+//
+
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include "coop.h"
+#include "decor.h"
+#include "event.h"
+#include "game.h"
+#include "misc.h"
+#include "pixmap.h"
+#include "record.h"
+#include "resource.h"
+#include "settings.h"
+#include "text.h"
+
+// Not in the original: a level that somebody has made with the editor becomes one of the player's own ones (data\u*.blp).
+//
+// - The others in a game can keep the levels of the host, unless he has switched it off (SET_COOPKEEP). They have a button
+//   for it in the lobby, on the small picture of the level, and in the pause menu.
+// - It is also in the recording of a game (WM_PHASE_RECORDS). There, a player gets a level back that he has deleted or
+//   changed. If he was not the host, it is only possible if the host has allowed it then.
+
+enum { TAKE_NEW, TAKE_HAVE, TAKE_FULL, TAKE_FAIL };
+
+static char		g_text[200] = "";		// what has happened, for the pause menu
+
+// The level goes to the first free place of this save. If it is already there, nothing is written.
+
+int CEvent::TakeLevel(BYTE* pLevel, int size, int* pNumber)
+{
+	char	path[MAX_PATH];
+	BYTE*	pOld;
+	FILE*	file;
+	BOOL	bSame, bOriginal;
+	int		i, sizeOld, place = 0;
+
+	if (pLevel == NULL || !CoopCheckLevel(pLevel, size)) return TAKE_FAIL;
+	for (i = 1; i <= NBCUSTOM; i++)
+	{
+		m_pDecor->GetMissionPath(path, m_gamer, i, TRUE);
+		if (!IsFile(path))
+		{
+			if (place == 0) place = i;
+			continue;
+		}
+		pOld = m_pDecor->CoopReadLevel(m_gamer, COOP_CUSTOM + i, &sizeOld, &bOriginal);
+		bSame = (pOld != NULL && sizeOld == size && CoopCheckLevel(pOld, sizeOld) && memcmp(pOld, pLevel, size) == 0);
+		free(pOld);
+		if (!bSame) continue;
+		*pNumber = i;
+		return TAKE_HAVE;
+	}
+	if (place == 0) return TAKE_FULL;
+
+	m_pDecor->GetMissionPath(path, m_gamer, place, TRUE);
+	file = fopen(path, "wb");
+	if (file == NULL) return TAKE_FAIL;
+	bSame = (fwrite(pLevel, size, 1, file) == 1);
+	if (fclose(file) != 0) bSame = FALSE;
+	if (!bSame)
+	{
+		remove(path);
+		return TAKE_FAIL;
+	}
+	*pNumber = place;
+	return TAKE_NEW;
+}
+
+void CEvent::TakeText(int result, int number, char* pText)
+{
+	static const int	text[] = { TX_TAKENEW, TX_TAKEHAVE, TX_TAKEFULL, TX_TAKEFAIL };
+	char	res[200];
+
+	LoadString(text[result], res, sizeof(res));
+	if (result == TAKE_NEW || result == TAKE_HAVE) sprintf(pText, res, number, m_name);
+	else if (result == TAKE_FULL) sprintf(pText, res, NBCUSTOM);
+	else strcpy(pText, res);
+}
+
+// A player who isn't the host. The level is there since the lobby has shown it.
+
+BOOL CEvent::TakeIsShown()
+{
+	int		size;
+
+	return CoopIsOn() && !CoopIsHost() && CoopMayKeep() && CoopGetMission() > COOP_CUSTOM && CoopGetPreview(CoopGetMission(), &size) != NULL;
+}
+
+void CEvent::TakeMenu()
+{
+	g_text[0] = 0;
+	SetHide(WM_BUTTON30, !TakeIsShown());
+}
+
+void CEvent::TakeButton()
+{
+	const void*	pLevel;
+	BYTE*	pCopy;
+	int		size, result, number;
+
+	if (!TakeIsShown()) return;
+	pLevel = CoopGetPreview(CoopGetMission(), &size);
+	pCopy = (BYTE*)malloc(size);
+	if (pCopy != NULL) memcpy(pCopy, pLevel, size);
+	result = TakeLevel(pCopy, size, &number);
+	free(pCopy);
+	TakeText(result, number, g_text);
+	if (m_phase != WM_PHASE_STOP) CoopPushChat(g_text);
+}
+
+void CEvent::TakeMenuDraw()
+{
+	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(g_text) / 2, 404), g_text, FONTGOLD);
+}
+
+// All levels of the editor in a recording, or what is the reason if there is none.
+
+BOOL CEvent::TakeIsRecorded(int index)
+{
+	int		i;
+	BOOL	bFound = FALSE;
+
+	if (index < 0 || RecordGetHead(index) == NULL || !RecordOpen(index)) return FALSE;
+	for (i = 0; i < RecordGetNbPart(); i++)
+	{
+		if (RecordGetPart(i)->mission > COOP_CUSTOM) bFound = TRUE;
+	}
+	RecordShut();
+	return bFound;
+}
+
+void CEvent::TakeRecorded(int index, char* pText)
+{
+	char	res[200];
+	BYTE*	pLevel;
+	BOOL	bMayKeep, bRefused = FALSE;
+	int		i, size, result, now, number, last = 0, nbNew = 0;
+
+	result = TAKE_FAIL;
+	if (RecordOpen(index))
+	{
+		for (i = 0; i < RecordGetNbPart(); i++)
+		{
+			if (RecordGetPart(i)->mission <= COOP_CUSTOM) continue;
+			pLevel = RecordGetLevel(i, &size, &bMayKeep);
+			if (!bMayKeep) bRefused = TRUE;
+			else
+			{
+				now = TakeLevel(pLevel, size, &number);
+				if (now == TAKE_NEW) nbNew++;
+				if (now < result || (now == TAKE_NEW && nbNew > 0)) last = number;
+				result = min(result, now);
+			}
+			free(pLevel);
+		}
+		RecordShut();
+	}
+	if (nbNew > 1)
+	{
+		LoadString(TX_TAKEMANY, res, sizeof(res));
+		sprintf(pText, res, nbNew, m_name);
+	}
+	else if (result == TAKE_FAIL && bRefused) LoadString(TX_TAKENOT, pText, 200);
+	else TakeText(result, last, pText);
+}

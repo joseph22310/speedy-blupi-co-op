@@ -863,7 +863,7 @@ void CDecor::AdaptMidBorder(POINT cel)
 		if (num2 == table_adapt_decor[i])
 		{
 			num2 = table_adapt_decor[i / 16 * 16 + num];
-			if (num2 == 35 && rand() % 2 == 0)
+			if (num2 == 35 && Chance() % 2 == 0)
 			{
 				num2 = 156;
 			}
@@ -871,15 +871,15 @@ void CDecor::AdaptMidBorder(POINT cel)
 			{
 				num2 = Random(251, 253);
 			}
-			if (num2 == 254 && rand() % 2 == 0)
+			if (num2 == 254 && Chance() % 2 == 0)
 			{
 				num2 = 255;
 			}
-			if (num2 == 347 && rand() % 2 == 0)
+			if (num2 == 347 && Chance() % 2 == 0)
 			{
 				num2 = 362;
 			}
-			if (num2 == 348 && rand() % 2 == 0)
+			if (num2 == 348 && Chance() % 2 == 0)
 			{
 				num2 = 363;
 			}
@@ -912,19 +912,19 @@ void CDecor::AdaptMidBorder(POINT cel)
 			num &= ~8;
 		}
 		num2 = table_adapt_fromage[num];
-		if (num2 == 268 && rand() % 2 == 0)
+		if (num2 == 268 && Chance() % 2 == 0)
 		{
 			num2 = 279;
 		}
-		if (num2 == 269 && rand() % 2 == 0)
+		if (num2 == 269 && Chance() % 2 == 0)
 		{
 			num2 = 280;
 		}
-		if (num2 == 264 && rand() % 2 == 0)
+		if (num2 == 264 && Chance() % 2 == 0)
 		{
 			num2 = 281;
 		}
-		if (num2 == 265 && rand() % 2 == 0)
+		if (num2 == 265 && Chance() % 2 == 0)
 		{
 			num2 = 282;
 		}
@@ -951,15 +951,15 @@ void CDecor::AdaptMidBorder(POINT cel)
 			num &= ~8;
 		}
 		num2 = table_adapt_fromage[num + 16];
-		if (num2 == 289 && rand() % 2 == 0)
+		if (num2 == 289 && Chance() % 2 == 0)
 		{
 			num2 = 300;
 		}
-		if (num2 == 285 && rand() % 2 == 0)
+		if (num2 == 285 && Chance() % 2 == 0)
 		{
 			num2 = 302;
 		}
-		if (num2 == 286 && rand() % 2 == 0)
+		if (num2 == 286 && Chance() % 2 == 0)
 		{
 			num2 = 303;
 		}

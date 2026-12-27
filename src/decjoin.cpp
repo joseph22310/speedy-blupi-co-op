@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "misc.h"
 #include "cheats.h"
 #include "coop.h"
 #include "decor.h"
@@ -236,7 +237,7 @@ int CDecor::JoinPlaces(POINT* pList, BOOL* pValid)
 	middle = POINT((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
 	for (i = 0; i < nb; i++)
 	{
-		dist[i] = bNear ? abs(pos[i].x - middle.x) + abs(pos[i].y - middle.y) : rand();
+		dist[i] = bNear ? abs(pos[i].x - middle.x) + abs(pos[i].y - middle.y) : Chance();
 	}
 	for (i = 1; i < nb; i++)
 	{

@@ -24,6 +24,7 @@
 #include "menu.h"
 #include "event.h"
 #include "record.h"
+#include "solo.h"
 #include "network.h"
 #include "misc.h"
 #include "setup.h"
@@ -285,7 +286,7 @@ void UpdateFrame(void)
 
 	if (IsRunning(phase)) // original: WM_PHASE_PLAY, WM_PHASE_PLAYTEST, WM_PHASE_BUILD
 	{
-		if (g_bStepBegin) g_pDecor->PictureNext(); // not in the original
+		if (g_bStepBegin && !RecIsSolo()) g_pDecor->PictureNext(); // not in the original
 		if (!g_pDecor->GetPause())
 		{
 			// The level makes more than one step in the time of a step if the speed is higher. This time can
@@ -294,7 +295,7 @@ void UpdateFrame(void)
 			if (g_bStepBegin)
 			{
 				g_levelBegin = g_moveClock;
-				g_levelSpeed = g_pEvent->GetSpeed() * (CoopIsPlaying() ? 1 : g_speedRate);
+				g_levelSpeed = RecIsSolo() ? SoloGetSpeed() : g_pEvent->GetSpeed() * (CoopIsPlaying() ? 1 : g_speedRate);
 			}
 			from = StepLevel(g_stepFrom);
 			to = StepLevel(g_stepTo);
@@ -305,11 +306,14 @@ void UpdateFrame(void)
 				part = min(to - from, STEPONE - from % STEPONE);
 				StepSet(from % STEPONE, from % STEPONE + part);
 				from += part;
-				if (g_bStepBegin) g_levelStep = (g_levelStep + 1) & 0x7fff;
-				if (g_bStepBegin && RecIsShown()) g_pEvent->ReplayStep(); // it can be very fast
+				SoloBefore();
+				if (g_bStepBegin && !RecIsSolo()) g_levelStep = (g_levelStep + 1) & 0x7fff;
+				if (g_bStepBegin && RecIsShown() && !RecIsSolo()) g_pEvent->ReplayStep(); // it can be very fast
 
-				if (g_pEvent->IsDemo() && !CoopIsOn()) g_pDecor->MoveStepDemo();
+				if (RecIsSolo()) g_pDecor->MoveStepSolo();
+				else if (g_pEvent->IsDemo() && !CoopIsOn()) g_pDecor->MoveStepDemo();
 				else g_pDecor->MoveStep();
+				SoloAfter();
 				if (g_bStepEnd) g_pEvent->DemoStep();
 				if (!IsRunning(g_pEvent->GetPhase())) return; // it has ended there
 				if (g_nbReset != reset && RecIsShown()) return; // another level, or its end
@@ -336,6 +340,8 @@ void UpdateFrame(void)
 	{
 		g_pEvent->TryInsert();
 	}
+
+	if (RecIsSolo()) return; // not in the original, like the next one: see RecNext
 
 	if (CoopIsOn()) // not in the original: the level is over for everybody or for nobody, but not a battle
 	{
@@ -407,7 +413,7 @@ void UpdateTime(int time)
 {
 	int from, to;
 
-	while (time > 0)
+	while (time > 0 && !SoloIsStopped())
 	{
 		if (IsRunning(g_pEvent->GetPhase()) && !g_pDecor->GetPause()) g_stepClock = g_levelClock;
 		from = g_stepClock;
@@ -436,6 +442,7 @@ static BOOL IsRunning(UINT phase)
 
 static int GetStepTime(int time, BOOL bWhole)
 {
+	if (SoloIsStopped()) return 0;
 	return g_pEvent->IsLevelRunning() ? CoopStepTime(time, bWhole) : time;
 }
 
@@ -556,6 +563,7 @@ static void NextPicture()
 	// If the computer is too slow, or the game was stopped, it doesn't try to catch up.
 	if (now - g_timeGame > step * 2) g_timeGame = now - step;
 	time = (now - g_timeGame) * STEPONE / step;
+	if (SoloIsRecording()) time -= time % ((g_levelSpeed % SPEEDONE == 0) ? PARTUNIT : PARTUNIT * SPEEDONE); // the rest comes with the next picture
 	g_timeGame += time * step / STEPONE;
 	g_timePicture = now;
 
@@ -624,7 +632,8 @@ BOOL FlushGame()
 
 static void FinishObjects(void)
 {
-	RecordClose(); // not in the original: the game that is still being recorded
+	SoloLeave(TRUE); // not in the original: the game that is still being recorded
+	RecordClose();
 
 	if ( g_pMovie != NULL )
 	{

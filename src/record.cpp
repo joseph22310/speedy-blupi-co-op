@@ -12,6 +12,7 @@
 #include "record.h"
 #include "replay.h"
 #include "settings.h"
+#include "solo.h"
 
 #pragma comment(lib, "shell32.lib")
 
@@ -23,6 +24,7 @@
 #define RECORDMAGIC		0x31434552		// "REC1"
 #define PARTMAGIC		0x54524150		// "PART"
 #define RECORDVERSION	1				// another number: the older files can't be played any more
+#define RECORDSOLO		2				// the same for those of one player: version 1.3 doesn't know them
 #define RECORDWAIT		200				// steps: so long, all waits until it is packed. The messages of the others are never that late
 #define RECORDMIN		100				// steps: a game that is shorter is not kept
 #define MAXPART			1000
@@ -135,6 +137,7 @@ static int		g_maxItem = 0;
 static char		g_path[MAX_PATH];
 static BOOL		g_bFile = FALSE;	// is there a file for this game?
 static BOOL		g_bGame = FALSE;
+static BOOL		g_bSolo = FALSE;	// is it a game of one player?
 static RecordHead	g_head;
 static RecordPart	g_partHead;
 static BOOL		g_bPack = FALSE;	// is this level recorded?
@@ -251,14 +254,18 @@ static void PackUntil(int step)
 /////////////////////////////////////////////////////////////////////////////
 // The file
 
-static void BeginGame(BOOL bBattle, int self)
+static void BeginGame(int kind, int self)
 {
 	SYSTEMTIME	time;
+
+	if (g_bGame && g_bSolo == (kind == RECORD_SOLO)) return;
+	RecordClose();
+	g_bSolo = (kind == RECORD_SOLO);
 
 	ZeroMemory(&g_head, sizeof(g_head));
 	GetLocalTime(&time);
 	g_head.magic = RECORDMAGIC;
-	g_head.version = RECORDVERSION;
+	g_head.version = g_bSolo ? RECORDSOLO : RECORDVERSION;
 	g_head.sizeHead = sizeof(RecordHead);
 	g_head.size = sizeof(RecordHead);
 	g_head.year = time.wYear;
@@ -266,7 +273,7 @@ static void BeginGame(BOOL bBattle, int self)
 	g_head.day = time.wDay;
 	g_head.hour = time.wHour;
 	g_head.minute = time.wMinute;
-	g_head.bBattle = bBattle != FALSE;
+	g_head.kind = (BYTE)kind;
 	g_head.self = (BYTE)self;
 	g_head.stat[STAT_GAMES] = 1;
 	sprintf(g_path, "%s\\%04d-%02d-%02d %02d-%02d-%02d", RECORDFOLDER, time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute, time.wSecond);
@@ -325,11 +332,11 @@ BOOL RecordIsOn()
 	return GetSetting(SET_RECORD) != 0;
 }
 
-void RecordBegin(const BYTE* pLevel, int size, BOOL bBattle, int game, int mission, BOOL bArea, int step, int self)
+static void BeginPart(int kind, int game, int mission, BOOL bArea, int step, int self)
 {
 	RecordEnd();
 	ZeroMemory(g_part, sizeof(g_part));
-	if (!g_bGame) BeginGame(bBattle, self);
+	BeginGame(kind, self);
 	g_bPart = TRUE;
 	g_bArea = bArea;
 	g_partChests = g_partTotal = 0;
@@ -343,12 +350,39 @@ void RecordBegin(const BYTE* pLevel, int size, BOOL bBattle, int game, int missi
 	g_partHead.magic = PARTMAGIC;
 	g_partHead.first = step;
 	g_partHead.game = (BYTE)game;
-	g_partHead.bBattle = bBattle != FALSE;
+	g_partHead.kind = (BYTE)kind;
 	g_partHead.mission = (short)mission;
+}
+
+void RecordBegin(const BYTE* pLevel, int size, BOOL bBattle, int game, int mission, BOOL bArea, int step, int self)
+{
+	BeginPart(bBattle ? RECORD_BATTLE : RECORD_COOP, game, mission, bArea, step, self);
 	if (size >= sizeof(DescFile)) memcpy(g_partHead.title, ((const DescFile*)pLevel)->name, sizeof(g_partHead.title) - 1);
 
 	g_bPack = (RecordIsOn() && PackBegin());
 	if (g_bPack) PackLevel(pLevel, size);
+}
+
+BOOL RecordBeginSolo(int game, int mission, BOOL bArea, const char* pTitle, const char* pName, int look)
+{
+	BeginPart(RECORD_SOLO, game, mission, bArea, 0, 0);
+	strncpy(g_partHead.title, pTitle, sizeof(g_partHead.title) - 1);
+	RecordPlayer(0, pName, look);
+	g_bPack = (RecordIsOn() && PackBegin());
+	return g_bPack;
+}
+
+BOOL RecordStepSolo()
+{
+	if (!g_bPart) return FALSE;
+	RecordStep(g_step + 1);
+	if (g_bPack && g_step >= MAXPARTSTEP) StopPack();
+	return g_bPack;
+}
+
+void RecordCloseSolo()
+{
+	if (g_bGame && g_bSolo) RecordClose();
 }
 
 void RecordPlayer(int player, const char* pName, int look)
@@ -422,6 +456,23 @@ void RecordStep(int step)
 	if (g_bPack) PackUntil(step - RECORDWAIT);
 }
 
+// A level of one player has its sum behind it: a file that is damaged would show something, but not what has happened.
+
+static BYTE* AddSum(BYTE* pData, int* pSize)
+{
+	DWORD	sum = ReplaySum(pData, *pSize);
+	BYTE*	pNew = (BYTE*)realloc(pData, *pSize + sizeof(sum));
+
+	if (pNew == NULL)
+	{
+		free(pData);
+		return NULL;
+	}
+	memcpy(pNew + *pSize, &sum, sizeof(sum));
+	*pSize += sizeof(sum);
+	return pNew;
+}
+
 void RecordEnd()
 {
 	BYTE*	pData;
@@ -429,7 +480,7 @@ void RecordEnd()
 	BOOL	bKeep;
 
 	if (!g_bPart) return;
-	if (!g_partHead.bBattle)
+	if (g_partHead.kind != RECORD_BATTLE)
 	{
 		RecordCount(STAT_CHESTSALL, g_partChests);
 		RecordCount(STAT_CHESTSTOTAL, g_partTotal);
@@ -444,6 +495,7 @@ void RecordEnd()
 
 	PackUntil(g_step);
 	pData = PackEnd(&size);
+	if (g_bSolo && pData != NULL) pData = AddSum(pData, &size);
 	FreeItems();
 	g_bPack = FALSE;
 	bKeep = (pData != NULL && (g_bFile || g_step - g_partHead.first >= RECORDMIN));
@@ -492,7 +544,7 @@ static BOOL CheckHead(RecordHead* pHead, int size)
 {
 	int		i;
 
-	if (pHead->magic != RECORDMAGIC || pHead->version != RECORDVERSION || pHead->sizeHead != sizeof(RecordHead)) return FALSE;
+	if (pHead->magic != RECORDMAGIC || pHead->version != ((pHead->kind == RECORD_SOLO) ? RECORDSOLO : RECORDVERSION) || pHead->sizeHead != sizeof(RecordHead)) return FALSE;
 	if (pHead->size < sizeof(RecordHead) || pHead->size > size || pHead->self >= MAXCOOP) return FALSE;
 	if (pHead->steps < 0 || pHead->nbLevel < 0 || pHead->nbReal < 0) return FALSE;
 	pHead->title[sizeof(pHead->title) - 1] = 0;
@@ -620,6 +672,7 @@ BOOL RecordOpen(int index)
 		if (fseek(file, pos, SEEK_SET) != 0 || fread(&part, sizeof(part), 1, file) != 1) break;
 		pos += sizeof(part);
 		if (part.magic != PARTMAGIC || part.size <= 0 || part.size > MAXPARTSIZE || part.size > g_open.head.size - pos) break;
+		if ((part.kind == RECORD_SOLO) != (g_open.head.kind == RECORD_SOLO) || (part.kind == RECORD_SOLO && part.first != 0)) break;
 		if (part.first < 0 || part.last <= part.first || part.last > 0x3fffffff || part.last - part.first > MAXPARTSTEP) break;
 		part.title[sizeof(part.title) - 1] = 0;
 		g_pPart[g_nbPart] = part;
@@ -651,22 +704,57 @@ const RecordPart* RecordGetPart(int part)
 	return &g_pPart[part];
 }
 
-BOOL RecordLoad(int part)
+static BYTE* ReadPart(int part)
 {
 	FILE*	file;
 	BYTE*	pData;
 	BOOL	bOK;
+	int		size;
 
-	if (part < 0 || part >= g_nbPart) return FALSE;
+	if (part < 0 || part >= g_nbPart) return NULL;
 	pData = (BYTE*)malloc(g_pPart[part].size);
-	if (pData == NULL) return FALSE;
+	if (pData == NULL) return NULL;
 	file = fopen(g_open.path, "rb");
 	bOK = (file != NULL && fseek(file, g_pPlace[part], SEEK_SET) == 0 && fread(pData, 1, g_pPart[part].size, file) == (size_t)g_pPart[part].size);
 	if (file != NULL) fclose(file);
-	if (!bOK)
+	if (bOK && g_pPart[part].kind == RECORD_SOLO)
 	{
-		free(pData);
-		return FALSE;
+		size = g_pPart[part].size - sizeof(DWORD);
+		bOK = (size > 0 && ReplaySum(pData, size) == *(DWORD*)(pData + size));
 	}
-	return ReplayOpenLevel(pData, g_pPart[part].size, g_pPart[part].last);
+	if (bOK) return pData;
+	free(pData);
+	return NULL;
+}
+
+BOOL RecordLoad(int part)
+{
+	BYTE*	pData = ReadPart(part);
+
+	if (pData == NULL) return FALSE;
+	if (g_pPart[part].kind != RECORD_SOLO) return ReplayOpenLevel(pData, g_pPart[part].size, g_pPart[part].last);
+	return SoloOpen(pData, g_pPart[part].size - sizeof(DWORD), g_pPart[part].last);
+}
+
+BYTE* RecordGetLevel(int part, int* pSize, BOOL* pbMayKeep)
+{
+	BYTE*	pData = ReadPart(part);
+	BYTE*	pLevel = NULL;
+	const BYTE*	pReplay;
+
+	*pbMayKeep = TRUE;
+	if (pData == NULL) return NULL;
+	if (g_pPart[part].kind == RECORD_SOLO)
+	{
+		pLevel = SoloReadLevel(pData, g_pPart[part].size - sizeof(DWORD), pSize);
+		free(pData);
+		return pLevel;
+	}
+	if (!ReplayOpenLevel(pData, g_pPart[part].size, g_pPart[part].last)) return NULL;
+	pReplay = ReplayGetLevel(pSize);
+	pLevel = (BYTE*)malloc(*pSize);
+	if (pLevel != NULL) memcpy(pLevel, pReplay, *pSize);
+	if (g_open.head.self != 0) *pbMayKeep = CoopReplayMayKeep(); // the host is number 0
+	ReplayClose();
+	return pLevel;
 }

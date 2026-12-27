@@ -12,6 +12,7 @@
 #include "step.h"
 #include "colors.h"
 #include "record.h"
+#include "solo.h"
 #include "replay.h"
 #include "resource.h"
 //#include "pixmap.h"
@@ -22,6 +23,8 @@
 #include "screen.h"
 #include "view.h"
 #include "game.h"
+#include "ghost.h"
+#include "keys.h"
 #include "settings.h"
 
 extern void ToggleFullScreen(HWND hWnd);
@@ -213,25 +216,31 @@ static Phase table[] =
 			{
 				WM_PHASE_GAMER,
 				0,{ 1, 48 },
-				44, 410,		// original: 86, without the two next buttons
+				23, 410,		// original: 86, without the three buttons behind the next one
 				{ 1, 109 }
 			},
 			{
 				WM_PHASE_DEMO,
 				0,{ 1, 84 },
-				86, 410,		// original: 128
+				65, 410,		// original: 128
 				{ 1, 212 }
+			},
+			{
+				WM_PHASE_RECORDS,	// not in the original
+				0,{ 1, IC_BT_RECORD },
+				107, 410,
+				{ 1, TX_RECORDS }
 			},
 			{
 				WM_PHASE_SETUP,		// not in the original
 				0,{ 1, 47 },
-				128, 410,
+				149, 410,
 				{ 1, 128 }
 			},
 			{
 				WM_PHASE_SERVICE,	// not in the original
 				0,{ 1, 83 },
-				170, 410,
+				191, 410,
 				{ 1, 196 }
 			},
 			{
@@ -694,6 +703,18 @@ static Phase table[] =
 				{ 1, TX_BUTTON_BATTLELIST }
 			},
 			{
+				WM_BUTTON29,		// the host has made this level: can the others keep it?
+				0,{ 1, IC_BT_WRITE },
+				363, 249,
+				{ 1, TX_BUTTON_KEEPOFF }
+			},
+			{
+				WM_BUTTON30,
+				0,{ 1, IC_BT_WRITE },
+				556, 249,
+				{ 1, TX_TAKE }
+			},
+			{
 				WM_BUTTON19,
 				0,{ 1, IC_BT_MULTI },
 				404, 296,
@@ -896,6 +917,18 @@ static Phase table[] =
 				0,{ 1, IC_BT_FORALL },
 				300, 246,
 				{ 1, TX_BUTTON_PLAYERS }
+			},
+			{
+				WM_BUTTON30,		// not in the original: the level of the host, see evkeep.cpp
+				0,{ 1, IC_BT_WRITE },
+				300, 246,
+				{ 1, TX_TAKE }
+			},
+			{
+				WM_BUTTON2,			// not in the original: for one player
+				0,{ 1, IC_BT_RACE },
+				RACEMENUX, RACEMENUY,
+				{ 1, TX_RACE }
 			},
 			{ 0 }
 		},
@@ -1147,6 +1180,12 @@ static Phase table[] =
 				{ 1, 156 }
 			},
 			{
+				WM_PHASE_KEYS,		// not in the original
+				0,{ 1, IC_BT_KEYBOARD },
+				262, 191,
+				{ 1, TX_KEYSBUTTON }
+			},
+			{
 				WM_BUTTON8,
 				0,{ 0 },
 				70, 230,
@@ -1340,6 +1379,12 @@ static Phase table[] =
 				0,{ 0 },
 				70, 191,
 				{ 1, 156 }
+			},
+			{
+				WM_PHASE_KEYS,		// not in the original
+				0,{ 1, IC_BT_KEYBOARD },
+				262, 191,
+				{ 1, TX_KEYSBUTTON }
 			},
 			{
 				WM_BUTTON8,
@@ -2752,6 +2797,12 @@ static Phase table[] =
 				{ 0 }
 			},
 			{
+				WM_BUTTON30,			// and the level that he has made: on the small picture, see evkeep.cpp
+				0,{ 1, IC_BT_WRITE },
+				542, 190,
+				{ 1, TX_TAKE }
+			},
+			{
 				WM_BUTTON21,
 				0,{ 1, IC_BT_WRITE },
 				507, 14,
@@ -2811,85 +2862,91 @@ static Phase table[] =
 			{
 				WM_BUTTON33,
 				0,{ 1, IC_BT_ARROWLEFT },
-				214, 98,
+				214, 94,
 				{ 1, TX_BUTTON_LIVES }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				254, 98,
+				254, 94,
 				{ 1, TX_BUTTON_LIVES }
 			},
 			{
 				WM_BUTTON34,
 				0,{ 1, IC_BT_ARROWLEFT },
-				214, 139,
+				214, 135,
 				{ 1, TX_BUTTON_DOORS }
 			},
 			{
 				WM_BUTTON18,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				254, 139,
+				254, 135,
 				{ 1, TX_BUTTON_DOORS }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 1, IC_BT_GOAL },
-				254, 180,
+				254, 176,
 				{ 1, TX_BUTTON_GOALONE }
 			},
 			{
 				WM_BUTTON16,
 				0,{ 1, IC_BT_TELEPORTER },
-				254, 221,
+				254, 217,
 				{ 1, TX_BUTTON_WARPOFF }
 			},
 			{
 				WM_BUTTON17,
 				0,{ 1, IC_BT_KEY },
-				254, 262,
+				254, 258,
 				{ 1, TX_BUTTON_CHEATOFF }
+			},
+			{
+				WM_BUTTON29,
+				0,{ 1, IC_BT_WRITE },
+				254, 299,
+				{ 1, TX_BUTTON_KEEPOFF }
 			},
 			{
 				WM_BUTTON19,
 				0,{ 1, IC_BT_MULTI },
-				254, 332,
+				254, 340,
 				{ 1, TX_BUTTON_NETOFF }
 			},
 			{
 				WM_BUTTON35,
 				0,{ 1, IC_BT_ARROWLEFT },
-				513, 98,
+				513, 94,
 				{ 1, TX_BUTTON_LIST }
 			},
 			{
 				WM_BUTTON36,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				553, 98,
+				553, 94,
 				{ 1, TX_BUTTON_LIST }
 			},
 			{
 				WM_PREV,
 				0,{ 1, IC_BT_ARROWLEFT },
-				513, 139,
+				513, 135,
 				{ 1, 107 }
 			},
 			{
 				WM_NEXT,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				553, 139,
+				553, 135,
 				{ 1, 108 }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 1, IC_BT_ARROWLEFT },
-				513, 180,
+				513, 176,
 				{ 1, TX_BUTTON_SAVEPREV }
 			},
 			{
 				WM_BUTTON26,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				553, 180,
+				553, 176,
 				{ 1, TX_BUTTON_SAVENEXT }
 			},
 			{
@@ -2974,6 +3031,18 @@ static Phase table[] =
 				{ 1, TX_RECDELETE }
 			},
 			{
+				WM_BUTTON17,		// the same two places, if there is a level to keep
+				0,{ 1, IC_BT_DELETE },
+				552, 339,
+				{ 1, TX_RECDELETE }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, IC_BT_WRITE },
+				438, 339,
+				{ 1, TX_TAKEREC }
+			},
+			{
 				WM_BUTTON14,
 				0,{ 1, IC_BT_DELETE },
 				356, 252,
@@ -2992,7 +3061,163 @@ static Phase table[] =
 				{ 1, TX_RECKEEP }
 			},
 			{
+				WM_PHASE_BEST,
+				0,{ 1, IC_BT_RACE },
+				392, 409,
+				{ 1, TX_BESTTIMES }
+			},
+			{
 				WM_PHASE_SESSION,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_BEST, // not in the original: see BestDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_ARROWLEFT },
+				54, 339,
+				{ 1, TX_RECPREV }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				94, 339,
+				{ 1, TX_RECNEXT }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_RACE },
+				434, 409,
+				{ 1, TX_RACE }
+			},
+			{
+				WM_PHASE_RECORDS,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_KEYS, // not in the original: see KeysDraw. Also WM_PHASE_KEYSp, see SearchPhase
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,				// the rows, see KeysDraw
+				0,{ 1, IC_BT_KEYCAP },
+				56, 74,
+				{ 0 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 117,
+				{ 0 }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 160,
+				{ 0 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 203,
+				{ 0 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 246,
+				{ 0 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 289,
+				{ 0 }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 1, IC_BT_KEYCAP },
+				56, 332,
+				{ 0 }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 74,
+				{ 0 }
+			},
+			{
+				WM_BUTTON9,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 117,
+				{ 0 }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 160,
+				{ 0 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 203,
+				{ 0 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 246,
+				{ 0 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 289,
+				{ 0 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_KEYCAP },
+				352, 332,
+				{ 0 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, IC_BT_KEYBOARD },
+				346, 409,
+				{ 1, TX_KEYSKEYBOARD }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, IC_BT_PAD },
+				386, 409,
+				{ 1, TX_KEYSPAD }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, IC_BT_UNDO },
+				440, 409,
+				{ 1, TX_KEYSUSUAL }
+			},
+			{
+				WM_PHASE_SETUP,
 				0,{ 1, IC_BT_ACCEPT },
 				549, 410,
 				{ 1, 174 }
@@ -3291,7 +3516,6 @@ void CEvent::SetIconMenu(int button, int* pIcons, int nbMenu)
 	m_buttons[index].SetIconMenu(pIcons, nbMenu);
 }
 
-/*
 BOOL CEvent::GetHide(int button)
 {
 	int		index;
@@ -3301,7 +3525,6 @@ BOOL CEvent::GetHide(int button)
 
 	return m_buttons[index].GetHide();
 }
-*/
 
 void CEvent::SetHide(int button, BOOL bHide)
 {
@@ -3536,6 +3759,31 @@ BOOL CEvent::LoadImageFromDisc()
 	return m_pPixmap->CacheAll(FALSE, m_hWnd, TRUE, TRUE, TRUE, 1, res, m_pDecor->GetRegion());
 }
 
+// Not in the original: the cross of a controller does the same as its stick. It is an angle, or something else if nothing is
+// pressed. A joystick without a cross can also have 0 there, so this asks what it has.
+
+static UINT		g_crossJoy = (UINT)-1;	// the one that was asked
+static BOOL		g_bCross;
+
+UINT CEvent::GetPadCross(DWORD angle)
+{
+	JOYCAPS		caps;
+	UINT		key = 0;
+
+	if (g_crossJoy != (UINT)m_joyID)
+	{
+		ZeroMemory(&caps, sizeof(caps));
+		g_bCross = joyGetDevCaps(m_joyID, &caps, sizeof(caps)) == JOYERR_NOERROR && (caps.wCaps & JOYCAPS_HASPOV);
+		g_crossJoy = m_joyID;
+	}
+	if (!g_bCross || angle >= 36000) return 0;
+	if (angle >= 29250 || angle <= 6750) key |= KEY_UP;
+	if (angle >= 2250 && angle <= 15750) key |= KEY_RIGHT;
+	if (angle >= 11250 && angle <= 24750) key |= KEY_DOWN;
+	if (angle >= 20250 && angle <= 33750) key |= KEY_LEFT;
+	return key;
+}
+
 void CEvent::ReadInput()
 {
 	BOOL bAllowDiagonalDown;
@@ -3548,6 +3796,7 @@ void CEvent::ReadInput()
 	JOYINFOEX joyInfo;
 	UINT joyID;
 
+	PadKeys(); // not in the original
 
 	// not in the original: a level with others also goes on while the player is in a menu or in another window
 	if (m_joyIndex == NULL || m_bDemoPlay || RecIsShown() || (CoopIsPlaying() && (m_phase != WM_PHASE_PLAY || GetForegroundWindow() != m_hWnd)))
@@ -3601,11 +3850,13 @@ void CEvent::ReadInput()
 				m_keyPress |= KEY_DOWN;
 			}
 #endif
-			if ((BYTE)joyInfo.dwButtons & JOY_BUTTON1)
+			m_keyPress |= GetPadCross(joyInfo.dwPOV); // not in the original
+			// original: always the first four buttons, see keys.h
+			if (PadIsDown(joyInfo.dwButtons, KEYS_JUMP))
 			{
 				m_keyPress = m_keyPress & ~(KEY_DOWN | KEY_UP) | KEY_JUMP;
 			}
-			if ((BYTE)joyInfo.dwButtons & JOY_BUTTON2)
+			if (PadIsDown(joyInfo.dwButtons, KEYS_HIGH))
 			{
 				if (bSkateboard)
 				{
@@ -3618,7 +3869,7 @@ void CEvent::ReadInput()
 				}
 				m_keyPress = newKeyPress;
 			}
-			if ((BYTE)joyInfo.dwButtons & JOY_BUTTON3)
+			if (PadIsDown(joyInfo.dwButtons, KEYS_SMALL))
 			{
 				if (bHelicopter)
 				{
@@ -3638,7 +3889,7 @@ void CEvent::ReadInput()
 				m_keyPress = newKeyPress;
 				m_keyPress = newKeyPress & ~KEY_UP; // lol
 			}
-			if ((BYTE)joyInfo.dwButtons & JOY_BUTTON4)
+			if (PadIsDown(joyInfo.dwButtons, KEYS_FIRE))
 			{
 				m_keyPress = m_keyPress & ~(KEY_DOWN | KEY_UP) | KEY_FIRE;
 			}
@@ -3783,6 +4034,8 @@ void CEvent::DrawSetup()
 
 	LoadString(TX_BUTTON_SETUP7, text, 100);
 	DrawTextLeft(m_pPixmap, POINT( 118, 203 ), text, FONTWHITE);
+	LoadString(TX_KEYS, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 256 - GetTextWidth(text), 203 ), text, FONTWHITE);
 	for (i = 0; i < m_nbJoy; i++)
 	{
 		// with more than one, there is only place for their numbers: Windows has the same name for all of them
@@ -4123,6 +4376,7 @@ BOOL CEvent::DrawButtons()
 	}
 	if (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) TalkDraw();
 	if (m_phase == WM_PHASE_PLAY && RecIsShown()) RecBarDraw();
+	if (m_phase == WM_PHASE_PLAY && !CoopIsOn() && !m_bMulti && !RecIsShown() && !IsDemo()) RaceDraw(m_pPixmap);
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
 	{
 		if (GetViewText(text))
@@ -4138,6 +4392,8 @@ BOOL CEvent::DrawButtons()
 		pos.x = LXIMAGE / 2 - 1 - lg / 2; // original: 0x41e27e (319 - width / 2)
 		pos.y = 103;
 		DrawTextLeft(m_pPixmap, pos, res, FONTGOLD);
+		RaceMenuDraw(); // not in the original, like the next one
+		TakeMenuDraw();
 	}
 	if (m_phase == WM_PHASE_HELP)
 	{
@@ -4159,6 +4415,7 @@ BOOL CEvent::DrawButtons()
 				id = j;
 			}
 			LoadString(id, res, 100);
+			KeysHelp((j - 601) / 3, res); // not in the original
 			pos.x = 110;
 			pos.y = y;
 			DrawTextLeft(m_pPixmap, pos, res, FONTGOLD);
@@ -4248,6 +4505,7 @@ BOOL CEvent::DrawButtons()
 	{
 		LoadString(TX_WIN1 + GetWorld() % 5, res, 100);
 		DrawTextLeft(m_pPixmap, POINT( 50, 424 ), res, FONTWHITE);
+		if (m_phase != WM_PHASE_WINMULTI && RaceGetResult(text)) DrawTextLeft(m_pPixmap, POINT(50, 442), text, FONTGOLD); // not in the original
 	}
 	if (m_phase == WM_PHASE_LASTWIN)
 	{
@@ -4278,6 +4536,8 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_COOPSET) CoopSetDraw();
 	if (m_phase == WM_PHASE_PLAYERS) PlayersDraw();
 	if (m_phase == WM_PHASE_RECORDS) RecDraw();
+	if (m_phase == WM_PHASE_BEST) BestDraw();
+	if (IsKeysPage()) KeysDraw();
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
@@ -4706,6 +4966,8 @@ void CEvent::UseCheat(int cheat)
 		return;
 	}
 
+	if (cheat > 1 && cheat != 20) GhostCheat(); // not in the original
+
 	bEnable = FALSE;  // original: 0x4241f9
 	if (cheat >= CHEAT_FREECAM) bEnable = m_pDecor->UseNewCheat(cheat, bLevel); // not in the original
 	if (cheat == 0)
@@ -4987,6 +5249,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	int		i;
 	char	c;
 	BOOL	bEnable;
+	UINT	key;
 
 	// The original looks here if there is a message for the lobby of a battle, see TreatCoop.
 	pos = ConvLongToPos(lParam);
@@ -5009,13 +5272,23 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			RecPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
 			return TRUE;
 		}
+		if (m_phase == WM_PHASE_BEST)
+		{
+			BestPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
+			return TRUE;
+		}
 		break;
 
 	case WM_KEYDOWN:
+		// not in the original: the player can choose his own keys. From here on, there are only the usual ones
+		if (IsKeysPage() && KeysKey(wParam)) return TRUE;
+		wParam = KeysDown(wParam, (lParam & 0x40000000) != 0, (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) && !IsTalking() && !RecIsShown());
+		key = KeysReal();
 		if (TalkKey(wParam, lParam)) return TRUE; // not in the original, like the next three
 		if (EmoteKey(wParam, lParam)) return TRUE;
 		if (IdleKey(wParam, lParam)) return TRUE;
 		if (m_phase == WM_PHASE_RECORDS && RecKey(wParam)) return TRUE;
+		if (m_phase == WM_PHASE_BEST && BestKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam, (lParam & 0x40000000) != 0)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			  m_phase == WM_PHASE_NETNAME || // not in the original
@@ -5035,24 +5308,27 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			BuildUndo(wParam == 'Y');
 			return TRUE;
 		}
-		c = (wParam >= 'A' && wParam <= 'Z') ? (char)wParam : 0;
-		if (wParam == '1' || wParam == VK_NUMPAD1) c = '1'; // not in the original: "flymode1"
-		if (wParam == '2' || wParam == VK_NUMPAD2) c = '2';
+		c = (key >= 'A' && key <= 'Z') ? (char)key : 0; // the word of a cheat has the real keys
+		if (key == '1' || key == VK_NUMPAD1) c = '1'; // not in the original: "flymode1"
+		if (key == '2' || key == VK_NUMPAD2) c = '2';
 		if (m_phase == WM_PHASE_COOPSET || m_phase == WM_PHASE_PLAYERS) c = 0;
 		if (c != 0 && IsCheatKey(c))
 		{
+			// If this letter is one of his own keys, it also does what it is there for. But in the middle of a word, only
+			// Blupi's moves go on.
+			bEnable = wParam != key && (m_posCheat == 0 || KeysIsMove(wParam));
 			g_cheatTyped[m_posCheat++] = c;
 			for (i = 0; i < NBCHEAT; i++)
 			{
 				if (!IsCheatBegin(i, m_posCheat) || cheat_code[i][m_posCheat] != 0) continue;
 				m_posCheat = 0;
 				UseCheat(i);
-				break;
+				return TRUE;
 			}
-			return TRUE;
+			if (!bEnable) return TRUE;
 		}
 		// original: 0x4244c8 (reset for every key that does not continue a cheat code)
-		m_posCheat = 0;
+		else m_posCheat = 0;
 		if (m_phase == WM_PHASE_BYE) PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 
 		switch (wParam)
@@ -5142,6 +5418,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					return PlayersKey(FALSE);
 				case WM_PHASE_RECORDS:
 					return RecEscape();
+				case WM_PHASE_BEST:
+					return ChangePhase(WM_PHASE_RECORDS);
 				case WM_PHASE_BYE:
 					PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 					return FALSE;
@@ -5307,7 +5585,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 		// Unknown Function
 	case WM_KEYUP:
-		EmoteKeyUp(wParam); // not in the original
+		wParam = KeysUp(wParam); // not in the original, like the next one
+		EmoteKeyUp(wParam);
 		switch (wParam)
 		{
 		case VK_SHIFT:
@@ -5503,6 +5782,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_COOPSET:
 	case WM_PHASE_PLAYERS:
 	case WM_PHASE_RECORDS:
+	case WM_PHASE_BEST:
+	case WM_PHASE_KEYS:
 	case WM_PHASE_STOP:
 	case WM_PHASE_HELP:
 	case WM_PHASE_GAMEWRITE:
@@ -6098,6 +6379,7 @@ int CEvent::SearchPhase(UINT phase)
 {
 	int		i = 0;
 
+	if (phase == WM_PHASE_KEYSp) phase = WM_PHASE_KEYS; // not in the original: it is the same page
 	while (table[i].phase != 0)
 	{
 		if (table[i].phase == phase) return i;
@@ -6136,6 +6418,31 @@ BOOL CEvent::IsDemo()
 BOOL CEvent::IsBattleInfo()
 {
 	return m_bPrivate && (m_bBuildOfficialMissions ? IsBattleWorld(GetWorld()) : m_pDecor->IsBattleLevel());
+}
+
+// Not in the original: which level is recorded, see solo.h. All levels until the player comes back to the list of the saves
+// are one game. Those from the editor too, as long as he only looks at its page between them.
+
+void CEvent::SoloPhase(UINT oldPhase)
+{
+	static const UINT	behind[] = { WM_PHASE_STOP, WM_PHASE_HELP, WM_PHASE_SETUPp, WM_PHASE_KEYSp, WM_PHASE_CHEAT, WM_PHASE_PLAYERS, WM_PHASE_GAMEREAD, WM_PHASE_GAMEREADp, WM_PHASE_GAMEWRITE };
+	static const UINT	between[] = { WM_PHASE_PLAYMOVIE, WM_PHASE_WINMOVIE, WM_PHASE_WINMOVIEDESIGN, WM_PHASE_WIN, WM_PHASE_WINDESIGN, WM_PHASE_LOST, WM_PHASE_LOSTDESIGN, WM_PHASE_INFO, WM_PHASE_INSERT };
+	int		i;
+	BOOL	bGoes = FALSE;
+
+	if (RecIsShown()) return;
+	for (i = 0; i < sizeof(behind) / sizeof(behind[0]); i++)
+	{
+		if (m_phase == behind[i]) return; // the level is still there
+		if (oldPhase == behind[i]) bGoes = TRUE;
+	}
+	if (m_phase == WM_PHASE_PLAY && !CoopIsOn() && !m_bMulti && !IsDemo())
+	{
+		if (!bGoes) SoloNew(m_gamer, m_name, FALSE);
+		return;
+	}
+	for (i = 0; i < sizeof(between) / sizeof(between[0]) && m_phase != between[i]; i++);
+	SoloLeave(i == sizeof(between) / sizeof(between[0]));
 }
 
 int CEvent::GetWorldGroup()
@@ -6242,6 +6549,16 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
 
+	// So does the page with the keys: there are two pages of settings, and one of them is for the level.
+	if (phase == WM_PHASE_KEYS && m_phase == WM_PHASE_SETUPp) phase = WM_PHASE_KEYSp;
+	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_KEYSp) phase = WM_PHASE_SETUPp;
+
+	// The same for the recorded games.
+	static BOOL bRecordsFromTitle = FALSE;
+	if (phase == WM_PHASE_RECORDS && m_phase == WM_PHASE_INIT) bRecordsFromTitle = TRUE;
+	if (phase == WM_PHASE_RECORDS && m_phase == WM_PHASE_SESSION) bRecordsFromTitle = FALSE;
+	if (phase == WM_PHASE_SESSION && m_phase == WM_PHASE_RECORDS && bRecordsFromTitle) phase = WM_PHASE_INIT;
+
 	// Not in the original: the title screen has the button for several players too. If there is a newer version of
 	// the program, the player hears about it first. Without a name for the others, he must type one then.
 	static BOOL bNetFromTitle = FALSE;
@@ -6296,6 +6613,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		(phase != WM_PHASE_PLAY || m_phase == WM_PHASE_PLAY) &&
 		phase != WM_PHASE_STOP &&
 		phase != WM_PHASE_SETUPp && // original: 0x41fd38 tests 0x605
+		phase != WM_PHASE_KEYSp && // not in the original
 		phase != WM_PHASE_HELP &&
 		phase != WM_PHASE_CHEAT && // not in the original
 		phase != WM_PHASE_PLAYERS &&
@@ -6319,6 +6637,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		phase != WM_PHASE_QUITPLAY &&
 		phase != WM_PHASE_STOP &&
 		phase != WM_PHASE_SETUPp &&
+		phase != WM_PHASE_KEYSp && // not in the original
 		phase != WM_PHASE_HELP &&
 		phase != WM_PHASE_CHEAT && // not in the original
 		phase != WM_PHASE_PLAYERS &&
@@ -6434,7 +6753,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (phase == WM_PHASE_PLAY && !m_bDemoPlay && !CoopIsOn())
 		{
 			WriteInfo(m_gamer);
-			SetSetting(SET_LASTSAVE, m_gamer); // not in the original
+			if (!RecIsShown()) SetSetting(SET_LASTSAVE, m_gamer); // not in the original
 		}
 		else KeepInfo(); // original: WriteInfo, so a save was made as soon as somebody had looked at the list
 	}
@@ -6452,6 +6771,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	
 	m_phase = phase;
+	SoloPhase(oldPhase); // not in the original
 	m_index = SearchPhase(phase);
 	if (table[m_index].bLocked && !CheckWorld1())
 	{
@@ -6482,6 +6802,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (m_phase == WM_PHASE_PLAY && (!m_bPrivate || CoopIsPlaying()) && // original: without CoopIsPlaying
 		oldPhase != WM_PHASE_SETUPp &&
+		oldPhase != WM_PHASE_KEYSp && // not in the original
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_PLAYERS &&
@@ -6517,6 +6838,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) &&
 		oldPhase != WM_PHASE_SETUPp &&
+		oldPhase != WM_PHASE_KEYSp && // not in the original
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_PLAYERS &&
@@ -6550,6 +6872,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (m_phase == WM_PHASE_PLAY &&
 		oldPhase != WM_PHASE_SETUPp &&
+		oldPhase != WM_PHASE_KEYSp && // not in the original
 		oldPhase != WM_PHASE_HELP &&
 		oldPhase != WM_PHASE_CHEAT && // not in the original
 		oldPhase != WM_PHASE_PLAYERS &&
@@ -6751,6 +7074,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_COOPSET) CoopSetInit();
 	if (m_phase == WM_PHASE_PLAYERS) PlayersInit(oldPhase);
 	if (m_phase == WM_PHASE_RECORDS) RecInit();
+	if (m_phase == WM_PHASE_BEST) BestInit();
+	if (IsKeysPage()) KeysInit();
 	if (m_phase == WM_PHASE_CHEAT) g_cheatPage = 0; // not in the original
 	if (m_phase == WM_PHASE_STOP)
 	{
@@ -6760,6 +7085,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 #endif
 		if (CoopIsTogether()) SetEnable(WM_PHASE_CHEAT, CoopCanCheat()); // not in the original, like the next one
 		IdleMenu();
+		RaceMenu();
+		TakeMenu();
 		SetHide(WM_PHASE_PLAYERS, !CoopIsPlaying() || !CoopIsHost());
 		if (m_bMulti || CoopIsPlaying())
 		{
@@ -7869,6 +8196,7 @@ error:
 void CEvent::ListJoysticks()
 {
 	m_nbJoy = 0;
+	g_crossJoy = (UINT)-1; // not in the original
 	int i, numDevs;
 	JOYCAPS joyCaps;
 	numDevs = joyGetNumDevs();
@@ -7895,12 +8223,17 @@ void CEvent::SetupJoysticks()
 {
 	int		i;
 
-	if (m_phase != WM_PHASE_SETUP && m_phase != WM_PHASE_SETUPp) return;
+	if (m_phase != WM_PHASE_SETUP && m_phase != WM_PHASE_SETUPp && !IsKeysPage()) return;
 	ListJoysticks();
 	if (m_joyIndex > 0)
 	{
 		for (i = 0; i < m_nbJoy && m_joyIDList[i] != m_joyID; i++);
 		m_joyIndex = (i < m_nbJoy) ? i + 1 : 0;
+	}
+	if (IsKeysPage())
+	{
+		KeysShow();
+		return;
 	}
 	for (i = 0; i < 5; i++)
 	{
@@ -8046,7 +8379,9 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_STOP) // not in the original
 	{
-		IdleButton();
+		if (message == WM_BUTTON1) IdleButton();
+		if (message == WM_BUTTON2) RaceSwitch(WM_BUTTON2);
+		if (message == WM_BUTTON30) TakeButton();
 		return;
 	}
 	if (m_phase == WM_PHASE_PLAYERS) // not in the original
@@ -8054,9 +8389,19 @@ void CEvent::ChangeButtons(int message)
 		PlayersButton(message);
 		return;
 	}
-	if (m_phase == WM_PHASE_RECORDS) // not in the original
+	if (m_phase == WM_PHASE_RECORDS) // not in the original, like the next one
 	{
 		RecButton(message);
+		return;
+	}
+	if (m_phase == WM_PHASE_BEST)
+	{
+		BestButton(message);
+		return;
+	}
+	if (IsKeysPage())
+	{
+		KeysButton(message);
 		return;
 	}
 	if (m_phase == WM_PHASE_INFO) // not in the original
@@ -8163,6 +8508,7 @@ void CEvent::ChangeButtons(int message)
 		}
 		if (message == WM_BUTTON15) BattleNextList();
 		if ((message >= WM_BUTTON19 && message <= WM_BUTTON21) || message == WM_BUTTON27) CoopButton(message);
+		if (message == WM_BUTTON29 || message == WM_BUTTON30) CoopButton(message);
 		if (message == WM_BUTTON37 || message == WM_BUTTON38) CoopButton(message);
 	}
 	if (m_phase == WM_PHASE_READDESIGN)
@@ -8530,6 +8876,7 @@ BOOL CEvent::CurrentRead(int rank)
 		m_bPrivate = bPrivate;
 		SetMission(mission);
 		m_saveIndex = rank;
+		SoloNew(m_gamer, m_name, TRUE);
 		return TRUE;
 	}
 	ChooseGame(game);

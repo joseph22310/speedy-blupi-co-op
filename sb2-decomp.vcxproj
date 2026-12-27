@@ -240,6 +240,12 @@
     <ClCompile Include="src\notice.cpp" />
     <ClCompile Include="src\replay.cpp" />
     <ClCompile Include="src\record.cpp" />
+    <ClCompile Include="src\solo.cpp" />
+    <ClCompile Include="src\ghost.cpp" />
+    <ClCompile Include="src\keys.cpp" />
+    <ClCompile Include="src\evbest.cpp" />
+    <ClCompile Include="src\evkeep.cpp" />
+    <ClCompile Include="src\evkeys.cpp" />
     <ClCompile Include="src\evrecord.cpp" />
     <ClCompile Include="src\watch.cpp" />
     <ClCompile Include="src\decundo.cpp" />
@@ -285,6 +291,9 @@
     <ClInclude Include="src\notice.h" />
     <ClInclude Include="src\replay.h" />
     <ClInclude Include="src\record.h" />
+    <ClInclude Include="src\solo.h" />
+    <ClInclude Include="src\ghost.h" />
+    <ClInclude Include="src\keys.h" />
     <ClInclude Include="src\watch.h" />
     <ClInclude Include="src\cheats.h" />
     <ClInclude Include="src\emote.h" />

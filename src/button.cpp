@@ -231,15 +231,10 @@ void CButton::SetDemo(BOOL bDemo)
 }
 
 
-/*
-// Needed Yet?
-/////////////////////////////////////////
 BOOL CButton::GetHide()
 {
-return m_bHide;
+	return m_bHide;
 }
-/////////////////////////////////////////
-*/
 
 
 void CButton::SetHide(BOOL bHide)

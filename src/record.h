@@ -22,6 +22,9 @@
 // coop.cpp tells everything here (RecordBegin...). The others are always a moment late when they arrive here. So all of it
 // waits for a while, until it can be packed in the right order.
 //
+// The games of one player are here as well, but what is packed is something else: see solo.h. Such a game lasts from the save
+// that he has chosen until he comes back to the list of the saves.
+//
 // The statistics are counted here too, for each game and for all together (data\stats.def). They also count when the
 // player doesn't want any recordings, and stay when he deletes them.
 
@@ -65,6 +68,8 @@ enum // what is counted, for this player if it doesn't say something else
 #define NBSTATFILE		64		// place for more of them in a file
 #define RECORDLEAD		4		// steps: a place is given to the level so much earlier. With x3, there only is one for every third step
 
+enum { RECORD_COOP, RECORD_BATTLE, RECORD_SOLO };	// with others, a battle, or one player
+
 #pragma pack(push, 1)
 
 typedef struct
@@ -74,7 +79,7 @@ typedef struct
 	WORD		sizeHead;
 	int			size;			// how much of the file can be used
 	WORD		year, month, day, hour, minute;
-	BYTE		bBattle;
+	BYTE		kind;			// RECORD_COOP...
 	BYTE		game;
 	BYTE		self;			// the number of this player
 	BYTE		bPresent[MAXCOOP];
@@ -96,7 +101,7 @@ typedef struct
 	int			first;			// the step when it begins: 0 if the player was there from the beginning
 	int			last;
 	BYTE		game;
-	BYTE		bBattle;
+	BYTE		kind;
 	short		mission;
 	char		title[40];
 }
@@ -115,6 +120,9 @@ extern void		RecordView(int player, BOOL bBegin = FALSE);	// this one is in the 
 extern void		RecordStep(int step);		// so many steps are over
 extern void		RecordEnd();				// the level is over for him
 extern void		RecordClose();				// and the game
+extern BOOL		RecordBeginSolo(int game, int mission, BOOL bArea, const char* pTitle, const char* pName, int look);	// TRUE: it is recorded
+extern BOOL		RecordStepSolo();		// one more step. FALSE: it isn't recorded any more
+extern void		RecordCloseSolo();
 extern void		RecordCount(int stat, int nb = 1);
 extern void		RecordChests(int nb, int total);
 extern void		RecordDied(int stat);		// what it was. It counts when he has lost the life
@@ -134,9 +142,12 @@ extern const RecordHead*	RecordGetOpen();
 extern int		RecordGetNbPart();
 extern const RecordPart*	RecordGetPart(int part);
 extern BOOL		RecordLoad(int part);		// for ReplayGet
+extern BYTE*	RecordGetLevel(int part, int* pSize, BOOL* pbMayKeep);	// the file of the level, or NULL. Free it. See CoopMayKeep
 
 extern const int*	RecordGetStats();		// of all games together
 
 extern BOOL		RecIsShown();				// evrecord.cpp: is one of them shown now?
+extern BOOL		RecIsSolo();				// and is it one of these?
+extern int		RecGetLook();				// the color of this player then
 
 #endif

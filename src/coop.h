@@ -277,6 +277,9 @@ extern int		CoopGetNbBattle(int game);	// how many levels for battles does this 
 extern BOOL		CoopCanCheat();
 extern int		CoopGetLives();			// how many each player has at the beginning, 0: they are not counted
 extern void		CoopSetLives(int nb);	// host, in the lobby
+extern BOOL		CoopMayKeep();			// can the others keep the level that the host has made? An older version doesn't tell it: no
+extern void		CoopSetKeep(BOOL bKeep);	// host
+extern BOOL		CoopReplayMayKeep();	// was it so in the recording that is open? See ReplayOpenLevel
 extern BOOL		CoopGetRefill();		// does everybody get at least so many again with this level?
 extern BOOL		CoopIsLost();			// does this level begin because nobody had a life left in the last one?
 extern int		CoopGetPlayerLives(int player);	// how many he has left, -1 if it's not known

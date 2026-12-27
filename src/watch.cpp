@@ -13,10 +13,12 @@
 #include "replay.h"
 #include "resource.h"
 #include "share.h"
+#include "solo.h"
 #include "step.h"
 #include "text.h"
 #include "view.h"
 #include "watch.h"
+#include "keys.h"
 
 // Not in the original, see watch.h.
 
@@ -550,6 +552,7 @@ void CDecor::WatchDraw()
 
 	id = CoopIsIdle(CoopGetSelf()) ? TX_WATCHIDLE : !CoopIsBattle() ? TX_WATCHNOLIFE : CoopIsLate() ? TX_WATCHLATE : TX_WATCHLOST;
 	LoadString(id, text, 100);
+	KeysFix(text);
 	DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, WATCHY), text, FONTGOLD);
 
 	if (g_bFree || g_watched == -1)
@@ -573,6 +576,7 @@ void CDecor::WatchDraw()
 	if (bWon) return;
 
 	LoadString(IsNobody() ? TX_WATCHKEYS3 : (g_bFree || g_watched == -1) ? TX_WATCHKEYS2 : (CountPlayer() > 1) ? TX_WATCHKEYS : TX_WATCHKEYS1, text, 100);
+	KeysFix(text);
 	pos = HudPos(LXIMAGE / 2, WATCHY + 2 * DIMTEXTY + 7);
 	pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
 	DrawLittle(m_pPixmap, pos, text);
@@ -580,6 +584,15 @@ void CDecor::WatchDraw()
 
 /////////////////////////////////////////////////////////////////////////////
 // The cheat "freecam": the player moves the camera in the same way, and Blupi stands still. The level goes on.
+
+void WatchState(StateMove move)
+{
+	move(&g_camX, sizeof(g_camX), 4, FALSE);
+	move(&g_camY, sizeof(g_camY), 4, FALSE);
+	move(&g_freeX, sizeof(g_freeX), 4, FALSE);
+	move(&g_freeY, sizeof(g_freeY), 4, FALSE);
+	move(&g_freeTime, sizeof(g_freeTime), 4, FALSE);
+}
 
 BOOL CDecor::FreeIsOn()
 {
@@ -603,6 +616,7 @@ void CDecor::FreeDraw()
 	LoadString(TX_WATCHFREE, text, 100);
 	DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, FREEY), text, FONTGOLD);
 	LoadString(TX_FREEKEYS, text, 100);
+	KeysFix(text);
 	pos = HudPos(LXIMAGE / 2, FREEY + DIMTEXTY + 2);
 	pos.x -= GetTextWidth(text, FONTLITTLE) / 2;
 	DrawLittle(m_pPixmap, pos, text);
