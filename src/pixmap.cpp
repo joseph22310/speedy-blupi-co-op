@@ -854,33 +854,9 @@ BOOL CPixmap::CacheBack(const char* pFilename)
 	if (GetLook() == GAME_FIRST)
 	{
 		sprintf(filename, PICTURE_FIRST "%s", pFilename);
-		if (BackgroundCache(CHBACK, filename, totalDim, iconDim, FALSE))
-		{
-			if (strcmp(pFilename, "setup.blp") == 0) CoverSetup();
-			return TRUE;
-		}
+		if (BackgroundCache(CHBACK, filename, totalDim, iconDim, FALSE)) return TRUE;
 	}
 	return BackgroundCache(CHBACK, pFilename, totalDim, iconDim, FALSE);
-}
-
-// Not in the original: the settings of the view are below the panels. In the first game, this part
-// of the picture has stripes, and nobody could read anything. This makes another blue panel of it,
-// with the left side of the one in the list of the players.
-
-void CPixmap::CoverSetup()
-{
-	POINT totalDim = { LXIMAGE, LYIMAGE };
-	POINT iconDim = { 0, 0 };
-	CSurface* pSurface = m_pSurface[CHBACK];
-
-	pSurface->BltFast(478, 393, pSurface, RECT(605, 100, 620, 100 + 79), FALSE);
-	m_pSurface[CHBACK] = NULL;
-	if (BackgroundCache(CHBACK, PICTURE_FIRST "gamer.blp", totalDim, iconDim, FALSE))
-	{
-		pSurface->BltFast(19, 393, m_pSurface[CHBACK], RECT(19, 100, 478, 100 + 79), FALSE);
-		delete m_pSurface[CHBACK];
-	}
-	m_pSurface[CHBACK] = pSurface;
 }
 
 // Not in the original: this menu has small pictures of the backgrounds of one game. When the menus

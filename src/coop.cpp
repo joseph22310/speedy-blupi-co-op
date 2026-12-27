@@ -337,8 +337,8 @@ static int			g_nbRemoved = 0;
 
 static CoopEvent	g_event[MAXEVENT];
 
-static int			g_nbChest[MAXCOOP];			// host: in this level. -1: he isn't in it
-static int			g_nbDied[MAXCOOP];			// -1: nobody knows it
+static int			g_nbChest[MAXCOOP+1];		// host: in this level. -1: he isn't in it. The last one is like in g_player
+static int			g_nbDied[MAXCOOP+1];		// -1: nobody knows it
 static double		g_played;					// how long it goes on already, in ms
 static BOOL			g_bWon;						// with the hub, somebody has reached the goal
 static CoopResult	g_result;

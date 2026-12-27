@@ -174,6 +174,15 @@ void CDecor::UndoOpen(int level)
 	g_bStroke = FALSE;
 }
 
+// Nothing can be taken back any more.
+
+void CDecor::UndoForget()
+{
+	Empty(&g_undo);
+	Empty(&g_redo);
+	g_level = -1;
+}
+
 void CDecor::UndoClose()
 {
 	UndoKeep(&g_left);

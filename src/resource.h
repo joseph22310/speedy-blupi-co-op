@@ -213,6 +213,15 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BUTTON_SAVEDRAG              708
+#define TX_BUTTON_LEAVEROOM             719
+#define TX_BUTTON_LEAVEHUB              718
+#define TX_BUTTON_PAGENEXT              717
+#define TX_BUTTON_PAGEPREV              716
+#define TX_SAVEPAGE                     715
+#define TX_DISPLAY                      714
+#define TX_CHEATTIP_35                  713
+#define TX_CHEAT_35                     712
 #define TX_WATCHKEYS3                   863
 #define TX_RESULTCLOSE                  862
 #define TX_RESULTDIED                   861

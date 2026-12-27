@@ -72,6 +72,24 @@ static int GetColorButton(int color)
 	return (color < MAXTEAM) ? WM_BUTTON22 + color : WM_BUTTON28 + color - MAXTEAM;
 }
 
+// The original has 8 saves, on one page.
+
+#define WM_SAVEPREV	WM_BUTTON21		// the two buttons for the other pages
+#define WM_SAVENEXT	WM_BUTTON22
+#define NBSAVEPAGE	(MAXGAMER / SAVEPAGE)
+#define SAVEWIDTH	234						// of one of them on the page
+
+static int g_savePage = 0;
+static char g_saveDoors[SAVEPAGE][100];
+
+#define DRAGMOVE	6		// so far, the mouse must move until a save goes with it
+#define DRAGTIME	600		// so long, it must be on the button of another page to go there, in milliseconds
+
+static int g_dragSave = 0;			// the one that the mouse has taken
+static BOOL g_bDrag = FALSE;		// and it moves
+static POINT g_dragPos;
+static DWORD g_dragTime = 0;
+
 
 
 // Toutes les premières lettres doivent
@@ -114,6 +132,7 @@ static char cheat_code[NBCHEAT][15] =
 	"BRINGALL",
 	"TINYBLUPI",
 	"GIANTBLUPI",
+	"SAFECOPTER",
 };
 
 
@@ -204,50 +223,110 @@ static Phase table[] =
 			{
 				WM_BUTTON1,
 				0,{ 0 },
-				60, 58,
+				50, 58,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON2,
 				0,{ 0 },
-				60, 98,
+				50, 98,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON3,
 				0,{ 0 },
-				60, 138,
+				50, 138,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON4,
 				0,{ 0 },
-				60, 178,
+				50, 178,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON5,
 				0,{ 0 },
-				60, 218,
+				50, 218,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON6,
 				0,{ 0 },
-				60, 258,
+				50, 258,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON7,
 				0,{ 0 },
-				60, 298,
+				50, 298,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON8,
 				0,{ 0 },
-				60, 338,
+				50, 338,
 				{ 1, 117 }
+			},
+			{
+				WM_BUTTON9,				// not in the original: the second column, and the pages
+				0,{ 0 },
+				290, 58,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 0 },
+				290, 98,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 0 },
+				290, 138,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 0 },
+				290, 178,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 0 },
+				290, 218,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 0 },
+				290, 258,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 0 },
+				290, 298,
+				{ 1, 117 }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 0 },
+				290, 338,
+				{ 1, 117 }
+			},
+			{
+				WM_SAVEPREV,
+				0,{ 1, IC_BT_ARROWUP },
+				546, 92,
+				{ 1, TX_BUTTON_PAGEPREV }
+			},
+			{
+				WM_SAVENEXT,
+				0,{ 1, IC_BT_ARROWDOWN },
+				546, 134,
+				{ 1, TX_BUTTON_PAGENEXT }
 			},
 			{
 				WM_PHASE_NAMEGAMER,
@@ -1058,7 +1137,7 @@ static Phase table[] =
 	},
 	{
 		WM_PHASE_SETUP,
-		"setup.blp",
+		"setup.blp", // the places of the buttons are not those of the original, see DrawSetup
 		FALSE,
 		FALSE,
 		{
@@ -1077,13 +1156,13 @@ static Phase table[] =
 			{
 				WM_BUTTON3,
 				0,{ 1, 50 },
-				70, 220,
+				190, 110,
 				{ 1, 132 }
 			},
 			{
 				WM_BUTTON4,
 				0,{ 1, 51 },
-				110, 220,
+				230, 110,
 				{ 1, 133 }
 			},
 			{
@@ -1113,73 +1192,73 @@ static Phase table[] =
 			{
 				WM_BUTTON7,
 				0,{ 0 },
-				370, 110,
+				70, 191,
 				{ 1, 156 }
 			},
 			{
 				WM_BUTTON8,
 				0,{ 0 },
-				370, 150,
+				70, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON9,
 				0,{ 0 },
-				370, 190,
+				118, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON10,
 				0,{ 0 },
-				370, 230,
+				166, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON11,
 				0,{ 0 },
-				370, 270,
+				214, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON12,
 				0,{ 0 },
-				370, 310,
+				262, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON15,
 				0,{ 1, 50 },
-				105, 396,
+				332, 106,
 				{ 1, TX_BUTTON_ZOOMOUT }
 			},
 			{
 				WM_BUTTON16,
 				0,{ 1, 51 },
-				145, 396,
+				372, 106,
 				{ 1, TX_BUTTON_ZOOMIN }
 			},
 			{
 				WM_BUTTON17,
 				0,{ 1, 79 },
-				215, 396,
+				470, 106,
 				{ 1, TX_BUTTON_ORIGINALVIEW }
 			},
 			{
 				WM_BUTTON18,
 				0,{ 1, 13 },
-				60, 436,
+				470, 150,
 				{ 1, TX_BUTTON_FIXEDRATIO }
 			},
 			{
 				WM_BUTTON19,
 				0,{ 1, 38 },
-				215, 436,
+				470, 194,
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
-				355, 396,
+				332, 150,
 				{ 1, TX_BUTTON_FULLSCREEN }
 			},
 			{
@@ -1191,61 +1270,61 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				370, 290,
+				332, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				410, 290,
+				372, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				450, 290,
+				412, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				490, 290,
+				452, 290,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				370, 330,
+				332, 330,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				410, 330,
+				372, 330,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				450, 330,
+				412, 330,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				490, 330,
+				452, 330,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
 				WM_BUTTON26,
 				0,{ 1, 50 },
-				355, 436,
+				332, 194,
 				{ 1, TX_BUTTON_RATEDOWN }
 			},
 			{
 				WM_BUTTON27,
 				0,{ 1, 51 },
-				395, 436,
+				372, 194,
 				{ 1, TX_BUTTON_RATEUP }
 			},
 			{ 0 }
@@ -1253,7 +1332,7 @@ static Phase table[] =
 	},
 	{
 		WM_PHASE_SETUPp,
-		"setup.blp",
+		"setup.blp", // the places of the buttons are not those of the original, see DrawSetup
 		FALSE,
 		FALSE,
 		{
@@ -1272,13 +1351,13 @@ static Phase table[] =
 			{
 				WM_BUTTON3,
 				0,{ 1, 50 },
-				70, 220,
+				190, 110,
 				{ 1, 132 }
 			},
 			{
 				WM_BUTTON4,
 				0,{ 1, 51 },
-				110, 220,
+				230, 110,
 				{ 1, 133 }
 			},
 			{
@@ -1308,73 +1387,73 @@ static Phase table[] =
 			{
 				WM_BUTTON7,
 				0,{ 0 },
-				370, 110,
+				70, 191,
 				{ 1, 156 }
 			},
 			{
 				WM_BUTTON8,
 				0,{ 0 },
-				370, 150,
+				70, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON9,
 				0,{ 0 },
-				370, 190,
+				118, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON10,
 				0,{ 0 },
-				370, 230,
+				166, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON11,
 				0,{ 0 },
-				370, 270,
+				214, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON12,
 				0,{ 0 },
-				370, 310,
+				262, 230,
 				{ 1, 157 }
 			},
 			{
 				WM_BUTTON15,
 				0,{ 1, 50 },
-				105, 396,
+				332, 106,
 				{ 1, TX_BUTTON_ZOOMOUT }
 			},
 			{
 				WM_BUTTON16,
 				0,{ 1, 51 },
-				145, 396,
+				372, 106,
 				{ 1, TX_BUTTON_ZOOMIN }
 			},
 			{
 				WM_BUTTON17,
 				0,{ 1, 79 },
-				215, 396,
+				470, 106,
 				{ 1, TX_BUTTON_ORIGINALVIEW }
 			},
 			{
 				WM_BUTTON18,
 				0,{ 1, 13 },
-				60, 436,
+				470, 150,
 				{ 1, TX_BUTTON_FIXEDRATIO }
 			},
 			{
 				WM_BUTTON19,
 				0,{ 1, 38 },
-				215, 436,
+				470, 194,
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
-				355, 396,
+				332, 150,
 				{ 1, TX_BUTTON_FULLSCREEN }
 			},
 			{
@@ -1386,61 +1465,61 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				370, 290,
+				332, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				410, 290,
+				372, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				450, 290,
+				412, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				490, 290,
+				452, 290,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				370, 330,
+				332, 330,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				410, 330,
+				372, 330,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				450, 330,
+				412, 330,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				490, 330,
+				452, 330,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
 				WM_BUTTON26,
 				0,{ 1, 50 },
-				355, 436,
+				332, 194,
 				{ 1, TX_BUTTON_RATEDOWN }
 			},
 			{
 				WM_BUTTON27,
 				0,{ 1, 51 },
-				395, 436,
+				372, 194,
 				{ 1, TX_BUTTON_RATEUP }
 			},
 			{ 0 }
@@ -2579,18 +2658,24 @@ static Phase table[] =
 			},
 			{
 				WM_BUTTON36,
+				0,{ 1, IC_BT_SAFECOPTER },
+				234, 198,
+				{ 1, TX_CHEATTIP_35 }
+			},
+			{
+				WM_BUTTON37,
 				0,{ 1, IC_BT_ARROWRIGHT },
 				484, 411,
 				{ 1, TX_CHEATMORE }
 			},
 			{
-				WM_BUTTON37,
+				WM_BUTTON38,
 				0,{ 1, IC_BT_ARROWLEFT },
 				484, 411,
 				{ 1, TX_CHEATLESS }
 			},
 			{
-				WM_BUTTON38,
+				WM_BUTTON39,
 				0,{ 1, IC_BT_FORALL },
 				484, 297,
 				{ 1, TX_CHEATALLOFF }
@@ -3610,6 +3695,76 @@ void CEvent::DrawTextCenter(int res, int x, int y, int font)
 
 // Dessine tous les boutons de la phase en cours.
 
+// Not in the original: there is more to choose now, so the page is laid out differently. What is heard is at the top left,
+// the device below it, and the picture at the right.
+
+void CEvent::DrawSetup()
+{
+	char		text[100];
+	POINT		pos;
+	int			i;
+	static const struct { int text, x, y; } title[] =
+	{
+		{ TX_SOUNDVOL,	70,  80 },
+		{ TX_MUSICVOL,	190, 80 },
+		{ TX_INPUT,		70,  175 },
+		{ TX_COLORDEP,	70,  300 },
+		{ TX_DISPLAY,	332, 80 },
+		{ TX_BLUPICOLOR, 332, 270 }
+	};
+	static const struct { int text, key, button, nb; } option[] = // nb: buttons before the text
+	{
+		{ TX_ZOOM,			TX_KEY_ZOOM,			WM_BUTTON15, 2 },
+		{ TX_ORIGINALVIEW,	TX_KEY_ORIGINALVIEW,	WM_BUTTON17, 1 },
+		{ TX_FULLSCREEN,	TX_KEY_FULLSCREEN,		WM_BUTTON21, 1 },
+		{ TX_FIXEDRATIO,	0,						WM_BUTTON18, 1 },
+		{ TX_FRAMERATE,		TX_RATESCREEN,			WM_BUTTON26, 2 },
+		{ TX_INTEGERSCALE,	0,						WM_BUTTON19, 1 }
+	};
+
+	for (i = 0; i < sizeof(title) / sizeof(title[0]); i++)
+	{
+		LoadString(title[i].text, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(title[i].x, title[i].y), text, FONTWHITE);
+	}
+	sprintf(text, "%d", m_pSound->GetAudioVolume());
+	DrawTextLeft(m_pPixmap, POINT( 155, 122 ), text, FONTWHITE);
+	sprintf(text, "%d", m_pSound->GetMidiVolume());
+	DrawTextLeft(m_pPixmap, POINT( 275, 122 ), text, FONTWHITE);
+
+	LoadString(TX_BUTTON_SETUP7, text, 100);
+	DrawTextLeft(m_pPixmap, POINT( 118, 203 ), text, FONTWHITE);
+	for (i = 0; i < m_nbJoy; i++)
+	{
+		// with more than one, there is only place for their numbers: Windows has the same name for all of them
+		if (m_nbJoy == 1) strcpy(text, m_joyNames[0]);
+		else sprintf(text, "%d", i + 1);
+		pos = GetButtonPos(GetButtonIndex(WM_BUTTON8 + i));
+		if (m_nbJoy == 1) FitText(text, 180);
+		else pos.x += 16 - GetTextWidth(text) / 2 - 44;
+		DrawTextLeft(m_pPixmap, POINT(pos.x + 48, pos.y + 12), text, FONTWHITE);
+	}
+
+	for (i = 0; i < MAXCOLOR; i++) // as in the lobby: the buttons of the game have a thinner Blupi for some of them
+	{
+		m_pPixmap->DrawIcon(-1, CHCOLOR, ICON_COLORHEAD + i, GetButtonPos(GetButtonIndex(GetColorButton(i))));
+	}
+
+	for (i = 0; i < sizeof(option) / sizeof(option[0]); i++)
+	{
+		pos = GetButtonPos(GetButtonIndex(option[i].button));
+		pos.x += option[i].nb * DIMBUTTONX + 6;
+		pos.y += (option[i].key != 0) ? 4 : 12;
+		LoadString(option[i].text, text, 100);
+		if (option[i].button == WM_BUTTON15) sprintf(text + strlen(text), " %d", GetZoomNumber());
+		DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
+		if (option[i].key == 0) continue;
+		LoadString(option[i].key, text, 100);
+		if (option[i].button == WM_BUTTON26 && GetFrameRate() != RATE_SCREEN) sprintf(text, "%d", GetFrameRate());
+		DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + 16), text, FONTGOLD);
+	}
+}
+
 BOOL CEvent::DrawButtons()
 {
 	int         i;
@@ -3727,11 +3882,6 @@ BOOL CEvent::DrawButtons()
 #endif
 		LoadString(TX_CHOOSEGAMER, res, 100);
 		DrawTextLeft(m_pPixmap, POINT( LXIMAGE / 2 - GetTextWidth(res) / 2, 26 ), res, FONTGOLD);
-		for (i = 0; i < MAXGAMER; i++)
-		{
-			DrawText(m_pPixmap, POINT( 110, 69 + i * DIMBUTTONY ), m_names[i], FONTWHITE);
-		}
-		SetEnable(WM_PHASE_CLEARGAMER, m_bNamesExist[m_gamer - 1]); // original: 0x41da11 (m_gamer is 1-based)
 	}
 
 	if (m_phase == WM_PHASE_CREATE)
@@ -4075,71 +4225,14 @@ BOOL CEvent::DrawButtons()
 		pos.y = 443;
 		DrawTextLeft(m_pPixmap, pos, res, 0);
 	}
+	if (m_phase == WM_PHASE_GAMER) DrawSaves(); // the original has all of them on one page
 	if (m_phase == WM_PHASE_SETUP || // decomp: yes it actually checks for the setup phases twice
 		m_phase == WM_PHASE_SETUPp)
 	{
 		LoadString(TX_SETTING, text, 100);
 		lg = GetTextWidth(text, 0);
 		DrawTextLeft(m_pPixmap, POINT( LXIMAGE / 2 - lg / 2, 34 ), text, FONTGOLD); // original: 0x41e728
-		LoadString(TX_SOUNDVOL, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 70, 80 ), text, FONTWHITE);
-		LoadString(TX_MUSICVOL, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 70, 190 ), text, FONTWHITE);
-		LoadString(TX_COLORDEP, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 70, 300 ), text, FONTWHITE);
-		LoadString(TX_INPUT, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 370, 80 ), text, FONTWHITE);
-		sprintf(text, "%d", m_pSound->GetAudioVolume());
-		DrawTextLeft(m_pPixmap, POINT( 160, 122 ), text, FONTWHITE);
-		sprintf(text, "%d", m_pSound->GetMidiVolume());
-		DrawTextLeft(m_pPixmap, POINT( 160, 232 ), text, FONTWHITE);
-		LoadString(TX_BUTTON_SETUP7, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 420, 122 ), text, FONTWHITE);
-		LoadString(TX_BUTTON_SETUP8, text, 100);
-		pos.x = 420;
-		pos.y = 162;
-		for (int i = 0; i < m_nbJoy; i++)
-		{
-			DrawTextLeft(m_pPixmap, pos, m_joyNames[i], FONTWHITE);
-			pos.y += 40;
-		}
-
-		// not in the original
-		if (m_nbJoy < 4)
-		{
-			LoadString(TX_BLUPICOLOR, text, 100);
-			DrawTextLeft(m_pPixmap, POINT( 370, 270 ), text, FONTWHITE);
-			for (int i = 0; i < MAXCOLOR; i++) // as in the lobby: the buttons of the game have a thinner Blupi for some of them
-			{
-				m_pPixmap->DrawIcon(-1, CHCOLOR, ICON_COLORHEAD + i, GetButtonPos(GetButtonIndex(GetColorButton(i))));
-			}
-		}
-		static const struct { int text, key, x, y; } option[] =
-		{
-			{ TX_ZOOM,         TX_KEY_ZOOM,         60, 396 },
-			{ TX_ORIGINALVIEW, TX_KEY_ORIGINALVIEW, 260, 396 },
-			{ TX_FULLSCREEN,   TX_KEY_FULLSCREEN,   400, 396 },
-			{ TX_FIXEDRATIO,   0,                   105, 436 },
-			{ TX_INTEGERSCALE, 0,                   260, 436 },
-		};
-		for (int i = 0; i < sizeof(option) / sizeof(option[0]); i++)
-		{
-			pos.x = option[i].x;
-			pos.y = option[i].y + (option[i].key != 0 ? 4 : 12);
-			LoadString(option[i].text, text, 100);
-			DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
-			if (option[i].key == 0) continue;
-			pos.y += 16;
-			LoadString(option[i].key, text, 100);
-			DrawTextLeft(m_pPixmap, pos, text, FONTGOLD);
-		}
-		sprintf(text, "%d", GetZoomNumber());
-		DrawTextLeft(m_pPixmap, POINT( 192, 408 ), text, FONTWHITE);
-		LoadString(TX_FRAMERATE, text, 100);
-		DrawTextLeft(m_pPixmap, POINT( 440, 435 ), text, FONTWHITE);
-		if (GetFrameRate() == RATE_SCREEN) LoadString(TX_RATESCREEN, text, 100);
-		else sprintf(text, "%d", GetFrameRate());
-		DrawTextLeft(m_pPixmap, POINT( 440, 450 ), text, FONTGOLD);
+		DrawSetup();
 	}
 	if (m_phase == WM_PHASE_SERVICE)
 	{
@@ -4760,6 +4853,7 @@ static struct { short cheat, page, x, y; } table_cheat[] =
 	{ CHEAT_LUNGS, 1, 44, 278 },
 	{ CHEAT_TINY, 1, 234, 78 },
 	{ CHEAT_GIANT, 1, 234, 118 },
+	{ CHEAT_COPTER, 1, 234, 198 },
 	{ CHEAT_REVIVE, 1, 484, 78 },
 	{ CHEAT_BRING, 1, 484, 118 },
 };
@@ -4773,14 +4867,15 @@ static struct { int page, text; POINT pos; int font; } table_cheatText[] =
 	{ 0, TX_CHEATTYPE2, { 46, 350 }, FONTWHITE },
 	{ 1, TX_CHEATSWITCH, { 46, 58 }, FONTWHITE },
 	{ 1, TX_CHEATSIZE, { 236, 58 }, FONTWHITE },
+	{ 1, TX_CHEATSWITCH, { 236, 178 }, FONTWHITE },
 	{ 1, TX_CHEATNET, { 486, 58 }, FONTWHITE },
 	{ 1, TX_CHEATNOTE1, { 46, 334 }, FONTWHITE },
 	{ 1, TX_CHEATNOTE2, { 46, 350 }, FONTWHITE },
 };
 
-#define WM_CHEATMORE	WM_BUTTON36		// the two buttons for the other page
-#define WM_CHEATLESS	WM_BUTTON37
-#define WM_CHEATALL		WM_BUTTON38		// on both pages, for the host of a game with others: see CheatIsForAll
+#define WM_CHEATMORE	WM_BUTTON37		// the two buttons for the other page
+#define WM_CHEATLESS	WM_BUTTON38
+#define WM_CHEATALL		WM_BUTTON39		// on both pages, for the host of a game with others: see CheatIsForAll
 #define CHEATALLX		484
 #define CHEATALLY		297
 
@@ -4894,6 +4989,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	{
 	case WM_MOUSEWHEEL: // not in the original
 		if (EmoteWheel((short)HIWORD(wParam))) return TRUE;
+		if (m_phase == WM_PHASE_GAMER)
+		{
+			SavePage(((short)HIWORD(wParam) > 0) ? -1 : 1);
+			return TRUE;
+		}
 		break;
 
 	case WM_KEYDOWN:
@@ -4945,6 +5045,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		case VK_END:
 			DemoRecStop();
 			return TRUE;
+		case VK_PRIOR: // not in the original, like the next one
+		case VK_NEXT:
+			if (m_phase != WM_PHASE_GAMER) break;
+			SavePage((wParam == VK_PRIOR) ? -1 : 1);
+			return TRUE;
 		case VK_ESCAPE:
 			if (m_bRunMovie)
 			{
@@ -4955,19 +5060,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			switch (m_phase)
 			{
 				case WM_PHASE_PLAY:
-					if (!m_bPrivate && !m_bMulti && !CoopIsPlaying())
-					{
-						if (m_mission == 1)
-						{
-							return ChangePhase(WM_PHASE_GAMER);
-						}
-						if (m_mission % 10 == 0 && m_mission != 10)
-						{
-							SetMission(1);
-							m_phase = WM_PHASE_PLAY;
-							return ChangePhase(WM_PHASE_PLAY);
-						}
-					}
+					// The original leaves the rooms with the doors at once, without this menu. WM_PHASE_QUITPLAY does that.
 					ChangePhase(WM_PHASE_STOP);
 					return TRUE;
 				case WM_PHASE_GAMEREADp:
@@ -5005,6 +5098,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					ChangePhase(WM_PHASE_INFO);
 					return TRUE;
 				case WM_PHASE_GAMER:
+					if (SaveDragStop()) return TRUE; // not in the original
 					ChangePhase(WM_PHASE_INIT);
 					return TRUE;
 				case WM_PHASE_NETNAME: // not in the original
@@ -5249,6 +5343,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			return TRUE;
 		}
 		MouseSprite(pos);
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam)) return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
@@ -5281,6 +5376,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		m_oldMousePos = pos;
 
 		MouseSprite(pos);
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
@@ -5307,6 +5403,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_LBUTTONUP:
 	case WM_RBUTTONUP:
 		m_bMousePress = FALSE;
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
 		{
@@ -6422,7 +6519,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (m_phase == WM_PHASE_INFO && m_bPrivate)
 	{
-		
+		// not in the original: with xmission, the editor also has the levels of the game, and the save keeps which one it was
+		if (m_private > GetNbMissions()) m_private = 1;
 		m_bDrawMap = m_pDecor->Read(m_gamer, GetWorld(), !m_bBuildOfficialMissions);
 		if (m_bDrawMap)
 		{
@@ -6575,45 +6673,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetDemo(WM_PHASE_GAMEREAD, TRUE);
 #endif
 		WriteInfo(m_gamer);
-		BYTE door[200];
-		int i, j;
-		for (i = 0; i < 8; i++)
-		{
-			if (ReadInfo(i + 1))
-			{
-				m_bNamesExist[i] = TRUE;
-				strcpy(m_names[i], m_name);
-			
-				m_pDecor->GetDoors(door);
-				int num = CountDoors(g_otherGame.doors); // original: 0, there is only one game
-				for (j = 0; j < 200; j++)
-				{
-					if (door[j] == 0)
-					{
-						num++;
-					}
-				}
-				if (num == 1)
-				{
-					LoadString(TX_NUMDOOROPEN, res, 100);
-					sprintf(text, res, num);
-					strcat(m_names[i], text);
-				}
-				if (1 < num)
-				{
-					LoadString(TX_NUMDOORSOPEN, res, 100);
-					sprintf(text, res, num);
-					strcat(m_names[i], text);
-				}
-			}
-			else
-			{
-				m_bNamesExist[i] = FALSE;
-				LoadString(TX_PLAYERFREE, m_names[i], 100);
-			}
-			SetState(WM_BUTTON1 + i, m_gamer - 1 == i ? 1 : 0);
-		}
-		ReadInfo(m_gamer);
+		g_savePage = (m_gamer - 1) / SAVEPAGE;
+		ReadSaves();
 	}
 	if (m_phase == WM_PHASE_NAMEGAMER ||
 		m_phase == WM_PHASE_NETNAME) // not in the original
@@ -6763,6 +6824,11 @@ BOOL CEvent::ChangePhase(UINT phase)
 			SetEnable(WM_PHASE_GAMEWRITE, FALSE);
 			SetEnable(WM_PHASE_GAMEREADp, FALSE);
 		}
+		// not in the original: this menu is there in the rooms with the doors too
+		if (!m_bPrivate && !m_bMulti && !CoopIsPlaying() && (m_mission == 1 || (m_mission % 10 == 0 && m_mission != 10)))
+		{
+			SetTip(WM_PHASE_QUITPLAY, (m_mission == 1) ? TX_BUTTON_LEAVEHUB : TX_BUTTON_LEAVEROOM);
+		}
 	}
 	if (m_phase == WM_PHASE_WRITEDESIGN || m_phase == WM_PHASE_READDESIGN)
 	{
@@ -6866,15 +6932,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	if (m_phase == WM_PHASE_SETUP || m_phase == WM_PHASE_SETUPp)
 	{
-		ListJoysticks();
-		for (i = 0; i < 5; ++i)
-		{
-			SetHide(WM_BUTTON8 + i, i >= m_nbJoy);
-		}
-		for (i = 0; i < MAXCOLOR; ++i)
-		{
-			SetHide(GetColorButton(i), m_nbJoy >= 4); // the last joysticks are at the same place
-		}
+		SetupJoysticks();
 	}
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_MUSIC) && !m_bDemoPlay)
 	{
@@ -7564,6 +7622,210 @@ BOOL CEvent::WriteDoors(int gamer, int game, const BYTE* pDoors)
 	return bOK;
 }
 
+// Not in the original: the saves of the page that is shown. The original reads all 8 of them in ChangePhase. The one that is
+// chosen is read again behind them, because its values are used from now on.
+
+void CEvent::ReadSaves()
+{
+	BYTE	door[200];
+	char	res[100];
+	int		i, j, num;
+
+	for (i = 0; i < SAVEPAGE; i++)
+	{
+		g_saveDoors[i][0] = 0;
+		m_bNamesExist[i] = ReadInfo(g_savePage * SAVEPAGE + i + 1);
+		if (!m_bNamesExist[i])
+		{
+			LoadString(TX_PLAYERFREE, m_names[i], 100);
+			continue;
+		}
+		strcpy(m_names[i], m_name);
+		m_pDecor->GetDoors(door);
+		num = CountDoors(g_otherGame.doors); // original: 0, there is only one game
+		for (j = 0; j < 200; j++)
+		{
+			if (door[j] == 0) num++;
+		}
+		if (num == 0) continue;
+		LoadString((num == 1) ? TX_SAVEDOOR : TX_SAVEDOORS, res, 100);
+		sprintf(g_saveDoors[i], res, num); // original: TX_NUMDOOROPEN or TX_NUMDOORSOPEN, behind the name
+	}
+	ReadInfo(m_gamer);
+	SavesChange();
+}
+
+// Another one is chosen, or another page is shown.
+
+void CEvent::SavesChange()
+{
+	BOOL	bShown = (m_gamer - 1) / SAVEPAGE == g_savePage;
+	int		i;
+
+	for (i = 0; i < SAVEPAGE; i++)
+	{
+		SetState(WM_BUTTON1 + i, i + g_savePage * SAVEPAGE == m_gamer - 1);
+	}
+	SetEnable(WM_SAVEPREV, g_savePage > 0);
+	SetEnable(WM_SAVENEXT, g_savePage < NBSAVEPAGE - 1);
+	for (i = 0; i < SAVEPAGE; i++)
+	{
+		SetTip(WM_BUTTON1 + i, m_bNamesExist[i] ? TX_BUTTON_SAVEDRAG : TX_CHOOSEPLAYER);
+	}
+	SetEnable(WM_PHASE_NAMEGAMER, bShown); // nobody should change one that he doesn't see
+	SetEnable(WM_PHASE_CLEARGAMER, bShown && m_bNamesExist[(m_gamer - 1) % SAVEPAGE]); // original: 0x41da11 (m_gamer is 1-based)
+}
+
+void CEvent::SavePage(int step)
+{
+	int		page = min(max(g_savePage + step, 0), NBSAVEPAGE - 1);
+
+	if (page == g_savePage) return;
+	g_savePage = page;
+	ReadSaves();
+}
+
+// The place of a save on this page: 0..SAVEPAGE-1, or -1.
+
+int CEvent::SaveDetect(POINT pos)
+{
+	POINT	button;
+	int		i;
+
+	for (i = 0; i < SAVEPAGE; i++)
+	{
+		button = GetButtonPos(GetButtonIndex(WM_BUTTON1 + i));
+		if (pos.x >= button.x && pos.x < button.x + SAVEWIDTH && pos.y >= button.y && pos.y < button.y + DIMBUTTONY) return i;
+	}
+	return -1;
+}
+
+// The player can put a save in another place: he takes it with the mouse, and lets it go there. If there is another one, it
+// comes where this one was. Returns TRUE if the message is only for this.
+
+BOOL CEvent::SaveDrag(UINT message, WPARAM wParam, POINT pos)
+{
+	int		i, from;
+
+	if (m_phase != WM_PHASE_GAMER)
+	{
+		SaveDragStop();
+		return FALSE;
+	}
+	if (message == WM_LBUTTONDOWN)
+	{
+		SaveDragStop();
+		i = SaveDetect(pos);
+		if (i < 0 || !m_bNamesExist[i]) return FALSE;
+		g_dragSave = g_savePage * SAVEPAGE + i + 1;
+		g_dragPos = pos;
+		return FALSE; // it can still be a click
+	}
+	if (g_dragSave == 0) return FALSE;
+	if (message == WM_MOUSEMOVE)
+	{
+		if (!(wParam & MK_LBUTTON)) // it was let go outside of the window
+		{
+			SaveDragStop();
+			return FALSE;
+		}
+		if (!g_bDrag)
+		{
+			if (abs(pos.x - g_dragPos.x) < DRAGMOVE && abs(pos.y - g_dragPos.y) < DRAGMOVE) return FALSE;
+			g_bDrag = TRUE;
+			i = GetButtonIndex(WM_BUTTON1 + (g_dragSave - 1) % SAVEPAGE);
+			m_buttons[i].TreatEvent(WM_LBUTTONUP, 0, MAKELPARAM(-1, -1)); // it isn't pressed any more
+			m_textToolTips[0] = m_textToolTips2[0] = 0;
+			m_posToolTips.x = -1;
+			g_dragTime = 0;
+		}
+		g_dragPos = pos;
+		return TRUE;
+	}
+	if (message != WM_LBUTTONUP || !g_bDrag)
+	{
+		SaveDragStop();
+		return FALSE;
+	}
+	from = g_dragSave;
+	i = SaveDetect(pos);
+	SaveDragStop();
+	m_bMousePress = FALSE;
+	if (i < 0 || from == g_savePage * SAVEPAGE + i + 1) return TRUE;
+	m_pSound->PlayImage(MoveSave(from, g_savePage * SAVEPAGE + i + 1) ? SOUND_CLICK : SOUND_JUMPEND, pos);
+	ReadSaves();
+	return TRUE;
+}
+
+BOOL CEvent::SaveDragStop()
+{
+	BOOL	bDrag = g_bDrag;
+
+	g_dragSave = 0;
+	g_bDrag = FALSE;
+	return bDrag;
+}
+
+void CEvent::DrawSaves()
+{
+	static char	name[100], doors[100];
+	char	res[100], text[100];
+	POINT	pos;
+	RECT	rect;
+	int		i, page, target = g_bDrag ? SaveDetect(g_dragPos) : -1;
+
+	LoadString(TX_SAVEPAGE, res, 100);
+	sprintf(text, res, g_savePage + 1, NBSAVEPAGE);
+	DrawTextLeft(m_pPixmap, POINT( 588 - GetTextWidth(text), 26 ), text, FONTWHITE);
+	for (i = 0; i < SAVEPAGE; i++)
+	{
+		pos = GetButtonPos(GetButtonIndex(WM_BUTTON1 + i));
+		if (g_dragSave == g_savePage * SAVEPAGE + i + 1)
+		{
+			strcpy(name, m_names[i]);
+			strcpy(doors, g_saveDoors[i]);
+			if (g_bDrag && i != target) continue; // the mouse has it
+		}
+		if (i == target)
+		{
+			SetRect(&rect, pos.x + DIMBUTTONX + 2, pos.y + 1, pos.x + SAVEWIDTH, pos.y + DIMBUTTONY - 1);
+			m_pPixmap->DrawPanel(rect, RGB(255, 210, 60), 160);
+		}
+		sprintf(text, "%d", g_savePage * SAVEPAGE + i + 1);
+		DrawTextLeft(m_pPixmap, POINT(pos.x + (DIMBUTTONX - GetTextWidth(text)) / 2, pos.y + 11), text, FONTWHITE);
+		DrawSave(POINT(pos.x + 48, pos.y), m_names[i], g_saveDoors[i]);
+	}
+	if (!g_bDrag) return;
+
+	pos = POINT(g_dragPos.x + 14, g_dragPos.y + 6);
+	SetRect(&rect, pos.x, pos.y, pos.x + max(GetTextWidth(name), GetTextWidth(doors)) + 20, pos.y + DIMBUTTONY);
+	rect.right = min(rect.right, rect.left + SAVEWIDTH - 28);
+	m_pPixmap->DrawPanel(rect, RGB(255, 255, 255), 224);
+	DrawSave(POINT(pos.x + 10, pos.y), name, doors);
+
+	// on the button of another page, he only has to wait
+	for (page = -1; page <= 1; page += 2)
+	{
+		if (!m_buttons[GetButtonIndex((page < 0) ? WM_SAVEPREV : WM_SAVENEXT)].MouseOnButton(g_dragPos)) continue;
+		if (g_dragTime == 0) g_dragTime = GetTickCount() | 1;
+		if ((int)(GetTickCount() - g_dragTime) < DRAGTIME) return;
+		g_dragTime = GetTickCount() | 1;
+		SavePage(page);
+		return;
+	}
+	g_dragTime = 0;
+}
+
+void CEvent::DrawSave(POINT pos, const char* pName, char* pDoors)
+{
+	char	text[100];
+
+	strcpy(text, pName);
+	FitText(text, SAVEWIDTH - 50);
+	DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + ((pDoors[0] != 0) ? 3 : 11)), text, FONTWHITE);
+	if (pDoors[0] != 0) DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + 20), pDoors, FONTGOLD);
+}
+
 BOOL CEvent::WriteInfo(int gamer)
 {
 	char		filename[MAX_PATH];
@@ -7655,10 +7917,40 @@ void CEvent::ListJoysticks()
 	}
 }
 
+// The devices on the page of the settings. Not in the original: this is also called when Windows says that something was
+// plugged in or removed, and if the chosen one isn't there any more, it's the keyboard.
+
+void CEvent::SetupJoysticks()
+{
+	int		i;
+
+	if (m_phase != WM_PHASE_SETUP && m_phase != WM_PHASE_SETUPp) return;
+	ListJoysticks();
+	if (m_joyIndex > 0)
+	{
+		for (i = 0; i < m_nbJoy && m_joyIDList[i] != m_joyID; i++);
+		m_joyIndex = (i < m_nbJoy) ? i + 1 : 0;
+	}
+	for (i = 0; i < 5; i++)
+	{
+		SetHide(WM_BUTTON8 + i, i >= m_nbJoy);
+	}
+}
+
 // Not in the original: takes the settings of the player when the game starts.
 
 void CEvent::UseSettings()
 {
+	char	name[100];
+	int		gamer = GetSetting(SET_LASTSAVE);
+
+	// The list of the saves has pages now, so it begins with the one that he has used last. The original takes the first one.
+	if (gamer > 1 && gamer <= MAXGAMER && ReadName(gamer, name))
+	{
+		m_gamer = gamer;
+		ReadInfo(m_gamer);
+	}
+
 	if (GetSetting(SET_SOUND) != NOSETTING) m_pSound->SetAudioVolume(min(max(GetSetting(SET_SOUND), 0), 20));
 	if (GetSetting(SET_MUSIC) != NOSETTING) m_pSound->SetMidiVolume(min(max(GetSetting(SET_MUSIC), 0), 20));
 
@@ -7808,13 +8100,15 @@ void CEvent::ChangeButtons(int message)
 		}
 		return;
 	}
-	if (m_phase == WM_PHASE_GAMER && message >= WM_BUTTON1 && message <= WM_BUTTON10)
+	if (m_phase == WM_PHASE_GAMER && (message == WM_SAVEPREV || message == WM_SAVENEXT)) // not in the original
 	{
-		m_gamer = message - WM_BUTTON0;
-		for (int i = 0; i < 10; i++)
-		{
-			SetState(WM_BUTTON1 + i, i == m_gamer - 1);
-		}
+		SavePage((message == WM_SAVEPREV) ? -1 : 1);
+		return;
+	}
+	if (m_phase == WM_PHASE_GAMER && message >= WM_BUTTON1 && message < WM_BUTTON1 + SAVEPAGE)
+	{
+		m_gamer = message - WM_BUTTON0 + g_savePage * SAVEPAGE;
+		SavesChange();
 		ReadInfo(m_gamer);
 		SetSetting(SET_LASTSAVE, m_gamer); // not in the original
 	}

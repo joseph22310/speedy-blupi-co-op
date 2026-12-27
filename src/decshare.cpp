@@ -874,9 +874,13 @@ void ShareBring(POINT pos, POINT valid)
 	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_BRING, 0, 0, max(pos.x, 0), max(pos.y, 0), 0, max(valid.x, 0), max(valid.y, 0));
 }
 
+// Version 1.23 and the older ones ignore the whole message if there is a cheat in the value that they don't know.
+
+#define GIVENOLD	9		// cheats that they know
+
 void ShareGiven(int given)
 {
-	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIVEN, 0, 0, 0, 0, given);
+	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIVEN, 0, 0, given >> GIVENOLD, 0, given & ((1 << GIVENOLD) - 1));
 }
 
 void ShareGift(int cheat)
@@ -2249,7 +2253,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_GIVEN:
-		GivenSet(pAction->value);
+		GivenSet(pAction->value | (pAction->x << GIVENOLD));
 		break;
 
 	case SHARE_GIFT:
@@ -2541,7 +2545,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
 
 	case SHARE_GIVEN:
-		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value <= GIVENALL;
+		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value < (1 << GIVENOLD) && pAction->x >= 0 && pAction->x <= (GIVENALL >> GIVENOLD);
 
 	case SHARE_GIFT:
 		return !CoopIsBattle() && pAction->player == 0 && CheatIsGift(pAction->value);

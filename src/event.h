@@ -236,6 +236,17 @@ protected:
 	BOOL	CoopCreate();
 	BOOL	EmoteKey(WPARAM wParam, LPARAM lParam);
 	BOOL	EmoteWheel(int turn);
+	void	DrawSetup();
+	void	SetupJoysticks();
+	void	ReadSaves();
+	void	SavesChange();
+	void	SavePage(int step);
+	void	DrawSaves();
+	void	DrawSave(POINT pos, const char* pName, char* pDoors);
+	int		SaveDetect(POINT pos);
+	BOOL	SaveDrag(UINT message, WPARAM wParam, POINT pos);
+	BOOL	SaveDragStop();
+	BOOL	MoveSave(int from, int to);
 	void	EmoteKeyUp(WPARAM wParam);
 	void	CustomLobby();
 	int		CustomFirst(int gamer);
@@ -351,8 +362,8 @@ protected:
 	int m_textCursorIndex;
 	char m_textInput[100];
 	char m_name[100];
-	char m_names[10][100];
-	BOOL m_bNamesExist[10];
+	char m_names[SAVEPAGE][100];
+	BOOL m_bNamesExist[SAVEPAGE]; // original: 10, like m_names
 	char m_filenameBuffer[100][256];
 	int m_nbFiles;
 	int m_filePageOffset;
@@ -422,5 +433,8 @@ protected:
 	BOOL m_bInfoHelp;
 	char m_chatZone[6][100];
 };
+
+extern int GetSaveNumber(int gamer);	// that the others know it by, see evcopy.cpp
+extern void FitText(char* pText, int width);	// cuts the end of a text that is too long
 
 #endif

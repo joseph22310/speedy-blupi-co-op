@@ -28,10 +28,11 @@ enum
 	CHEAT_BRING,			// the others come to this player
 	CHEAT_TINY,
 	CHEAT_GIANT,
+	CHEAT_COPTER,			// the helicopter doesn't blow up when it touches a ceiling
 	NBCHEAT
 };
 
-#define NBGIVEN		9							// see table_given in cheats.cpp
+#define NBGIVEN		10							// see table_given in cheats.cpp
 #define GIVENALL	((1 << NBGIVEN) - 1)
 
 enum // how large a Blupi is drawn. SHARE_SIZE tells it to the others

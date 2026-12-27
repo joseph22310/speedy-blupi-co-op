@@ -303,6 +303,7 @@ public:
 	void	PlayPrepare(BOOL bTest);
 	void	BuildPrepare();
 	void	UndoOpen(int level);	// decundo.cpp, not in the original
+	void		UndoForget();
 	void	UndoClose();
 	void	UndoKeep(void* pDest);
 	void	UndoStroke();

@@ -24,7 +24,8 @@
 #define USE_BASS			TRUE	// if TRUE, use BASS audio library instead of DirectSound and WinMM (wip, so far only music)
 #define ALLOW_JOYSTICK_DIAGONALS TRUE // if TRUE, amend the old joystick handling to allow diagonal inputs
 
-#define MAXGAMER		8 // maximum save files
+#define MAXGAMER		80 // maximum save files (original: 8)
+#define SAVEPAGE		16 // and how many of them are on a page
 #define MAXNETPLAYER	4 // maximum players connected to a network session
 #define MAXTEAM			4 // maximum teams and blupi colors
 #define DESIGN_BLUPI5	8 // not in the original: the number of the red Blupi for CDecor::PlaceDecor10, then purple, pink and white
@@ -834,6 +835,7 @@ enum {
 	IC_BT_IDLE, // UI: being idle
 	IC_BT_UNDO,
 	IC_BT_REDO,
+	IC_BT_SAFECOPTER,
 	IC_BT_MAX
 };
 

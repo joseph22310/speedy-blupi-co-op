@@ -96,7 +96,6 @@ protected:
 	BOOL	CacheCoopSettings();
 	void	CacheColors();
 	int		GetExistingChannel(int channel);
-	void	CoverSetup();
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
 	void	BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint);
 	BOOL	BltFast(int chDst, int channel, POINT dst, RECT rcRect, int mode);

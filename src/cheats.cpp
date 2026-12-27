@@ -25,7 +25,8 @@ static int		g_given = 0;		// which ones the host has switched on for everybody, 
 
 static const int table_given[NBGIVEN] =
 {
-	3, 11, CHEAT_FLY, CHEAT_GHOST, CHEAT_AIRJUMP, CHEAT_MOONJUMP, CHEAT_LUNGS, CHEAT_TINY, CHEAT_GIANT // 3: megablupi, 11: showsecret
+	3, 11, CHEAT_FLY, CHEAT_GHOST, CHEAT_AIRJUMP, CHEAT_MOONJUMP, CHEAT_LUNGS, CHEAT_TINY, CHEAT_GIANT, // 3: megablupi, 11: showsecret
+	CHEAT_COPTER // version 1.23 only knows the first nine, see ShareGiven
 };
 
 static BOOL IsGiven(int cheat)
@@ -48,7 +49,7 @@ BOOL CheatGet(int cheat)
 
 void CheatSet(int cheat, BOOL bOn)
 {
-	static const int	other[NBCHEAT - CHEAT_FREECAM] = { 0, CHEAT_GHOST, CHEAT_FLY, 0, 0, 0, 0, 0, CHEAT_GIANT, CHEAT_TINY };
+	static const int	other[NBCHEAT - CHEAT_FREECAM] = { 0, CHEAT_GHOST, CHEAT_FLY, 0, 0, 0, 0, 0, CHEAT_GIANT, CHEAT_TINY, 0 };
 
 	if (cheat < CHEAT_FREECAM || cheat >= NBCHEAT) return;
 	g_bOn[cheat - CHEAT_FREECAM] = (bOn != FALSE);
@@ -571,6 +572,7 @@ BOOL CheatIsGift(int cheat)
 
 int CheatGetName(int cheat)
 {
+	if (cheat == CHEAT_COPTER) return TX_CHEAT_35;
 	return (cheat < CHEAT_FREECAM) ? TX_CHEAT_0 + cheat : TX_CHEAT_25 + cheat - CHEAT_FREECAM;
 }
 

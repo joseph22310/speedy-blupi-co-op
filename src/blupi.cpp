@@ -893,6 +893,10 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		OutputDebug("Event WM_PALLETECHANGED\n");
 		break;
 
+	case WM_DEVICECHANGE: // not in the original
+		if (g_pEvent != NULL) g_pEvent->SetupJoysticks();
+		break;
+
 	case WM_DISPLAYCHANGE:
 		OutputDebug("Event WM_DISPLAYCHANGE\n");
 		break;

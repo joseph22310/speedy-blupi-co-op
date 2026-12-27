@@ -905,7 +905,7 @@ static const char* GetDoorText()
 
 // Cuts the end of a text that is too long.
 
-static void FitText(char* pText, int width)
+void FitText(char* pText, int width)
 {
 	int		lg = strlen(pText);
 
@@ -2335,7 +2335,7 @@ void CEvent::CoopTakeSave()
 	ChooseGame(CoopGetGame());
 	m_pDecor->GetDoors(g_doors);
 	WriteInfo(m_gamer); // a new save has no file yet
-	CoopSetSave(m_gamer);
+	CoopSetSave(GetSaveNumber(m_gamer));
 	CoopSetProgress(TRUE);
 	m_bBuildOfficialMissions = FALSE; // see CoopKeepCheats
 	m_pDecor->SetBuildOfficialMissions(FALSE);

@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
@@ -32,6 +33,11 @@
 #define COPIESFILE		"data\\copies.def"
 #define NAMEWIDTH		290			// of a name on the screen of the players, there must be room for the doors
 #define ICON_COPY		53			// the one for a saved game
+
+// A save can be moved to another place in the list. For the others, it keeps the number that it had at first: their copies go
+// by it. The file data\saves.def has these numbers, if they aren't those of the places.
+
+#define NUMBERSFILE		"data\\saves.def"
 
 typedef struct
 {
@@ -106,13 +112,24 @@ static BOOL ReadCopies(Copy* pList)
 	return TRUE;
 }
 
+static BOOL WriteCopies(const Copy* pList)
+{
+	char	text[MAXGAMER * 200];
+	int		i, lg = 0;
+
+	for (i = 0; i < MAXGAMER; i++)
+	{
+		if (pList[i].host[0] != 0) lg += sprintf(text + lg, "%d:%d\t%s\t%s\r\n", i + 1, pList[i].number, pList[i].host, pList[i].save);
+	}
+	return WriteWhole(COPIESFILE, text, lg);
+}
+
 // With an empty name, this save isn't a copy any more. There is only one for each save of a host.
 
 static BOOL SetCopy(int gamer, const char* pHost, int number, const char* pSave)
 {
 	Copy	list[MAXGAMER];
-	char	text[MAXGAMER * 200];
-	int		i, lg = 0;
+	int		i;
 
 	if (!ReadCopies(list)) return FALSE;
 	for (i = 0; i < MAXGAMER; i++)
@@ -122,11 +139,53 @@ static BOOL SetCopy(int gamer, const char* pHost, int number, const char* pSave)
 	strcpy(list[gamer - 1].host, pHost);
 	list[gamer - 1].number = number;
 	strcpy(list[gamer - 1].save, pSave);
+	return WriteCopies(list);
+}
+
+// Each number is there once, also those of the places that are free.
+
+static BOOL ReadNumbers(BYTE* pNumber)
+{
+	FILE*	file;
+	char	line[50];
+	int		i, j, gamer, number;
+
+	for (i = 0; i < MAXGAMER; i++) pNumber[i] = i + 1;
+	file = fopen(NUMBERSFILE, "rb");
+	if (file == NULL) return !IsFileThere(NUMBERSFILE);
+	while (fgets(line, sizeof(line), file) != NULL)
+	{
+		if (sscanf(line, "%d:%d", &gamer, &number) == 2 && gamer >= 1 && gamer <= MAXGAMER && number >= 1 && number <= MAXGAMER) pNumber[gamer - 1] = number;
+	}
+	fclose(file);
 	for (i = 0; i < MAXGAMER; i++)
 	{
-		if (list[i].host[0] != 0) lg += sprintf(text + lg, "%d:%d\t%s\t%s\r\n", i + 1, list[i].number, list[i].host, list[i].save);
+		for (j = i + 1; j < MAXGAMER && pNumber[j] != pNumber[i]; j++);
+		if (j >= MAXGAMER) continue;
+		for (i = 0; i < MAXGAMER; i++) pNumber[i] = i + 1; // it isn't a good one
+		return TRUE;
 	}
-	return WriteWhole(COPIESFILE, text, lg);
+	return TRUE;
+}
+
+static BOOL WriteNumbers(const BYTE* pNumber)
+{
+	char	text[MAXGAMER * 10];
+	int		i, lg = 0;
+
+	for (i = 0; i < MAXGAMER; i++)
+	{
+		if (pNumber[i] != i + 1) lg += sprintf(text + lg, "%d:%d\r\n", i + 1, pNumber[i]);
+	}
+	return WriteWhole(NUMBERSFILE, text, lg);
+}
+
+int GetSaveNumber(int gamer)
+{
+	BYTE	number[MAXGAMER];
+
+	ReadNumbers(number);
+	return number[gamer - 1];
 }
 
 static void GetSavePath(char* pFilename, int gamer, int game)
@@ -357,4 +416,146 @@ void CEvent::CopyButton()
 	SetSetting(SET_COOPCOPY, GetSetting(SET_COOPCOPY) == 0);
 	g_told = 0;
 	CopyLobby();
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Another place for a save
+
+typedef struct
+{
+	char	from[MAX_PATH];
+	char	to[MAX_PATH];
+}
+Rename;
+
+typedef struct
+{
+	Rename*	pList;
+	int		nb;
+	BOOL	bOK;
+}
+RenameList;
+
+// All files of a save: its progress in both games, its own levels, and the games that were saved in it.
+
+static void AddFiles(RenameList* pList, int from, int to)
+{
+	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-" };
+	WIN32_FIND_DATA		find;
+	HANDLE		hFind;
+	Rename*		pNew;
+	char		begin[20], end[20], filename[MAX_PATH];
+	int			i;
+
+	for (i = 0; i < sizeof(table_kind) / sizeof(table_kind[0]); i++)
+	{
+		sprintf(begin, table_kind[i], from);
+		sprintf(end, table_kind[i], to);
+		sprintf(filename, "data\\%s*.blp", begin);
+		AddUserPath(filename);
+		hFind = FindFirstFile(filename, &find);
+		if (hFind == INVALID_HANDLE_VALUE)
+		{
+			if (GetLastError() != ERROR_FILE_NOT_FOUND) pList->bOK = FALSE;
+			continue;
+		}
+		do
+		{
+			if (_strnicmp(find.cFileName, begin, strlen(begin)) != 0 || strlen(find.cFileName) > 40) continue;
+			pNew = (Rename*)realloc(pList->pList, (pList->nb + 1) * sizeof(Rename));
+			if (pNew == NULL)
+			{
+				pList->bOK = FALSE;
+				break;
+			}
+			pList->pList = pNew;
+			pNew += pList->nb++;
+			sprintf(pNew->from, "data\\%s", find.cFileName);
+			sprintf(pNew->to, "data\\%s%s", end, find.cFileName + strlen(begin));
+			AddUserPath(pNew->from);
+			AddUserPath(pNew->to);
+		}
+		while (FindNextFile(hFind, &find));
+		FindClose(hFind);
+	}
+}
+
+// All of them get their new names, or none. In between, they have a name that nobody else uses, because both saves can have
+// a file of the same kind. bBack: from the new names to the old ones.
+
+static BOOL RenameAll(RenameList* pList, BOOL bBack)
+{
+	char	temp[MAX_PATH];
+	Rename*	pFile;
+	int		i, half, last[2] = { 0, 0 };
+	BOOL	bOK = TRUE;
+
+	for (half = 0; half < 2 && bOK; half++)
+	{
+		for (i = 0; i < pList->nb && bOK; i++)
+		{
+			pFile = &pList->pList[i];
+			sprintf(temp, "%s.moving", bBack ? pFile->to : pFile->from);
+			if (half == 0) bOK = MoveFile(bBack ? pFile->to : pFile->from, temp);
+			else bOK = MoveFile(temp, bBack ? pFile->from : pFile->to);
+			if (bOK) last[half]++;
+		}
+	}
+	if (bOK) return TRUE;
+	for (half = 1; half >= 0; half--)
+	{
+		for (i = last[half] - 1; i >= 0; i--)
+		{
+			pFile = &pList->pList[i];
+			sprintf(temp, "%s.moving", bBack ? pFile->to : pFile->from);
+			if (half == 0) MoveFile(temp, bBack ? pFile->to : pFile->from);
+			else MoveFile(bBack ? pFile->from : pFile->to, temp);
+		}
+	}
+	return FALSE;
+}
+
+// The two saves change places. One of them can be free. Returns FALSE if it isn't possible: then nothing is different.
+
+BOOL CEvent::MoveSave(int from, int to)
+{
+	RenameList	list = { NULL, 0, TRUE };
+	Copy		copy[MAXGAMER], keep;
+	BYTE		number[MAXGAMER], n;
+	BOOL		bOK, bCopy;
+
+	if (from == to || from < 1 || to < 1 || from > MAXGAMER || to > MAXGAMER || CoopIsOn()) return FALSE;
+	if (!ReadCopies(copy) || !ReadNumbers(number)) return FALSE;
+	WriteInfo(m_gamer); // what is only in memory so far
+
+	AddFiles(&list, from, to);
+	AddFiles(&list, to, from);
+	bOK = list.bOK && RenameAll(&list, FALSE);
+	if (bOK)
+	{
+		bCopy = (copy[from - 1].host[0] != 0 || copy[to - 1].host[0] != 0);
+		keep = copy[from - 1];
+		copy[from - 1] = copy[to - 1];
+		copy[to - 1] = keep;
+		n = number[from - 1];
+		number[from - 1] = number[to - 1];
+		number[to - 1] = n;
+		bOK = WriteNumbers(number);
+		if (bOK && bCopy && !WriteCopies(copy))
+		{
+			number[to - 1] = number[from - 1];
+			number[from - 1] = n;
+			WriteNumbers(number);
+			bOK = FALSE;
+		}
+		if (!bOK) RenameAll(&list, TRUE);
+	}
+	if (list.pList != NULL) free(list.pList);
+	if (!bOK) return FALSE;
+
+	if (m_gamer == from) m_gamer = to;
+	else if (m_gamer == to) m_gamer = from;
+	SetSetting(SET_LASTSAVE, m_gamer);
+	m_pDecor->UndoForget(); // the levels have other numbers now
+	return TRUE;
 }

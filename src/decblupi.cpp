@@ -3060,7 +3060,11 @@ void CDecor::BlupiStep()
 		rect = BlupiRect(end);
 		rect.top = end.y + 4;
 		rect.bottom = end.y + 20;
-		if (DecorDetect(rect))
+		if (DecorDetect(rect) && CheatIsOn(CHEAT_COPTER)) // not in the original: he only stops there
+		{
+			m_blupiVitesse.y = max(m_blupiVitesse.y, 0);
+		}
+		else if (DecorDetect(rect))
 		{
 			StopBlupi();
 			m_blupiHelico = FALSE;

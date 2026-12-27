@@ -732,6 +732,30 @@ static const char* table_fly[DIMSYMBOL] =
 	".........##.........",
 };
 
+static const char* table_copter[DIMSYMBOL] = // under a ceiling
+{
+	"####################",
+	"#oooo#oooo#oooo#ooo#",
+	"####################",
+	"....................",
+	"....................",
+	"..################..",
+	".........##.........",
+	".........##.........",
+	"......########......",
+	"#...####bbbb####....",
+	"##..###bbbbbb###....",
+	"#######bbbbbb####...",
+	"#######bbbbbb#####..",
+	"##..##############..",
+	"#...#############...",
+	"......#########.....",
+	".......#....#.......",
+	".......#....#.......",
+	".....###########....",
+	"....................",
+};
+
 static const char* table_ghost[DIMSYMBOL] =
 {
 	"......########......",
@@ -1006,6 +1030,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_IDLE,		table_idle,		0x000000 },
 		{ IC_BT_UNDO,		table_undo,		0x000000 },
 		{ IC_BT_REDO,		table_redo,		0x000000 },
+		{ IC_BT_SAFECOPTER,	table_copter,	0x000000 },
 	};
 	static const SizedIcon sized[] =
 	{
