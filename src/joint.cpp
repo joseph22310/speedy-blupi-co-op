@@ -84,7 +84,14 @@ typedef struct
 }
 SmallCell;
 
-typedef struct				// JOINTMSG_BEGIN. The cells come behind it, then the objects
+typedef struct				// how often is this picture there, one cell after the other?
+{
+	WORD	nb;
+	short	icon;
+}
+CellRun;
+
+typedef struct				// JOINTMSG_BEGIN. The cells come behind it as CellRun, then the objects
 {
 	BYTE		type;
 	BYTE		kind;
@@ -95,6 +102,7 @@ typedef struct				// JOINTMSG_BEGIN. The cells come behind it, then the objects
 	int			lastId[MAXCOOP];	// the last edit of each player that is in it
 	DescFile	desc;
 	StartPlace	start[NBTEAM];
+	WORD		nbRun;
 	short		nbObject;
 }
 MsgBegin;
@@ -888,10 +896,35 @@ BYTE* JointGetFile(int* pSize)
 
 /////////////////////////////////////////////////////////////////////////////
 
-static void SendBegin(int player)
+// Most cells of a level are empty: so it is much smaller, and nobody has to wait for it with a slow connection.
+
+static BYTE* PackCells(const Cellule* pCell, BYTE* p, WORD* pNbRun)
+{
+	CellRun		run = { 0 };
+	int			i;
+
+	for ( i=0 ; i<MAXCELX*MAXCELY ; i++ )
+	{
+		if ( run.nb > 0 && run.icon != pCell[i].icon )
+		{
+			memcpy(p, &run, sizeof(run));
+			p += sizeof(run);
+			(*pNbRun) ++;
+			run.nb = 0;
+		}
+		run.icon = pCell[i].icon;
+		run.nb ++;
+	}
+	memcpy(p, &run, sizeof(run));
+	(*pNbRun) ++;
+	return p+sizeof(run);
+}
+
+// Writes the level of the host to g_buffer, and returns the size.
+
+static int PackBegin()
 {
 	static MsgBegin	msg;
-	int				cells = MAXCELX*MAXCELY*sizeof(Cellule);
 	SmallObject		item;
 	BYTE*			p = g_buffer+sizeof(msg);
 	int				i;
@@ -906,9 +939,8 @@ static void SendBegin(int player)
 	memcpy(msg.here, g_here, sizeof(msg.here));
 	memcpy(msg.lastId, g_lastId, sizeof(msg.lastId));
 	for ( i=0 ; i<NBTEAM ; i++ )  msg.start[i] = GetStart(&g_sure, i);
-	memcpy(p, g_sure.decor, cells);
-	memcpy(p+cells, g_sure.bigDecor, cells);
-	p += 2*cells;
+	p = PackCells(&g_sure.decor[0][0], p, &msg.nbRun);
+	p = PackCells(&g_sure.bigDecor[0][0], p, &msg.nbRun);
 	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
 	{
 		if ( g_sure.moveObject[i].type == 0 )  continue;
@@ -918,8 +950,14 @@ static void SendBegin(int player)
 		msg.nbObject ++;
 	}
 	memcpy(g_buffer, &msg, sizeof(msg));
-	if ( player == CoopGetSelf() )  return;
-	CoopSendJoint(player, g_buffer, p-g_buffer, TRUE);
+	return p-g_buffer;
+}
+
+static void SendBegin(int player)
+{
+	int		i, size = PackBegin();
+
+	CoopSendJoint(player, g_buffer, size, TRUE);
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
 		if ( player != -1 && player != i )  continue;
@@ -934,29 +972,34 @@ static BOOL TakeBegin(const BYTE* pData, int size)
 {
 	static MsgBegin		msg;
 	static BuildState	state;
-	int			cells = MAXCELX*MAXCELY*sizeof(Cellule);
+	const int	cells = MAXCELX*MAXCELY;
 	SmallObject	item;
-	int			i, x, y, nb = 0;
+	CellRun		run;
+	Cellule*	pCell;
+	int			i, nb = 0;
 
-	if ( size < (int)sizeof(msg)+2*cells )  return FALSE;
+	if ( size < (int)sizeof(msg) )  return FALSE;
 	memcpy(&msg, pData, sizeof(msg));
-	if ( msg.nbObject < 0 || msg.nbObject > MAXMOVEOBJECT || size != (int)(sizeof(msg)+2*cells+msg.nbObject*sizeof(item)) )  return FALSE;
+	if ( msg.nbObject < 0 || msg.nbObject > MAXMOVEOBJECT || size != (int)(sizeof(msg)+msg.nbRun*sizeof(run)+msg.nbObject*sizeof(item)) )  return FALSE;
 	if ( msg.mission <= COOP_CUSTOM || msg.mission > COOP_CUSTOM+NBCUSTOM )  return FALSE;
 	if ( msg.game == GAME_FIRST && !CoopHasGame() )  return FALSE;
 
 	ZeroMemory(&state, sizeof(state));
 	pData += sizeof(msg);
-	memcpy(state.decor, pData, cells);
-	memcpy(state.bigDecor, pData+cells, cells);
-	pData += 2*cells;
-	for ( x=0 ; x<MAXCELX ; x++ )
+	for ( i=0 ; i<msg.nbRun ; i++ )
 	{
-		for ( y=0 ; y<MAXCELY ; y++ )
+		memcpy(&run, pData, sizeof(run));
+		pData += sizeof(run);
+		if ( nb+run.nb > 2*cells )  return FALSE;
+		if ( !CheckCell(run.icon) )  run.icon = -1;
+		for ( ; run.nb>0 ; run.nb--, nb++ )
 		{
-			if ( !CheckCell(state.decor[x][y].icon) )     state.decor[x][y].icon = -1;
-			if ( !CheckCell(state.bigDecor[x][y].icon) )  state.bigDecor[x][y].icon = -1;
+			pCell = (nb < cells) ? &state.decor[0][0]+nb : &state.bigDecor[0][0]+nb-cells;
+			pCell->icon = run.icon;
 		}
 	}
+	if ( nb != 2*cells )  return FALSE;
+	nb = 0;
 	for ( i=0 ; i<msg.nbObject ; i++ )
 	{
 		memcpy(&item, pData, sizeof(item));
@@ -1002,8 +1045,6 @@ void JointClose()
 
 BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mission)
 {
-	MsgBegin	msg;
-
 	if ( !CoopIsHost() || CoopGetState() != COOP_LOBBY )  return FALSE;
 	Reset();
 	g_session = g_session%255+1;
@@ -1011,9 +1052,7 @@ BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mi
 	g_mission = mission;
 	g_desc    = *pDesc;
 	g_sure    = *pState;
-	SendBegin(0);		// only written to g_buffer: he takes it with the same checks as the others
-	memcpy(&msg, g_buffer, sizeof(msg));
-	if ( !TakeBegin(g_buffer, sizeof(msg)+2*MAXCELX*MAXCELY*sizeof(Cellule)+msg.nbObject*sizeof(SmallObject)) )  return FALSE;
+	if ( !TakeBegin(g_buffer, PackBegin()) )  return FALSE;	// he takes it with the same checks as the others
 	g_bOn = TRUE;
 	g_timeSave = GetTickCount();
 	MakeLevel();

@@ -229,10 +229,10 @@ void CEvent::JointQuit()
 		return;
 	}
 	g_bEditor = FALSE;
+	JointEnd();
 	pLevel = CustomRead(CoopGetMission(), &size);
 	if (pLevel != NULL) CoopSetPreview(CoopGetMission(), pLevel, size); // the others see it on the small picture, and can keep it
 	free(pLevel);
-	JointEnd();
 	ChangePhase(GetLobbyPhase());
 	if (!bOK) JointTell(TRUE, TX_JOINTFAIL);
 }
