@@ -10,6 +10,7 @@
 #include "decor.h"
 #include "misc.h"
 #include "notice.h"
+#include "record.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -335,7 +336,9 @@ static void ShareTell(int player, int type, int step)
 	{
 		NoticeTake(player, NOTICE_CHEST, step);
 		CoopCountChest(player);
+		if (player == CoopGetSelf()) RecordCount(STAT_CHESTS);
 	}
+	if (player == CoopGetSelf() && (type == TYPE_CLE1 || type == TYPE_CLE2 || type == TYPE_CLE3)) RecordCount(STAT_KEYS);
 	if (type == TYPE_CLE1) NoticeTake(player, NOTICE_KEYRED, step);
 	if (type == TYPE_CLE2) NoticeTake(player, NOTICE_KEYGREEN, step);
 	if (type == TYPE_CLE3) NoticeTake(player, NOTICE_KEYBLUE, step);
@@ -345,7 +348,20 @@ static void ShareTell(int player, int type, int step)
 
 static void Gone(int id, int type)
 {
-	if (id <= 0 || !IsShared(id, type)) return;
+	CoopAction	own;
+
+	if (id <= 0) return;
+	if (!IsShared(id, type))
+	{
+		if (!IsLevelId(id)) return;
+		ZeroMemory(&own, sizeof(own)); // a life or a shield: the others still have theirs
+		own.kind = SHARE_REMOVE;
+		own.id = id;
+		own.type = type;
+		own.step = CoopGetStep() + 1;
+		CoopKeep(&own);
+		return;
+	}
 	if (IsLevelId(id))
 	{
 		if (g_bGone[id]) return;
@@ -2130,7 +2146,13 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		i = Find(id);
 		if (IsLevelId(id))
 		{
-			if (!IsShared(id, g_levelType[id])) break;
+			if (!IsShared(id, g_levelType[id]))
+			{
+				if (!CoopIsReplay() || i == -1) break; // only a recording has this: what he has taken for himself
+				g_id[i] = ID_NONE;
+				m_moveObject[i].type = 0;
+				break;
+			}
 			g_bGone[id] = TRUE;
 		}
 		else if (i == -1)

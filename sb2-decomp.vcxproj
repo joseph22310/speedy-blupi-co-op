@@ -228,6 +228,7 @@
     <ClCompile Include="src\misc.cpp" />
     <ClCompile Include="src\movie.cpp" />
     <ClCompile Include="src\network.cpp" />
+    <ClCompile Include="src\outside.cpp" />
     <ClCompile Include="src\router.cpp" />
     <ClCompile Include="src\obstacle.cpp" />
     <ClCompile Include="src\pixmap.cpp" />
@@ -238,6 +239,8 @@
     <ClCompile Include="src\newversion.cpp" />
     <ClCompile Include="src\notice.cpp" />
     <ClCompile Include="src\replay.cpp" />
+    <ClCompile Include="src\record.cpp" />
+    <ClCompile Include="src\evrecord.cpp" />
     <ClCompile Include="src\watch.cpp" />
     <ClCompile Include="src\decundo.cpp" />
     <ClCompile Include="src\cheats.cpp" />
@@ -281,11 +284,13 @@
     <ClInclude Include="src\newversion.h" />
     <ClInclude Include="src\notice.h" />
     <ClInclude Include="src\replay.h" />
+    <ClInclude Include="src\record.h" />
     <ClInclude Include="src\watch.h" />
     <ClInclude Include="src\cheats.h" />
     <ClInclude Include="src\emote.h" />
     <ClInclude Include="src\share.h" />
     <ClInclude Include="src\link.h" />
+    <ClInclude Include="src\outside.h" />
     <ClInclude Include="src\router.h" />
     <ClInclude Include="src\view.h" />
     <ClInclude Include="src\settings.h" />

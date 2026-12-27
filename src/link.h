@@ -81,6 +81,8 @@ LinkTraffic;
 extern void	LinkWriteCode(char* pText, DWORD ip, int port);
 extern BOOL	LinkReadCode(const char* pText, DWORD* pIp, int* pPort);
 
+extern void	LinkRandom(void* pData, int size);		// bytes that nobody can guess
+
 struct LinkData;
 
 class CLink
@@ -114,6 +116,11 @@ public:
 	void	Kick(int peer);					// he can come back
 	void	Ban(int peer);					// he can't, and nobody else with his address, until Unban or the next Host
 	void	Unban();						// all of them
+
+	// For COutside, while this is the host: packets of a STUN server, from and to the port of the game. They have
+	// nothing to do with the players. ReceiveOutside returns the size, 0 if there is nothing.
+	void	SendOutside(DWORD ip, int port, const void* pData, int size);
+	int		ReceiveOutside(DWORD* pIp, int* pPort, void* pData, int max);
 
 	// Looks for games in the local network. Works next to everything else.
 	BOOL	SearchStart(int port, BOOL bLocal = FALSE);

@@ -20,8 +20,13 @@
 // They are packed, because each Blupi has a place for each step. Every bit has a chance that is learned from those before
 // it, with a range coder: usually, a Blupi goes on like before, and then nearly nothing is needed for him.
 
+//
+// The games of the player are recorded in the same way (see record.h). Each level of such a recording is packed for itself,
+// together with its beginning. The messages are already at the step where they have to be given to the level.
+
 #define REPLAYLEAD		2		// steps: so much earlier, a message is given to the level
 #define REPLAY_VIEW		200		// a message that is only in a recording: BYTE type, player. The camera goes to him
+#define REPLAY_MISSION	1		// ReplayGetMission for a recording of the player
 
 extern BOOL			ReplayOpen(int mission);	// FALSE: there is no recording for this level
 extern void			ReplayClose();
@@ -30,5 +35,17 @@ extern int			ReplayGetMission();
 extern const BYTE*	ReplayGetLevel(int* pSize);	// the file of the level
 extern BOOL			ReplayGet(int step, BYTE* pData, int* pSize, BOOL* pbSure);	// the next message for this step
 extern BOOL			ReplayIsOver(int step);
+
+extern BOOL			ReplayOpenLevel(BYTE* pData, int size, int last);	// pData (malloc) belongs to it then. last: its last step
+extern BOOL			ReplayIsRecord();		// is it a recording of the player?
+extern void			ReplayRewind();			// it can be played again from the beginning
+
+// To pack a level: first PackBegin, then the level, and for each step (they only go up) what belongs to it.
+extern BOOL			PackBegin();
+extern void			PackLevel(const BYTE* pLevel, int size);
+extern void			PackStep(int step);
+extern void			PackMessage(const void* pData, int size);
+extern void			PackPlaces(int nb, const BYTE* pPlayer, const CoopSample* pSample);
+extern BYTE*		PackEnd(int* pSize);	// free it. NULL: there was not enough memory
 
 #endif

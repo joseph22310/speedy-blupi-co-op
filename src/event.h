@@ -161,6 +161,10 @@ public:
 
 	BOOL	ClearGamer(int gamer);
 
+	// not in the original
+	void	SetupJoysticks();
+	void	ReplayStep();
+
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);
 	BOOL	CreateButtons();
@@ -249,7 +253,11 @@ protected:
 	BOOL	EmoteWheel(int turn);
 	BOOL	IsBattleInfo();
 	void	DrawSetup();
-	void	SetupJoysticks();
+	void	KeepInfo();
+	BOOL	SaveIsThere(int gamer);
+	int		SaveFree();
+	BOOL	SaveIsShown(int gamer);
+	int		SaveList(int* pList);
 	void	ReadSaves();
 	void	SavesChange();
 	void	SavePage(int step);
@@ -328,6 +336,27 @@ protected:
 	BOOL	HasAllMissions();
 	void	CoopTakeSave();
 	BOOL	CoopGo(int mission, BOOL bRefill);
+	void	TalkClear();
+	void	RecInit();			// the recorded games, see evrecord.cpp
+	void	RecChange();
+	void	RecPage(int step);
+	void	RecButton(int message);
+	BOOL	RecKey(WPARAM wParam);
+	BOOL	RecEscape();
+	void	RecDraw();
+	BOOL	RecPlay();
+	BOOL	RecLevel(int part);
+	void	RecStop();
+	void	RecStep();
+	void	RecSeek(int step);
+	void	RecNext();
+	void	RecSkip(int step);
+	void	RecPause();
+	void	RecBarShow();
+	void	RecBarStep();
+	void	RecBarUse(int item);
+	void	RecBarDraw();
+	BOOL	RecEvent(UINT message, WPARAM wParam, LPARAM lParam);
 	void	CoopNext(int way, int number);
 	void	CoopBack();
 	BOOL	CoopBegin();

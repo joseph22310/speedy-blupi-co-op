@@ -37,6 +37,7 @@ enum
 	SET_COOPGOAL,		// 1 -> in it, a level only ends when all players are at the goal
 	SET_COOPCHEATALL,	// 1 -> in it, the cheats of the host are for all players
 	SET_HOSTBATTLE,		// 1 -> the last game with others that the player has made was a battle
+	SET_RECORD,			// 0 -> the games with others are not recorded, see record.h
 	SET_MAX
 };
 

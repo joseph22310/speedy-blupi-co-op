@@ -7,6 +7,7 @@
 #include "def.h"
 #include "link.h"
 #include "router.h"
+#include "outside.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -81,9 +82,11 @@ public:
 
 protected:
 	int GetSession(int index);
+	int GetInternetState(DWORD* pAddress, int* pPort);
 
 	CLink			m_link;
 	CRouter			m_router;		// lets the others in, if they are not in the same network
+	COutside		m_outside;		// finds out whether they really get in
 	int				m_kind;
 	BOOL			m_bJoin;		// waits for the host
 	int				m_error;		// a LINKEND

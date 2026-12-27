@@ -45,6 +45,8 @@ enum
 #define PART_LAST		0x02
 
 #define MAXPACKET		1200				// goes through every network in one piece
+#define MAXOUTSIDE		12
+#define MAXOUTSIZE		600
 #define MAXPART			1100				// fits in a packet with the longest beginning
 #define QUERYSIZE		(18+LINK_MAXINFO)	// so nobody can use the host to make more traffic than he sends
 #define WINDOW			512					// parts that are on their way (a power of two)
@@ -226,6 +228,14 @@ typedef struct LinkDelayed					// SetTrouble: a packet that takes its time
 }
 LinkDelayed;
 
+typedef struct
+{
+	SOCKADDR_IN	from;
+	int			size;
+	BYTE		data[MAXOUTSIZE];
+}
+LinkOutside;
+
 struct LinkData
 {
 	BOOL		bWinsock;
@@ -258,6 +268,8 @@ struct LinkData
 	int			nbOwn;
 	LinkGone	gone[MAXGONE];				// the last connections that have ended
 	int			nextGone;
+	LinkOutside	outside[MAXOUTSIDE];		// answers of the servers that COutside has asked, the first one first
+	int			nbOutside;
 	DWORD		ban[MAXBAN];				// addresses that may not come in any more, the last one first
 	int			nbBan;
 
@@ -623,9 +635,29 @@ static void CloseSocket(LinkData* p, SOCKET* pSocket)
 	*pSocket = INVALID_SOCKET;
 }
 
-// Reads the next good packet. Returns FALSE if there is none.
+void LinkRandom(void* pData, int size)
+{
+	GetRandom(pData, size);
+}
 
-static BOOL ReadPacket(SOCKET s, SOCKADDR_IN* pFrom, BYTE* pBuffer, LinkReader* pReader, int* pNbRead)
+// Keeps an answer of a STUN server. All of them have the same number in the second four bytes.
+
+static void KeepOutside(LinkData* p, const SOCKADDR_IN* pFrom, const BYTE* pData, int size)
+{
+	static const BYTE	cookie[4] = { 0x21, 0x12, 0xA4, 0x42 };
+	LinkOutside*		pOut;
+
+	if ( size < 20 || size > MAXOUTSIZE || p->nbOutside >= MAXOUTSIDE )  return;
+	if ( pData[0] != 1 || memcmp(pData+4, cookie, 4) != 0 )  return;
+	pOut = &p->outside[p->nbOutside ++];
+	pOut->from = *pFrom;
+	pOut->size = size;
+	memcpy(pOut->data, pData, size);
+}
+
+// Reads the next good packet. Returns FALSE if there is none. p: what isn't from a game may be for COutside.
+
+static BOOL ReadPacket(LinkData* p, SOCKET s, SOCKADDR_IN* pFrom, BYTE* pBuffer, LinkReader* pReader, int* pNbRead)
 {
 	int		size, sizeFrom, error;
 
@@ -645,6 +677,7 @@ static BOOL ReadPacket(SOCKET s, SOCKADDR_IN* pFrom, BYTE* pBuffer, LinkReader* 
 		pReader->pData = pBuffer;
 		pReader->left = size;
 		if ( Get(pReader, 4) == GetCheck(pBuffer+4, size-4) )  return TRUE;
+		if ( p != NULL && p->state == LINK_HOSTING )  KeepOutside(p, pFrom, pBuffer, size);
 	}
 	return FALSE;
 }
@@ -2069,14 +2102,14 @@ void CLink::Update()
 
 	// First what has arrived, so nobody is thought to be lost because of our own stop.
 	nb = 0;
-	while ( ReadPacket(p->socket, &from, buffer, &reader, &nb) )
+	while ( ReadPacket(p, p->socket, &from, buffer, &reader, &nb) )
 	{
 		CountGot(&p->count, reader.left+4);
 		if ( p->state == LINK_HOSTING )  HostRead(p, &from, &reader);
 		else                             GuestRead(p, &from, &reader);
 	}
 	nb = 0;
-	while ( ReadPacket(p->query, &from, buffer, &reader, &nb) )
+	while ( ReadPacket(NULL, p->query, &from, buffer, &reader, &nb) )
 	{
 		CountGot(&p->count, reader.left+4);
 		if ( Get(&reader, 1) == KIND_QUERY )  ReadQuery(p, &from, &reader);
@@ -2084,7 +2117,7 @@ void CLink::Update()
 	nb = 0;
 	for ( i=0 ; i<p->nbSearch ; i++ )
 	{
-		while ( ReadPacket(p->search[i], &from, buffer, &reader, &nb) )  SearchRead(p, &from, &reader);
+		while ( ReadPacket(NULL, p->search[i], &from, buffer, &reader, &nb) )  SearchRead(p, &from, &reader);
 	}
 	SearchUpdate(p);
 
@@ -2213,6 +2246,34 @@ void CLink::SetInfo(const void* pInfo, int size)
 	if ( m_p == NULL )  return;
 	m_p->infoSize = (pInfo == NULL) ? 0 : min(max(size, 0), LINK_MAXINFO);
 	if ( m_p->infoSize > 0 )  memcpy(m_p->info, pInfo, m_p->infoSize);
+}
+
+void CLink::SendOutside(DWORD ip, int port, const void* pData, int size)
+{
+	SOCKADDR_IN	address;
+
+	if ( GetState() != LINK_HOSTING )  return;
+	ZeroMemory(&address, sizeof(address));
+	address.sin_family = AF_INET;
+	address.sin_addr.s_addr = ip;
+	address.sin_port = htons((u_short)port);
+	SendNow(m_p->socket, &address, (const BYTE*)pData, size);
+}
+
+int CLink::ReceiveOutside(DWORD* pIp, int* pPort, void* pData, int max)
+{
+	LinkOutside*	pOut;
+	int				size;
+
+	if ( m_p == NULL || m_p->nbOutside == 0 )  return 0;
+	pOut = &m_p->outside[0];
+	*pIp = pOut->from.sin_addr.s_addr;
+	*pPort = ntohs(pOut->from.sin_port);
+	size = min(pOut->size, max);
+	memcpy(pData, pOut->data, size);
+	m_p->nbOutside --;
+	memmove(pOut, pOut+1, m_p->nbOutside*sizeof(LinkOutside));
+	return size;
 }
 
 void CLink::Kick(int peer)

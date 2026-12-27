@@ -12,6 +12,7 @@
 #include "event.h"
 #include "misc.h"
 #include "pixmap.h"
+#include "record.h"
 #include "resource.h"
 #include "share.h"
 #include "sound.h"
@@ -431,6 +432,7 @@ void CDecor::EmoteStart(int emote)
 	if (emote == g_emote && g_time < 8) return; // the key is pressed again and again
 	EmoteStop(TRUE);
 	g_emote = emote;
+	RecordCount(STAT_EMOTES);
 	g_time = 0;
 	g_cueTime = -1;
 	g_lift = m_blupiTransport;

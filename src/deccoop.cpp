@@ -12,6 +12,7 @@
 #include "game.h"
 #include "misc.h"
 #include "notice.h"
+#include "record.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -136,6 +137,8 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 	return bLevel;
 }
 
+static BOOL		g_bVehicle = FALSE;
+
 // The level has made a step: tells the others where Blupi is now.
 
 void CDecor::CoopStep()
@@ -145,6 +148,10 @@ void CDecor::CoopStep()
 
 	if (LivesAreCounted()) LivesKeep(m_nbVies);
 	else if (!m_bMulti) m_nbVies = COOP_LIVES;
+
+	RecordChests(m_nbTresor, m_totalTresor);
+	if (IsBlupiVehicle() && !g_bVehicle) RecordCount(STAT_VEHICLES);
+	g_bVehicle = IsBlupiVehicle();
 
 	if (!CoopIsSampleTime())
 	{
@@ -660,7 +667,7 @@ void CDecor::CoopDrawNames()
 	}
 
 	// Why does nothing move?
-	if (CoopGetState() == COOP_WAIT || CoopGetPause())
+	if ((CoopGetState() == COOP_WAIT || CoopGetPause()) && !CoopIsReplay())
 	{
 		char	res[100];
 
@@ -775,6 +782,8 @@ void CDecor::CoopFall()
 	POINT	pos, posDecor;
 
 	BlupiDead(ACTION_HIDE, -1);
+	RecordDied(STAT_DIEDFALL);
+	RecordLost();
 	StopVehicleSound();
 	m_blupiAction = ACTION_HIDE;
 	m_blupiIcon = -1;

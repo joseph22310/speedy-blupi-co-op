@@ -10,6 +10,7 @@
 #include "decor.h"
 #include "dectables.h"
 #include "misc.h"
+#include "replay.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -475,7 +476,8 @@ void CDecor::WatchMove()
 		return;
 	}
 
-	if (!CanWatch(g_watched))
+	// A recording tells whom he has looked at. This one can leave the level a bit before it ends: the camera stays there.
+	if (!CanWatch(g_watched) && (g_watched == -1 || !CoopIsReplay() || !ReplayIsRecord()))
 	{
 		g_watched = FindPlayer((g_watched == -1) ? CoopGetSelf() : g_watched, 1);
 		g_bGlide = TRUE;

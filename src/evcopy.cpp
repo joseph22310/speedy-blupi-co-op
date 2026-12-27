@@ -203,6 +203,45 @@ static BOOL IsThere(int gamer, int game)
 	return IsFileThere(filename);
 }
 
+BOOL CEvent::SaveIsThere(int gamer)
+{
+	return IsThere(gamer, GAME_SECOND) || IsThere(gamer, GAME_FIRST);
+}
+
+// The first free one, or 0 if there is none.
+
+int CEvent::SaveFree()
+{
+	int		gamer;
+
+	for (gamer = 1; gamer <= MAXGAMER; gamer++)
+	{
+		if (!SaveIsThere(gamer)) return gamer;
+	}
+	return 0;
+}
+
+// Can the player choose it? The first 8 always, like in the original. Of the others, only those that are there. If all of
+// these are taken, there is one free one more.
+
+BOOL CEvent::SaveIsShown(int gamer)
+{
+	return gamer <= SAVEFIRST || SaveIsThere(gamer) || gamer == SaveFree();
+}
+
+// All of these, in their order. Returns how many there are.
+
+int CEvent::SaveList(int* pList)
+{
+	int		gamer, nb = 0;
+
+	for (gamer = 1; gamer <= MAXGAMER; gamer++)
+	{
+		if (SaveIsShown(gamer)) pList[nb++] = gamer;
+	}
+	return nb;
+}
+
 // Returns 0 if there is none. The save that is chosen is never free: it gets its file later. The game begins with the
 // first one, so this is the last that is taken.
 
@@ -527,7 +566,7 @@ BOOL CEvent::MoveSave(int from, int to)
 
 	if (from == to || from < 1 || to < 1 || from > MAXGAMER || to > MAXGAMER || CoopIsOn()) return FALSE;
 	if (!ReadCopies(copy) || !ReadNumbers(number)) return FALSE;
-	WriteInfo(m_gamer); // what is only in memory so far
+	KeepInfo(); // what is only in memory so far
 
 	AddFiles(&list, from, to);
 	AddFiles(&list, to, from);

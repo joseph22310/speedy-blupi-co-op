@@ -25,6 +25,7 @@
 #define ALLOW_JOYSTICK_DIAGONALS TRUE // if TRUE, amend the old joystick handling to allow diagonal inputs
 
 #define MAXGAMER		80 // maximum save files (original: 8)
+#define SAVEFIRST		8 // these are always shown, like in the original. The others only when they are needed
 #define SAVEPAGE		16 // and how many of them are on a page
 #define MAXNETPLAYER	4 // maximum players connected to a network session
 #define MAXTEAM			4 // maximum teams and blupi colors
@@ -658,6 +659,7 @@ enum {
 	WM_PHASE_NEWVERSION,	// says so, before a game with others
 	WM_PHASE_COOPSET,		// the settings of the host, from WM_PHASE_COOP
 	WM_PHASE_PLAYERS,		// the host can remove a player: from a lobby, or from WM_PHASE_STOP
+	WM_PHASE_RECORDS,		// the recorded games, see evrecord.cpp
 	WM_BUILDUNDO,				// in the editor, see decundo.cpp
 	WM_BUILDREDO
 };
@@ -838,6 +840,12 @@ enum {
 	IC_BT_SAFECOPTER,
 	IC_BT_TOGETHER, // UI: co-op
 	IC_BT_BATTLE, // UI: a battle
+	IC_BT_RECORD, // UI: the recorded games
+	IC_BT_STATS,
+	IC_BT_RECPLAY,
+	IC_BT_RECPAUSE,
+	IC_BT_LEVELBACK,
+	IC_BT_LEVELNEXT,
 	IC_BT_MAX
 };
 

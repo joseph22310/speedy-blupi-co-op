@@ -219,8 +219,9 @@ CoopAction;
 
 extern BOOL		CoopHost(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
 extern BOOL		CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL bBattle = FALSE);
-extern void		CoopReplay();			// a demo: see replay.h
+extern void		CoopReplay(BOOL bBattle = FALSE);	// a demo or a recording: see replay.h
 extern BOOL		CoopIsReplay();
+extern void		CoopReplaySpeed(double speed, BOOL bPause);	// how fast it is shown
 extern int		CoopPackMoves(BYTE* pBuffer, int step, int nb, const BYTE* pPlayer, const CoopSample* pSample);
 extern void		CoopClose();
 extern void		CoopUpdate();
@@ -337,6 +338,7 @@ extern BOOL		CoopGetPlace(int player, CoopSample* pFrom, CoopSample* pTo, double
 
 extern int		CoopGetStep();			// steps that the level of this computer has made
 extern void		CoopAct(const CoopAction* pAction);		// this player has done something, all the others must know it
+extern void		CoopKeep(const CoopAction* pAction);	// nobody else has to know it, it is only for the recording
 extern void		CoopAnswer(int player, const CoopAction* pAction);	// host: only for this player
 extern BOOL		CoopGetAction(CoopAction* pAction);		// what the others have done until now
 extern BOOL		CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast = FALSE);

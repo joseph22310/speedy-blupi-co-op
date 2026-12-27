@@ -60,12 +60,12 @@ public:
 	void SetSuspendSkip(int nb);
 
 	BOOL PlayCDAudio(HWND hWnd, int track);
+	BOOL StopAllSounds();		// original: protected
 
 protected:
 	BOOL CreateSoundBuffer(int dwBuf, DWORD dwBufSize, DWORD dwFreq, DWORD dwBitsPerSample, DWORD dwBlkAlign, BOOL bStereo);
 	BOOL ReadData(LPDIRECTSOUNDBUFFER lpDSB, FILE* pFile, DWORD dwSize, DWORD dwPos);
 	BOOL CreateBufferFromWaveFile(int dwBuf, char *pFileName);
-	BOOL StopAllSounds();
 	BOOL PlaySoundDS(DWORD dwSound, DWORD dwFlags);
 	BOOL GetOther(POINT pos, int* pVolume, int* pPan);
 	void StartOther(int player, int channel, int volume, int pan, BOOL bLoop);

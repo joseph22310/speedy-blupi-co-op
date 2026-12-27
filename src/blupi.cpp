@@ -23,6 +23,7 @@
 #include "button.h"
 #include "menu.h"
 #include "event.h"
+#include "record.h"
 #include "network.h"
 #include "misc.h"
 #include "setup.h"
@@ -305,10 +306,13 @@ void UpdateFrame(void)
 				StepSet(from % STEPONE, from % STEPONE + part);
 				from += part;
 				if (g_bStepBegin) g_levelStep = (g_levelStep + 1) & 0x7fff;
+				if (g_bStepBegin && RecIsShown()) g_pEvent->ReplayStep(); // it can be very fast
 
 				if (g_pEvent->IsDemo() && !CoopIsOn()) g_pDecor->MoveStepDemo();
 				else g_pDecor->MoveStep();
 				if (g_bStepEnd) g_pEvent->DemoStep();
+				if (!IsRunning(g_pEvent->GetPhase())) return; // it has ended there
+				if (g_nbReset != reset && RecIsShown()) return; // another level, or its end
 				if (g_nbReset != reset && (g_stepTo != STEPONE || to % STEPONE != 0)) return; // the next demo has begun
 			}
 			if (g_pEvent->IsDemo() && !g_bStepEnd) return; // the end of a level only counts for the whole step
@@ -620,6 +624,8 @@ BOOL FlushGame()
 
 static void FinishObjects(void)
 {
+	RecordClose(); // not in the original: the game that is still being recorded
+
 	if ( g_pMovie != NULL )
 	{
 		g_pEvent->StopMovie();

@@ -4,6 +4,7 @@
 #include "def.h"
 #include "decor.h"
 #include "misc.h"
+#include "record.h"
 #include "dectables.h"
 #include "game.h"
 #include "step.h"
@@ -1707,6 +1708,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 	if (m_blupiFocus && !m_blupiShield && !m_bSuperBlupi && m_blupiPos.x > posStart.x - 30 && m_blupiPos.x < posStart.x + 30 + DIMOBJX && m_blupiPos.y > posStart.y - 30 && m_blupiPos.y < posStart.y + 30 + DIMOBJY)
 	{
 		BlupiDead(ACTION_CLEAR1, -1);
+		RecordDied(STAT_DIEDBOMB);
 		m_blupiAir = TRUE;
 	}
 

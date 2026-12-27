@@ -182,6 +182,11 @@ static BOOL IsPublic(DWORD ip)
 	return ip < 0xE0000000;
 }
 
+BOOL RouterIsPublic(DWORD ip)
+{
+	return IsPublic(ip);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // Texts
 

@@ -102,6 +102,16 @@ void CEvent::NetStep()
 	bStep = FALSE;
 }
 
+// Only what comes from a recording.
+
+void CEvent::ReplayStep()
+{
+	CoopEvent	event;
+
+	CoopUpdate();
+	while (CoopGetEvent(&event)) TreatCoop(&event);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // Name of the player
 
@@ -413,6 +423,9 @@ void CEvent::SessionDraw()
 	LoadString(TX_LISTNEW, text, 100);
 	pos = GetButtonPos(GetButtonIndex(WM_PHASE_DP_CREATELOBBY));
 	DrawTextLeft(m_pPixmap, POINT(pos.x + DIMBUTTONX + 6, pos.y + 12), text, FONTWHITE);
+
+	LoadString(TX_RECORDS, text, sizeof(text));
+	DrawTextLeft(m_pPixmap, POINT(388 - GetTextWidth(text) / 2, 425), text, FONTWHITE);
 }
 
 // The port of the games that this player makes. Without a number, it is the usual one again.
@@ -480,6 +493,11 @@ void CEvent::PasteText()
 		GlobalUnlock(hData);
 	}
 	CloseClipboard();
+	if (nb > 0) // it is a whole code, address or port: it takes the place of what was there
+	{
+		m_textHiliStart = 0;
+		m_textHiliEnd = strlen(m_textInput);
+	}
 	for (i = 0; i < nb; i++) TreatTextInput(WM_CHAR, (BYTE)text[i], 0);
 }
 
@@ -494,11 +512,12 @@ void CEvent::CoopInternetStep()
 {
 	char	list[1][32] = { "" };
 	char	code[16], address[32], own[40], res[250], text[300];
-	int		state;
+	int		state, old, help;
 
 	if ((!IsCoopLobby() && m_phase != WM_PHASE_MULTI) || !CoopIsHost()) return; // from the page of the players, he comes back
 	state = m_pNetwork->GetInternet(code);
-	if (state == g_internet && (state != ROUTER_OPEN || strcmp(code, g_code) == 0)) return;
+	if (state == g_internet && strcmp(code, g_code) == 0) return;
+	old = g_internet;
 	g_internet = state;
 	strcpy(g_code, code);
 	CoopChange();
@@ -516,13 +535,14 @@ void CEvent::CoopInternetStep()
 
 	if (state == ROUTER_OPEN)
 	{
-		LoadString(TX_NETHELP_OPEN, res, sizeof(res));
+		LoadString((old == ROUTER_CLOSED || old == ROUTER_BLOCKED || old == ROUTER_UNSURE || old == ROUTER_SHARED) ? TX_NETHELP_NOWOPEN : TX_NETHELP_OPEN, res, sizeof(res));
 		sprintf(text, res, address);
 		CoopPushChat(text);
 	}
-	if (state == ROUTER_CLOSED)
+	if (state == ROUTER_CLOSED || state == ROUTER_BLOCKED || state == ROUTER_UNSURE)
 	{
-		LoadString(TX_NETHELP_CLOSED, res, sizeof(res));
+		help = (state == ROUTER_CLOSED) ? TX_NETHELP_CLOSED : (state == ROUTER_BLOCKED) ? TX_NETHELP_BLOCKED : TX_NETHELP_UNSURE;
+		LoadString(help, res, sizeof(res));
 		sprintf(text, res, NetGetPort(), list[0]);
 		CoopPushChat(text);
 		LoadString((address[0] != 0) ? TX_NETHELP_CODE : (NetGetPort() == LINK_PORT) ? TX_NETHELP_ADDRESS : TX_NETHELP_ADDRPORT, res, sizeof(res));
@@ -604,7 +624,7 @@ void CEvent::GetLobbyTitle(char* pText)
 	else if (code[0] == 0) LoadString(TX_NETCLOSED, pText, 100);
 	else
 	{
-		LoadString((state == ROUTER_OPEN) ? TX_NETCODE : TX_NETCODECLOSED, res, 100);
+		LoadString((state == ROUTER_OPEN) ? TX_NETCODE : (state == ROUTER_UNSURE) ? TX_NETCODEUNSURE : TX_NETCODECLOSED, res, 100);
 		sprintf(pText, res, g_bSecret ? SECRETTEXT : code);
 	}
 }
@@ -1211,7 +1231,7 @@ BOOL CEvent::GetOption(int option, char* pName, char* pValue)
 		break;
 	case OPTION_NET:
 		net = m_pNetwork->GetInternet(code);
-		text = (net == ROUTER_OFF) ? TX_SETOFF : (net == ROUTER_WAIT) ? TX_SETOPENING : (net == ROUTER_OPEN) ? TX_SETON : TX_SETNOTOPEN;
+		text = (net == ROUTER_OFF) ? TX_SETOFF : (net == ROUTER_WAIT) ? TX_SETOPENING : (net == ROUTER_OPEN) ? TX_SETON : (net == ROUTER_UNSURE) ? TX_SETUNSURE : TX_SETNOTOPEN;
 		break;
 	}
 	if (text != 0) LoadString(text, pValue, 100);
@@ -2024,12 +2044,13 @@ void CEvent::CustomStep()
 
 void CEvent::SaveInit()
 {
-	char	name[100];
 	int		gamer = GetSetting(SET_LASTSAVE);
 
-	if (gamer >= 1 && gamer <= MAXGAMER && gamer != m_gamer)
+	if (gamer < 1 || gamer > MAXGAMER) gamer = m_gamer;
+	if (!SaveIsShown(gamer)) gamer = 1;
+	if (gamer != m_gamer)
 	{
-		if (ReadName(m_gamer, name)) WriteInfo(m_gamer); // an empty one stays empty
+		KeepInfo();
 		m_gamer = gamer;
 		ReadInfo(m_gamer);
 	}
@@ -2047,7 +2068,7 @@ int CEvent::SaveFind(int step)
 	for (i = 1; i < MAXGAMER; i++)
 	{
 		gamer = (m_gamer - 1 + ((step < 0) ? MAXGAMER - i : i)) % MAXGAMER + 1;
-		if (CoopGetMission() == COOP_HUB || CustomFirst(gamer) != 0) return gamer;
+		if ((CoopGetMission() == COOP_HUB) ? SaveIsShown(gamer) : CustomFirst(gamer) != 0) return gamer;
 	}
 	return 0;
 }
@@ -2823,6 +2844,7 @@ void CEvent::EnterState()
 		m_pDecor->JoinAppear();
 		return;
 	}
+	if (CoopIsReplay()) return; // see RecLevel
 	CoopLeave();
 	m_pNetwork->SetError(LINKEND_LOST);
 }
@@ -2893,10 +2915,10 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 	case COOPEVENT_LEVEL:
 		if (!CoopIsPlaying())
 		{
-			CopySave(); // it is already over, but it had new doors
+			if (!CoopIsReplay()) CopySave(); // it is already over, but it had new doors
 			return;
 		}
-		if (CoopIsReplay())
+		if (CoopIsReplay() && !ReplayIsRecord())
 		{
 			DemoCoopLevel();
 			return;
@@ -2921,7 +2943,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			g_bCheatTold = CoopGetOption(COOPOPTION_CHEAT);
 			if (!g_bCheatRight) m_pDecor->GivenKeep(); // the host has changed his mind
 		}
-		m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none
+		if (!CoopIsReplay()) m_pSound->StopMusic(); // ChangePhase only does it if a level ends: the next one has its own music, or none
 		m_phase = WM_PHASE_COOP; // not one of the menus of a level: it begins again
 		if (!bGoesOn)
 		{
@@ -2934,6 +2956,11 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		if (CoopIsLost()) m_pDecor->CoopTell(TX_COOPALLLOST);
 		if (CoopIsHost() && g_oldPlayer != -1) m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDPLAYER : TX_COOPOLDPLAYER, CoopGetName(g_oldPlayer));
 		g_oldPlayer = -1;
+		if (CoopIsReplay()) // see RecLevel
+		{
+			if (m_phase == WM_PHASE_PLAY) CoopReady();
+			return;
+		}
 		if (m_phase == WM_PHASE_PLAY)
 		{
 			if (CoopIsIdle(CoopGetSelf())) m_pDecor->IdleBegin(FALSE);
@@ -3098,4 +3125,12 @@ void CEvent::DemoCoopStop()
 	NoticeReset(TRUE);
 	WatchReset();
 	LivesReset();
+}
+
+// Nothing of the chat is in the level any more.
+
+void CEvent::TalkClear()
+{
+	g_bTalk = FALSE;
+	g_nbTalk = 0;
 }

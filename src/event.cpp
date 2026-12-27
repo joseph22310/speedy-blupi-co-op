@@ -11,6 +11,7 @@
 #include "def.h"
 #include "step.h"
 #include "colors.h"
+#include "record.h"
 #include "replay.h"
 #include "resource.h"
 //#include "pixmap.h"
@@ -77,11 +78,50 @@ static int GetColorButton(int color)
 #define WM_BATTLELEVEL	WM_BUTTON1		// in the editor: is this level for battles?
 #define WM_SAVEPREV	WM_BUTTON21		// the two buttons for the other pages
 #define WM_SAVENEXT	WM_BUTTON22
-#define NBSAVEPAGE	(MAXGAMER / SAVEPAGE)
 #define SAVEWIDTH	234						// of one of them on the page
 
 static int g_savePage = 0;
 static char g_saveDoors[SAVEPAGE][100];
+static int g_saves[MAXGAMER];		// what the list shows, see SaveList
+static int g_nbSaves = 0;
+
+// With more saves than in the original, the list has two columns. Otherwise it looks like there.
+
+static BOOL IsSavesLong()
+{
+	return g_nbSaves > SAVEFIRST;
+}
+
+static int GetSaveWidth()
+{
+	return IsSavesLong() ? SAVEWIDTH : 470;
+}
+
+static int GetSavePages()
+{
+	return max((g_nbSaves + SAVEPAGE - 1) / SAVEPAGE, 1);
+}
+
+// The save that is at this place of the page (0..SAVEPAGE-1), or 0.
+
+static int SaveAt(int i)
+{
+	i += g_savePage * SAVEPAGE;
+	return (i < g_nbSaves) ? g_saves[i] : 0;
+}
+
+// Where a save is in the list, or -1.
+
+static int SavePlace(int gamer)
+{
+	int		i;
+
+	for (i = 0; i < g_nbSaves; i++)
+	{
+		if (g_saves[i] == gamer) return i;
+	}
+	return -1;
+}
 
 #define DRAGMOVE	6		// so far, the mouse must move until a save goes with it
 #define DRAGTIME	600		// so long, it must be on the button of another page to go there, in milliseconds
@@ -224,49 +264,49 @@ static Phase table[] =
 			{
 				WM_BUTTON1,
 				0,{ 0 },
-				50, 58,
+				60, 58,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON2,
 				0,{ 0 },
-				50, 98,
+				60, 98,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON3,
 				0,{ 0 },
-				50, 138,
+				60, 138,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON4,
 				0,{ 0 },
-				50, 178,
+				60, 178,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON5,
 				0,{ 0 },
-				50, 218,
+				60, 218,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON6,
 				0,{ 0 },
-				50, 258,
+				60, 258,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON7,
 				0,{ 0 },
-				50, 298,
+				60, 298,
 				{ 1, 117 }
 			},
 			{
 				WM_BUTTON8,
 				0,{ 0 },
-				50, 338,
+				60, 338,
 				{ 1, 117 }
 			},
 			{
@@ -499,6 +539,12 @@ static Phase table[] =
 				0,{ 1, 43 },
 				196, 389,
 				{ 1, 248 }
+			},
+			{
+				WM_PHASE_RECORDS,	// not in the original
+				0,{ 1, IC_BT_RECORD },
+				368, 381,
+				{ 1, TX_RECORDS }
 			},
 			{
 				WM_PHASE_DP_CANCELSESSION,
@@ -2856,6 +2902,105 @@ static Phase table[] =
 		},
 	},
 	{
+		WM_PHASE_RECORDS, // not in the original: see RecDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 90,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 131,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 172,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 213,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 254,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_TOGETHER },
+				54, 295,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 1, IC_BT_STATS },
+				54, 339,
+				{ 1, TX_RECALL }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 339,
+				{ 1, TX_RECPREV }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 339,
+				{ 1, TX_RECNEXT }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_RECPLAY },
+				356, 339,
+				{ 1, TX_RECWATCH }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_DELETE },
+				474, 339,
+				{ 1, TX_RECDELETE }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_DELETE },
+				356, 252,
+				{ 1, TX_RECDELETE }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, IC_BT_CANCEL2 },
+				356, 298,
+				{ 1, TX_RECKEEPIT }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, IC_BT_RECORD },
+				434, 409,
+				{ 1, TX_RECKEEP }
+			},
+			{
+				WM_PHASE_SESSION,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
+	{
 		WM_PHASE_PLAYERS, // not in the original: see PlayersDraw
 		"coopset.blp",
 		FALSE,
@@ -3028,7 +3173,7 @@ CEvent::CEvent()
 
 CEvent::~CEvent()
 {
-	WriteInfo(m_gamer);
+	KeepInfo(); // original: WriteInfo(m_gamer), also if this makes a new save
 }
 
 void CEvent::Create(HINSTANCE hInstance, HWND hWnd, CPixmap *pPixmap, CDecor *pDecor,
@@ -3222,6 +3367,8 @@ POINT CEvent::GetButtonPos(int i)
 		pos.x += g_viewDim.x - LXIMAGE;
 		pos.y += g_viewDim.y - LYIMAGE;
 	}
+	if (m_phase == WM_PHASE_GAMER && IsSavesLong() && table[m_index].buttons[i].message >= WM_BUTTON1 &&
+		table[m_index].buttons[i].message < WM_BUTTON1 + SAVEFIRST) pos.x -= 10; // there is a second column
 	if (m_phase == WM_PHASE_MULTI)
 	{
 		player = BattleGetPlayer(table[m_index].buttons[i].message);
@@ -3403,7 +3550,7 @@ void CEvent::ReadInput()
 
 
 	// not in the original: a level with others also goes on while the player is in a menu or in another window
-	if (m_joyIndex == NULL || m_bDemoPlay || (CoopIsPlaying() && (m_phase != WM_PHASE_PLAY || GetForegroundWindow() != m_hWnd)))
+	if (m_joyIndex == NULL || m_bDemoPlay || RecIsShown() || (CoopIsPlaying() && (m_phase != WM_PHASE_PLAY || GetForegroundWindow() != m_hWnd)))
 	{
 		m_pDecor->SetJoystickEnable(FALSE);
 	}
@@ -3968,13 +4115,14 @@ BOOL CEvent::DrawButtons()
 			}
 		}
 		
-		if (GetSpeed() > SPEEDONE) // original: m_speed > 1
+		if (GetSpeed() > SPEEDONE && !RecIsShown()) // original: m_speed > 1
 		{
 			sprintf(res, (GetSpeed() % SPEEDONE == 0) ? "x%d" : "x%d.5", GetSpeed() / SPEEDONE);
 			DrawTextLeft(m_pPixmap, HudPos(LivesAreCounted() ? 10 : 64, LivesGetTop() - DIMTEXTY + 1), res, FONTWHITE); // original: 64, LYIMAGE
 		}
 	}
 	if (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) TalkDraw();
+	if (m_phase == WM_PHASE_PLAY && RecIsShown()) RecBarDraw();
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
 	{
 		if (GetViewText(text))
@@ -4129,6 +4277,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_COOP) CoopDrawLobby();
 	if (m_phase == WM_PHASE_COOPSET) CoopSetDraw();
 	if (m_phase == WM_PHASE_PLAYERS) PlayersDraw();
+	if (m_phase == WM_PHASE_RECORDS) RecDraw();
 
 	if (m_phase == WM_PHASE_MULTI)
 	{
@@ -4826,6 +4975,7 @@ BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 			return TRUE;
 		}
 	}
+	if (RecIsShown() && m_phase == WM_PHASE_PLAY && RecEvent(message, wParam, lParam)) return TRUE; // not in the original
 
 	return TreatEventBase(message, wParam, lParam);
 }
@@ -4854,12 +5004,18 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			SavePage(((short)HIWORD(wParam) > 0) ? -1 : 1);
 			return TRUE;
 		}
+		if (m_phase == WM_PHASE_RECORDS)
+		{
+			RecPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
+			return TRUE;
+		}
 		break;
 
 	case WM_KEYDOWN:
 		if (TalkKey(wParam, lParam)) return TRUE; // not in the original, like the next three
 		if (EmoteKey(wParam, lParam)) return TRUE;
 		if (IdleKey(wParam, lParam)) return TRUE;
+		if (m_phase == WM_PHASE_RECORDS && RecKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam, (lParam & 0x40000000) != 0)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			  m_phase == WM_PHASE_NETNAME || // not in the original
@@ -4984,6 +5140,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					return TRUE;
 				case WM_PHASE_PLAYERS:
 					return PlayersKey(FALSE);
+				case WM_PHASE_RECORDS:
+					return RecEscape();
 				case WM_PHASE_BYE:
 					PostMessage(m_hWnd, WM_CLOSE, 0, 0);
 					return FALSE;
@@ -5344,6 +5502,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_COOP:
 	case WM_PHASE_COOPSET:
 	case WM_PHASE_PLAYERS:
+	case WM_PHASE_RECORDS:
 	case WM_PHASE_STOP:
 	case WM_PHASE_HELP:
 	case WM_PHASE_GAMEWRITE:
@@ -6222,7 +6381,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	case WM_PHASE_DP_CANCELSERVICE:
 		if (bNetFromTitle) // not in the original
 		{
-			WriteInfo(m_gamer);
+			KeepInfo();
 			ReadInfo(m_gamer); // like in WM_PHASE_GAMER: a game with others has changed the doors in memory
 			return ChangePhase(WM_PHASE_INIT);
 		}
@@ -6272,9 +6431,14 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_GAMER || phase == WM_PHASE_PLAY)
 	{
 		OutputNetDebug("CEvent::ChangePhase [WriteInfo]\r\n");
-		WriteInfo(m_gamer);
-		if (phase == WM_PHASE_PLAY && !m_bDemoPlay && !CoopIsOn()) SetSetting(SET_LASTSAVE, m_gamer); // not in the original
+		if (phase == WM_PHASE_PLAY && !m_bDemoPlay && !CoopIsOn())
+		{
+			WriteInfo(m_gamer);
+			SetSetting(SET_LASTSAVE, m_gamer); // not in the original
+		}
+		else KeepInfo(); // original: WriteInfo, so a save was made as soon as somebody had looked at the list
 	}
+	if (phase == WM_PHASE_INFO && (m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_GAME) && !CoopIsOn()) WriteInfo(m_gamer); // he makes levels in it
 
 	int oldPhase = m_phase;
 	if (oldPhase == WM_PHASE_BUILD) m_pDecor->UndoClose(); // not in the original
@@ -6500,8 +6664,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetDemo(WM_BUTTON8, TRUE);
 		SetDemo(WM_PHASE_GAMEREAD, TRUE);
 #endif
-		WriteInfo(m_gamer);
-		g_savePage = (m_gamer - 1) / SAVEPAGE;
+		KeepInfo();
+		g_savePage = -1; // that of the save which is chosen
 		ReadSaves();
 	}
 	if (m_phase == WM_PHASE_NAMEGAMER ||
@@ -6586,6 +6750,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_COOP) CoopInit();
 	if (m_phase == WM_PHASE_COOPSET) CoopSetInit();
 	if (m_phase == WM_PHASE_PLAYERS) PlayersInit(oldPhase);
+	if (m_phase == WM_PHASE_RECORDS) RecInit();
 	if (m_phase == WM_PHASE_CHEAT) g_cheatPage = 0; // not in the original
 	if (m_phase == WM_PHASE_STOP)
 	{
@@ -7272,6 +7437,11 @@ void CEvent::DemoStep()
 		}
 	}
 
+	if (RecIsShown()) // not in the original
+	{
+		RecNext();
+		return;
+	}
 	if (CoopIsReplay() && ReplayIsOver(CoopGetStep())) // not in the original
 	{
 		if (!DemoPlayStart()) DemoPlayStart();
@@ -7390,8 +7560,19 @@ BOOL CEvent::WriteDoors(int gamer, int game, const BYTE* pDoors)
 	return bOK;
 }
 
-// Not in the original: the saves of the page that is shown. The original reads all 8 of them in ChangePhase. The one that is
-// chosen is read again behind them, because its values are used from now on.
+// Not in the original: writes the save that is chosen, but only if it is there already. A free one gets its file when
+// somebody plays with it, gives it a name or makes a level in it, not because it was chosen.
+
+void CEvent::KeepInfo()
+{
+	if (SaveIsThere(m_gamer)) WriteInfo(m_gamer);
+}
+
+// The saves of the page that is shown. The original reads all 8 of them in ChangePhase. The one that is chosen is read
+// again behind them, because its values are used from now on.
+//
+// The first 8 always have a place in the list, like in the original. Of the others, only those that are there, and if there
+// is no other free one, the next free one.
 
 void CEvent::ReadSaves()
 {
@@ -7399,10 +7580,16 @@ void CEvent::ReadSaves()
 	char	res[100];
 	int		i, j, num;
 
+	g_nbSaves = SaveList(g_saves);
+	if (SavePlace(m_gamer) < 0) m_gamer = SaveFree(); // it is free too, but not shown
+	if (g_savePage < 0) g_savePage = SavePlace(m_gamer) / SAVEPAGE;
+	g_savePage = min(g_savePage, GetSavePages() - 1);
 	for (i = 0; i < SAVEPAGE; i++)
 	{
-		g_saveDoors[i][0] = 0;
-		m_bNamesExist[i] = ReadInfo(g_savePage * SAVEPAGE + i + 1);
+		g_saveDoors[i][0] = m_names[i][0] = 0;
+		m_bNamesExist[i] = FALSE;
+		if (SaveAt(i) == 0) continue;
+		m_bNamesExist[i] = ReadInfo(SaveAt(i));
 		if (!m_bNamesExist[i])
 		{
 			LoadString(TX_PLAYERFREE, m_names[i], 100);
@@ -7416,8 +7603,9 @@ void CEvent::ReadSaves()
 			if (door[j] == 0) num++;
 		}
 		if (num == 0) continue;
-		LoadString((num == 1) ? TX_SAVEDOOR : TX_SAVEDOORS, res, 100);
-		sprintf(g_saveDoors[i], res, num); // original: TX_NUMDOOROPEN or TX_NUMDOORSOPEN, behind the name
+		if (IsSavesLong()) LoadString((num == 1) ? TX_SAVEDOOR : TX_SAVEDOORS, res, 100);
+		else LoadString((num == 1) ? TX_NUMDOOROPEN : TX_NUMDOORSOPEN, res, 100);
+		sprintf(g_saveDoors[i], res, num); // original: in m_names, behind the name
 	}
 	ReadInfo(m_gamer);
 	SavesChange();
@@ -7427,26 +7615,30 @@ void CEvent::ReadSaves()
 
 void CEvent::SavesChange()
 {
-	BOOL	bShown = (m_gamer - 1) / SAVEPAGE == g_savePage;
-	int		i;
+	int		place = SavePlace(m_gamer), i;
+	BOOL	bShown = place / SAVEPAGE == g_savePage;
 
 	for (i = 0; i < SAVEPAGE; i++)
 	{
-		SetState(WM_BUTTON1 + i, i + g_savePage * SAVEPAGE == m_gamer - 1);
+		SetHide(WM_BUTTON1 + i, SaveAt(i) == 0);
+		m_buttons[GetButtonIndex(WM_BUTTON1 + i)].SetPos(GetButtonPos(GetButtonIndex(WM_BUTTON1 + i)));
+		SetState(WM_BUTTON1 + i, SaveAt(i) == m_gamer);
 	}
+	SetHide(WM_SAVEPREV, GetSavePages() == 1);
+	SetHide(WM_SAVENEXT, GetSavePages() == 1);
 	SetEnable(WM_SAVEPREV, g_savePage > 0);
-	SetEnable(WM_SAVENEXT, g_savePage < NBSAVEPAGE - 1);
+	SetEnable(WM_SAVENEXT, g_savePage < GetSavePages() - 1);
 	for (i = 0; i < SAVEPAGE; i++)
 	{
 		SetTip(WM_BUTTON1 + i, m_bNamesExist[i] ? TX_BUTTON_SAVEDRAG : TX_CHOOSEPLAYER);
 	}
 	SetEnable(WM_PHASE_NAMEGAMER, bShown); // nobody should change one that he doesn't see
-	SetEnable(WM_PHASE_CLEARGAMER, bShown && m_bNamesExist[(m_gamer - 1) % SAVEPAGE]); // original: 0x41da11 (m_gamer is 1-based)
+	SetEnable(WM_PHASE_CLEARGAMER, bShown && m_bNamesExist[place % SAVEPAGE]); // original: 0x41da11 (m_gamer is 1-based)
 }
 
 void CEvent::SavePage(int step)
 {
-	int		page = min(max(g_savePage + step, 0), NBSAVEPAGE - 1);
+	int		page = min(max(g_savePage + step, 0), GetSavePages() - 1);
 
 	if (page == g_savePage) return;
 	g_savePage = page;
@@ -7460,10 +7652,10 @@ int CEvent::SaveDetect(POINT pos)
 	POINT	button;
 	int		i;
 
-	for (i = 0; i < SAVEPAGE; i++)
+	for (i = 0; i < SAVEPAGE && SaveAt(i) != 0; i++)
 	{
 		button = GetButtonPos(GetButtonIndex(WM_BUTTON1 + i));
-		if (pos.x >= button.x && pos.x < button.x + SAVEWIDTH && pos.y >= button.y && pos.y < button.y + DIMBUTTONY) return i;
+		if (pos.x >= button.x && pos.x < button.x + GetSaveWidth() && pos.y >= button.y && pos.y < button.y + DIMBUTTONY) return i;
 	}
 	return -1;
 }
@@ -7485,7 +7677,7 @@ BOOL CEvent::SaveDrag(UINT message, WPARAM wParam, POINT pos)
 		SaveDragStop();
 		i = SaveDetect(pos);
 		if (i < 0 || !m_bNamesExist[i]) return FALSE;
-		g_dragSave = g_savePage * SAVEPAGE + i + 1;
+		g_dragSave = SaveAt(i);
 		g_dragPos = pos;
 		return FALSE; // it can still be a click
 	}
@@ -7501,7 +7693,7 @@ BOOL CEvent::SaveDrag(UINT message, WPARAM wParam, POINT pos)
 		{
 			if (abs(pos.x - g_dragPos.x) < DRAGMOVE && abs(pos.y - g_dragPos.y) < DRAGMOVE) return FALSE;
 			g_bDrag = TRUE;
-			i = GetButtonIndex(WM_BUTTON1 + (g_dragSave - 1) % SAVEPAGE);
+			i = GetButtonIndex(WM_BUTTON1 + SavePlace(g_dragSave) % SAVEPAGE);
 			m_buttons[i].TreatEvent(WM_LBUTTONUP, 0, MAKELPARAM(-1, -1)); // it isn't pressed any more
 			m_textToolTips[0] = m_textToolTips2[0] = 0;
 			m_posToolTips.x = -1;
@@ -7519,8 +7711,8 @@ BOOL CEvent::SaveDrag(UINT message, WPARAM wParam, POINT pos)
 	i = SaveDetect(pos);
 	SaveDragStop();
 	m_bMousePress = FALSE;
-	if (i < 0 || from == g_savePage * SAVEPAGE + i + 1) return TRUE;
-	m_pSound->PlayImage(MoveSave(from, g_savePage * SAVEPAGE + i + 1) ? SOUND_CLICK : SOUND_JUMPEND, pos);
+	if (i < 0 || from == SaveAt(i)) return TRUE;
+	m_pSound->PlayImage(MoveSave(from, SaveAt(i)) ? SOUND_CLICK : SOUND_JUMPEND, pos);
 	ReadSaves();
 	return TRUE;
 }
@@ -7543,12 +7735,12 @@ void CEvent::DrawSaves()
 	int		i, page, target = g_bDrag ? SaveDetect(g_dragPos) : -1;
 
 	LoadString(TX_SAVEPAGE, res, 100);
-	sprintf(text, res, g_savePage + 1, NBSAVEPAGE);
-	DrawTextLeft(m_pPixmap, POINT( 588 - GetTextWidth(text), 26 ), text, FONTWHITE);
-	for (i = 0; i < SAVEPAGE; i++)
+	sprintf(text, res, g_savePage + 1, GetSavePages());
+	if (GetSavePages() > 1) DrawTextLeft(m_pPixmap, POINT( 588 - GetTextWidth(text), 26 ), text, FONTWHITE);
+	for (i = 0; i < SAVEPAGE && SaveAt(i) != 0; i++)
 	{
 		pos = GetButtonPos(GetButtonIndex(WM_BUTTON1 + i));
-		if (g_dragSave == g_savePage * SAVEPAGE + i + 1)
+		if (g_dragSave == SaveAt(i))
 		{
 			strcpy(name, m_names[i]);
 			strcpy(doors, g_saveDoors[i]);
@@ -7556,23 +7748,27 @@ void CEvent::DrawSaves()
 		}
 		if (i == target)
 		{
-			SetRect(&rect, pos.x + DIMBUTTONX + 2, pos.y + 1, pos.x + SAVEWIDTH, pos.y + DIMBUTTONY - 1);
+			SetRect(&rect, pos.x + DIMBUTTONX + 2, pos.y + 1, pos.x + GetSaveWidth(), pos.y + DIMBUTTONY - 1);
 			m_pPixmap->DrawPanel(rect, RGB(255, 210, 60), 160);
 		}
-		sprintf(text, "%d", g_savePage * SAVEPAGE + i + 1);
-		DrawTextLeft(m_pPixmap, POINT(pos.x + (DIMBUTTONX - GetTextWidth(text)) / 2, pos.y + 11), text, FONTWHITE);
-		DrawSave(POINT(pos.x + 48, pos.y), m_names[i], g_saveDoors[i]);
+		if (IsSavesLong())
+		{
+			sprintf(text, "%d", SaveAt(i));
+			DrawTextLeft(m_pPixmap, POINT(pos.x + (DIMBUTTONX - GetTextWidth(text)) / 2, pos.y + 11), text, FONTWHITE);
+		}
+		DrawSave(POINT(pos.x + (IsSavesLong() ? 48 : 50), pos.y), m_names[i], g_saveDoors[i]);
 	}
 	if (!g_bDrag) return;
 
 	pos = POINT(g_dragPos.x + 14, g_dragPos.y + 6);
-	SetRect(&rect, pos.x, pos.y, pos.x + max(GetTextWidth(name), GetTextWidth(doors)) + 20, pos.y + DIMBUTTONY);
-	rect.right = min(rect.right, rect.left + SAVEWIDTH - 28);
+	SetRect(&rect, pos.x, pos.y, pos.x + 20, pos.y + DIMBUTTONY);
+	rect.right += IsSavesLong() ? max(GetTextWidth(name), GetTextWidth(doors)) : GetTextWidth(name) + GetTextWidth(doors);
+	rect.right = min(rect.right, rect.left + GetSaveWidth() - 28);
 	m_pPixmap->DrawPanel(rect, RGB(255, 255, 255), 224);
 	DrawSave(POINT(pos.x + 10, pos.y), name, doors);
 
 	// on the button of another page, he only has to wait
-	for (page = -1; page <= 1; page += 2)
+	for (page = -1; page <= 1 && GetSavePages() > 1; page += 2)
 	{
 		if (!m_buttons[GetButtonIndex((page < 0) ? WM_SAVEPREV : WM_SAVENEXT)].MouseOnButton(g_dragPos)) continue;
 		if (g_dragTime == 0) g_dragTime = GetTickCount() | 1;
@@ -7586,9 +7782,16 @@ void CEvent::DrawSaves()
 
 void CEvent::DrawSave(POINT pos, const char* pName, char* pDoors)
 {
-	char	text[100];
+	char	text[200];
 
 	strcpy(text, pName);
+	if (!IsSavesLong())
+	{
+		FitText(text, GetSaveWidth() - 50 - GetTextWidth(pDoors));
+		strcat(text, pDoors);
+		DrawText(m_pPixmap, POINT(pos.x, pos.y + 11), text, FONTWHITE);
+		return;
+	}
 	FitText(text, SAVEWIDTH - 50);
 	DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + ((pDoors[0] != 0) ? 3 : 11)), text, FONTWHITE);
 	if (pDoors[0] != 0) DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y + 20), pDoors, FONTGOLD);
@@ -7851,6 +8054,11 @@ void CEvent::ChangeButtons(int message)
 		PlayersButton(message);
 		return;
 	}
+	if (m_phase == WM_PHASE_RECORDS) // not in the original
+	{
+		RecButton(message);
+		return;
+	}
 	if (m_phase == WM_PHASE_INFO) // not in the original
 	{
 		if (message != WM_BATTLELEVEL || m_bBuildOfficialMissions) return;
@@ -7891,7 +8099,8 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_GAMER && message >= WM_BUTTON1 && message < WM_BUTTON1 + SAVEPAGE)
 	{
-		m_gamer = message - WM_BUTTON0 + g_savePage * SAVEPAGE;
+		if (SaveAt(message - WM_BUTTON1) == 0) return;
+		m_gamer = SaveAt(message - WM_BUTTON1);
 		SavesChange();
 		ReadInfo(m_gamer);
 		SetSetting(SET_LASTSAVE, m_gamer); // not in the original

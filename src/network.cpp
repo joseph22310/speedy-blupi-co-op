@@ -230,8 +230,52 @@ void CNetwork::UpdateInfo(int nbPlayer, BOOL bRunning)
 
 void CNetwork::SetInternet(BOOL bOpen)
 {
-	if (bOpen && IsHost()) m_router.Open(NetGetPort());
-	else m_router.Close();
+	if (bOpen && IsHost())
+	{
+		m_router.Open(NetGetPort());
+		m_outside.Start(NetGetPort());
+	}
+	else
+	{
+		m_router.Close();
+		m_outside.Stop();
+	}
+}
+
+// Returns a ROUTER, and where the others can join this game. The address is 0 if it isn't known.
+//
+// What has been seen from outside counts more than the word of the router: somebody can have opened the port by hand,
+// and with a VPN the router isn't on the way at all.
+
+int CNetwork::GetInternetState(DWORD* pAddress, int* pPort)
+{
+	DWORD	address;
+	int		state, port, outside;
+
+	state = m_router.GetState(pAddress, pPort);
+	if (state == ROUTER_OFF) return state;
+	outside = m_outside.GetState(&address, &port);
+	if (outside == OUTSIDE_OPEN)
+	{
+		*pAddress = address;
+		*pPort = port;
+		return ROUTER_OPEN;
+	}
+	if (state == ROUTER_WAIT || outside == OUTSIDE_WAIT)
+	{
+		*pAddress = 0;
+		return ROUTER_WAIT;
+	}
+	if (state == ROUTER_OPEN)
+	{
+		if (address == 0 || address == *pAddress) return (outside == OUTSIDE_SHUT) ? ROUTER_BLOCKED : ROUTER_OPEN;
+		state = ROUTER_CLOSED;
+	}
+	if (address != 0) *pAddress = address;
+	else if (state == ROUTER_SHARED) *pAddress = 0;
+	*pPort = NetGetPort();
+	if (state == ROUTER_CLOSED && outside != OUTSIDE_SHUT) return ROUTER_UNSURE;
+	return state;
 }
 
 // Returns a ROUTER, and the code of this game for the others (room for 15 letters), empty if it's not known.
@@ -241,9 +285,9 @@ int CNetwork::GetInternet(char* pCode)
 	DWORD	address;
 	int		state, port;
 
-	state = m_router.GetState(&address, &port);
+	state = GetInternetState(&address, &port);
 	pCode[0] = 0;
-	if (address != 0 && state != ROUTER_SHARED) LinkWriteCode(pCode, address, port);
+	if (address != 0) LinkWriteCode(pCode, address, port);
 	return state;
 }
 
@@ -253,11 +297,11 @@ BOOL CNetwork::GetInternetAddress(char* pText)
 {
 	DWORD	address;
 	BYTE	part[4];
-	int		state, port;
+	int		port;
 
-	state = m_router.GetState(&address, &port);
+	GetInternetState(&address, &port);
 	pText[0] = 0;
-	if (address == 0 || state == ROUTER_SHARED) return FALSE;
+	if (address == 0) return FALSE;
 	memcpy(part, &address, 4);
 	sprintf(pText, "%d.%d.%d.%d:%d", part[0], part[1], part[2], part[3], port);
 	return TRUE;
@@ -279,8 +323,19 @@ BOOL CNetwork::IsHost()
 
 void CNetwork::Update()
 {
+	DWORD	address, seen;
+	int		state, port, seenPort;
+	BOOL	bRouter;
+
 	m_link.Update();
-	if (!IsHost()) m_router.Close(); // whatever has ended the game
+	if (!IsHost()) SetInternet(FALSE); // whatever has ended the game
+
+	// The router may have opened another port, or be out of the way. Only then, the one of the game counts.
+	state = m_router.GetState(&address, &port);
+	m_outside.GetState(&seen, &seenPort);
+	bRouter = (state == ROUTER_OPEN && (seen == 0 || seen == address));
+	m_outside.SetPort(bRouter ? port : NetGetPort(), state != ROUTER_WAIT && state != ROUTER_OFF);
+	m_outside.Update(&m_link);
 }
 
 // Is there a connection, or is one being made?

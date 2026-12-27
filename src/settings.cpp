@@ -44,6 +44,7 @@ g_setting[SET_MAX] =
 	{ "CoopGoal=",		NOSETTING },
 	{ "CoopCheatAll=",	NOSETTING },
 	{ "HostBattle=",	NOSETTING },
+	{ "Record=",		NOSETTING },
 };
 
 static BOOL		g_bNoWrite = FALSE;		// the file is protected: what the player chooses is only for this time

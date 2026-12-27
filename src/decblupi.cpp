@@ -9,6 +9,7 @@
 #include "text.h" // debug
 //#include "resource.h"
 #include "obstacle.h"
+#include "record.h"
 #include "dectables.h"
 #include "step.h"
 #include "colors.h"
@@ -829,6 +830,7 @@ void CDecor::BlupiStep()
 				PlaySound(SOUND_FIREOK, m_blupiPos);
 				m_blupiTimeFire = 10;
 				m_blupiBullet--;
+				RecordCount(STAT_SHOTS);
 			}
 		}
 		if (m_blupiPhase == 14) StopBlupi(TRUE);
@@ -2023,6 +2025,7 @@ void CDecor::BlupiStep()
 					PlaySound(SOUND_FIREOK, m_blupiPos);
 					m_blupiTimeFire = 10;
 					m_blupiBullet--;
+					RecordCount(STAT_SHOTS);
 				}
 				else if (!g_bStepBegin) // no bullet, but only one push per step
 				{
@@ -2334,6 +2337,7 @@ void CDecor::BlupiStep()
 			if (g_bStepEnd && m_blupiLevel == 0)
 			{
 				m_blupiAction = ACTION_DROWN;
+				RecordDied(STAT_DIEDWATER);
 				m_blupiPhase = 0;
 				m_blupiFocus = FALSE;
 				m_blupiHelico = FALSE;
@@ -2535,6 +2539,7 @@ void CDecor::BlupiStep()
 				m_blupiFocus = FALSE;
 				PlaySound(SOUND_PERSOPOSE, end);
 				m_blupiDynamite--;
+				RecordCount(STAT_BOMBS);
 			}
 			if (m_blupiFocus) // original: 0x40e32f
 			{
@@ -2566,6 +2571,7 @@ void CDecor::BlupiStep()
 					m_blupiFocus = FALSE;
 					PlaySound(SOUND_PERSOPOSE, end);
 					m_blupiPerso--;
+					RecordCount(STAT_BOMBS);
 				}
 			}
 			if (m_blupiFocus)
@@ -3252,6 +3258,7 @@ void CDecor::BlupiStep()
 		if (m_blupiFocus && !m_blupiShield && !m_bSuperBlupi) // original: 0x40fba2
 		{
 			BlupiDead(ACTION_CLEAR1, ACTION_CLEAR2);
+			RecordDied(STAT_DIEDFAN);
 		}
 		tinyPoint.x = m_blupiPos.x - 34;
 		tinyPoint.y = m_blupiPos.y - 34;
@@ -3295,6 +3302,7 @@ void CDecor::BlupiStep()
 			{
 				BlupiDead(ACTION_CLEAR3, -1);
 			}
+			RecordDied(STAT_DIEDLAVA);
 			m_blupiRestart = TRUE;
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
 			PlaySound(SOUND_FALL, m_blupiPos);
@@ -3302,6 +3310,7 @@ void CDecor::BlupiStep()
 		if (IsPiege(m_blupiPos) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_GLU, -1);
+			RecordDied(STAT_DIEDSLIME);
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
 			ObjectStart(m_blupiPos, TYPE_TENTACULE, 0, TRUE);
@@ -3310,6 +3319,7 @@ void CDecor::BlupiStep()
 		if (IsGoutte(m_blupiPos, FALSE) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_GLU, -1);
+			RecordDied(STAT_DIEDSLIME);
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
 			PlaySound(SOUND_GLU, m_blupiPos);
@@ -3317,6 +3327,7 @@ void CDecor::BlupiStep()
 		if (IsScie(m_blupiPos) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_CLEAR4, -1);
+			RecordDied(STAT_DIEDSAW);
 			m_blupiFront = TRUE;
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
@@ -3337,6 +3348,7 @@ void CDecor::BlupiStep()
 		if (IsBlitz(m_blupiPos, FALSE) && !m_blupiShield && !m_bSuperBlupi)
 		{
 			BlupiDead(ACTION_CLEAR1, -1);
+			RecordDied(STAT_DIEDELECTRO);
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
@@ -3614,6 +3626,8 @@ void CDecor::BlupiStep()
 					m_blupiAir = TRUE;
 				}
 				BlupiDead(ACTION_CLEAR1, ACTION_CLEAR2);
+				RecordDied((m_moveObject[num].type == TYPE_BULLDOZER) ? STAT_DIEDBULLDOZER : (m_moveObject[num].type == TYPE_POISSON) ? STAT_DIEDFISH :
+					(m_moveObject[num].type == TYPE_OISEAU) ? STAT_DIEDBIRD : STAT_DIEDBOMB);
 			}
 			if (m_moveObject[num].type == TYPE_POISSON || m_moveObject[num].type == TYPE_OISEAU)
 			{
@@ -3693,6 +3707,7 @@ void CDecor::BlupiStep()
 			tinyPoint.y = (m_blupiPos.y + DIMOBJY - 10) / DIMOBJY * DIMOBJY + 4;
 			ObjectStart(tinyPoint, TYPE_TENTACULE, 0, TRUE);
 			m_blupiAction = ACTION_GLU;
+			RecordDied((m_moveObject[num].type == TYPE_CREATURE) ? STAT_DIEDCREATURE : STAT_DIEDSHOT);
 			m_blupiPhase = 0;
 			m_blupiSuspend = FALSE;
 			m_blupiJumpAie = FALSE;
@@ -3746,6 +3761,7 @@ void CDecor::BlupiStep()
 			ShareHit(num); // not in the original: the shot of another player in a battle
 			ObjectDelete(tinyPoint, m_moveObject[num].type);
 			m_blupiAction = ACTION_GLU;
+			RecordDied((m_moveObject[num].type == TYPE_CREATURE) ? STAT_DIEDCREATURE : STAT_DIEDSHOT);
 			m_blupiPhase = 0;
 			m_blupiSuspend = FALSE;
 			m_blupiJumpAie = FALSE;
@@ -3869,6 +3885,7 @@ void CDecor::BlupiStep()
 			tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
 			tinyPoint.y = m_moveObject[num].posCurrent.y - m_posDecor.y;
 			VoyageInit(tinyPoint, VoyageGetPosVie(m_nbVies + 1), 21, CHELEMENT);
+			RecordCount(STAT_LIVES);
 		}
 		if (m_moveObject[num].type == TYPE_SHIELD && !m_blupiShield && !m_blupiPower && m_blupiFocus)
 		{
@@ -3985,6 +4002,7 @@ void CDecor::BlupiStep()
 			{
 				ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 				BlupiDead(ACTION_CLEAR1, ACTION_CLEAR2);
+				RecordDied(STAT_DIEDBOMB);
 				tinyPoint = m_moveObject[num].posCurrent;
 				tinyPoint.x -= 34;
 				tinyPoint.y -= 34;
@@ -4098,6 +4116,7 @@ void CDecor::BlupiStep()
 	{
 		ShareStopCloud(num); // original: NetStopCloud, which has told it to the wrong ones if a team is not the number of the player
 		m_blupiAction = ACTION_ELECTRO;
+		RecordDied(STAT_DIEDELECTRO);
 		m_blupiPhase = 0;
 		m_blupiSuspend = FALSE;
 		m_blupiJumpAie = FALSE;
@@ -4339,6 +4358,7 @@ void CDecor::BlupiStep()
 		(m_blupiAction == ACTION_ELECTRO && m_blupiPhase == 90)))
 	{
 		BOOL bSaw = m_blupiAction == ACTION_CLEAR4;
+		RecordLost();
 		if (LivesLeft()) // original: m_nbVies > 0
 		{
 			m_blupiAction = ACTION_HIDE;
@@ -4414,6 +4434,8 @@ void CDecor::BlupiStep()
 	else if (g_bStepEnd && m_blupiPos.y > num3 + 1000)
 	{
 		m_term = -1; // original: 0x412d98 (PK_LOST)
+		RecordDied(STAT_DIEDFALL);
+		RecordLost();
 		DoorsLost();
 	}
 	if (g_bStepEnd && m_blupiAction == ACTION_WIN && m_blupiPhase == 70)
