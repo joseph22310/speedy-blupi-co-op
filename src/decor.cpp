@@ -50,6 +50,7 @@ CDecor::CDecor()
 	m_bDrawSecret = FALSE;
 	m_bBuildOfficialMissions = FALSE;
 	m_bBuildBattle = FALSE;
+	m_bBattleLevel = FALSE;
 	m_bNetPacked = FALSE;
 	m_bNetMovePredict = TRUE; // these two and the next numbers are not used any more
 	m_bNetDebug = FALSE;
@@ -113,6 +114,7 @@ void CDecor::InitDecor()
 	m_region = 2;
 	m_missionTitle[0] = '\0';
 	m_decorAction = 0;
+	m_bBattleLevel = FALSE; // not in the original
 	for (int x = 0; x < MAXCELX; x++)
 	{
 		for (int y = 0; y < MAXCELY; y++)
@@ -759,7 +761,7 @@ void CDecor::Build(RECT rect)
 			int icon = m_blupiStartDir[i] == DIR_RIGHT ? 0 : 4;
 			POINT startIconPos = m_blupiStartPos[i] - posDecor; // original: 0x404376
 			m_pPixmap->QuickIcon(channel, icon, startIconPos);
-			if (m_bBuildOfficialMissions)
+			if (m_bBuildOfficialMissions || m_bBuildBattle) // original: only m_bBuildOfficialMissions
 				// original: 0x40439e, x = pos.x + 10 + (i * 8 - 12)
 				m_pPixmap->QuickIcon(CHBUTTON, i + 120, POINT(startIconPos.x + 10 + i * 8 - 12, startIconPos.y - 20));
 		}

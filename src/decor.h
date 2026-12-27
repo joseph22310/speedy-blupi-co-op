@@ -121,6 +121,8 @@ typedef struct
 }
 DescFile;
 
+#define FILE_BATTLE		1		// not in the original, in reserve2[1]: a level of the player that is made for battles
+
 // Not in the original: a level for battles can have start places and personal bombs for the teams 5 to 8 too. They are at
 // the beginning of DescFile::reserve3, where the original has nothing. It doesn't look at them, and neither does an older
 // version: for these, such a bomb is one of the team that shares its place (team 1 for team 5, and so on).
@@ -495,7 +497,7 @@ public:
 	// DecCoop.cpp (not in the original)
 	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
 	BOOL	CoopIsLevel(int gamer, int mission);
-	BOOL	CoopIsCustom(int gamer, int mission);
+	BOOL	CoopIsCustom(int gamer, int mission, BOOL bBattle = FALSE);
 	void	CoopStep();
 	void	CoopFillNet();
 	POINT	CoopGetPos(const CoopSample* pSample);
@@ -520,6 +522,10 @@ public:
 	void	BattleReadBombs(const LevelTeams* pTeams);
 	void	BattleWriteTeams(DescFile* pDesc, MoveObject* pObject);
 	void	SetBuildBattle(BOOL bBattle);
+	BOOL	IsBattleLevel();
+	void	SetBattleLevel(BOOL bBattle);
+	BOOL	IsUntouched(BOOL bBattle);
+	void	InitBattle();
 	void	DeleteStart(POINT cel);
 	void	PlaceStart(int color, POINT pos, BOOL bAll);
 	void	SameStarts();
@@ -836,6 +842,7 @@ protected:
 	BOOL		m_bSuperBlupi;		// megablupi
 	BOOL        m_bDrawSecret;  	// showsecret
 	BOOL        m_bBuildOfficialMissions; 	// xmission/xnjttjpo
+	BOOL		m_bBattleLevel;				// not in the original: this level of the player is one for battles, see FILE_BATTLE
 	BOOL		m_bBuildBattle;				// not in the original: the editor has a level for battles, with NBTEAM teams
 	int			m_startCoop;				// not in the original: the same for co-op, but from the second color on
 	int			m_startTeams;				// not in the original: which of the teams from MAXTEAM on have a start place, see LevelTeams
@@ -882,6 +889,7 @@ extern BOOL		IsBombePerso(int type);
 extern BOOL		IsBombePersoOf(int type, int team);
 extern int		GetPersoChannel(int type);
 extern LevelTeams*	GetLevelTeams(DescFile* pDesc);
+extern BOOL			IsBattleFile(DescFile* pDesc);
 extern BOOL		BattleGetStart(int player, POINT* pPos, int* pDir);
 
 POINT GetCel(int x, int y);

@@ -1039,6 +1039,10 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_BLUPI1, 0.6, -9, 5 }, // for all players: three of them
 		{ IC_BT_BLUPI2, 0.6, 9, 5 },
 		{ IC_BT_BLUPI, 0.6, 0, 12 },
+		{ IC_BT_BLUPI1, 0.75, 7, 4 }, // co-op: two of them
+		{ IC_BT_BLUPI, 0.75, -7, 4 },
+		{ IC_BT_BLUPI, 0.75, -8, 4 }, // a battle: one with a bomb
+		{ IC_BT_PERSO, 0.75, 8, 6 },
 	};
 	CSurface*	pOld = pButton;
 	int		i, x, y, icon;
@@ -1080,5 +1084,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 	DrawSized(pButton, IC_BT_BLUPITINY, &sized[0], 1);
 	DrawSized(pButton, IC_BT_BLUPIGIANT, &sized[1], 1);
 	DrawSized(pButton, IC_BT_FORALL, &sized[2], 3);
+	DrawSized(pButton, IC_BT_TOGETHER, &sized[5], 2);
+	DrawSized(pButton, IC_BT_BATTLE, &sized[7], 2);
 	return pButton;
 }

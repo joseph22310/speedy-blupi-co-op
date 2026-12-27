@@ -836,6 +836,8 @@ enum {
 	IC_BT_UNDO,
 	IC_BT_REDO,
 	IC_BT_SAFECOPTER,
+	IC_BT_TOGETHER, // UI: co-op
+	IC_BT_BATTLE, // UI: a battle
 	IC_BT_MAX
 };
 

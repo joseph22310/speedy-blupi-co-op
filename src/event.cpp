@@ -74,6 +74,7 @@ static int GetColorButton(int color)
 
 // The original has 8 saves, on one page.
 
+#define WM_BATTLELEVEL	WM_BUTTON1		// in the editor: is this level for battles?
 #define WM_SAVEPREV	WM_BUTTON21		// the two buttons for the other pages
 #define WM_SAVENEXT	WM_BUTTON22
 #define NBSAVEPAGE	(MAXGAMER / SAVEPAGE)
@@ -842,21 +843,27 @@ static Phase table[] =
 				{ 1, 110 }
 			},
 			{
+				WM_BATTLELEVEL,			// not in the original
+				0,{ 1, IC_BT_BATTLE },
+				422, 170,				// the three below are a little lower than in the original
+				{ 1, TX_BUTTON_TOBATTLE }
+			},
+			{
 				WM_PHASE_REGION,
 				0,{ 1, 22 },
-				422, 195,
+				422, 214,
 				{ 1, 144 }
 			},
 			{
 				WM_PHASE_NAMEDESIGN,
 				0,{ 1, 46 },
-				422, 239,
+				422, 258,
 				{ 1, 185 }
 			},
 			{
 				WM_PHASE_MUSIC,
 				0,{ 1, 44 },
-				422, 283,
+				422, 302,
 				{ 1, 129 }
 			},
 			{
@@ -3407,7 +3414,7 @@ BOOL CEvent::CreateButtons()
 		toolTips = table[m_index].buttons[i].toolTips;
 		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR11) // not in the original
 		{
-			bBattle = m_bBuildOfficialMissions && IsBattleWorld(GetWorld());
+			bBattle = m_bBuildOfficialMissions ? IsBattleWorld(GetWorld()) : m_pDecor->IsBattleLevel();
 			m_pDecor->SetBuildBattle(bBattle);
 			iconMenu = g_iconStart;
 			toolTips = bBattle ? g_tipStart : g_tipCoop;
@@ -4187,6 +4194,11 @@ BOOL CEvent::DrawButtons()
 		pos.y = 106;
 		pos.x = 250 - lg / 2;
 		DrawTextLeft(m_pPixmap, pos, text, 1);
+		if (IsBattleInfo()) // not in the original
+		{
+			LoadString(TX_BATTLELEVEL, res, 100);
+			DrawTextLeft(m_pPixmap, POINT( 250 - GetTextWidth(res) / 2, 122 ), res, FONTWHITE);
+		}
 		// original: 0x41e545 (the mission title is drawn, TX_NONAME only when it is empty)
 		strcpy(res, m_pDecor->GetMissionTitle());
 		if (res[0] == '\0')
@@ -6132,6 +6144,13 @@ BOOL CEvent::IsDemo()
 	return m_bDemoPlay || m_bDemoRec;
 }
 
+// Not in the original: is the level on the page of the editor one for battles?
+
+BOOL CEvent::IsBattleInfo()
+{
+	return m_bPrivate && (m_bBuildOfficialMissions ? IsBattleWorld(GetWorld()) : m_pDecor->IsBattleLevel());
+}
+
 int CEvent::GetWorldGroup()
 {
 	if (m_mission % 10 != 0 && m_mission != GetLastWorld()) // original: 99, the last level of the first game
@@ -6650,6 +6669,12 @@ BOOL CEvent::ChangePhase(UINT phase)
 #endif
 		SetEnable(WM_PHASE_CLEARDESIGN, m_bDrawMap);
 		SetEnable(WM_PHASE_PLAYMOVIE, m_bDrawMap);
+
+		// not in the original: the levels of the games are what their number says
+		SetHide(WM_BATTLELEVEL, m_bBuildOfficialMissions);
+		SetState(WM_BATTLELEVEL, IsBattleInfo());
+		SetTip(WM_BATTLELEVEL, IsBattleInfo() ? TX_BUTTON_TONORMAL : TX_BUTTON_TOBATTLE);
+		SetTip(WM_PHASE_PLAYMOVIE, IsBattleInfo() ? TX_BUTTON_TRYBATTLE : TX_BUTTON_PLAYP);
 
 		// not in the original: a level that comes with the game stays, only a changed one can be
 		// cleared or replaced
@@ -8081,6 +8106,14 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_PLAYERS) // not in the original
 	{
 		PlayersButton(message);
+		return;
+	}
+	if (m_phase == WM_PHASE_INFO) // not in the original
+	{
+		if (message != WM_BATTLELEVEL || m_bBuildOfficialMissions) return;
+		m_pDecor->SetBattleLevel(!m_pDecor->IsBattleLevel()); // without a file, it is the new level of InitDecor
+		m_pDecor->Write(m_gamer, GetWorld(), TRUE);
+		ChangePhase(WM_PHASE_INFO);
 		return;
 	}
 	if (m_phase == WM_PHASE_CHEAT) // not in the original

@@ -54,15 +54,22 @@ static BYTE* ReadCustom(const char* pFilename, int* pSize)
 	return NULL;
 }
 
-// Is there a level of the editor with this number?
+// Is there a level of the editor with this number, for battles or not?
 
-BOOL CDecor::CoopIsCustom(int gamer, int mission)
+BOOL CDecor::CoopIsCustom(int gamer, int mission, BOOL bBattle)
 {
+	static DescFile	desc;
 	char	filename[MAX_PATH];
+	FILE*	file;
+	BOOL	bOK;
 
 	if (mission <= COOP_CUSTOM || mission > COOP_CUSTOM + NBCUSTOM) return FALSE;
 	GetMissionPath(filename, gamer, mission - COOP_CUSTOM, TRUE);
-	return IsFile(filename);
+	file = fopen(filename, "rb");
+	if (file == NULL) return FALSE;
+	bOK = (fread(&desc, sizeof(desc), 1, file) == 1);
+	fclose(file);
+	return IsBattleFile(&desc) == bBattle || !bOK;
 }
 
 // Reads the file of a level, for all players. It must be freed with free.

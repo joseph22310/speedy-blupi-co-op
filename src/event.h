@@ -236,6 +236,7 @@ protected:
 	BOOL	CoopCreate();
 	BOOL	EmoteKey(WPARAM wParam, LPARAM lParam);
 	BOOL	EmoteWheel(int turn);
+	BOOL	IsBattleInfo();
 	void	DrawSetup();
 	void	SetupJoysticks();
 	void	ReadSaves();

@@ -155,6 +155,132 @@ void CDecor::SetBuildBattle(BOOL bBattle)
 	m_bBuildBattle = bBattle;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// The levels for battles that the player makes
+//
+// The editor has a button for it: the level is one for battles then, and only there. It gets the start places of the teams,
+// like the battles of the games with the cheat xmission.
+
+// A file without FILE_BATTLE can also be one, if it comes from a battle of the games. Only there, the teams 2 to 4 begin
+// at different places. In the other levels, these are start places for co-op.
+
+BOOL IsBattleFile(DescFile* pDesc)
+{
+	LevelTeams*	pTeams = GetLevelTeams(pDesc);
+	int			i;
+
+	if ( pDesc->reserve2[1] == FILE_BATTLE )  return TRUE;
+	if ( pTeams != NULL && pTeams->coop != 0 )  return FALSE;
+	if ( pTeams != NULL && pTeams->starts != 0 )  return TRUE;
+	for ( i=2 ; i<MAXTEAM ; i++ )
+	{
+		if ( pDesc->blupiPos[i].x != pDesc->blupiPos[1].x || pDesc->blupiPos[i].y != pDesc->blupiPos[1].y )  return TRUE;
+	}
+	return FALSE;
+}
+
+BOOL CDecor::IsBattleLevel()
+{
+	return m_bBattleLevel;
+}
+
+#define ARENALEFT	0		// the ground of a new level for battles
+#define ARENARIGHT	8
+#define ARENAY		4
+
+static const int	table_arena[MAXTEAM] = { 1, 3, 5, 7 };	// where the teams begin
+
+// A new one: ground for all, and nothing else. In a battle, there are no chests, and it's over when only one is left.
+
+void CDecor::InitBattle()
+{
+	int		i, x;
+
+	InitDecor();
+	for ( x=3 ; x<=5 ; x++ )  m_decor[x][4].icon = -1;
+	for ( x=ARENALEFT ; x<=ARENARIGHT ; x++ )
+	{
+		m_decor[x][ARENAY].icon = (x == ARENALEFT) ? 40 : (x == ARENARIGHT) ? 39 : 38;
+	}
+	m_moveObject[0].type = m_moveObject[1].type = 0;
+	for ( i=0 ; i<MAXTEAM ; i++ )
+	{
+		m_blupiStartPos[i] = POINT(table_arena[i]*DIMOBJX+2, (ARENAY-1)*DIMOBJY+BLUPIOFFY);
+		m_blupiStartDir[i] = (i < MAXTEAM/2) ? DIR_RIGHT : DIR_LEFT;
+	}
+	m_bBattleLevel = TRUE;
+}
+
+// Has the player not changed anything in the new level yet?
+
+BOOL CDecor::IsUntouched(BOOL bBattle)
+{
+	int		x, y, i, nb = 0;
+	BOOL	bGround;
+
+	for ( x=0 ; x<MAXCELX ; x++ )
+	{
+		for ( y=0 ; y<MAXCELY ; y++ )
+		{
+			if ( m_bigDecor[x][y].icon != -1 )  return FALSE;
+			bGround = bBattle ? (y == ARENAY && x >= ARENALEFT && x <= ARENARIGHT) : (y == 4 && x >= 3 && x <= 5);
+			if ( bGround != (m_decor[x][y].icon >= 38 && m_decor[x][y].icon <= 40) )  return FALSE;
+			if ( !bGround && m_decor[x][y].icon != -1 )  return FALSE;
+		}
+	}
+	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	{
+		if ( m_moveObject[i].type == 0 )  continue;
+		if ( bBattle || (m_moveObject[i].type != TYPE_TRESOR && m_moveObject[i].type != TYPE_GOAL) )  return FALSE;
+		nb ++;
+	}
+	if ( !bBattle && nb != 2 )  return FALSE;
+	for ( i=0 ; i<MAXTEAM && bBattle ; i++ )
+	{
+		if ( m_blupiStartPos[i].x != table_arena[i]*DIMOBJX+2 )  return FALSE;
+	}
+	return (m_startTeams|m_startCoop) == 0;
+}
+
+// It becomes one for battles, or a usual one. The start places for co-op and those of the teams become each other, so
+// nothing is lost if he changes his mind.
+
+void CDecor::SetBattleLevel(BOOL bBattle)
+{
+	char	title[sizeof(m_missionTitle)];
+	int		i, music = m_music, region = m_region;
+
+	if ( bBattle == m_bBattleLevel )  return;
+	m_bBuildBattle = bBattle;
+	if ( IsUntouched(m_bBattleLevel) )
+	{
+		memcpy(title, m_missionTitle, sizeof(title));
+		if ( bBattle )  InitBattle();
+		else            InitDecor();
+		memcpy(m_missionTitle, title, sizeof(title));
+		m_music  = music;
+		m_region = region;
+		return;
+	}
+
+	if ( bBattle )
+	{
+		m_startTeams = m_startCoop & ((1<<NBTEAM)-(1<<MAXTEAM));
+		m_startCoop  = 0;
+	}
+	else
+	{
+		m_startCoop  = m_startTeams;
+		m_startTeams = 0;
+		for ( i=1 ; i<MAXTEAM ; i++ )
+		{
+			if ( m_blupiStartPos[i].x != m_blupiStartPos[0].x || m_blupiStartPos[i].y != m_blupiStartPos[0].y )  m_startCoop |= 1<<i;
+		}
+	}
+	m_bBattleLevel = bBattle;
+	SameStarts();
+}
+
 // The editor empties this cell. In a level for battles, the first MAXTEAM start places are always somewhere, the others
 // don't have to be. In the other levels, only the first one is always there.
 
@@ -269,7 +395,7 @@ void CDecor::DrawStarts(POINT posDecor)
 		}
 		pos = m_blupiStartPos[i]-posDecor;
 		m_pPixmap->QuickIcon(GetBlupiChannel(i), (m_blupiStartDir[i] == DIR_RIGHT) ? 0 : 4, pos);
-		if ( !m_bBuildOfficialMissions )  continue;	// like the original for the first colors
+		if ( !m_bBuildOfficialMissions && !m_bBuildBattle )  continue;	// like the original for the first colors
 		m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK+i, POINT(pos.x+10+(i-MAXTEAM)*8-12, pos.y-20-up));
 	}
 }
@@ -657,6 +783,7 @@ void CDecor::BattlePrepare(const int* pTeam)
 		if ( pTeam[i] < 0 || pTeam[i] >= NBTEAM )  continue;
 		if ( ++nb[home[pTeam[i]]] > 1 )  bAlone = FALSE;
 	}
+	if ( m_bBattleLevel && CoopGetMission() > COOP_CUSTOM )  bAlone = FALSE;	// the player can put them all in one place
 
 	// First one player for each place, then the others.
 	for ( j=0 ; j<2 ; j++ )

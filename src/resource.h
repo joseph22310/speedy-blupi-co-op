@@ -213,6 +213,10 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BUTTON_TRYBATTLE             726
+#define TX_BUTTON_TONORMAL              725
+#define TX_BUTTON_TOBATTLE              724
+#define TX_BATTLELEVEL                  723
 #define TX_BUTTON_SAVEDRAG              708
 #define TX_BUTTON_LEAVEROOM             719
 #define TX_BUTTON_LEAVEHUB              718

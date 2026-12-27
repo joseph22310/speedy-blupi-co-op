@@ -121,6 +121,7 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	pBuffer->music = m_music;
 	pBuffer->region = m_region;
 	pBuffer->reserve2[0] = FILE_GAME; // not in the original, see ImportMission
+	pBuffer->reserve2[1] = m_bBattleLevel ? FILE_BATTLE : 0;
 	strcpy(pBuffer->name, m_missionTitle);
 
 	for (i = 0; i < MAXTEAM; i++)
@@ -249,6 +250,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 
 	// not in the original: the start places of more teams. All players must have the same ones, so the host decides.
 	pTeams = GetLevelTeams(pBuffer);
+	m_bBattleLevel = IsBattleFile(pBuffer) || (!bUser && IsBattleWorld(mission));
 	if (pTeams != NULL && bHost && !pTeams->bUse) pTeams->starts = 0;
 	if (pTeams != NULL) BattleReadTeams(pTeams);
 	if (pTeams != NULL && bHost && !pTeams->bUse) pTeams = NULL;
