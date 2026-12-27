@@ -334,6 +334,7 @@ public:
 	void	SoloPrepare();
 	void	SoloRun();
 	void	SoloKeep();
+	void	SoloWhole();
 	void	SoloSeek(int step);
 	void	SoloSounds(BOOL bOn);
 	int		GetBlupiChannelStandard();

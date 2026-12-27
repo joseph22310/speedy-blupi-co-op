@@ -393,26 +393,32 @@ static Phase table[] =
 			{
 				WM_PHASE_DOPLAY,
 				0,{ 1, 48 },
-				65, 414,
+				45, 414,		// original: 65, without the button for the recorded games
 				{ 1, 195 }
 			},
 			{
 				WM_PHASE_SERVICE,
 				0,{ 1, 83 },
-				107, 414,
+				87, 414,
 				{ 1, 196 }
 			},
 			{
 				WM_PHASE_PRIVATE,
 				0,{ 1, 49 },
-				149, 414,
+				129, 414,
 				{ 1, 188 }
 			},
 			{
 				WM_PHASE_GAMEREAD,
 				0,{ 1, 52 },
-				191, 414,
+				171, 414,
 				{ 1, 264 }
+			},
+			{
+				WM_PHASE_RECORDS,	// not in the original
+				0,{ 1, IC_BT_RECORD },
+				213, 414,
+				{ 1, TX_RECORDS }
 			},
 			{
 				WM_PHASE_SETUP,
@@ -6554,10 +6560,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_KEYSp) phase = WM_PHASE_SETUPp;
 
 	// The same for the recorded games.
-	static BOOL bRecordsFromTitle = FALSE;
-	if (phase == WM_PHASE_RECORDS && m_phase == WM_PHASE_INIT) bRecordsFromTitle = TRUE;
-	if (phase == WM_PHASE_RECORDS && m_phase == WM_PHASE_SESSION) bRecordsFromTitle = FALSE;
-	if (phase == WM_PHASE_SESSION && m_phase == WM_PHASE_RECORDS && bRecordsFromTitle) phase = WM_PHASE_INIT;
+	static UINT recordsFrom = WM_PHASE_SESSION;
+	if (phase == WM_PHASE_RECORDS && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_SESSION)) recordsFrom = m_phase;
+	if (phase == WM_PHASE_SESSION && m_phase == WM_PHASE_RECORDS) phase = recordsFrom;
 
 	// Not in the original: the title screen has the button for several players too. If there is a newer version of
 	// the program, the player hears about it first. Without a name for the others, he must type one then.

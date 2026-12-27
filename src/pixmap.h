@@ -81,6 +81,7 @@ public:
 	void	MouseInvalidate();
 	void	MouseBackClear();
 	void	MouseBackDraw();
+	void	SetMouseHud(BOOL bHud);
 	void    SetBenchmarkSuccess(BOOL bSuccess);
 	BOOL	GetBenchmarkSuccess();
 	void    SetTrueColorBack(BOOL bTrueColor);
@@ -106,6 +107,7 @@ protected:
 	BOOL	MouseQuickDraw(RECT rect);
 	void	MouseBackSave();
 	void	MouseBackRestore();
+	BOOL	IsMouseHud();
 	void	MouseRectSprite(RECT *rect, POINT *offset);
 	void	MouseHotSpot();
 
@@ -138,6 +140,8 @@ protected:
 	CSurface*              m_pSurface[MAXIMAGE];
 	CSurface*              m_pSurfaceHud;	// counters above a wide view, or NULL
 	BOOL                   m_bHud;			// TRUE -> draws in m_pSurfaceHud
+	BOOL                   m_bMouseHud;		// the mouse is above the counters
+	BOOL                   m_bMouseBackHud;	// what is in m_pSurfaceMouse comes from m_pSurfaceHud
 	RECT                   m_clipBack;		// m_clipRect outside of m_pSurfaceHud
 	RECT                   m_rectMouse;		// part of m_pSurfaceBack to show again
 	DWORD                  m_timeDisplay;

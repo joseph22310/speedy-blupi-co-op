@@ -1062,6 +1062,16 @@ void CDecor::SoloKeep()
 	g_pPoint[g_nbPoint++] = pPoint;
 }
 
+// The step that is shown is over, also if some of its parts were never shown.
+
+void CDecor::SoloWhole()
+{
+	if (!g_bParts) return;
+	StateLoad(g_whole);
+	m_keyPress = g_wholeKeys;
+	g_bParts = FALSE;
+}
+
 // Goes to this step. The sounds are off then.
 
 void CDecor::SoloSeek(int step)
@@ -1069,8 +1079,7 @@ void CDecor::SoloSeek(int step)
 	const Point*	pPoint;
 	int		i;
 
-	if (g_bParts) StateLoad(g_whole);
-	g_bParts = FALSE;
+	SoloWhole();
 	for (i = g_nbPoint - 1; i >= 0 && g_pPoint[i]->step > step; i--);
 	pPoint = (i >= 0) ? g_pPoint[i] : NULL;
 	if (step < g_playStep || (pPoint != NULL && pPoint->step > g_playStep))
@@ -1110,6 +1119,7 @@ void CDecor::MoveStepSolo()
 
 	if (g_bStepBegin)
 	{
+		SoloWhole();
 		SoloKeep();
 		SoloPrepare();
 		g_bParts = !g_bStepEnd;
@@ -1124,9 +1134,7 @@ void CDecor::MoveStepSolo()
 	if (!g_bParts) return;
 	if (g_bStepEnd)
 	{
-		StateLoad(g_whole);
-		m_keyPress = g_wholeKeys;
-		g_bParts = FALSE;
+		SoloWhole();
 		return;
 	}
 	m_keyPress = SoloGetKeys(g_stepTo);

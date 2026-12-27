@@ -520,8 +520,8 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 #### Recordings
 
 - Every game is recorded: alone, in co-op and in battles. In a game with others, each player has a recording on their own
-  computer. The button with the red dot on the title screen opens the list, and so does the one on the page with the
-  list of games. The newest recording is at the top.
+  computer. The button with the red dot opens the list: on the title screen, on the page with the saves, and on the one
+  with the list of games. The newest recording is at the top.
 - It isn't a video: the file only has what the players have done, and the game plays the level again with it. So an hour
   needs about 0.5 MB alone, 0.7 MB with two players and 1.4 MB with eight. The page shows the size of each recording and
   of all together.

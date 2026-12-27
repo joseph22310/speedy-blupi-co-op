@@ -47,6 +47,8 @@ CPixmap::CPixmap()
 	m_pSurfaceMouse = NULL;
 	m_pSurfaceHud  = NULL;
 	m_bHud         = FALSE;
+	m_bMouseHud    = FALSE;
+	m_bMouseBackHud = FALSE;
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay  = 0;
 
@@ -184,6 +186,7 @@ POINT CPixmap::GetDim()
 
 void CPixmap::HudClear()
 {
+	if ( m_bMouseBackHud )  m_bMouseBack = FALSE;	// the mouse is removed too
 	if ( m_pSurfaceHud != NULL )  m_pSurfaceHud->Clear();
 }
 
@@ -1758,10 +1761,16 @@ void CPixmap::MouseUpdate()
 	newRect.right  = newRect.left + DIMBLUPIX;
 	newRect.bottom = newRect.top  + DIMBLUPIY;
 
+	BOOL	bHud = (m_bMouseBack && m_bMouseBackHud) || IsMouseHud();
+
 	MouseBackRestore();  // enlève la souris dans m_pSurfaceBack
 	MouseBackDraw();     // dessine la souris dans m_pSurfaceBack
 
-	if ( m_bBackDisplayed )
+	if ( bHud ) // not in the original: this layer is only shown again with the whole picture
+	{
+		SetRect(&m_rectMouse, 0, 0, m_dim.x, m_dim.y);
+	}
+	else if ( m_bBackDisplayed )
 	{
 		if ( IntersectRect(&rcRect, &oldRect, &newRect) )
 		{
@@ -1801,12 +1810,27 @@ void CPixmap::MouseBackClear()
 	MouseBackRestore();  // enlève la souris dans m_pSurfaceBack
 }
 
+// Not in the original: the mouse is drawn above the counters and what else is in their layer, if there is one. It has
+// the same size there as in the menus.
+
+void CPixmap::SetMouseHud(BOOL bHud)
+{
+	m_bMouseHud = bHud;
+}
+
+BOOL CPixmap::IsMouseHud()
+{
+	return m_bMouseHud && m_pSurfaceHud != NULL && IsHud();
+}
+
 // Dessine la souris dans m_pSurfaceBack.
 
 void CPixmap::MouseBackDraw()
 {
 	POINT	dst;
 	RECT	rcRect;
+	CSurface*	pDst = IsMouseHud() ? m_pSurfaceHud : m_pSurfaceBack; // original: always m_pSurfaceBack, and its size
+	POINT	dim;
 
 	if ( m_pSurface[CHELEMENT] == NULL )  return;
 	if ( m_mouseType != MOUSETYPEGRA )  return;
@@ -1815,8 +1839,9 @@ void CPixmap::MouseBackDraw()
 
 	MouseBackSave();  // sauve ce qui sera sous la souris
 
-	dst.x  = m_mousePos.x - m_mouseHotSpot.x;
-	dst.y  = m_mousePos.y - m_mouseHotSpot.y;
+	dim.x = pDst->GetDx();
+	dim.y = pDst->GetDy();
+	dst = m_mouseBackPos;
 	MouseRectSprite(&rcRect, &dst);
 
 	if ( dst.x < 0 )
@@ -1824,22 +1849,22 @@ void CPixmap::MouseBackDraw()
 		rcRect.left -= dst.x;
 		dst.x = 0;
 	}
-	if ( dst.x + rcRect.right - rcRect.left > m_dim.x )
+	if ( dst.x + rcRect.right - rcRect.left > dim.x )
 	{
-		rcRect.right -= (dst.x + rcRect.right - rcRect.left)-m_dim.x;
+		rcRect.right -= (dst.x + rcRect.right - rcRect.left)-dim.x;
 	}
 	if ( dst.y < 0 )
 	{
 		rcRect.top -= dst.y;
 		dst.y = 0;
 	}
-	if ( dst.y + rcRect.bottom - rcRect.top > m_dim.y )
+	if ( dst.y + rcRect.bottom - rcRect.top > dim.y )
 	{
-		rcRect.bottom -= (dst.y + rcRect.bottom - rcRect.top)-m_dim.y;
+		rcRect.bottom -= (dst.y + rcRect.bottom - rcRect.top)-dim.y;
 	}
 
 	// Dessine le lutin dans m_pSurfaceBack.
-	BltFast(m_pSurfaceBack, CHELEMENT, dst, rcRect, 0);
+	BltFast(pDst, CHELEMENT, dst, rcRect, 0);
 }
 
 // Sauve le fond sous la souris.
@@ -1848,6 +1873,8 @@ void CPixmap::MouseBackDraw()
 void CPixmap::MouseBackSave()
 {
 	POINT		dst;
+	POINT		pos;
+	CSurface*	pSrc;
 	RECT		rcRect;
 
 	if ( m_pSurface[CHELEMENT] == NULL )  return;
@@ -1855,8 +1882,12 @@ void CPixmap::MouseBackSave()
 	if ( m_mouseSprite == SPRITE_EMPTY || m_mouseSprite == SPRITE_DISABLE)  return;
 	if ( !m_bMouseShow )  return;
 
-	m_mouseBackPos.x = m_mousePos.x - m_mouseHotSpot.x;
-	m_mouseBackPos.y = m_mousePos.y - m_mouseHotSpot.y;
+	m_bMouseBackHud = IsMouseHud(); // not in the original
+	pSrc = m_bMouseBackHud ? m_pSurfaceHud : m_pSurfaceBack;
+	pos  = m_bMouseBackHud ? ViewToHud(m_mousePos) : m_mousePos;
+
+	m_mouseBackPos.x = pos.x - m_mouseHotSpot.x;
+	m_mouseBackPos.y = pos.y - m_mouseHotSpot.y;
 	m_bMouseBack = TRUE;
 
 	dst.x = 0;
@@ -1872,21 +1903,21 @@ void CPixmap::MouseBackSave()
 		dst.x -= rcRect.left;
 		rcRect.left = 0;
 	}
-	if ( rcRect.right > m_dim.x )
+	if ( rcRect.right > pSrc->GetDx() )
 	{
-		rcRect.right = m_dim.x;
+		rcRect.right = pSrc->GetDx();
 	}
 	if ( rcRect.top < 0 )
 	{
 		dst.y -= rcRect.top;
 		rcRect.top = 0;
 	}
-	if ( rcRect.bottom > m_dim.y )
+	if ( rcRect.bottom > pSrc->GetDy() )
 	{
-		rcRect.bottom = m_dim.y;
+		rcRect.bottom = pSrc->GetDy();
 	}
 
-	m_pSurfaceMouse->BltFast(dst.x, dst.y, m_pSurfaceBack, rcRect, FALSE);
+	m_pSurfaceMouse->BltFast(dst.x, dst.y, pSrc, rcRect, FALSE);
 }
 
 // Restitue le fond sous la souris.
@@ -1896,6 +1927,7 @@ void CPixmap::MouseBackRestore()
 {
 	POINT		dst;
 	RECT		rcRect;
+	CSurface*	pDst = (m_bMouseBackHud && m_pSurfaceHud != NULL) ? m_pSurfaceHud : m_pSurfaceBack; // not in the original
 
 	if ( m_pSurface[CHELEMENT] == NULL )  return;
 	if ( !m_bMouseBack )  return;
@@ -1913,21 +1945,21 @@ void CPixmap::MouseBackRestore()
 		rcRect.left -= dst.x;
 		dst.x = 0;
 	}
-	if ( dst.x+ rcRect.right - rcRect.left > m_dim.x )
+	if ( dst.x+ rcRect.right - rcRect.left > pDst->GetDx() )
 	{
-		rcRect.right -= (dst.x+ rcRect.right - rcRect.left)-m_dim.x;
+		rcRect.right -= (dst.x+ rcRect.right - rcRect.left)-pDst->GetDx();
 	}
 	if ( dst.y < 0 )
 	{
 		rcRect.top -= dst.y;
 		dst.y = 0;
 	}
-	if ( dst.y+DIMBLUPIY > m_dim.y )  // original: 0x42a1b1
+	if ( dst.y+DIMBLUPIY > pDst->GetDy() )  // original: 0x42a1b1
 	{
-		rcRect.bottom = m_dim.y-dst.y;
+		rcRect.bottom = pDst->GetDy()-dst.y;
 	}
 
-	m_pSurfaceBack->BltFast(dst.x, dst.y, m_pSurfaceMouse, rcRect, FALSE);
+	pDst->BltFast(dst.x, dst.y, m_pSurfaceMouse, rcRect, FALSE);
 }
 
 // Retourne le rectangle correspondant au sprite

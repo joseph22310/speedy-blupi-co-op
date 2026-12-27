@@ -515,6 +515,7 @@ void SetDecor()
 	g_pEvent->DrawButtons();
 	g_bStepPicture = FALSE; // not in the original
 	g_lastPhase = phase;
+	g_pPixmap->SetMouseHud(phase == WM_PHASE_PLAY && RecIsShown()); // not in the original: it is above the bar
 	g_pPixmap->MouseBackDraw();
 }
 
