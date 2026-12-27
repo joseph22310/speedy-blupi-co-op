@@ -17,6 +17,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   <img src="screenshot-joining.png" width="56%" alt="Hana has joined the game: a new player appears next to the others in a level of the second game">
   <img src="screenshot-emotes.png" width="56%" alt="The panel with the 38 emotes, and players who dance, cheer, swell from a sting, explode and fly away as an angel">
   <img src="screenshot-battle.png" width="42%" alt="A battle with eight players in eight colors">
+  <img src="screenshot-editor.png" width="98.5%" alt="Four players build a level together in the level editor: the mice of the others with their names, a selected area with two chests, a lift with both ends of its way, the chat, and the number of objects">
 </p>
 
 ## Main differences from the original
