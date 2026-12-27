@@ -24,6 +24,7 @@
 #include "view.h"
 #include "game.h"
 #include "ghost.h"
+#include "joint.h"
 #include "keys.h"
 #include "settings.h"
 
@@ -749,6 +750,12 @@ static Phase table[] =
 				0,{ 1, IC_BT_DEMO },
 				508, 389,
 				{ 1, TX_BUTTON_WATCH }
+			},
+			{
+				WM_BUTTON39,			// a level that they build together: on its small picture, see evjoint.cpp
+				0,{ 1, 49 },
+				541, 75,
+				{ 1, TX_BUTTON_JOINT }
 			},
 			{
 				WM_BUTTON37,		// the host switches between co-op and battle
@@ -1712,6 +1719,115 @@ static Phase table[] =
 				0,{ 1, 40 },
 				586, 431,
 				{ 1, 119 }
+			},
+			// not in the original, like all the next ones: see evbuild.cpp
+			{
+				WM_BUILDHERE,
+				0,{ 1, IC_BT_TESTHERE },
+				502, 431,
+				{ 1, TX_BUILDHERE }
+			},
+			{
+				WM_BUILDMAP,
+				0,{ 1, IC_BT_MAP },
+				544, 347,
+				{ 1, TX_BUILDMAP }
+			},
+			{
+				WM_BUILDHELP,
+				0,{ 1, IC_BT_HELP },
+				586, 347,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDAREA,
+				0,{ 1, IC_BT_AREA },
+				544, 305,
+				{ 1, TX_BUILDAREA }
+			},
+			{
+				WM_BUILDPIECES,
+				0,{ 1, IC_BT_PIECES },
+				586, 305,
+				{ 1, TX_BUILDPIECES }
+			},
+			{
+				WM_BUILDCOPY,
+				0,{ 1, IC_BT_COPY },
+				60, 11,
+				{ 1, TX_BUILDCOPY }
+			},
+			{
+				WM_BUILDCUT,
+				0,{ 1, IC_BT_CUT },
+				102, 11,
+				{ 1, TX_BUILDCUT }
+			},
+			{
+				WM_BUILDMIRROR,
+				0,{ 1, IC_BT_MIRROR },
+				144, 11,
+				{ 1, TX_BUILDMIRROR }
+			},
+			{
+				WM_BUILDERASE,
+				0,{ 1, IC_BT_DELETE },
+				186, 11,
+				{ 1, TX_BUILDERASE }
+			},
+			{
+				WM_BUILDKEEP,
+				0,{ 1, IC_BT_WRITE },
+				228, 11,
+				{ 1, TX_BUILDKEEP }
+			},
+			{
+				WM_BUILDITEM1,
+				0,{ 1, IC_BT_HELP },
+				60, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM2,
+				0,{ 1, IC_BT_HELP },
+				102, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM3,
+				0,{ 1, IC_BT_HELP },
+				144, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM4,
+				0,{ 1, IC_BT_HELP },
+				186, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM5,
+				0,{ 1, IC_BT_HELP },
+				228, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM6,
+				0,{ 1, IC_BT_HELP },
+				270, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM7,
+				0,{ 1, IC_BT_HELP },
+				312, 11,
+				{ 1, TX_BUILDHELP }
+			},
+			{
+				WM_BUILDITEM8,
+				0,{ 1, IC_BT_HELP },
+				354, 11,
+				{ 1, TX_BUILDHELP }
 			},
 			{ 0 }
 		},
@@ -2803,6 +2919,12 @@ static Phase table[] =
 				{ 0 }
 			},
 			{
+				WM_BUTTON39,			// a level that they build together: on its small picture, see evjoint.cpp
+				0,{ 1, 49 },
+				541, 75,
+				{ 1, TX_BUTTON_JOINT }
+			},
+			{
 				WM_BUTTON30,			// and the level that he has made: on the small picture, see evkeep.cpp
 				0,{ 1, IC_BT_WRITE },
 				542, 190,
@@ -3582,7 +3704,8 @@ void CEvent::FlushInput()
 {
 	m_keyPress = 0;
 	m_pDecor->KeyChange(0);
-	EmoteClose(); // not in the original
+	EmoteClose(); // not in the original, like the next one
+	BuildFlush();
 }
 
 POINT CEvent::GetButtonPos(int i)
@@ -3591,7 +3714,7 @@ POINT CEvent::GetButtonPos(int i)
 	int player;
 
 	// not in the original: with a wide view, the last buttons of the editor stay in the corner
-	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2)
+	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2 && pos.y > LYIMAGE / 2)
 	{
 		pos.x += g_viewDim.x - LXIMAGE;
 		pos.y += g_viewDim.y - LYIMAGE;
@@ -3617,6 +3740,7 @@ void CEvent::AdaptView()
 	m_textToolTips[0] = 0;
 	m_posToolTips.x = -1;
 	m_oldMousePos = GetMousePos();
+	BuildSetMouse(m_oldMousePos);
 	MouseSprite(m_oldMousePos);
 }
 
@@ -3629,9 +3753,9 @@ void CEvent::AdaptView()
 static int g_iconTrap[] = { 12, 8, 9, 107, 26, 42, 41, 131, 143, 132, 101, 120, 122 };
 static int g_tipTrap[] = { 12, 1006, 1007, 1063, 1018, 1028, 1027, 1077, 1083, 1078, 1064, 1069, 1071 };
 
-static int GetTrap(int menu)
+static int GetTrap(int menu, BOOL bFirst)
 {
-	if (!HasFirstGame() || menu < TRAPLAVA) return menu;
+	if (!bFirst || menu < TRAPLAVA) return menu;
 	return (menu == TRAPLAVA) ? TRAPFIRST : menu - 1;
 }
 
@@ -3662,6 +3786,31 @@ void CEvent::SetMenuBlupi(int index)
 	SetMenu(WM_DECOR11, index);
 }
 
+// Not in the original: the number of the current item for CDecor::PlaceDecor1..., and the other way round, its place in the
+// menu (-1 if this menu doesn't have it now). The menus with new items have other places than the original.
+
+int CEvent::BuildGetItem()
+{
+	int menu = GetMenu(WM_DECOR1 + m_menuIndex);
+
+	if (m_menuIndex == 5) return GetTrap(menu, HasFirstItems());
+	if (m_menuIndex == 10) return GetMenuBlupi();
+	return menu;
+}
+
+int CEvent::BuildFindMenu(int menu, int index)
+{
+	CButton* pButton = BuildGetButton(WM_DECOR1 + menu);
+	int place = index;
+
+	if (pButton == NULL || index < 0) return -1;
+	if (menu == 5 && index == TRAPFIRST) place = HasFirstItems() ? TRAPLAVA : -1;
+	else if (menu == 5 && HasFirstItems() && index >= TRAPLAVA) place = index + 1;
+	if (menu == 10 && index >= DESIGN_BLUPI5) place = index + MAXTEAM + 1 - DESIGN_BLUPI5;
+	else if (menu == 10 && index > MAXTEAM) place = index + NBTEAM - MAXTEAM;
+	return (place >= 0 && place < pButton->GetNbMenu()) ? place : -1;
+}
+
 BOOL CEvent::CreateButtons()
 {
 	int		message;
@@ -3690,7 +3839,7 @@ BOOL CEvent::CreateButtons()
 			iconMenu = g_iconStart;
 			toolTips = bBattle ? g_tipStart : g_tipCoop;
 		}
-		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR6 && !HasFirstGame()) // not in the original
+		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR6 && !HasFirstItems()) // not in the original
 		{
 			iconMenu = g_iconTrap;
 			toolTips = g_tipTrap;
@@ -3700,7 +3849,7 @@ BOOL CEvent::CreateButtons()
 		{
 			nbMenu -= 3;  // original: 0x41d246 (sub ecx, 6 on the menu count), without the last three colors
 		}
-		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR5 && !HasFirstGame())
+		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR5 && !HasFirstItems())
 		{
 			nbMenu--;  // not in the original: the Dream blocks need the pictures of the first game
 		}
@@ -4343,6 +4492,7 @@ BOOL CEvent::DrawButtons()
 	}
 
 	if (m_phase == WM_PHASE_CHEAT) UpdateCheats(); // not in the original
+	if (m_phase == WM_PHASE_BUILD) BuildShow(); // not in the original
 
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
 	{
@@ -4380,14 +4530,15 @@ BOOL CEvent::DrawButtons()
 			DrawTextLeft(m_pPixmap, HudPos(LivesAreCounted() ? 10 : 64, LivesGetTop() - DIMTEXTY + 1), res, FONTWHITE); // original: 64, LYIMAGE
 		}
 	}
-	if (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) TalkDraw();
+	if (m_phase == WM_PHASE_BUILD && JointIsHere()) JointDraw();
+	if (TalkIsPossible()) TalkDraw();
 	if (m_phase == WM_PHASE_PLAY && RecIsShown()) RecBarDraw();
 	if (m_phase == WM_PHASE_PLAY && !CoopIsOn() && !m_bMulti && !RecIsShown() && !IsDemo()) RaceDraw(m_pPixmap);
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
 	{
 		if (GetViewText(text))
 		{
-			::DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, 30), text, FONTWHITE);
+			::DrawTextCenter(m_pPixmap, HudPos(LXIMAGE / 2, (m_phase == WM_PHASE_BUILD) ? 60 : 30), text, FONTWHITE); // in the editor, there are buttons above it
 		}
 	}
 	m_pPixmap->HudEnd();
@@ -4694,6 +4845,7 @@ BOOL CEvent::DrawButtons()
 		DrawTextCenter(TX_INSERT, LXIMAGE / 2, 20);
 	}
 
+	BuildDrawPanel(); // not in the original
 	if (m_textToolTips[0] != '\0')
 	{
 		DrawTextLeft(m_pPixmap, m_posToolTips, m_textToolTips, FONTWHITE);
@@ -5260,6 +5412,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	// The original looks here if there is a message for the lobby of a battle, see TreatCoop.
 	pos = ConvLongToPos(lParam);
 	fwKeys = wParam;
+	if (message >= WM_DECOR1 && message <= WM_DECOR11) BuildEnd(); // not in the original
 
 	// Not in the original: who was idle and does something in the lobby is there again.
 	if ((message == WM_KEYDOWN || message == WM_LBUTTONDOWN) && CoopGetState() == COOP_LOBBY && CoopIsIdle(CoopGetSelf())) CoopSetIdle(FALSE);
@@ -5268,6 +5421,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	{
 	case WM_MOUSEWHEEL: // not in the original
 		if (EmoteWheel((short)HIWORD(wParam))) return TRUE;
+		if (BuildWheel((short)HIWORD(wParam), LOWORD(wParam))) return TRUE;
 		if (m_phase == WM_PHASE_GAMER)
 		{
 			SavePage(((short)HIWORD(wParam) > 0) ? -1 : 1);
@@ -5307,6 +5461,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		{
 			if (TreatTextInput(WM_KEYDOWN, wParam, lParam)) return TRUE;
 		}
+		if (m_phase == WM_PHASE_BUILD && BuildKey(wParam, lParam)) return TRUE; // not in the original, like the next one
 		if (m_phase == WM_PHASE_BUILD && (wParam == 'Z' || wParam == 'Y') && ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0)) // not in the original
 		{
 			m_posCheat = 0;
@@ -5473,6 +5628,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				ChangePhase(WM_PHASE_PLAY);
 				return TRUE;
 			case WM_PHASE_BUILD:
+				if (JointIsHere()) return TRUE; // not in the original: this key is for the chat
 			case WM_PHASE_LOSTDESIGN:
 			case WM_PHASE_LOST:
 				ChangePhase(WM_PHASE_INFO);
@@ -5593,6 +5749,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_KEYUP:
 		wParam = KeysUp(wParam); // not in the original, like the next one
 		EmoteKeyUp(wParam);
+		BuildKeyUp(wParam);
 		switch (wParam)
 		{
 		case VK_SHIFT:
@@ -5623,6 +5780,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		DemoRecEvent();
 		return TRUE;
 
+	case WM_MBUTTONDOWN: // not in the original
+	case WM_MBUTTONUP:
+		if (m_phase == WM_PHASE_BUILD && BuildMouse(message, lParam, fwKeys)) return TRUE;
+		break;
+
 	case WM_LBUTTONDOWN:
 	case WM_RBUTTONDOWN:
 		m_bMousePress = TRUE;
@@ -5634,9 +5796,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		MouseSprite(pos);
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam)) return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
+			if (BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 			if (BuildDown(pos, fwKeys)) return TRUE;
 		}
 		if (m_phase == WM_PHASE_PLAY ||
@@ -5667,9 +5831,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 		MouseSprite(pos);
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
+			if (BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 			if (BuildMove(pos, fwKeys))  return TRUE;
 		}
 		if (m_phase == WM_PHASE_PLAY ||
@@ -5694,6 +5860,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_RBUTTONUP:
 		m_bMousePress = FALSE;
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
 		{
@@ -5715,6 +5882,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		}
 		if (m_phase == WM_PHASE_BUILD)
 		{
+			if (BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 			if (BuildUp(pos, fwKeys))  return TRUE;
 		}
 		if (m_phase == WM_PHASE_PLAY ||
@@ -5837,6 +6005,26 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDUNDO:
 	case WM_BUILDREDO:
 		if (m_phase == WM_PHASE_BUILD) BuildUndo(message == WM_BUILDREDO);
+		return TRUE;
+	case WM_BUILDAREA: // not in the original, like all of these
+	case WM_BUILDPIECES:
+	case WM_BUILDMAP:
+	case WM_BUILDHELP:
+	case WM_BUILDHERE:
+	case WM_BUILDCOPY:
+	case WM_BUILDCUT:
+	case WM_BUILDMIRROR:
+	case WM_BUILDERASE:
+	case WM_BUILDKEEP:
+	case WM_BUILDITEM1:
+	case WM_BUILDITEM2:
+	case WM_BUILDITEM3:
+	case WM_BUILDITEM4:
+	case WM_BUILDITEM5:
+	case WM_BUILDITEM6:
+	case WM_BUILDITEM7:
+	case WM_BUILDITEM8:
+		if (m_phase == WM_PHASE_BUILD) BuildButton(message);
 		return TRUE;
 	case WM_REGIONGAME:
 		return ChangePhase(m_phase == WM_PHASE_REGION ? WM_PHASE_REGIONFIRST : WM_PHASE_REGION);
@@ -6608,6 +6796,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	{
 		m_bShowMouse = FALSE;
 	}
+	if (m_phase == WM_PHASE_BUILD) BuildLeave(); // not in the original
+	if (JointPhase(&phase)) return TRUE; // not in the original
 	if (phase == WM_PHASE_QUITPLAYTEST)
 	{
 		m_pDecor->Read(m_gamer, 999, TRUE);
@@ -6871,7 +7061,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (m_phase == WM_PHASE_PLAYTEST)
 	{
-		m_pDecor->Write(m_gamer, 999, TRUE);
+		if (!JointIsHere()) m_pDecor->Write(m_gamer, 999, TRUE); // original: always
 		m_pDecor->PlayPrepare(TRUE);
 	}
 
@@ -6921,6 +7111,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetMenu(WM_DECOR10, m_menuDecor[9]);
 		SetMenuBlupi(m_menuDecor[10]); // original: SetMenu(WM_DECOR11...
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
+		BuildInit(); // not in the original, like the next ones
 		m_pDecor->UndoOpen(GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0)); // not in the original
 		BuildButtons();
 	}
@@ -7307,6 +7498,54 @@ void CEvent::DrawMap()
 	m_pDecor->DrawMap(TRUE, CoopGetSelf()); // original: NetSearchPlayer(m_pNetwork->m_dpid)
 }
 
+// In the original, this is a part of BuildDown, and it asks which of the buttons is pressed: that is m_menuIndex. The new tools
+// also use it for other cells.
+
+void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
+{
+	if (fwKeys & MK_RBUTTON)
+	{
+		m_pDecor->DeleteCel(cel);
+		return;
+	}
+	switch (m_menuIndex)
+	{
+	case 0:
+		m_pDecor->DeleteCel(cel);
+		break;
+	case 1:
+		m_pDecor->PlaceDecor1(cel, GetMenu(WM_DECOR2), fwKeys, bMix);
+		break;
+	case 2:
+		m_pDecor->PlaceDecor2(cel, GetMenu(WM_DECOR3), fwKeys, bMix);
+		break;
+	case 3:
+		m_pDecor->PlaceDecor3(cel, GetMenu(WM_DECOR4), fwKeys, bMix);
+		break;
+	case 4:
+		m_pDecor->PlaceDecor4(cel, GetMenu(WM_DECOR5), fwKeys, bMix);
+		break;
+	case 5:
+		m_pDecor->PlaceDecor5(cel, GetTrap(GetMenu(WM_DECOR6), HasFirstItems()), fwKeys, bMix); // original: without GetTrap
+		break;
+	case 6:
+		m_pDecor->PlaceDecor6(cel, GetMenu(WM_DECOR7), fwKeys, bMix);
+		break;
+	case 7:
+		m_pDecor->PlaceDecor7(cel, GetMenu(WM_DECOR8), fwKeys, bMix);
+		break;
+	case 8:
+		m_pDecor->PlaceDecor8(cel, GetMenu(WM_DECOR9), fwKeys, bMix);
+		break;
+	case 9:
+		m_pDecor->PlaceDecor9(cel, GetMenu(WM_DECOR10), fwKeys, bMix);
+		break;
+	case 10:
+		m_pDecor->PlaceDecor10(cel, GetMenuBlupi(), fwKeys, bMix);
+		break;
+	}
+}
+
 BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 {
 	POINT cel;
@@ -7315,58 +7554,8 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 		pos.y < 0 || pos.y > g_viewDim.y) return FALSE;
 
 	m_pDecor->UndoBefore(); // not in the original
-	if (fwKeys & MK_RBUTTON)
-	{
-		cel = m_pDecor->ScreenPosToCelPos(pos);
-		m_pDecor->DeleteCel(cel);
-	}
-	else
-	{
-		if (GetState(WM_DECOR1) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->DeleteCel(cel);
-		}
-		if (GetState(WM_DECOR2) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor1(cel, GetMenu(WM_DECOR2), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR3) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor2(cel, GetMenu(WM_DECOR3), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR4) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor3(cel, GetMenu(WM_DECOR4), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR5) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor4(cel, GetMenu(WM_DECOR5), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR6) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor5(cel, GetTrap(GetMenu(WM_DECOR6)), fwKeys, bMix); // original: without GetTrap
-		}
-		if (GetState(WM_DECOR7) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor6(cel, GetMenu(WM_DECOR7), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR8) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor7(cel, GetMenu(WM_DECOR8), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR9) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor8(cel, GetMenu(WM_DECOR9), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR10) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor9(cel, GetMenu(WM_DECOR10), fwKeys, bMix);
-		}
-		if (GetState(WM_DECOR11) == 1) {
-			cel = m_pDecor->ScreenPosToCelPos(pos);
-			m_pDecor->PlaceDecor10(cel, GetMenuBlupi(), fwKeys, bMix);
-		}
-	}
+	cel = m_pDecor->ScreenPosToCelPos(pos);
+	BuildCel(cel, fwKeys, bMix);
 	m_pDecor->UndoAfter((fwKeys & MK_RBUTTON) != 0); // not in the original
 	BuildButtons();
 	return TRUE;
@@ -7378,10 +7567,12 @@ void CEvent::BuildButtons()
 {
 	SetEnable(WM_BUILDUNDO, m_pDecor->UndoIsPossible(FALSE));
 	SetEnable(WM_BUILDREDO, m_pDecor->UndoIsPossible(TRUE));
+	BuildShow();
 }
 
 void CEvent::BuildUndo(BOOL bRedo)
 {
+	BuildDragStop();
 	m_pDecor->Undo(bRedo);
 	BuildButtons();
 }
@@ -8513,7 +8704,7 @@ void CEvent::ChangeButtons(int message)
 		}
 		if (message == WM_BUTTON15) BattleNextList();
 		if ((message >= WM_BUTTON19 && message <= WM_BUTTON21) || message == WM_BUTTON27) CoopButton(message);
-		if (message == WM_BUTTON29 || message == WM_BUTTON30) CoopButton(message);
+		if (message == WM_BUTTON29 || message == WM_BUTTON30 || message == WM_BUTTON39) CoopButton(message);
 		if (message == WM_BUTTON37 || message == WM_BUTTON38) CoopButton(message);
 	}
 	if (m_phase == WM_PHASE_READDESIGN)

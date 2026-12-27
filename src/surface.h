@@ -38,6 +38,7 @@ public:
 	void	GetSmall(DWORD* pPixel, int dim, const RECT& rect, POINT offset, double zoom);
 	void	DrawSmall(int x, int y, const DWORD* pPixel, int dim);
 	void	DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD paper, int part);
+	void	FillPart(RECT rect, DWORD color, int part);
 
 protected:
 	BOOL	IsInside(const RECT& rect);

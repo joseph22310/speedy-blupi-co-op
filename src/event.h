@@ -100,6 +100,7 @@ public:
 	//void	SomethingUserMissions(LPCSTR lpFileName, LPCSTR thing);
 	BOOL	CopyMission(char* pMission, char* pFile);
 	void	RestoreGame();
+	void	JointFlush();			// not in the original: the program ends
 
 	int		GetButtonIndex(int button);
 	int		GetState(int button);
@@ -180,6 +181,51 @@ protected:
 	BOOL	BuildUp(POINT pos, int fwKeys);
 	void	BuildButtons();
 	void	BuildUndo(BOOL bRedo);
+	void	BuildCel(POINT cel, int fwKeys, BOOL bMix);	// not in the original, like the next ones
+	int		BuildGetItem();
+	int		BuildFindMenu(int menu, int index);
+	void	BuildInit();			// evbuild.cpp
+	void	BuildLeave();
+	void	BuildFlush();
+	void	BuildSetMouse(POINT pos);
+	CButton*	BuildGetButton(int message);
+	void	BuildSetState(int message, int state);
+	void	BuildClick();
+	void	BuildShow();
+	void	BuildEnd();
+	void	BuildSetTool(int tool);
+	void	BuildPanel(int panel);
+	void	BuildButton(int message);
+	void	BuildRemember(int menu, int index);
+	BOOL	BuildChoose(int menu, int index);
+	BOOL	BuildUseRecent(int recent);
+	void	BuildPickItem(POINT pos);
+	void	BuildFill(RECT area, int fwKeys);
+	BOOL	BuildPut(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bStarts, const RECT* pErase);
+	void	BuildTakePiece(BuildPiece* pPiece);
+	void	BuildCopyArea(BOOL bCut);
+	void	BuildMirror();
+	void	BuildEraseArea();
+	void	BuildKeep();
+	void	BuildTest(POINT cel);
+	void	BuildDragStart(int drag, int key, POINT pos, int fwKeys);
+	void	BuildDragStop();
+	void	BuildDragEnd(POINT pos);
+	BOOL	BuildPress(POINT pos, int fwKeys);
+	BOOL	BuildPressRight(POINT pos, int fwKeys);
+	BOOL	BuildHasMouse(UINT message);
+	BOOL	BuildMouse(UINT message, LPARAM lParam, int fwKeys);
+	BOOL	BuildWheel(int turn, int fwKeys);
+	BOOL	BuildKey(WPARAM key, LPARAM lParam);
+	void	BuildKeyUp(WPARAM key);
+	void	BuildMapGo(POINT pos);
+	void	BuildListPieces();
+	void	BuildPiecePage(int step);
+	void	BuildPanelPress(POINT pos, int key);
+	void	BuildDrawMap(POINT origin);
+	void	BuildDrawPieces(POINT origin);
+	void	BuildDrawHelp(POINT origin);
+	void	BuildDrawPanel();
 
 	BOOL	PlayDown(POINT pos, int fwKeys);
 	BOOL	PlayMove(POINT pos, int fwKeys);
@@ -275,6 +321,19 @@ protected:
 	BOOL	CustomShow();
 	BOOL	CustomCheck();
 	void	CustomStep();
+	BOOL	HasFirstItems();		// evjoint.cpp
+	void	JointTell(BOOL bLobby, int text, const char* pName = "");
+	void	JointLobby();
+	void	JointButton();
+	BOOL	JointBegin();
+	BOOL	JointRead();
+	BOOL	JointOpen();
+	BOOL	JointPhase(UINT* pPhase);
+	void	JointQuit();
+	BOOL	JointSave();
+	void	JointStep();
+	void	JointTreat(CoopEvent* pEvent);
+	void	JointDraw();
 	void	CoopChoose(int game, int mission);
 	void	SaveInit();
 	int		SaveFind(int step);
@@ -328,6 +387,8 @@ protected:
 	void	IdleButton();
 	BOOL	TalkChar(WPARAM wParam, LPARAM lParam);
 	void	TalkOpen(BOOL bOpen);
+	void	TalkEnter();
+	BOOL	TalkIsPossible();
 	void	TalkPush(const char* pText);
 	void	TalkTell(int text);
 	void	TalkDraw();
@@ -506,5 +567,7 @@ protected:
 
 extern int GetSaveNumber(int gamer);	// that the others know it by, see evcopy.cpp
 extern void FitText(char* pText, int width);	// cuts the end of a text that is too long
+extern BOOL BuildIsPanel();		// is a panel open in the editor? See evbuild.cpp
+extern POINT BuildGetMouse();	// in the picture
 
 #endif

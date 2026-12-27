@@ -288,6 +288,9 @@ extern POINT g_viewDim;
 extern int GetSign(int icon); // the number of the door that has this sign, or -1 (DecBlock.cpp)
 
 struct BattleWalk; // not in the original, see decbattle.cpp
+struct BuildState;
+struct BuildItem; // not in the original, see build.h, like the next one
+struct BuildPiece;
 
 class CDecor
 {
@@ -308,12 +311,42 @@ public:
 	void	UndoOpen(int level);	// decundo.cpp, not in the original
 	void		UndoForget();
 	void	UndoClose();
-	void	UndoKeep(void* pDest);
+	void	UndoKeep(BuildState* pState);
+	void	UndoTake(const BuildState* pLevel);
+	void	UndoLook(RECT area);
 	void	UndoStroke();
 	void	UndoBefore();
 	void	UndoAfter(BOOL bDelete);
 	BOOL	UndoIsPossible(BOOL bRedo);
 	BOOL	Undo(BOOL bRedo);
+	void	UndoCancel();
+	BOOL	BuildPick(POINT pos, BuildItem* pItem);	// decbuild.cpp, not in the original
+	void	BuildUse(const BuildItem* pItem);
+	BOOL	BuildHasStart(int team);
+	int		BuildCount();
+	int		BuildCellDim();
+	BOOL	BuildIsLift();
+	void	BuildNoLift();
+	RECT	BuildGetAll();
+	RECT	BuildGetView();
+	void	BuildLookAt(POINT cel);
+	BOOL	BuildCanScroll(BOOL bVertical);
+	void	BuildCopy(RECT area, BuildPiece* pPiece);
+	void	BuildLightning(RECT area);
+	void	BuildEdges(RECT area);
+	void	BuildErase(RECT area, BOOL bEnds);
+	void	BuildClear(RECT area);
+	BOOL	BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bStarts);
+	int		BuildFindLift(POINT cel, BOOL* pbEnd);
+	BOOL	BuildIsMoving(int rank);
+	void	BuildMoveLift(int rank, BOOL bEnd, POINT cel);
+	void	BuildDrawPaths(POINT posDecor);
+	RECT	BuildToScreen(RECT area);
+	void	BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb);
+	POINT	BuildThumb(int thumb, const BuildPiece* pPiece, int cell);
+	BOOL	BuildDraw();
+	void	BuildTestAt(POINT cel);
+	void	BuildTestBegin();
 	int		IsTerminated();
 	void	MoveStep();
 	void	MoveStepDemo();
@@ -543,6 +576,7 @@ public:
 	void	BattleReadTeams(const LevelTeams* pTeams);
 	void	BattleReadBombs(const LevelTeams* pTeams);
 	void	BattleWriteTeams(DescFile* pDesc, MoveObject* pObject);
+	void	FillDesc(DescFile* pBuffer);
 	void	SetBuildBattle(BOOL bBattle);
 	BOOL	IsBattleLevel();
 	void	SetBattleLevel(BOOL bBattle);

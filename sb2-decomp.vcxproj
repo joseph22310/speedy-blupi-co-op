@@ -210,6 +210,7 @@
     <ClCompile Include="src\colors.cpp" />
     <ClCompile Include="src\coop.cpp" />
     <ClCompile Include="src\decbattle.cpp" />
+    <ClCompile Include="src\decbuild.cpp" />
     <ClCompile Include="src\deccoop.cpp" />
     <ClCompile Include="src\decshare.cpp" />
     <ClCompile Include="src\evcoop.cpp" />
@@ -244,6 +245,9 @@
     <ClCompile Include="src\ghost.cpp" />
     <ClCompile Include="src\keys.cpp" />
     <ClCompile Include="src\evbest.cpp" />
+    <ClCompile Include="src\evbuild.cpp" />
+    <ClCompile Include="src\evjoint.cpp" />
+    <ClCompile Include="src\joint.cpp" />
     <ClCompile Include="src\evkeep.cpp" />
     <ClCompile Include="src\evkeys.cpp" />
     <ClCompile Include="src\evrecord.cpp" />
@@ -266,6 +270,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="resource\resource.h" />
+    <ClInclude Include="src\build.h" />
+    <ClInclude Include="src\joint.h" />
     <ClInclude Include="src\button.h" />
     <ClInclude Include="src\decor.h" />
     <ClInclude Include="src\dectables.h" />

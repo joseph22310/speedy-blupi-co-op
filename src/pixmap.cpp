@@ -74,6 +74,8 @@ void CPixmap::ReleaseAll()
 {
 	int		i;
 
+	ThumbFree();
+
 	delete m_pSurfaceBack;
 	m_pSurfaceBack = NULL;
 
@@ -354,6 +356,213 @@ void CPixmap::DrawPanel(RECT rect, COLORREF color, int part)
 
 	if ( pDst != NULL )  pDst->DrawBubble(rect, POINT(rect.left, rect.top), 0x0C0A08, GetPixelColor(color), 0x2C2824, part);
 }
+
+/////////////////////////////////////////////////////////////////////////////
+// For the editor
+
+void CPixmap::FillPart(RECT rect, COLORREF color, int part)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if ( pDst != NULL )  pDst->FillPart(rect, GetPixelColor(color), part);
+}
+
+// A line around a rectangle, with a black edge. It is inside of it.
+
+void CPixmap::DrawFrame(RECT rect, COLORREF color)
+{
+	RECT	side;
+	int		i;
+
+	for ( i=0 ; i<4 ; i++ )
+	{
+		side = rect;
+		if ( i == 0 )  side.bottom = side.top + 4;
+		if ( i == 1 )  side.top = side.bottom - 4;
+		if ( i >= 2 )
+		{
+			side.top += 4;
+			side.bottom -= 4;
+		}
+		if ( i == 2 )  side.right = side.left + 4;
+		if ( i == 3 )  side.left = side.right - 4;
+		FillPart(side, RGB(0, 0, 0));
+	}
+	InflateRect(&rect, -1, -1);
+	for ( i=0 ; i<4 ; i++ )
+	{
+		side = rect;
+		if ( i == 0 )  side.bottom = side.top + 2;
+		if ( i == 1 )  side.top = side.bottom - 2;
+		if ( i == 2 )  side.right = side.left + 2;
+		if ( i == 3 )  side.left = side.right - 2;
+		FillPart(side, color);
+	}
+}
+
+// A white cross in the middle of a rectangle.
+
+void CPixmap::DrawCross(RECT rect)
+{
+	POINT	middle = POINT((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+	int		i;
+
+	for ( i=-5 ; i<5 ; i++ )
+	{
+		FillPart(RECT(middle.x + i, middle.y + i, middle.x + i + 2, middle.y + i + 1), RGB(255, 255, 255));
+		FillPart(RECT(middle.x + i, middle.y - i - 1, middle.x + i + 2, middle.y - i), RGB(255, 255, 255));
+	}
+}
+
+// The way of something that moves in a level: a row of small points.
+
+#define PATHSTEP	12
+
+void CPixmap::DrawPath(POINT from, POINT to, COLORREF color)
+{
+	double	dx = to.x - from.x, dy = to.y - from.y;
+	int		nb = (int)(sqrt(dx * dx + dy * dy) / PATHSTEP), i, x, y;
+
+	if ( m_pSurfaceBack == NULL )  return;
+	for ( i=0 ; i<=nb ; i++ )
+	{
+		x = from.x + (int)floor(dx * i / max(nb, 1) + 0.5);
+		y = from.y + (int)floor(dy * i / max(nb, 1) + 0.5);
+		if ( x < -4 || y < -4 || x > m_pSurfaceBack->GetDx() + 4 || y > m_pSurfaceBack->GetDy() + 4 )  continue;
+		FillPart(RECT(x - 3, y - 2, x + 3, y + 2), RGB(0, 0, 0));
+		FillPart(RECT(x - 2, y - 3, x + 2, y + 3), RGB(0, 0, 0));
+		FillPart(RECT(x - 2, y - 2, x + 2, y + 2), color);
+	}
+}
+
+// Finds the place of an icon in its picture, and where it is drawn in its cell.
+
+BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
+{
+	short*	pTable;
+
+	*pChannel = GetExistingChannel(*pChannel);
+	pOffset->x = pOffset->y = 0;
+	if ( *pChannel < 0 || *pChannel >= MAXIMAGE || rank < 0 || m_pSurface[*pChannel] == NULL )  return FALSE;
+	if ( FirstGameIcon(pChannel, rank, pRect, pOffset) )  return TRUE;
+
+	if ( *pChannel == CHOBJECT )            pTable = table_icon_object;
+	else if ( *pChannel == CHELEMENT )      pTable = table_icon_element;
+	else if ( *pChannel == CHEXPLO )        pTable = table_icon_explo;
+	else if ( IsBlupiChannel(*pChannel) )   pTable = table_icon_blupi;
+	else                                    return FALSE;
+	if ( rank >= pTable[0] )  return FALSE;
+
+	pTable += 1 + rank*6;
+	pRect->left   = pTable[0];
+	pRect->top    = pTable[1];
+	pRect->right  = pRect->left + pTable[4];
+	pRect->bottom = pRect->top + pTable[5];
+	pOffset->x = pTable[2];
+	pOffset->y = pTable[3];
+	return TRUE;
+}
+
+// Small pictures of a whole level, or of a part of it: a cell has only some pixels. Each icon is made smaller once, and
+// kept as long as the cells have the same size.
+
+#define MAXTHUMB	9
+#define TINYRANK	512
+
+typedef struct
+{
+	int		dim;
+	DWORD	pixel[1];		// dim * dim
+}
+TinyIcon;
+
+static CSurface*	g_pThumb[MAXTHUMB] = { NULL };
+static CSurface*	g_pThumbNow = NULL;				// the one that is being drawn
+static TinyIcon**	g_pTiny = NULL;					// for all channels and ranks
+static int			g_tinyCell = 0;
+
+static void TinyFree()
+{
+	int		i;
+
+	if ( g_pTiny == NULL )  return;
+	for ( i=0 ; i<MAXIMAGE*TINYRANK ; i++ )  free(g_pTiny[i]);
+	free(g_pTiny);
+	g_pTiny = NULL;
+}
+
+void CPixmap::ThumbFree()
+{
+	int		i;
+
+	TinyFree();
+	for ( i=0 ; i<MAXTHUMB ; i++ )
+	{
+		delete g_pThumb[i];
+		g_pThumb[i] = NULL;
+	}
+	g_pThumbNow = NULL;
+}
+
+BOOL CPixmap::ThumbBegin(int thumb, POINT dim, int cell, COLORREF color)
+{
+	if ( thumb < 0 || thumb >= MAXTHUMB || dim.x <= 0 || dim.y <= 0 )  return FALSE;
+	if ( cell != g_tinyCell )  TinyFree();
+	g_tinyCell = cell;
+	if ( g_pTiny == NULL )  g_pTiny = (TinyIcon**)calloc(MAXIMAGE*TINYRANK, sizeof(TinyIcon*));
+
+	g_pThumbNow = NULL;
+	if ( g_pThumb[thumb] != NULL && (g_pThumb[thumb]->GetDx() != dim.x || g_pThumb[thumb]->GetDy() != dim.y) )
+	{
+		delete g_pThumb[thumb];
+		g_pThumb[thumb] = NULL;
+	}
+	if ( g_pThumb[thumb] == NULL )  g_pThumb[thumb] = new CSurface(dim.x, dim.y);
+	if ( g_pTiny == NULL || g_pThumb[thumb]->GetDx() == 0 )  return FALSE;
+	g_pThumbNow = g_pThumb[thumb];
+	g_pThumbNow->Fill(GetPixelColor(color));
+	return TRUE;
+}
+
+// pos: in pixels of the level, from the left upper corner of the picture.
+
+void CPixmap::ThumbIcon(int channel, int rank, POINT pos)
+{
+	double		zoom = (double)g_tinyCell / DIMOBJX;
+	TinyIcon*	pIcon;
+	POINT		offset;
+	RECT		rect;
+	int			index, dim;
+
+	if ( g_pThumbNow == NULL || g_pTiny == NULL || channel < 0 || channel >= MAXIMAGE || rank < 0 || rank >= TINYRANK )  return;
+	index = channel*TINYRANK + rank;
+	if ( g_pTiny[index] == NULL )
+	{
+		if ( !FindIcon(&channel, rank, &rect, &offset) )  return;
+		dim = (int)ceil(max(offset.x + rect.right - rect.left, offset.y + rect.bottom - rect.top) * zoom);
+		if ( dim <= 0 || dim > 512 )  return;
+		pIcon = (TinyIcon*)malloc(sizeof(TinyIcon) + dim * dim * sizeof(DWORD));
+		if ( pIcon == NULL )  return;
+		pIcon->dim = dim;
+		m_pSurface[channel]->GetSmall(pIcon->pixel, dim, rect, offset, zoom);
+		g_pTiny[index] = pIcon;
+	}
+	pIcon = g_pTiny[index];
+	g_pThumbNow->DrawSmall((int)floor(pos.x * zoom + 0.5), (int)floor(pos.y * zoom + 0.5), pIcon->pixel, pIcon->dim);
+}
+
+void CPixmap::ThumbDraw(int thumb, POINT pos)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	RECT		rect;
+
+	if ( pDst == NULL || thumb < 0 || thumb >= MAXTHUMB || g_pThumb[thumb] == NULL )  return;
+	SetRect(&rect, 0, 0, min(g_pThumb[thumb]->GetDx(), pDst->GetDx() - pos.x), min(g_pThumb[thumb]->GetDy(), pDst->GetDy() - pos.y));
+	if ( pos.x < 0 || pos.y < 0 || rect.right <= 0 || rect.bottom <= 0 )  return;
+	pDst->BltFast(pos.x, pos.y, g_pThumb[thumb], rect, FALSE);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 
 void CPixmap::SetFullScreen(BOOL bFullScreen)
 {

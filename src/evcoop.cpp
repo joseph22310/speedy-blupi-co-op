@@ -13,6 +13,7 @@
 #include "emote.h"
 #include "event.h"
 #include "game.h"
+#include "joint.h"
 #include "misc.h"
 #include "network.h"
 #include "notice.h"
@@ -98,6 +99,7 @@ void CEvent::NetStep()
 	while (!m_bRunMovie && CoopGetEvent(&event)) TreatCoop(&event); // the winner of a battle sees his film first
 	CoopInternetStep();
 	CustomStep();
+	JointStep();
 	CoopLogTraffic();
 	m_pNetwork->Update(); // what is new goes out at once
 
@@ -248,7 +250,7 @@ void CEvent::NetNameDrawMenu()
 #define SESSIONNAME		170		// the texts of a game
 #define SESSIONKIND		346
 #define SESSIONRUNNING	408
-#define SESSIONSTATUS	232
+#define SESSIONSTATUS	226
 #define CODEX			120		// the line for the code
 #define CODEY			262
 #define CODEWIDTH		362
@@ -1000,6 +1002,7 @@ void CEvent::LobbyInternet()
 	SetState(WM_BUTTON29, CoopMayKeep());
 	SetTip(WM_BUTTON29, CoopMayKeep() ? TX_BUTTON_KEEPON : TX_BUTTON_KEEPOFF);
 	SetHide(WM_BUTTON30, !TakeIsShown());
+	if (m_phase != WM_PHASE_COOPSET) JointLobby();
 
 	for (i = 0; i < 2; i++)
 	{
@@ -1157,6 +1160,7 @@ void CEvent::CoopDrawMap()
 	m_buttons[GetButtonIndex(WM_PREV)].Draw();
 	m_buttons[GetButtonIndex(WM_NEXT)].Draw();
 	m_buttons[GetButtonIndex(WM_BUTTON30)].Draw();
+	m_buttons[GetButtonIndex(WM_BUTTON39)].Draw();
 
 	text[0][0] = text[1][0] = text[2][0] = 0;
 	if (CoopGetMission() > COOP_CUSTOM)
@@ -1862,6 +1866,7 @@ void CEvent::CoopButton(int message)
 		CoopSetKeep(!CoopMayKeep());
 	}
 	if (message == WM_BUTTON30) TakeButton();
+	if (message == WM_BUTTON39) JointButton();
 	if (message == WM_BUTTON35) ListButton(-1);
 	if (message == WM_BUTTON36) ListButton(1);
 	if (message == (CoopIsBattle() ? WM_BUTTON37 : WM_BUTTON38)) LobbySwitch();
@@ -2542,6 +2547,7 @@ void CEvent::BattleDrawLevel()
 {
 	char	res[100], text[100];
 
+	m_buttons[GetButtonIndex(WM_BUTTON39)].Draw(); // the picture lies on it
 	if (CoopGetMission() > COOP_CUSTOM)
 	{
 		DrawTextLeft(m_pPixmap, POINT(MAPX - GetTextWidth(g_title) / 2, 199), g_title, FONTGOLD);
@@ -2605,9 +2611,14 @@ static Talk		g_talk[MAXTALK];
 static int		g_nbTalk = 0;
 static BOOL		g_bTalkKey = FALSE;		// the key T that has opened the line is still down: it is not a text
 
+BOOL CEvent::TalkIsPossible()
+{
+	return (m_phase == WM_PHASE_PLAY && CoopIsPlaying()) || (m_phase == WM_PHASE_BUILD && JointIsHere());
+}
+
 BOOL CEvent::IsTalking()
 {
-	return g_bTalk && m_phase == WM_PHASE_PLAY && CoopIsPlaying();
+	return g_bTalk && TalkIsPossible();
 }
 
 void CEvent::TalkOpen(BOOL bOpen)
@@ -2622,15 +2633,26 @@ void CEvent::TalkOpen(BOOL bOpen)
 	EmoteClose();
 }
 
+// From the lobby to the editor: what he was typing is not lost.
+
+void CEvent::TalkEnter()
+{
+	g_nbTalk = 0;
+	g_bTalk = (m_textInput[0] != 0);
+	g_bTalkKey = FALSE;
+	m_keyPress = 0;
+}
+
 BOOL CEvent::TalkKey(WPARAM wParam, LPARAM lParam)
 {
 	BOOL	bRepeat = (lParam & 0x40000000) != 0;
 
-	if (m_phase != WM_PHASE_PLAY || !CoopIsPlaying()) return FALSE;
+	if (!TalkIsPossible()) return FALSE;
 
 	if (!g_bTalk)
 	{
 		if (wParam != 'T' || bRepeat) return FALSE;
+		if (m_phase == WM_PHASE_BUILD && ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0)) return FALSE; // see BuildKey
 		if (m_posCheat != 0 && IsCheatKey((char)KeysReal())) return FALSE; // it goes on with the word of a cheat
 		m_posCheat = 0;
 		TalkOpen(TRUE);
@@ -2689,7 +2711,8 @@ void CEvent::TalkDraw()
 	int		i;
 
 	// The lives of all players are there.
-	if (LivesAreCounted()) pos.y = LivesGetTop() - DIMTEXTY - 2 - ((CoopGetSpeed() > SPEEDONE) ? DIMTEXTY : 0);
+	if (m_phase == WM_PHASE_BUILD) pos = POINT(64, 438);
+	else if (LivesAreCounted()) pos.y = LivesGetTop() - DIMTEXTY - 2 - ((CoopGetSpeed() > SPEEDONE) ? DIMTEXTY : 0);
 
 	if (IsTalking())
 	{
@@ -2921,8 +2944,13 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		LoadString(id, res, 100);
 		sprintf(text, res, (pEvent->event == COOPEVENT_JOIN) ? CoopGetName(pEvent->player) : pEvent->text);
 		if (CoopIsPlaying()) m_pDecor->CoopTell(id, (pEvent->event == COOPEVENT_JOIN) ? CoopGetName(pEvent->player) : pEvent->text);
+		if (JointIsHere() && pEvent->event == COOPEVENT_LEAVE) TalkPush(text);
 		if (m_phase == WM_PHASE_PLAYERS) PlayersChange();
 		break;
+
+	case COOPEVENT_JOINT:
+		JointTreat(pEvent);
+		return;
 
 	case COOPEVENT_MODE:
 		LobbyMode();

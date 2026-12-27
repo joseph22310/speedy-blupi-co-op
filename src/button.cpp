@@ -206,6 +206,23 @@ void CButton::SetMenu(int menu)
 	m_selMenu = menu;
 }
 
+// Not in the original: what an item of the menu shows.
+
+int CButton::GetNbMenu()
+{
+	return m_nbMenu;
+}
+
+int CButton::GetIcon(int menu)
+{
+	return (menu >= 0 && menu < m_nbMenu) ? m_iconMenu[menu] : 0;
+}
+
+int CButton::GetTip(int menu)
+{
+	return (menu >= 0 && menu < m_nbToolTips) ? m_toolTips[menu] : 0;
+}
+
 void CButton::SetEnable(BOOL bEnable)
 {
 	if (m_bEnable != bEnable)

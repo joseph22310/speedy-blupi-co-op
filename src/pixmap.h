@@ -52,6 +52,14 @@ public:
 	void    SmallReset();
 	void    IconSmall(int channel, int rank, POINT pos, double zoom);
 	void    DrawPanel(RECT rect, COLORREF color, int part);
+	void    FillPart(RECT rect, COLORREF color, int part = 256);	// for the editor, like the next ones
+	void    DrawFrame(RECT rect, COLORREF color);
+	void    DrawPath(POINT from, POINT to, COLORREF color);
+	void    DrawCross(RECT rect);
+	BOOL    ThumbBegin(int thumb, POINT dim, int cell, COLORREF color);
+	void    ThumbIcon(int channel, int rank, POINT pos);
+	void    ThumbDraw(int thumb, POINT pos);
+	void    ThumbFree();
 	void    SetClipping(RECT clip);
 	RECT    GetClipping();
 	void    HudIcon(int channel, int rank, POINT pos);
@@ -98,6 +106,7 @@ protected:
 	void	CacheColors();
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
+	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);
 	void	BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint);
 	BOOL	BltFast(int chDst, int channel, POINT dst, RECT rcRect, int mode);
 	BOOL	BltFast(CSurface* pDst,

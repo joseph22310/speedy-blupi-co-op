@@ -15,6 +15,7 @@
 #include "view.h"
 
 #define TEXTTIME	1500				// how long a new zoom is written on the screen (ms)
+#define NOTETIME	3500				// the same for another text
 
 // Height of the view in pixels of the game, for each zoom. On a 3840x2160 screen, one pixel of
 // the game is 2, 2.5, 3, 4 or 4.5 pixels of the screen.
@@ -32,6 +33,8 @@ static BOOL		g_bFixedRatio = FALSE;
 static BOOL		g_bIntegerScale = TRUE;
 static BOOL		g_bViewText = FALSE;
 static DWORD	g_timeViewText;
+static int		g_note = 0;					// this text is there instead
+static int		g_noteValue;
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -355,15 +358,37 @@ void ShowViewText()
 {
 	g_bViewText = TRUE;
 	g_timeViewText = GetTickCount();
+	g_note = 0;
+}
+
+void ShowNote(int text, int value)
+{
+	if ( text == 0 )	// nothing any more
+	{
+		g_bViewText = FALSE;
+		return;
+	}
+	ShowViewText();
+	g_note      = text;
+	g_noteValue = value;
 }
 
 BOOL GetViewText(char* pText)
 {
+	char	res[100];
+
 	if ( !g_bViewText )  return FALSE;
-	if ( GetTickCount() - g_timeViewText > TEXTTIME )
+	if ( GetTickCount() - g_timeViewText > (DWORD)(g_note != 0 ? NOTETIME : TEXTTIME) )
 	{
 		g_bViewText = FALSE;
 		return FALSE;
+	}
+
+	if ( g_note != 0 )
+	{
+		LoadString(g_note, res, sizeof(res));
+		sprintf(pText, res, g_noteValue);
+		return TRUE;
 	}
 
 	if ( g_bOriginalView )

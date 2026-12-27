@@ -6,10 +6,11 @@
 //#include <stdio.h>
 //#include <math.h>
 #include "def.h"
-//#include "resource.h"
+#include "resource.h"
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "build.h"
 #include "keys.h"
 #include "cheats.h"
 #include "text.h"
@@ -354,6 +355,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 	ShareInit(); // not in the original, like the next ones
 	EmoteReset();
 	CheatInit();
+	if (bTest) BuildTestBegin();
 }
 
 void CDecor::BuildPrepare()
@@ -425,24 +427,25 @@ void CDecor::MoveStep()
 
 	if (m_phase == WM_PHASE_BUILD)
 	{
+		int way = (m_keyPress & KEY_FIRE) ? 150 : 50; // not in the original: with Shift, it is faster
 		if (m_keyPress & KEY_RIGHT)
 		{
-			ScrollView(StepPart(50), 0);
+			ScrollView(StepPart(way), 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_LEFT)
 		{
-			ScrollView(StepPart(-50), 0);
+			ScrollView(StepPart(-way), 0);
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_DOWN)
 		{
-			ScrollView(0, StepPart(50));
+			ScrollView(0, StepPart(way));
 			m_posCelHili.x = -1;
 		}
 		if (m_keyPress & KEY_UP)
 		{
-			ScrollView(0, StepPart(-50));
+			ScrollView(0, StepPart(-way));
 			m_posCelHili.x = -1;
 		}
 	}
@@ -1006,6 +1009,7 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
+	if (m_phase == WM_PHASE_BUILD) BuildDrawPaths(posDecor); // not in the original
 	for (int num3 = 0; num3 < MAXMOVEOBJECT; num3++)
 	{
 		if ((m_moveObject[num3].type == TYPE_ASCENSEUR ||
@@ -1319,7 +1323,7 @@ void CDecor::DrawInfo()
 	POINT iPos;
 	if (m_phase == WM_PHASE_BUILD)
 	{
-		if (m_posCelHili.x != -1)
+		if (!BuildDraw() && m_posCelHili.x != -1) // original: without BuildDraw
 		{
 			pos.x = POSDRAWX + m_posCelHili.x * DIMOBJX - GetPosView().x;
 			pos.y = POSDRAWY + m_posCelHili.y * DIMOBJY - GetPosView().y;
@@ -1341,6 +1345,12 @@ void CDecor::DrawInfo()
 			LoadString(0x66, text, 100);
 			m_pPixmap->HudBegin();
 			DrawText(m_pPixmap, HudPos(200, 460), text, FONTGOLD);
+			char format[100]; // not in the original: how many objects there are
+			pos = HudPos(200 + GetTextWidth(text) + 20, 460);
+			LoadString(TX_BUILDCOUNT, format, 100);
+			i = BuildCount();
+			sprintf(text, format, i, MAXMOVEOBJECT);
+			DrawText(m_pPixmap, pos, text, (i < MAXMOVEOBJECT) ? FONTWHITE : FONTSELECTED);
 			m_pPixmap->HudEnd();
 		}
 	}

@@ -52,8 +52,9 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   players.
 - **[Your own keys](#this-branch):** choose the keys and the buttons of your controller, which can also chat, use emotes
   and open the menu now.
-- **Level editor:** it has the items of both games, missions for battles, undo and redo, and never writes over the
-  game's own levels.
+- **[Level editor](#level-editor):** build a level together with friends online, copy and move whole areas, keep pieces
+  for other levels, test from any place, and find your way with a map. It has the items of both games, missions for
+  battles, undo and redo, and never writes over the game's own levels.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
 With the original view and 20 FPS, the levels look and play like in the original. All of this is in the branch `co-op`;
@@ -277,20 +278,7 @@ It can also play the levels of the first game, *Speedy Blupi* (*Speedy Eggbert*)
   its cheats and blocks, work like they do there. The levels that you make yourself follow the game that their
   background comes from, and levels for several players always follow the second game.
 - The six saved games are shared: each one remembers which game it belongs to, and the list shows it.
-- The level editor has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
-  on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
-  the sixth button, and looks the same on every background. The usual lava looks like that of the game that the
-  background comes from. Your own levels can mix everything.
-- The level editor can undo the last 100 steps: Ctrl+Z or the button with the arrow to the left, and Ctrl+Y or the other
-  arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
-  If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
-  after a look at its page, until you open another level.
-- When you import a level of the first game from a file, it gets the first game's lava, background and rules. The files
-  don't say which game they are from, so it is known by its Dream blocks, or by lava without anything that only the
-  second game has. For other levels, choose one of the first game's backgrounds.
-- One of your own levels can be a mission for [battles](#battles): the button with the bomb on its page changes it, and
-  changes it back. A new one begins with some ground for all teams. The Blupi button then has their 8 start points, and
-  no chests or goal are needed.
+- The [level editor](#level-editor) has the items of both games, and many new tools.
 - With the `xmission` cheat you can edit the levels of either game. This no longer writes over the game's own files:
   changed levels are copies in `data` (`world021-1.blp` is level 21 of the first game, `world021-2.blp` that of the
   second). When you clear one, the original level is back.
@@ -347,7 +335,7 @@ network or the internet. They can go through a whole game together, or play one 
   off.
 - The host can also choose the levels made in the level editor: "Custom levels" on the settings page. They are those of
   the saved game that is chosen there. Its arrows go to the other ones that have some. The others don't need the files,
-  they get the level from the host.
+  they get the level from the host. You can also [build such a level together](#building-together).
 - If you like a level that the host has made, press "Keep level": on the small map in the lobby, in the pause menu, or
   next to a [recording](#recordings) of it. It is then one of your own levels, in the first free place of the save that
   you have used last. The host can switch this off on the settings page, for battles in the lobby. The host needs a
@@ -562,6 +550,58 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 - A run doesn't count if a cheat was used, or if it began with a saved game in the middle of the level. The time goes on
   while you are in the level, but not while a menu is open or the game is paused.
 - The runs are small files in `data\best`. If you change one of your own levels, it begins with a new time.
+
+### Level editor
+
+Everything from the original editor works as before, and looks the same. The new buttons are at the bottom right. F1 or
+the button with the question mark shows all keys.
+
+- **Pick from the level:** click an item with the middle mouse button to go on with it.
+- **The last items:** what you have used last is in a row at the top. The keys 1 to 8 choose one of them.
+- **Fill a rectangle:** hold Shift and drag. With the right mouse button, everything in it is taken away.
+- **Select an area:** press the button with the dashed box and draw a box. You can move it with the mouse, or copy it,
+  cut it out, mirror it, delete it or keep it as a piece with the buttons at the top. Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+M
+  work too, and a copy can also go to another level.
+- **Ready-made pieces:** keep up to 99 things that you have built, and use them in all your levels. They are small files
+  in `data` (`piece001.blp` and so on), which you can also give to friends.
+- **Test from here:** Ctrl+T begins a test at the mouse. The button with the red mark lets you click the place. After it,
+  you are back where you were.
+- **Moving around:** drag the level with the middle mouse button, or with Space and the left one. The wheel scrolls, with
+  Shift sideways and with Ctrl it zooms. With Shift, the arrow keys are faster.
+- **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
+- **Ways of the lifts:** a dotted line shows where a lift or an enemy goes. With the lift tool, you can drag both ends
+  of it.
+- **Objects:** a level can have 200 moving things, chests, bombs and so on. The number at the bottom shows how many there
+  are.
+- It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
+  on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
+  the sixth button, and looks the same on every background. The usual lava looks like that of the game that the
+  background comes from. Your own levels can mix everything.
+- You can undo the last 100 steps: Ctrl+Z or the button with the arrow to the left, and Ctrl+Y or the other
+  arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
+  If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
+  after a look at its page, until you open another level.
+- When you import a level of the first game from a file, it gets the first game's lava, background and rules. The files
+  don't say which game they are from, so it is known by its Dream blocks, or by lava without anything that only the
+  second game has. For other levels, choose one of the first game's backgrounds.
+- One of your own levels can be a mission for [battles](#battles): the button with the bomb on its page changes it, and
+  changes it back. A new one begins with some ground for all teams. The Blupi button then has their 8 start points, and
+  no chests or goal are needed.
+
+#### Building together
+
+- The host chooses one of the own levels in the lobby ("Custom levels" on the settings page, or a mission for a battle),
+  and presses the button with the tools on its small picture. The editor opens for all players, also for those who come
+  later. Up to 8 can build at once.
+- Everybody sees at once what the others do, and their mice with their names. T opens the chat.
+- Undo only takes back what you have done yourself. What somebody else has changed since then stays.
+- Each player can test the level at any time. The others don't see it, and go on building.
+- Esc brings you back to the lobby, and the same button to the others again. If the host leaves the editor, it is over
+  for all.
+- The level is saved in the files of the host while you build. How it was before is next to it, with the ending `.old`
+  instead of `.blp`. The others can keep a copy with ["Keep level"](#playing-the-levels-together). The name of the level,
+  its background and its music can only be changed by the host, on its page before.
+- Everybody needs a newer version than 1.3 for it. Who has an older one waits in the lobby.
 
 ### Intended differences from the original
 

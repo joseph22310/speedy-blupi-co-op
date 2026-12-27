@@ -109,6 +109,7 @@ enum // CoopGetEvent
 	COOPEVENT_OLD,			// host: player wants to watch the battle, but his version doesn't know its start places
 	COOPEVENT_RESULT,		// a level has been won, it ends right after this one: CoopGetResult
 	COOPEVENT_MODE,			// the host has switched between co-op and battle: CoopIsBattle
+	COOPEVENT_JOINT,		// they build a level together: player, value = a COOPJOINT. See joint.h
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
 };
 
@@ -136,6 +137,15 @@ enum // CoopFinish
 	COOPWAY_KEY,			// it was the golden key of an area
 	COOPWAY_DOOR,			// he has gone through a door
 	COOPWAY_LOST			// all have lost: only in COOPEVENT_NEXT
+};
+
+enum // COOPEVENT_JOINT
+{
+	COOPJOINT_BEGIN,		// the host has begun with it
+	COOPJOINT_END,			// it's over
+	COOPJOINT_OUT,			// it's over, and this player has taken part
+	COOPJOINT_HERE,			// this one takes part now
+	COOPJOINT_AWAY			// or he is in the lobby again
 };
 
 #define COOP_HUB	1		// the level with the doors to all areas
@@ -234,6 +244,7 @@ extern void		CoopDied();				// this player has lost a life
 extern const CoopResult* CoopGetResult();
 
 extern BOOL		CoopCheckLevel(BYTE* pData, int size);	// makes a level safe that comes from somewhere else
+extern BOOL		CoopCheckDesc(void* pData);				// only its beginning
 extern void		CoopSetProgress(BOOL bProgress);		// evcoop.cpp
 extern BOOL		CoopGetProgress();
 
@@ -272,6 +283,13 @@ extern void		CoopSetDoorChoice(int nb);
 extern BOOL		CoopHasFirstGame();		// do all players have it?
 extern int		CoopFindOld();			// host: somebody whose version doesn't know the start places of the teams 5 to 8 or for co-op (LevelTeams), or -1
 extern int		CoopFindOldMode();		// host: somebody whose version doesn't know CoopSetBattle, or -1
+
+// For joint.cpp, which has the messages about a level that they build together.
+#define COOPMSG_JOINT	34
+extern BOOL		CoopHasGame();			// does this player have the first game?
+extern int		CoopFindOldJoint();		// host: somebody whose version doesn't know it, or -1
+extern void		CoopSendJoint(int player, const void* pData, int size, BOOL bSure);	// player: only for the host, -1 = all
+extern void		CoopTellJoint(int what, int player = 0);
 extern BOOL		CoopSetBattle(BOOL bBattle);	// host, in the lobby
 extern int		CoopGetNbBattle(int game);	// how many levels for battles does this game have?
 extern BOOL		CoopCanCheat();

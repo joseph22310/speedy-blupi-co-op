@@ -8,6 +8,7 @@
 #include "decor.h"
 #include "emote.h"
 #include "game.h"
+#include "joint.h"
 #include "misc.h"
 #include "network.h"
 #include "record.h"
@@ -55,6 +56,7 @@ enum
 	COOPMSG_WAKE,			// host with version 1.23: this player can't be idle any longer
 	COOPMSG_RESULT,			// host: how the level was, right before its end
 	COOPMSG_MODE,			// host: it's a battle from now on, or it isn't any more. In the lobby
+							// 34 is COOPMSG_JOINT, see joint.h
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -74,6 +76,7 @@ MsgHello;
 #define HELLO_TOLD		2			// host: it has been told that he can't watch, see Enter
 #define HELLO_STARTS	4			// LevelTeams::coop
 #define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
+#define HELLO_JOINT		16			// COOPMSG_JOINT
 
 typedef struct
 {
@@ -396,7 +399,8 @@ static void CopyText(char* pDst, const char* pSrc, int max)
 static BOOL IsNeeded(int event)
 {
 	return event == COOPEVENT_LEVEL || event == COOPEVENT_NEXT || event == COOPEVENT_END || event == COOPEVENT_LOST ||
-		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE || event == COOPEVENT_RESULT || event == COOPEVENT_MODE;
+		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE || event == COOPEVENT_RESULT || event == COOPEVENT_MODE ||
+		   event == COOPEVENT_JOINT;
 }
 
 static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "", int number = 0)
@@ -641,6 +645,7 @@ static void Reset(CLink* pLink, BOOL bBattle)
 {
 	int		i;
 
+	JointClose();
 	g_pLink   = pLink;
 	g_bReplay = FALSE;
 	g_bBattle = bBattle;
@@ -696,7 +701,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -764,6 +769,7 @@ void CoopClose()
 	if ( g_state == COOP_OFF )  return;
 
 	if ( !g_bReplay )  RecordClose();
+	JointClose();
 	g_state = COOP_OFF;
 	if ( !g_bReplay )  g_pLink->Close();
 	g_bReplay = FALSE;
@@ -1149,6 +1155,49 @@ int CoopFindOldMode()
 	}
 	return -1;
 }
+
+/////////////////////////////////////////////////////////////////////////////
+// They build a level together: see joint.cpp
+
+BOOL CoopHasGame()
+{
+	return g_player[g_self].bFirstGame;
+}
+
+int CoopFindOldJoint()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_JOINT) )  return i;
+	}
+	return -1;
+}
+
+void CoopSendJoint(int player, const void* pData, int size, BOOL bSure)
+{
+	int		i;
+
+	if ( g_state != COOP_LOBBY )  return;
+	if ( !g_bHost )
+	{
+		LinkSend(0, pData, size, bSure);
+		return;
+	}
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( player != -1 && player != i )  continue;
+		if ( g_player[i].bPresent && (g_player[i].know & HELLO_JOINT) )  LinkSend(i, pData, size, bSure);
+	}
+}
+
+void CoopTellJoint(int what, int player)
+{
+	PushEvent(COOPEVENT_JOINT, player, what);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 
 static void TakeMode(BOOL bBattle)
 {
@@ -2691,14 +2740,10 @@ static BOOL CheckPos(POINT* pPos)
 	return pos.x == pPos->x && pos.y == pPos->y;
 }
 
-BOOL CoopCheckLevel(BYTE* pData, int size)
+BOOL CoopCheckDesc(void* pData)
 {
 	DescFile*	pDesc = (DescFile*)pData;
-	Cellule*	pCell;
-	MoveObject*	pObject;
 	int			i;
-
-	if ( size != sizeof(DescFile)+2*MAXCELX*MAXCELY*sizeof(Cellule)+MAXMOVEOBJECT*sizeof(MoveObject) )  return FALSE;
 
 	pDesc->name[sizeof(pDesc->name)-1] = 0;
 	pDesc->dimDecor.x = (pDesc->dimDecor.x == 0) ? 0 : MAXCELX;
@@ -2715,7 +2760,17 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 	GetLevelTeams(pDesc);
 
 	// Another version has less in it, see CDecor::Read.
-	if ( pDesc->majRev != 1 || pDesc->minRev < 2 )  return FALSE;
+	return pDesc->majRev == 1 && pDesc->minRev >= 2;
+}
+
+BOOL CoopCheckLevel(BYTE* pData, int size)
+{
+	Cellule*	pCell;
+	MoveObject*	pObject;
+	int			i;
+
+	if ( size != sizeof(DescFile)+2*MAXCELX*MAXCELY*sizeof(Cellule)+MAXMOVEOBJECT*sizeof(MoveObject) )  return FALSE;
+	if ( !CoopCheckDesc((DescFile*)pData) )  return FALSE;
 
 	pCell = (Cellule*)(pData+sizeof(DescFile));
 	for ( i=0 ; i<2*MAXCELX*MAXCELY ; i++ )
@@ -2823,6 +2878,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 		{
 			if ( g_player[i].bPresent && i != g_self )  PushEvent(COOPEVENT_LEAVE, i, 0, g_player[i].name);
 			ClearPlayer(i);
+			JointLeft(i);
 			continue;
 		}
 		if ( !g_player[i].bPresent )
@@ -2887,8 +2943,14 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		SendLobby();
 		SendLobbyNow();		// he must know who is there before anything else
 		SendPreview(peer);
+		JointJoin(peer);
 	}
 	if ( !g_player[peer].bPresent )  return;
+	if ( pData[0] == COOPMSG_JOINT )
+	{
+		JointReceive(peer, pData, size);
+		return;
+	}
 
 	if ( pData[0] == COOPMSG_CHAT && size == sizeof(chat) )
 	{
@@ -2964,6 +3026,10 @@ static void ReceivePlayer(const BYTE* pData, int size)
 
 	switch ( pData[0] )
 	{
+		case COOPMSG_JOINT:
+			JointReceive(0, pData, size);
+			break;
+
 		case COOPMSG_LOBBY:
 			ReceiveLobby(pData, size);
 			break;
@@ -3074,6 +3140,11 @@ static void ReceiveFast(int peer, const BYTE* pData, int size)
 	MsgMoves2	moves2;
 	int			i, pos;
 
+	if ( pData[0] == COOPMSG_JOINT )
+	{
+		if ( g_player[peer].bPresent )  JointReceive(peer, pData, size);
+		return;
+	}
 	if ( g_state != COOP_PLAY )  return;
 
 	if ( g_bHost )
@@ -3124,6 +3195,7 @@ static void PeerLeave(int peer)
 	strcpy(name, g_player[peer].name);
 	Release(peer);
 	ClearPlayer(peer);
+	JointLeft(peer);
 	g_nbOut[peer] = 0;
 	PushEvent(COOPEVENT_LEAVE, peer, bRemoved, name);
 	SendLobby();
@@ -3229,6 +3301,7 @@ void CoopUpdate()
 	CheckReady();
 	PushPause();
 	UpdateDelay();
+	JointUpdate();
 	if ( g_state == COOP_PLAY )
 	{
 		for ( i=0 ; i<MAXCOOP ; i++ )  SendActions(i);

@@ -4,7 +4,10 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <string.h>
+#include "build.h"
 #include "decor.h"
+#include "game.h"
+#include "joint.h"
 #include "view.h"
 
 // Not in the original: undo and redo in the editor.
@@ -15,21 +18,11 @@
 //
 // The steps stay when the player tries the level out, or looks at its page. If it isn't the same level any more when he
 // comes back, they are forgotten.
+//
+// If several players build the level together, each one only undoes his own changes: these are kept in joint.cpp.
 
 #define MAXUNDO		100
 #define UNDOMENU	60		// width of the menu at the left, which hides the level
-
-typedef struct
-{
-	Cellule		decor[MAXCELX][MAXCELY];
-	Cellule		bigDecor[MAXCELX][MAXCELY];
-	MoveObject	moveObject[MAXMOVEOBJECT];
-	POINT		blupiStartPos[NBTEAM];
-	int			blupiStartDir[NBTEAM];
-	int			startTeams;
-	int			startCoop;
-}
-BuildState;
 
 typedef struct
 {
@@ -68,19 +61,31 @@ static void Push(BuildList* pList, const BuildState* pState)
 
 // Is it the same block? Dripping water has two numbers, and the game changes them all the time (CDecor::Build).
 
-static BOOL IsSameCell(const Cellule* pA, const Cellule* pB)
+BOOL BuildIsSameCell(const Cellule* pA, const Cellule* pB)
 {
 	return pA->icon == pB->icon || (pA->icon == 404 && pB->icon == 410) || (pA->icon == 410 && pB->icon == 404);
 }
 
 // Is it the same object in the level? Its picture and the place where it is at the moment don't matter: they also move in
-// the editor. Only a usual lift can have several pictures, which the player chooses.
+// the editor. Only usual lifts and crates can have several pictures, which the player chooses, and only two enemies several
+// colors.
 
-static BOOL IsSameObject(const MoveObject* pA, const MoveObject* pB)
+BOOL BuildHasIcon(int type)
+{
+	return type == TYPE_ASCENSEUR || type == TYPE_CAISSE;
+}
+
+BOOL BuildHasColor(int type)
+{
+	return type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK;
+}
+
+BOOL BuildIsSameObject(const MoveObject* pA, const MoveObject* pB)
 {
 	if ( pA->type != pB->type )  return FALSE;
 	if ( pA->type == 0 )  return TRUE;
-	if ( pA->type == TYPE_ASCENSEUR && pA->icon != pB->icon )  return FALSE;
+	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
+	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
 	return pA->stepAdvance == pB->stepAdvance && pA->stepRecede == pB->stepRecede &&
 		pA->timeStopStart == pB->timeStopStart && pA->timeStopEnd == pB->timeStopEnd &&
 		pA->posStart.x == pB->posStart.x && pA->posStart.y == pB->posStart.y &&
@@ -93,8 +98,8 @@ static BOOL HasAllObjects(const BuildState* pA, const BuildState* pB)
 
 	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
 	{
-		if ( pB->moveObject[i].type == 0 || IsSameObject(&pA->moveObject[i], &pB->moveObject[i]) )  continue;
-		for ( j=0 ; j<MAXMOVEOBJECT && !IsSameObject(&pA->moveObject[j], &pB->moveObject[i]) ; j++ );
+		if ( pB->moveObject[i].type == 0 || BuildIsSameObject(&pA->moveObject[i], &pB->moveObject[i]) )  continue;
+		for ( j=0 ; j<MAXMOVEOBJECT && !BuildIsSameObject(&pA->moveObject[j], &pB->moveObject[i]) ; j++ );
 		if ( j == MAXMOVEOBJECT )  return FALSE;
 	}
 	return TRUE;
@@ -123,7 +128,7 @@ static BOOL IsSameState(const BuildState* pA, const BuildState* pB)
 	if ( memcmp(pA->bigDecor, pB->bigDecor, sizeof(pA->bigDecor)) != 0 )  return FALSE;
 	for ( i=0 ; i<MAXCELX*MAXCELY ; i++ )
 	{
-		if ( !IsSameCell(&pA->decor[0][0]+i, &pB->decor[0][0]+i) )  return FALSE;
+		if ( !BuildIsSameCell(&pA->decor[0][0]+i, &pB->decor[0][0]+i) )  return FALSE;
 	}
 	if ( pA->startTeams != pB->startTeams || pA->startCoop != pB->startCoop )  return FALSE;
 	for ( i=0 ; i<NBTEAM ; i++ )
@@ -147,10 +152,8 @@ static void AddPos(RECT* pArea, POINT pos)
 
 /////////////////////////////////////////////////////////////////////////////
 
-void CDecor::UndoKeep(void* pDest)
+void CDecor::UndoKeep(BuildState* pState)
 {
-	BuildState*	pState = (BuildState*)pDest;
-
 	memcpy(pState->decor, m_decor, sizeof(pState->decor));
 	memcpy(pState->bigDecor, m_bigDecor, sizeof(pState->bigDecor));
 	memcpy(pState->moveObject, m_moveObject, sizeof(pState->moveObject));
@@ -164,6 +167,8 @@ void CDecor::UndoKeep(void* pDest)
 
 void CDecor::UndoOpen(int level)
 {
+	g_bStroke = FALSE;
+	if ( JointIsHere() )  return;
 	UndoKeep(&g_now);
 	if ( level != g_level || !IsSameState(&g_now, &g_left) )
 	{
@@ -171,7 +176,6 @@ void CDecor::UndoOpen(int level)
 		Empty(&g_redo);
 	}
 	g_level = level;
-	g_bStroke = FALSE;
 }
 
 // Nothing can be taken back any more.
@@ -185,7 +189,7 @@ void CDecor::UndoForget()
 
 void CDecor::UndoClose()
 {
-	UndoKeep(&g_left);
+	if ( !JointIsHere() )  UndoKeep(&g_left);
 }
 
 // A button of the mouse has been pressed.
@@ -207,8 +211,14 @@ void CDecor::UndoAfter(BOOL bDelete)
 {
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
-	Empty(&g_redo);
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click
+	if ( JointIsHere() )
+	{
+		g_bStroke = JointEdit(&g_before, &g_now, g_bStroke);
+		UndoTake(JointGetLevel());
+		return;
+	}
+	Empty(&g_redo);
 	if ( !g_bStroke )  Push(&g_undo, &g_before);
 	g_bStroke = TRUE;
 
@@ -220,9 +230,81 @@ void CDecor::UndoAfter(BOOL bDelete)
 	}
 }
 
+// What has happened since UndoBefore doesn't count: it was not possible to do all of it.
+
+void CDecor::UndoCancel()
+{
+	memcpy(m_decor, g_before.decor, sizeof(m_decor));
+	memcpy(m_bigDecor, g_before.bigDecor, sizeof(m_bigDecor));
+	memcpy(m_moveObject, g_before.moveObject, sizeof(m_moveObject));
+	memcpy(m_blupiStartPos, g_before.blupiStartPos, sizeof(m_blupiStartPos));
+	memcpy(m_blupiStartDir, g_before.blupiStartDir, sizeof(m_blupiStartDir));
+	m_startTeams = g_before.startTeams;
+	m_startCoop  = g_before.startCoop;
+	m_liftEnd = -1;
+}
+
 BOOL CDecor::UndoIsPossible(BOOL bRedo)
 {
+	if ( JointIsHere() )  return JointCanUndo(bRedo);
 	return (bRedo ? g_redo.nb : g_undo.nb) > 0;
+}
+
+// The level is like this from now on, except for its page. What is still the same goes on moving from where it is.
+
+void CDecor::UndoTake(const BuildState* pLevel)
+{
+	static BuildState	level;
+	BOOL	bFound[MAXMOVEOBJECT] = { FALSE }, bMove = FALSE;
+	int		i, j, x, y;
+
+	level = *pLevel;
+	for ( x=0 ; x<MAXCELX ; x++ )
+	{
+		for ( y=0 ; y<MAXCELY ; y++ )
+		{
+			// Without the first game, there are no pictures for these blocks: see CDecor::Read.
+			if ( !HasFirstGame() && level.decor[x][y].icon >= Object::Dream_1 && level.decor[x][y].icon <= Object::Dream_20 )  level.decor[x][y].icon = Object::KidsSquare_1;
+			if ( !BuildIsSameCell(&m_decor[x][y], &level.decor[x][y]) )  m_decor[x][y] = level.decor[x][y];
+		}
+	}
+	memcpy(m_bigDecor, level.bigDecor, sizeof(m_bigDecor));
+
+	for ( i=0 ; i<MAXMOVEOBJECT && !HasFirstGame() ; i++ )
+	{
+		if ( level.moveObject[i].type == TYPE_ASCENSEUR && level.moveObject[i].icon >= Object::Dream_1 && level.moveObject[i].icon <= Object::Dream_20 )  level.moveObject[i].icon = Object::KidsSquare_1;
+	}
+	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	{
+		if ( m_moveObject[i].type == 0 )  continue;
+		for ( j=0 ; j<MAXMOVEOBJECT && (bFound[j] || !BuildIsSameObject(&m_moveObject[i], &level.moveObject[j])) ; j++ );
+		if ( j < MAXMOVEOBJECT )
+		{
+			bFound[j] = TRUE;
+			continue;
+		}
+		ZeroMemory(&m_moveObject[i], sizeof(MoveObject));
+		if ( m_liftEnd == i )     m_liftEnd = -1;		// somebody has removed it before it had an end
+		if ( g_build.lift == i )  g_build.lift = -1;	// or while this player was moving its end
+	}
+	for ( i=j=0 ; j<MAXMOVEOBJECT ; j++ )
+	{
+		if ( level.moveObject[j].type == 0 || bFound[j] )  continue;
+		while ( i < MAXMOVEOBJECT && m_moveObject[i].type != 0 )  i ++;
+		if ( i == MAXMOVEOBJECT )  break;
+		m_moveObject[i] = level.moveObject[j];
+		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
+		m_moveObject[i].step  = STEP_STOPSTART;
+		m_moveObject[i].time  = 0;
+		m_moveObject[i].phase = 0;
+		if ( m_moveObject[i].posStart.x != m_moveObject[i].posEnd.x || m_moveObject[i].posStart.y != m_moveObject[i].posEnd.y )  bMove = TRUE;
+	}
+	if ( bMove )  AscenseurSynchro(0);
+
+	memcpy(m_blupiStartPos, level.blupiStartPos, sizeof(m_blupiStartPos));
+	memcpy(m_blupiStartDir, level.blupiStartDir, sizeof(m_blupiStartDir));
+	m_startTeams = level.startTeams;
+	m_startCoop  = level.startCoop;
 }
 
 BOOL CDecor::Undo(BOOL bRedo)
@@ -230,10 +312,18 @@ BOOL CDecor::Undo(BOOL bRedo)
 	BuildList*	pFrom = bRedo ? &g_redo : &g_undo;
 	BuildState*	pState;
 	RECT		area;
-	POINT		view, move;
 	int			i, x, y;
 	BOOL		bMove = FALSE;
 
+	if ( JointIsHere() )
+	{
+		if ( !JointUndo(bRedo, &area) )  return FALSE;
+		UndoTake(JointGetLevel());
+		m_liftEnd = -1;
+		g_bStroke = FALSE;
+		UndoLook(area);
+		return TRUE;
+	}
 	if ( pFrom->nb == 0 )  return FALSE;
 	UndoKeep(&g_now);
 	Push(bRedo ? &g_undo : &g_redo, &g_now);
@@ -244,7 +334,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	{
 		for ( y=0 ; y<MAXCELY ; y++ )
 		{
-			if ( !IsSameCell(&m_decor[x][y], &pState->decor[x][y]) || m_bigDecor[x][y].icon != pState->bigDecor[x][y].icon )  AddCell(&area, x, y);
+			if ( !BuildIsSameCell(&m_decor[x][y], &pState->decor[x][y]) || m_bigDecor[x][y].icon != pState->bigDecor[x][y].icon )  AddCell(&area, x, y);
 		}
 	}
 	memcpy(m_decor, pState->decor, sizeof(m_decor));
@@ -253,7 +343,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	// What is still the same goes on moving from where it is.
 	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
 	{
-		if ( IsSameObject(&m_moveObject[i], &pState->moveObject[i]) )  continue;
+		if ( BuildIsSameObject(&m_moveObject[i], &pState->moveObject[i]) )  continue;
 		if ( m_moveObject[i].type != 0 )
 		{
 			AddPos(&area, m_moveObject[i].posStart);
@@ -281,15 +371,21 @@ BOOL CDecor::Undo(BOOL bRedo)
 
 	m_liftEnd = -1;
 	g_bStroke = FALSE;
+	UndoLook(area);
+	return TRUE;
+}
 
-	// The player must see what has changed.
-	view = GetPosView();
-	if ( IsRectEmpty(&area) )  return TRUE;
+// The player must see what has changed.
+
+void CDecor::UndoLook(RECT area)
+{
+	POINT	view = GetPosView(), move;
+
+	if ( IsRectEmpty(&area) )  return;
 	if ( area.left*DIMOBJX < view.x+g_viewDim.x && area.right*DIMOBJX > view.x+UNDOMENU &&
-		 area.top*DIMOBJY < view.y+g_viewDim.y && area.bottom*DIMOBJY > view.y )  return TRUE;
+		 area.top*DIMOBJY < view.y+g_viewDim.y && area.bottom*DIMOBJY > view.y )  return;
 	move.x = (area.left+area.right)*DIMOBJX/2 - view.x - g_viewDim.x/2;
 	move.y = (area.top+area.bottom)*DIMOBJY/2 - view.y - g_viewDim.y/2;
 	ScrollView(move.x, move.y);
 	m_posCelHili.x = -1;
-	return TRUE;
 }

@@ -480,6 +480,20 @@ void CSurface::DrawSmall(int x, int y, const DWORD* pPixel, int dim)
 	}
 }
 
+// Fills a rectangle, which can be partly outside.
+
+void CSurface::FillPart(RECT rect, DWORD color, int part)
+{
+	int		x, y;
+	DWORD*	d;
+
+	for ( y=max(rect.top, 0) ; y<min(rect.bottom, m_dy) ; y++ )
+	{
+		d = GetRow(y);
+		for ( x=max(rect.left, 0) ; x<min(rect.right, m_dx) ; x++ )  Blend(&d[x], color, part);
+	}
+}
+
 // A line of a bubble: that of the rectangle with round corners, and that of the tip.
 
 typedef struct

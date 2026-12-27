@@ -3,6 +3,7 @@
 
 #include "def.h"
 #include "decor.h"
+#include "build.h"
 #include "misc.h"
 #include "dectables.h"
 #include "game.h"
@@ -37,6 +38,44 @@ void CDecor::SetIconLiftAndStuff(int menu, int index)
 	if (menu == 4) m_iconLift = index + 20;
 	if (menu == 5) m_iconLift = index + 40;
 	m_liftEnd = -1;
+	BuildReset(); // not in the original
+}
+
+// The blocks that a lift can be made of. They are those of the last block menu. In the original, this is at the beginning of
+// CDecor::PlaceDecor6.
+
+int* GetLiftTable(int iconLift)
+{
+	int* pTable = table_368f8;
+
+	if (iconLift == 0) pTable = table_36848;
+	if (iconLift == 1) pTable = table_36888;
+	if (iconLift == 2) pTable = table_368a8;
+	if (iconLift == 3) pTable = table_36848;
+	if (iconLift == 4) pTable = table_368c0;
+	if (iconLift == 5) pTable = table_368e0;
+	if (iconLift == 6) pTable = table_368c0;
+	if (iconLift == 7) pTable = table_369a0;
+	if (iconLift == 20) pTable = table_368f8;
+	if (iconLift == 21) pTable = table_368f8;
+	if (iconLift == 22) pTable = table_368f8;
+	if (iconLift == 23) pTable = table_36980;
+	if (iconLift == 24) pTable = table_36980;
+	if (iconLift == 25) pTable = table_369c0;
+	if (iconLift == 26) pTable = table_369c0;
+	if (iconLift == 27) pTable = table_369c8;
+	if (iconLift == 28) pTable = table_36968;
+	if (iconLift == 40) pTable = table_369b0;
+	if (iconLift == 41) pTable = table_369b0;
+	if (iconLift == 42) pTable = table_369e8;
+	if (iconLift == 43) pTable = table_369e8;
+	if (iconLift == 44) pTable = table_36988;
+	if (iconLift == 45) pTable = table_369d0;
+	if (iconLift == 46) pTable = table_36908;
+	if (iconLift == 47) pTable = table_36928;
+	if (iconLift == 48) pTable = table_36950;
+	if (iconLift == 50) pTable = table_dream; // not in the original
+	return pTable;
 }
 
 void CDecor::DeleteCel(POINT cel)
@@ -380,44 +419,13 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 {
 	int* pTable;
 	int nbTable;
-	int iconLift;
 	int rank;
 	int distX, distY;
 	MoveObject* pMob;
 
 	if (!IsValidCel(cel) || !bMix) return;
 
-	iconLift = m_iconLift;
-	pTable = table_368f8;
-	
-	if (iconLift == 0) pTable = table_36848;
-	if (iconLift == 1) pTable = table_36888;
-	if (iconLift == 2) pTable = table_368a8;
-	if (iconLift == 3) pTable = table_36848;
-	if (iconLift == 4) pTable = table_368c0;
-	if (iconLift == 5) pTable = table_368e0;
-	if (iconLift == 6) pTable = table_368c0;
-	if (iconLift == 7) pTable = table_369a0;
-	if (iconLift == 20) pTable = table_368f8;
-	if (iconLift == 21) pTable = table_368f8;
-	if (iconLift == 22) pTable = table_368f8;
-	if (iconLift == 23) pTable = table_36980;
-	if (iconLift == 24) pTable = table_36980;
-	if (iconLift == 25) pTable = table_369c0;
-	if (iconLift == 26) pTable = table_369c0;
-	if (iconLift == 27) pTable = table_369c8;
-	if (iconLift == 28) pTable = table_36968;
-	if (iconLift == 40) pTable = table_369b0;
-	if (iconLift == 41) pTable = table_369b0;
-	if (iconLift == 42) pTable = table_369e8;
-	if (iconLift == 43) pTable = table_369e8;
-	if (iconLift == 44) pTable = table_36988;
-	if (iconLift == 45) pTable = table_369d0;
-	if (iconLift == 46) pTable = table_36908;
-	if (iconLift == 47) pTable = table_36928;
-	if (iconLift == 48) pTable = table_36950;
-	if (iconLift == 50) pTable = table_dream; // not in the original
-
+	pTable = GetLiftTable(m_iconLift);
 	nbTable = pTable[0];
 
 	// original: 0x407268
@@ -558,7 +566,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		rank = MoveObjectFree();
 		if (rank == -1) return;
 		if (type == TYPE_ASCENSEURs) type = TYPE_ASCENSEURsi;
-		if (type == -1) type = TYPE_ASCENSEURs;
+		if (type == -1) type = g_buildBelt ? TYPE_ASCENSEURsi : TYPE_ASCENSEURs; // original: always TYPE_ASCENSEURs
 		pMob = &m_moveObject[rank];
 		pMob->type = type;
 		pMob->stepAdvance = 10;
@@ -732,7 +740,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->step = STEP_STOPSTART;
 		pMob->time = 0;
 		pMob->phase = 0;
-		pMob->channel = CHBLUPI2;
+		pMob->channel = g_buildChannel; // original: CHBLUPI2
 		pMob->icon = 0x40;
 		m_liftEnd = rank;
 	}
@@ -755,7 +763,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->step = STEP_STOPSTART;
 		pMob->time = 0;
 		pMob->phase = 0;
-		pMob->channel = CHBLUPI2;
+		pMob->channel = g_buildChannel; // original: CHBLUPI2
 		pMob->icon = 0xF0;
 		m_liftEnd = rank;
 	}
@@ -1028,7 +1036,7 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 		if (mobId == -1) return;
 		if (type == TYPE_CLE1) type = TYPE_CLE2;
 		else if (type == TYPE_CLE2) type = TYPE_CLE3;
-		else type = TYPE_CLE1;
+		else type = (type == TYPE_CLE3) ? TYPE_CLE1 : g_buildKey; // original: always TYPE_CLE1
 		pMob = &m_moveObject[mobId];
 		pMob->type = type;
 		pMob->stepAdvance = 1;

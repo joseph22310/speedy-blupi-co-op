@@ -3,6 +3,7 @@
 
 #include "def.h"
 #include "decor.h"
+#include "build.h"
 #include "misc.h"
 #include "record.h"
 #include "dectables.h"
@@ -2391,6 +2392,7 @@ int CDecor::MoveObjectFree()
 			return i;
 		}
 	}
+	if (m_phase == WM_PHASE_BUILD) g_build.bFull = TRUE; // not in the original: the editor says it
 	return -1;
 }
 

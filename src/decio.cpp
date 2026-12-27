@@ -93,24 +93,12 @@ void CDecor::ImportMission(char* filename)
 	fclose(file);
 }
 
-BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
+// The beginning of the file.
+
+void CDecor::FillDesc(DescFile* pBuffer)
 {
-	char filename[FILENAME_MAX];
-	DescFile* pBuffer = NULL;
-	static MoveObject moveObject[MAXMOVEOBJECT];	// not in the original, see BattleWriteTeams
-	FILE* file;
-	int* blupiDir;
-	POINT* blupiPos;
-	int nb;
 	int i;
 
-	GetMissionPath(filename, gamer, mission, bUser);
-	
-	file = fopen(filename, "wb");
-	if (file == NULL) goto error;
-	
-	pBuffer = (DescFile*)malloc(sizeof(DescFile));
-	if (pBuffer == NULL) goto error;
 	memset(pBuffer, 0, sizeof(DescFile));
 
 	pBuffer->majRev = 1;
@@ -133,6 +121,24 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 	{
 		pBuffer->blupiDir[i] = m_blupiStartDir[i];
 	}
+}
+
+BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
+{
+	char filename[FILENAME_MAX];
+	DescFile* pBuffer = NULL;
+	static MoveObject moveObject[MAXMOVEOBJECT];	// not in the original, see BattleWriteTeams
+	FILE* file;
+	int nb;
+
+	GetMissionPath(filename, gamer, mission, bUser);
+	
+	file = fopen(filename, "wb");
+	if (file == NULL) goto error;
+	
+	pBuffer = (DescFile*)malloc(sizeof(DescFile));
+	if (pBuffer == NULL) goto error;
+	FillDesc(pBuffer); // the original does it here
 
 	memcpy(moveObject, m_moveObject, sizeof(moveObject));
 	BattleWriteTeams(pBuffer, moveObject);

@@ -515,7 +515,7 @@ void SetDecor()
 	g_pEvent->DrawButtons();
 	g_bStepPicture = FALSE; // not in the original
 	g_lastPhase = phase;
-	g_pPixmap->SetMouseHud(phase == WM_PHASE_PLAY && RecIsShown()); // not in the original: it is above the bar
+	g_pPixmap->SetMouseHud((phase == WM_PHASE_PLAY && RecIsShown()) || (phase == WM_PHASE_BUILD && BuildIsPanel())); // not in the original: it is above the bar, or the panel of the editor
 	g_pPixmap->MouseBackDraw();
 }
 
@@ -634,6 +634,7 @@ BOOL FlushGame()
 static void FinishObjects(void)
 {
 	SoloLeave(TRUE); // not in the original: the game that is still being recorded
+	if (g_pEvent != NULL) g_pEvent->JointFlush();
 	RecordClose();
 
 	if ( g_pMovie != NULL )
@@ -787,12 +788,14 @@ BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT
 	case WM_RBUTTONDOWN:
 	case WM_LBUTTONUP:
 	case WM_RBUTTONUP:
+	case WM_MBUTTONDOWN:
+	case WM_MBUTTONUP:
 	case WM_LBUTTONDBLCLK:
 	case WM_RBUTTONDBLCLK:
 	case WM_MOUSEMOVE:
 		pos.x = (short)LOWORD(*pParam);
 		pos.y = (short)HIWORD(*pParam);
-		if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN) && !IsInPicture(pos)) return TRUE;
+		if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN) && !IsInPicture(pos)) return TRUE;
 		pos = ClientToPicture(pos);
 		*pParam = MAKELPARAM(pos.x, pos.y);
 		break;

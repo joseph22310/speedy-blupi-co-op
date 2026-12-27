@@ -664,7 +664,25 @@ enum {
 	WM_BUILDREDO,
 	WM_PHASE_BEST,			// the best times of the levels, see evbest.cpp
 	WM_PHASE_KEYS,			// the keys that the player can choose, see evkeys.cpp
-	WM_PHASE_KEYSp			// in a level, like WM_PHASE_SETUPp
+	WM_PHASE_KEYSp,			// in a level, like WM_PHASE_SETUPp
+	WM_BUILDAREA,			// more buttons of the editor, see evbuild.cpp
+	WM_BUILDPIECES,
+	WM_BUILDMAP,
+	WM_BUILDHELP,
+	WM_BUILDHERE,
+	WM_BUILDCOPY,
+	WM_BUILDCUT,
+	WM_BUILDMIRROR,
+	WM_BUILDERASE,
+	WM_BUILDKEEP,
+	WM_BUILDITEM1,			// the last items
+	WM_BUILDITEM2,
+	WM_BUILDITEM3,
+	WM_BUILDITEM4,
+	WM_BUILDITEM5,
+	WM_BUILDITEM6,
+	WM_BUILDITEM7,
+	WM_BUILDITEM8
 };
 
 // Types de gestion de la souris.
@@ -853,6 +871,13 @@ enum {
 	IC_BT_KEYCAP, // UI: choosing the keys
 	IC_BT_KEYBOARD,
 	IC_BT_PAD,
+	IC_BT_AREA, // UI: the editor
+	IC_BT_PIECES,
+	IC_BT_MAP,
+	IC_BT_TESTHERE,
+	IC_BT_COPY,
+	IC_BT_CUT,
+	IC_BT_MIRROR,
 	IC_BT_MAX
 };
 

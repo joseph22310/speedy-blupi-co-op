@@ -32,6 +32,9 @@ public:
 
 	int		GetMenu();
 	void	SetMenu(int menu);
+	int		GetNbMenu();			// not in the original, like the next ones
+	int		GetIcon(int menu);
+	int		GetTip(int menu);
 
 	BOOL	GetEnable();
 	void	SetEnable(BOOL bEnable);

@@ -54,6 +54,7 @@ extern POINT	ViewToHud(POINT pos);
 extern double	GetHudZoom();
 
 extern void		ShowViewText();
+extern void		ShowNote(int text, int value = 0);	// a text of the editor, in its place
 extern BOOL		GetViewText(char* pText);
 
 #endif

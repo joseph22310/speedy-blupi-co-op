@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "build.h"
 #include "coop.h"
 #include "colors.h"
 #include "decor.h"
@@ -123,22 +124,22 @@ void CDecor::BattleReadBombs(const LevelTeams* pTeams)
 
 // pObject: the objects as they will be in the file. Without anything new in it, the file is like that of the original.
 
-void CDecor::BattleWriteTeams(DescFile* pDesc, MoveObject* pObject)
+static void WriteTeams(DescFile* pDesc, MoveObject* pObject, int startTeams, int startCoop, const POINT* pPos, const int* pDir)
 {
 	LevelTeams*	pTeams = (LevelTeams*)pDesc->reserve3;
 	int			i;
 
-	if ( (m_startTeams|m_startCoop) != 0 )
+	if ( (startTeams|startCoop) != 0 )
 	{
 		pTeams->magic  = TEAMS_MAGIC;
-		pTeams->starts = m_startTeams;
-		pTeams->coop   = m_startCoop;
+		pTeams->starts = startTeams;
+		pTeams->coop   = startCoop;
 	}
 	for ( i=MAXTEAM ; i<NBTEAM ; i++ )
 	{
-		if ( !((m_startTeams|m_startCoop) & 1<<i) )  continue;
-		pTeams->blupiPos[i-MAXTEAM] = m_blupiStartPos[i];
-		pTeams->blupiDir[i-MAXTEAM] = m_blupiStartDir[i];
+		if ( !((startTeams|startCoop) & 1<<i) )  continue;
+		pTeams->blupiPos[i-MAXTEAM] = pPos[i];
+		pTeams->blupiDir[i-MAXTEAM] = pDir[i];
 	}
 	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
 	{
@@ -148,6 +149,26 @@ void CDecor::BattleWriteTeams(DescFile* pDesc, MoveObject* pObject)
 		pObject[i].type -= MAXTEAM;
 		pObject[i].channel = GetPersoChannel(pObject[i].type);
 	}
+}
+
+void CDecor::BattleWriteTeams(DescFile* pDesc, MoveObject* pObject)
+{
+	WriteTeams(pDesc, pObject, m_startTeams, m_startCoop, m_blupiStartPos, m_blupiStartDir);
+}
+
+// The same for a level that several players build together. Its file had other start places before.
+
+void BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildState* pState)
+{
+	int		i;
+
+	for ( i=0 ; i<MAXTEAM ; i++ )
+	{
+		pDesc->blupiPos[i] = pState->blupiStartPos[i];
+		pDesc->blupiDir[i] = pState->blupiStartDir[i];
+	}
+	ZeroMemory(pDesc->reserve3, sizeof(LevelTeams));
+	WriteTeams(pDesc, pObject, pState->startTeams, pState->startCoop, pState->blupiStartPos, pState->blupiStartDir);
 }
 
 void CDecor::SetBuildBattle(BOOL bBattle)
