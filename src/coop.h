@@ -367,6 +367,7 @@ extern void		CoopAct(const CoopAction* pAction);		// this player has done someth
 extern void		CoopKeep(const CoopAction* pAction);	// nobody else has to know it, it is only for the recording
 extern void		CoopAnswer(int player, const CoopAction* pAction);	// host: only for this player
 extern BOOL		CoopGetAction(CoopAction* pAction);		// what the others have done until now
+extern BOOL		CoopIsComing(int kind, int id);			// after CoopGetAction: what waits until it is time for it
 extern BOOL		CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast = FALSE);
 extern BOOL		CoopGetLast(int player, int before, CoopSample* pSample);
 

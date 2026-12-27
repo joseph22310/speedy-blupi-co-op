@@ -139,6 +139,7 @@ extern void	ShareEnter(int player, BOOL bBack = FALSE);	// this player comes int
 extern BYTE	ShareGetCrate(short* pOffset);		// the crates that this player moves
 
 // For the messages (coop.cpp).
+extern BOOL	ShareIsMissed(int rank);
 extern BOOL	ShareCheck(CoopAction* pAction);
 extern int	ShareAccept(int player, CoopAction* pList, int nb);	// host: returns how many are left
 extern void	ShareArrive(const CoopAction* pList, int nb);

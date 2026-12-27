@@ -497,7 +497,11 @@ void CDecor::MoveObjectStep()
 			if (m_moveObject[i].type == TYPE_BALLE && !ShareIsForeign(i))
 			{
 				int num = MoveBalleDetect(m_moveObject[i].posCurrent);
-				if (num != -1)
+				if (num != -1 && ShareIsMissed(num)) // not in the original
+				{
+					m_moveObject[i].type = 0;
+				}
+				else if (num != -1)
 				{
 					g_bShareMine = ShareHit(i); // not in the original
 					if (HasFirstRules())

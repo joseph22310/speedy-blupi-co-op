@@ -1860,6 +1860,19 @@ BOOL CoopGetAction(CoopAction* pAction)
 	return FALSE;
 }
 
+// Does something wait there that still comes for this object?
+
+BOOL CoopIsComing(int kind, int id)
+{
+	int		i;
+
+	for ( i=0 ; i<g_nbWait ; i++ )
+	{
+		if ( g_pWait[i].kind == kind && g_pWait[i].id == id )  return TRUE;
+	}
+	return FALSE;
+}
+
 static void ReceiveActions(int peer, const BYTE* pData, int size)
 {
 	static CoopAction	list[MAXACTION];

@@ -11,6 +11,7 @@
 #include "misc.h"
 #include "notice.h"
 #include "record.h"
+#include "replay.h"
 #include "resource.h"
 #include "share.h"
 #include "step.h"
@@ -49,6 +50,7 @@
 #define MAXDOOR			199					// see CDecor::IsWorld
 #define NBEARLY			32
 #define MAXEARLY		200					// steps
+#define MAXLATE			200
 #define MAXADVANCE		5000				// steps of the longest way of an object
 #define VEHICLENEAR		(5 * DIMOBJX)		// from the place of a vehicle: one that is left here is not needed
 #define MAXVEHICLE		20					// vehicles that the players have left somewhere
@@ -2122,6 +2124,39 @@ void CDecor::SharePlace(int rank, POINT pos)
 	m_moveObject[rank].posCurrent = m_moveObject[rank].posStart = m_moveObject[rank].posEnd = pos;
 }
 
+// What the players have taken or destroyed in a step has disappeared after the objects have moved. It is the same in a
+// recording: else a shot would miss the enemy that it has hit, and fly on to the next one.
+
+static CoopAction	g_late[MAXLATE];
+static int			g_nbLate = 0;
+
+static BOOL AddLate(const CoopAction* pAction)
+{
+	if (!CoopIsReplay() || !ReplayIsRecord() || pAction->kind != SHARE_REMOVE || !IsLevelId(pAction->id) || g_nbLate == MAXLATE) return FALSE;
+	g_late[g_nbLate++] = *pAction;
+	return TRUE;
+}
+
+// In a recording, the shot of an enemy can be there a bit longer than in the game, where it has ended at one of the players.
+// It then must not destroy an enemy that nobody has lost.
+
+BOOL ShareIsMissed(int rank)
+{
+	int		i, id = g_id[rank];
+
+	if (!CoopIsReplay() || !ReplayIsRecord() || !IsLevelId(id)) return FALSE;
+	for (i = 0; i < g_nbLate && g_late[i].id != id; i++);
+	return i == g_nbLate && !CoopIsComing(SHARE_REMOVE, id);
+}
+
+void CDecor::ShareLate()
+{
+	int		i;
+
+	for (i = 0; i < g_nbLate; i++) ShareApply(&g_late[i]);
+	g_nbLate = 0;
+}
+
 // Another player has done something.
 
 void CDecor::ShareApply(const CoopAction* pAction)
@@ -2397,7 +2432,10 @@ void CDecor::ShareStepBegin()
 
 	if (g_bCancel) ShareRelease(TRUE);
 	g_bCancel = FALSE;
-	while (CoopGetAction(&action)) ShareApply(&action);
+	while (CoopGetAction(&action))
+	{
+		if (!AddLate(&action)) ShareApply(&action);
+	}
 	ShareShow();
 	CoopSounds();
 

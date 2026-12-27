@@ -713,6 +713,7 @@ public:
 	void	ShareState(CState* pState);
 	void	ShareStepBegin();
 	void	ShareStepEnd();
+	void	ShareLate();
 	void	ShareScan();
 	void	ShareApply(const CoopAction* pAction);
 	void	ShareShow();

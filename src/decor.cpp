@@ -394,6 +394,7 @@ void CDecor::MoveStep()
 {
 	ShareStepBegin(); // not in the original, like all the others of share.h
 	MoveObjectStep();
+	ShareLate();
 	ShareScan();
 
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) {
