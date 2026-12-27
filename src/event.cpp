@@ -5488,8 +5488,9 @@ BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 	return TreatEventBase(message, wParam, lParam);
 }
 
-// Not in the original: the mouse wheel does the same as the two arrows, for the levels in a lobby and for the pages with the
-// files of the folder User. Up is back, and down is on. Some wheels turn in smaller parts than WHEEL_DELTA.
+// Not in the original: the mouse wheel does the same as the two arrows, for the levels in a lobby and on their page in the
+// editor, and for the pages with the files of the folder User. Up is back, and down is on. Some wheels turn in smaller parts
+// than WHEEL_DELTA.
 
 BOOL CEvent::ArrowWheel(int turn)
 {
@@ -5497,7 +5498,7 @@ BOOL CEvent::ArrowWheel(int turn)
 	UINT		message;
 	int			index;
 
-	if (IsCoopLobby() || m_phase == WM_PHASE_MULTI) message = (turn < 0) ? WM_NEXT : WM_PREV;
+	if (IsCoopLobby() || m_phase == WM_PHASE_MULTI || m_phase == WM_PHASE_INFO) message = (turn < 0) ? WM_NEXT : WM_PREV;
 	else if (m_phase == WM_PHASE_READDESIGN || m_phase == WM_PHASE_WRITEDESIGN) message = (turn < 0) ? WM_BUTTON11 : WM_BUTTON10;
 	else return FALSE;
 

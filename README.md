@@ -589,6 +589,7 @@ the button with the question mark shows all keys.
   arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
   If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
   after a look at its page, until you open another level.
+- On the page of a level, the arrows or the mouse wheel go to the other ones. With Ctrl, both go ten levels further.
 - Levels can be saved to files and opened from them. The files are in the folder `User` of the drive that the game is on,
   usually `C:\User`. The list shows all of them, and the mouse wheel goes through its pages. The original stops after 100
   files.
