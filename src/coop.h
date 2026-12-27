@@ -56,6 +56,12 @@
 // - COOPMSG_WAKE from a host with version 1.23: he has to come back, because there at least one player must be in the
 //   level who is not idle
 //
+// In the lobby, the host can switch between co-op and battle, and all others come with him (CoopSetBattle):
+//
+// - COOPMSG_MODE from the host to all. Version 1.23 and the older ones don't know it, so as long as somebody has one of
+//   them, the host can't switch. In a battle, those versions also don't know the levels that the host has made himself.
+//   They get another number for such a level, and play it like all the others, because the level itself comes with it
+//
 // This file and coop.cpp are about the messages, the players and the clock. The screens are in evcoop.cpp,
 // what is in the level is in deccoop.cpp, and what the players change in it is in share.h.
 
@@ -102,6 +108,7 @@ enum // CoopGetEvent
 	COOPEVENT_WAKE,			// this player can't be idle any longer: only from a host with version 1.23
 	COOPEVENT_OLD,			// host: player wants to watch the battle, but his version doesn't know its start places
 	COOPEVENT_RESULT,		// a level has been won, it ends right after this one: CoopGetResult
+	COOPEVENT_MODE,			// the host has switched between co-op and battle: CoopIsBattle
 	COOPEVENT_LOST			// the connection has ended: value = a LINKEND
 };
 
@@ -263,6 +270,8 @@ extern int		CoopGetDoorChoice();	// what the host has chosen: 1..MAXCOOP, MAXCOO
 extern void		CoopSetDoorChoice(int nb);
 extern BOOL		CoopHasFirstGame();		// do all players have it?
 extern int		CoopFindOld();			// host: somebody whose version doesn't know the start places of the teams 5 to 8 or for co-op (LevelTeams), or -1
+extern int		CoopFindOldMode();		// host: somebody whose version doesn't know CoopSetBattle, or -1
+extern BOOL		CoopSetBattle(BOOL bBattle);	// host, in the lobby
 extern int		CoopGetNbBattle(int game);	// how many levels for battles does this game have?
 extern BOOL		CoopCanCheat();
 extern int		CoopGetLives();			// how many each player has at the beginning, 0: they are not counted

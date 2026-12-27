@@ -53,6 +53,7 @@ enum
 	COOPMSG_BACK,			// player: he is not out any more. The host tells it to everybody
 	COOPMSG_WAKE,			// host with version 1.23: this player can't be idle any longer
 	COOPMSG_RESULT,			// host: how the level was, right before its end
+	COOPMSG_MODE,			// host: it's a battle from now on, or it isn't any more. In the lobby
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -71,6 +72,7 @@ MsgHello;
 #define HELLO_TEAMS		1			// LevelTeams
 #define HELLO_TOLD		2			// host: it has been told that he can't watch, see Enter
 #define HELLO_STARTS	4			// LevelTeams::coop
+#define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
 
 typedef struct
 {
@@ -330,6 +332,7 @@ static int			g_step;				// steps that the level of this computer has made
 static int			g_part;				// and how much of the next one
 static double		g_timeSend;
 static double		g_timeHello[MAXCOOP];	// host: when this computer was connected, 0 after it has said hello
+static BOOL			g_bHelloBattle[MAXCOOP];	// host: what the game was at that time
 static double		g_timeDelay;
 static BOOL			g_bRemoved[MAXCOOP];	// host: he has thrown him out
 static char			g_removed[COOP_REMOVED][COOP_NAME+1];	// their names, the last one first
@@ -391,7 +394,7 @@ static void CopyText(char* pDst, const char* pSrc, int max)
 static BOOL IsNeeded(int event)
 {
 	return event == COOPEVENT_LEVEL || event == COOPEVENT_NEXT || event == COOPEVENT_END || event == COOPEVENT_LOST ||
-		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE || event == COOPEVENT_RESULT;
+		   event == COOPEVENT_STATE || event == COOPEVENT_REVIVE || event == COOPEVENT_WAKE || event == COOPEVENT_RESULT || event == COOPEVENT_MODE;
 }
 
 static void PushEvent(int event, int player = 0, int value = 0, const char* pText = "", int number = 0)
@@ -482,6 +485,14 @@ static void SendLobby()
 	g_bSendLobby = g_bHost;
 }
 
+// An older version would ignore everything about a level of the host in a battle. It gets the number of another one.
+
+static int GetMissionFor(int player)
+{
+	if ( g_bBattle && g_mission > COOP_CUSTOM && !(g_player[player].know & HELLO_MODE) )  return COOP_BATTLE+1;
+	return g_mission;
+}
+
 // Only once for everything that has arrived at the same time.
 
 static void SendLobbyNow()
@@ -495,7 +506,6 @@ static void SendLobbyNow()
 	ZeroMemory(&msg, sizeof(msg));
 	msg.type    = COOPMSG_LOBBY;
 	msg.game    = g_game;
-	msg.mission = g_mission;
 	msg.options = g_options;
 	msg.lives   = g_lives;
 	msg.bRunning = CoopIsRunning();
@@ -513,7 +523,9 @@ static void SendLobbyNow()
 	// Only to those who have said hello: the others would not know who they are.
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent )  LinkSend(i, &msg, sizeof(msg), TRUE);
+		if ( !g_player[i].bPresent )  continue;
+		msg.mission = GetMissionFor(i);
+		LinkSend(i, &msg, sizeof(msg), TRUE);
 	}
 }
 
@@ -575,7 +587,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -976,6 +988,46 @@ int CoopFindOld()
 		if ( g_player[i].bPresent && !(g_player[i].know & (g_bBattle ? HELLO_TEAMS : HELLO_STARTS)) )  return i;
 	}
 	return -1;
+}
+
+// Host: somebody who couldn't come along if it becomes a battle, or co-op again. Or -1.
+
+int CoopFindOldMode()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_MODE) )  return i;
+	}
+	return -1;
+}
+
+static void TakeMode(BOOL bBattle)
+{
+	int		i;
+
+	g_bBattle = bBattle;
+	g_options = 0;		// the battles have none
+	g_lives   = 0;
+	for ( i=0 ; i<MAXCOOP ; i++ )  g_player[i].bTick = g_player[i].bIdle = FALSE;
+	PushEvent(COOPEVENT_MODE);
+}
+
+// Host: the same players do something else from now on. The level and the options must be chosen again.
+
+BOOL CoopSetBattle(BOOL bBattle)
+{
+	MsgByte	msg = { COOPMSG_MODE, (BYTE)(bBattle != FALSE) };
+
+	if ( !CoopIsHost() || g_state != COOP_LOBBY || CoopFindOldMode() != -1 )  return FALSE;
+	SendLobbyNow();
+	TakeMode(bBattle);
+	g_game    = GAME_SECOND;
+	g_mission = bBattle ? COOP_BATTLE+1 : COOP_HUB;
+	SendSure(&msg, sizeof(msg));
+	SendLobby();
+	return TRUE;
 }
 
 BOOL CoopCanCheat()
@@ -1744,11 +1796,12 @@ static BOOL SendLevel(int player)
 	memcpy(msg.doors, g_doors, sizeof(msg.doors));
 	memcpy(pBuffer, &msg, sizeof(msg));
 	memcpy(pBuffer+sizeof(msg), g_pLevelData, g_levelSize);
-	if ( player != -1 )  LinkSend(player, pBuffer, sizeof(msg)+g_levelSize, TRUE);
-	for ( i=1 ; i<MAXCOOP && player == -1 ; i++ )
+	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		g_player[i].bLevel = g_player[i].bPresent && !g_player[i].bAway;
-		if ( g_player[i].bLevel )  LinkSend(i, pBuffer, sizeof(msg)+g_levelSize, TRUE);
+		if ( player == -1 )  g_player[i].bLevel = g_player[i].bPresent && !g_player[i].bAway;
+		if ( (player == -1) ? !g_player[i].bLevel : (i != player) )  continue;
+		((MsgLevel*)pBuffer)->mission = GetMissionFor(i);
+		LinkSend(i, pBuffer, sizeof(msg)+g_levelSize, TRUE);
 	}
 	free(pBuffer);
 	return TRUE;
@@ -2377,7 +2430,8 @@ static void SendPreview(int player)
 	memcpy(pBuffer+sizeof(msg), g_pPreview, g_previewSize);
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent && (player == -1 || player == i) )  LinkSend(i, pBuffer, sizeof(msg)+g_previewSize, TRUE);
+		if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  continue;
+		LinkSend(i, pBuffer, sizeof(msg)+g_previewSize, TRUE);
 	}
 	free(pBuffer);
 }
@@ -2492,8 +2546,8 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 static BOOL IsMission(int game, int mission)
 {
 	if ( g_bReplay )  return TRUE;
-	if ( g_bBattle )  return mission > COOP_BATTLE && mission <= COOP_BATTLE+CoopGetNbBattle(game);
 	if ( mission > COOP_CUSTOM && mission <= COOP_CUSTOM+NBCUSTOM )  return TRUE;
+	if ( g_bBattle )  return mission > COOP_BATTLE && mission <= COOP_BATTLE+CoopGetNbBattle(game);
 	return mission > 0 && mission < COOP_BATTLE;
 }
 
@@ -2608,6 +2662,17 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		memcpy(&hello, pData, sizeof(hello));
 		know = hello.name[COOP_NAME] & ~HELLO_TOLD;
 		hello.name[COOP_NAME] = 0;
+		if ( g_bHelloBattle[peer] != g_bBattle )	// the host has switched since then
+		{
+			msg.type  = COOPMSG_MODE;
+			msg.value = g_bBattle != FALSE;
+			if ( know & HELLO_MODE )  LinkSend(peer, &msg, sizeof(msg), TRUE);
+			else
+			{
+				g_pLink->Kick(peer);	// he can come again, but not with the wrong lobby
+				return;
+			}
+		}
 		AddPlayer(peer, hello.name, hello.color, hello.bFirstGame != 0);
 		g_player[peer].know = know;
 		g_timeHello[peer] = 0;
@@ -2779,6 +2844,13 @@ static void ReceivePlayer(const BYTE* pData, int size)
 		case COOPMSG_PREVIEW:
 			ReceivePreview(pData, size);
 			break;
+
+		case COOPMSG_MODE:
+			if ( size != sizeof(msg) || g_state != COOP_LOBBY )  break;
+			memcpy(&msg, pData, sizeof(msg));
+			TakeMode(msg.value != 0);
+			g_mission = 0;		// COOPMSG_LOBBY comes right behind it
+			break;
 	}
 }
 
@@ -2914,7 +2986,11 @@ void CoopUpdate()
 		if ( event == LINKEVENT_JOIN && g_bHost )
 		{
 			NetSendWelcome(g_pLink, peer, g_bBattle ? NETKIND_BATTLE : NETKIND_COOP);
-			if ( peer > 0 && peer < MAXCOOP )  g_timeHello[peer] = GetTime();
+			if ( peer > 0 && peer < MAXCOOP )
+			{
+				g_timeHello[peer] = GetTime();
+				g_bHelloBattle[peer] = g_bBattle;
+			}
 		}
 		if ( event == LINKEVENT_LEAVE )  PeerLeave(peer);
 		if ( size < 1 || peer < 0 || peer >= MAXCOOP )  continue;

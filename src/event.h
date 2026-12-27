@@ -199,9 +199,12 @@ protected:
 
 	// not in the original, in evcoop.cpp
 	UINT	GetLevelPhase();
+	void	SessionInit();
 	void	SessionStep();
+	void	SessionShow();
+	void	SessionButton(int message);
+	BOOL	SessionEnter();
 	void	SessionDraw();
-	void	SessionDrawRunning(int index, POINT pos);
 	BOOL	ReadName(int gamer, char* pName);
 	BOOL	ReadDoors(int gamer, int game, BYTE* pDoors);
 	BOOL	WriteDoors(int gamer, int game, const BYTE* pDoors);
@@ -210,8 +213,6 @@ protected:
 	void	NetNameInit();
 	void	NetNameDraw();
 	void	NetNameDrawMenu();
-	void	AddressInit();
-	void	AddressDraw();
 	BOOL	AddressJoin();
 	void	PortInit();
 	void	PortDraw();
@@ -222,7 +223,13 @@ protected:
 	void	GetLobbyTitle(char* pText);
 	void	GetChatLine(int line, char* pText);
 	void	SecretButton();
-	BOOL	BattleCreate();
+	void	CheatRight();
+	void	LobbyDrawTitle();
+	void	LobbyMode();
+	void	LobbySwitch();
+	UINT	GetLobbyPhase();
+	BOOL	GameCreate();
+	void	BattleRestore();
 	void	BattleInit();
 	void	BattleChange();
 	int		BattleGetPlayer(int button);
@@ -231,9 +238,13 @@ protected:
 	POINT	BattleGetPos(int player, BOOL bTick);
 	void	BattleDrawPlayers();
 	void	BattleSetLevel(int game, int battle);
-	void	BattleNextGame();
+	void	BattleSetOwn(int index);
+	BOOL	BattleIsLevel(int step);
+	void	BattleStep(int step);
+	void	BattleNextList();
+	void	BattleDrawLevel();
 	BOOL	BattleBegin();
-	BOOL	CoopCreate();
+	void	CoopRestore();
 	BOOL	EmoteKey(WPARAM wParam, LPARAM lParam);
 	BOOL	EmoteWheel(int turn);
 	BOOL	IsBattleInfo();
@@ -251,6 +262,7 @@ protected:
 	void	EmoteKeyUp(WPARAM wParam);
 	void	CustomLobby();
 	int		CustomFirst(int gamer);
+	int		CustomSave();
 	BYTE*	CustomRead(int mission, int* pSize);
 	BOOL	CustomShow();
 	BOOL	CustomCheck();
@@ -338,7 +350,6 @@ protected:
 	BOOL	TextInputDelete();
 
 	//		Network Functions
-	BOOL	NetCreate(int session);
 	BOOL	NetEnumSessions();
 
 	void	MouseRelease();

@@ -6,6 +6,8 @@
 // Not in the original: the choices of the settings screens. They are kept in data\settings.def as
 // soon as they are changed, and are the same for all players.
 
+#define OWNBATTLE	1000	// for SET_BATTLE: + 100 * the number of the save + the number of the level
+
 enum
 {
 	SET_ZOOM,
@@ -28,12 +30,13 @@ enum
 	SET_COOPLIVES,		// how many lives each player has in it, 0 -> they are not counted
 	SET_COOPNET,		// is the port of the router opened for the others?
 	SET_HOSTPORT,		// the UDP port of the games that the player makes, see NetGetPort
-	SET_BATTLE,			// the last battle that he has made (1..NBBATTLE, in the first game 101..)
+	SET_BATTLE,			// the last battle that he has chosen (1..NBBATTLE, in the first game 101.., one of his own: OWNBATTLE)
 	SET_COOPCOPY,		// 0 -> no copy of the save of the host, see evcopy.cpp
 	SET_LASTSAVE,		// the save (1..MAXGAMER) that the player has used last: his next game with others begins with it
 	SET_COOPLEVEL,		// the level in the lobby: 1000 + its number for the first game
 	SET_COOPGOAL,		// 1 -> in it, a level only ends when all players are at the goal
 	SET_COOPCHEATALL,	// 1 -> in it, the cheats of the host are for all players
+	SET_HOSTBATTLE,		// 1 -> the last game with others that the player has made was a battle
 	SET_MAX
 };
 

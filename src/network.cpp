@@ -53,39 +53,6 @@ CNetwork::~CNetwork()
 {
 }
 
-// The connections of the original are the two kinds of games here.
-
-BOOL CNetwork::EnumProviders()
-{
-	return TRUE;
-}
-
-int CNetwork::GetNbProviders()
-{
-	return NETKIND_MAX;
-}
-
-char* CNetwork::GetProviderName(int index)
-{
-	static char		text[100];
-
-	if (index < 0 || index >= NETKIND_MAX) return NULL;
-	LoadString((index == NETKIND_COOP) ? TX_NETCOOP : TX_NETBATTLE, text, 100);
-	return text;
-}
-
-BOOL CNetwork::CreateProvider(int index)
-{
-	if (index < 0 || index >= NETKIND_MAX) return FALSE;
-	m_kind = index;
-	m_error = LINKEND_NONE;
-	return TRUE;
-}
-
-void CNetwork::FreeProviderList()
-{
-}
-
 // Begins to search. The list of the games changes by itself from now on.
 
 BOOL CNetwork::EnumSessions()
@@ -94,7 +61,7 @@ BOOL CNetwork::EnumSessions()
 	return TRUE;
 }
 
-// Returns the place in the list of the search of a game of the chosen kind. With -1, how many there are.
+// Returns the place of a game in the list of the search. With -1, how many there are.
 
 int CNetwork::GetSession(int index)
 {
@@ -104,7 +71,7 @@ int CNetwork::GetSession(int index)
 	for (i = 0; i < m_link.GetNbFound(); i++)
 	{
 		if (!m_link.GetFound(i, &found) || found.infoSize != sizeof(GameInfo)) continue;
-		if (((GameInfo*)found.info)->kind != m_kind) continue;
+		if (((GameInfo*)found.info)->kind >= NETKIND_MAX) continue;
 		if (nb == index) return i;
 		nb++;
 	}
@@ -138,6 +105,14 @@ BOOL CNetwork::IsSessionRunning(int index)
 
 	index = (index < 0) ? -1 : GetSession(index);
 	return index >= 0 && m_link.GetFound(index, &found) && ((GameInfo*)found.info)->bRunning != 0;
+}
+
+int CNetwork::GetSessionKind(int index)
+{
+	LinkFound	found;
+
+	index = (index < 0) ? -1 : GetSession(index);
+	return (index >= 0 && m_link.GetFound(index, &found)) ? ((GameInfo*)found.info)->kind : NETKIND_COOP;
 }
 
 // Joining takes some time: see JoinStep.
@@ -323,4 +298,11 @@ CLink* CNetwork::GetLink()
 int CNetwork::GetKind()
 {
 	return m_kind;
+}
+
+// For the host: what the players do in his game. UpdateInfo tells it to those who search.
+
+void CNetwork::SetKind(int kind)
+{
+	m_kind = kind;
 }

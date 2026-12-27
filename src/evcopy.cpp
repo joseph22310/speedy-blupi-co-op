@@ -522,6 +522,7 @@ BOOL CEvent::MoveSave(int from, int to)
 	RenameList	list = { NULL, 0, TRUE };
 	Copy		copy[MAXGAMER], keep;
 	BYTE		number[MAXGAMER], n;
+	int			battle;
 	BOOL		bOK, bCopy;
 
 	if (from == to || from < 1 || to < 1 || from > MAXGAMER || to > MAXGAMER || CoopIsOn()) return FALSE;
@@ -556,6 +557,9 @@ BOOL CEvent::MoveSave(int from, int to)
 	if (m_gamer == from) m_gamer = to;
 	else if (m_gamer == to) m_gamer = from;
 	SetSetting(SET_LASTSAVE, m_gamer);
+	battle = GetSetting(SET_BATTLE) - OWNBATTLE;
+	if (battle / 100 == from) SetSetting(SET_BATTLE, OWNBATTLE + 100 * to + battle % 100);
+	else if (battle / 100 == to) SetSetting(SET_BATTLE, OWNBATTLE + 100 * from + battle % 100);
 	m_pDecor->UndoForget(); // the levels have other numbers now
 	return TRUE;
 }

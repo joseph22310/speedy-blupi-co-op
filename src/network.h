@@ -49,15 +49,11 @@ public:
 	CNetwork();
 	~CNetwork();
 
-	BOOL EnumProviders();
-	int GetNbProviders();
-	char* GetProviderName(int index);
-	BOOL CreateProvider(int index);
-	void FreeProviderList();
 	BOOL EnumSessions();
 	int GetNbSessions();
 	char* GetSessionName(int index);
 	BOOL IsSessionRunning(int index);	// not in the original: are they in a level at the moment?
+	int GetSessionKind(int index);		// not in the original
 	BOOL JoinSession(int index, char* pPlayerName);
 	void FreeSessionList();
 	BOOL CreateSession(char* pSessionName, char* pPlayerName);
@@ -69,6 +65,7 @@ public:
 	BOOL IsOpen();
 	CLink* GetLink();
 	int GetKind();
+	void SetKind(int kind);
 	void UpdateInfo(int nbPlayer, BOOL bRunning);
 	void SetInternet(BOOL bOpen);
 	int GetInternet(char* pCode);
