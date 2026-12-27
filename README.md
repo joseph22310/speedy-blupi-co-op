@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 
 <p align="center">
   <img src="screenshot-coop.png" width="98.5%" alt="Eight players in a level of the first game: one flies a helicopter, one drives a jeep, one pushes a crate, others wave, laugh and dance, with chat bubbles and the lives of all players">
-  <img src="screenshot-lobby.png" width="42%" alt="The lobby of a co-op game with eight players, each in their own color, and a join code">
+  <img src="screenshot-lobby.png" width="42%" alt="The lobby of a co-op game with eight players, each in their own color, a join code, and the switch between co-op and battle">
   <img src="screenshot-joining.png" width="56%" alt="Hana has joined the game: a new player appears next to the others in a level of the second game">
   <img src="screenshot-emotes.png" width="56%" alt="The panel with the 38 emotes, and players who dance, cheer, swell from a sting, explode and fly away as an angel">
   <img src="screenshot-battle.png" width="42%" alt="A battle with eight players in eight colors">
