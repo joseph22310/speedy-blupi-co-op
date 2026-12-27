@@ -27,6 +27,7 @@
 #define CRATEHOLD		8					// steps until a crate is given back after it was pushed
 #define CRATELATE		20					// so long can the last message of somebody be on its way who holds a crate
 #define CRATEPUSH		5					// how fast one player pushes a crate in a step, see BlupiStep
+#define CRATESOUND		10					// so many steps without it until the sound of a crate is played again for another player
 #define CRATEMORE		2					// so much faster is it with each player more
 #define CRATELET		15					// so many steps he lets another one take a crate who works to the same side
 #define CRATEMOST		8					// but not faster than Blupi walks: so everybody can keep up and help
@@ -104,6 +105,7 @@ static int		g_out;							// how Blupi comes out of a crate: OUT_LEFT...
 static int		g_against;						// the last step when he has pushed or pulled a crate that somebody else has
 static int		g_againstId;					// this crate
 static int		g_let;							// so many steps he has already let another one take the crate
+static int		g_crateHeard[MAXCOOP][2];		// the last step with the sound of pushing or pulling from each player
 static int		g_crateWay[MAXCOOP + 1];			// where the crates of each player went at last, not 0
 static int		g_shift[MAXCOOP + 1];				// how far the others are shown from their place, because of a crate
 static int		g_shownX[MAXCOOP + 1];				// where they were shown
@@ -1930,6 +1932,7 @@ void CDecor::ShareInit()
 	g_against = -1;
 	g_let = 0;
 	ZeroMemory(g_crateWay, sizeof(g_crateWay));
+	memset(g_crateHeard, -1, sizeof(g_crateHeard));
 	ZeroMemory(g_shift, sizeof(g_shift));
 	ZeroMemory(g_levelType, sizeof(g_levelType));
 	g_nextId = 0;
@@ -2211,6 +2214,13 @@ void CDecor::ShareApply(const CoopAction* pAction)
 
 	case SHARE_SOUND:
 		if (pAction->type == SOUND_ANGEL && pAction->value != SOUND_STOP && pAction->value != SOUND_EMOTE) AngelStart(pAction->player, pos, IsLave(pos));
+		if ((pAction->type == SOUND_PUSH || pAction->type == SOUND_POP) && pAction->value != SOUND_STOP && pAction->value != SOUND_EMOTE)
+		{
+			// Up to version 1.23, one who pulled a crate that somebody else had let it go and took it again all the time.
+			i = g_crateHeard[pAction->player][pAction->type == SOUND_POP];
+			g_crateHeard[pAction->player][pAction->type == SOUND_POP] = CoopGetStep();
+			if (i != -1 && CoopGetStep() >= i && CoopGetStep() - i < CRATESOUND * CoopGetSpeed() / SPEEDONE) break;
+		}
 		if (pAction->value == SOUND_STOP) m_pSound->StopOther(pAction->player, pAction->type);
 		else if (pAction->value == SOUND_EMOTE || (pAction->type != SOUND_ENDOK && pAction->type != SOUND_BYE && pAction->type != SOUND_TRESOR)) m_pSound->PlayOther(pAction->player, pAction->type, GetPosSound(pos)); // see SHARE_WIN, ShareGoToDoor and SHARE_REMOVE
 		break;

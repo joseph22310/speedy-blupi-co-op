@@ -1117,7 +1117,8 @@ int CoopGetPlayerLives(int player)
 	if ( !CoopIsRunning() || !CoopIsPlayer(player) )  return -1;
 	if ( g_player[player].bOut && !g_player[player].bIdle )  return g_player[player].bAway ? -1 : 0;
 	if ( g_player[player].nbSample == 0 )  return -1;
-	return g_player[player].sample[g_player[player].nbSample-1].lives;
+	// Up to version 1.23, a second egg could give him an eleventh one: he sends it, but nobody has more than the others.
+	return min(g_player[player].sample[g_player[player].nbSample-1].lives, COOP_MAXLIVES);
 }
 
 int CoopGetNbBattle(int game)
