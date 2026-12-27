@@ -215,6 +215,11 @@ static char cheat_code[NBCHEAT][15] =
 	"TINYBLUPI",
 	"GIANTBLUPI",
 	"SAFECOPTER",
+	"FASTBLUPI",
+	"WATERWALK",
+	"STEADYFEET",
+	"DISCOBLUPI",
+	"HEADSTAND",
 };
 
 
@@ -2818,6 +2823,36 @@ static Phase table[] =
 				{ 1, TX_CHEATTIP_35 }
 			},
 			{
+				WM_CHEAT36,
+				0,{ 1, IC_BT_FAST },
+				44, 78,
+				{ 1, TX_CHEATTIP_36 }
+			},
+			{
+				WM_CHEAT36 + 1,
+				0,{ 1, IC_BT_WATERWALK },
+				44, 118,
+				{ 1, TX_CHEATTIP_37 }
+			},
+			{
+				WM_CHEAT36 + 2,
+				0,{ 1, IC_BT_STEADY },
+				44, 158,
+				{ 1, TX_CHEATTIP_38 }
+			},
+			{
+				WM_CHEAT36 + 3,
+				0,{ 1, IC_BT_DISCO },
+				234, 78,
+				{ 1, TX_CHEATTIP_39 }
+			},
+			{
+				WM_CHEAT36 + 4,
+				0,{ 1, IC_BT_HEADS },
+				484, 78,
+				{ 1, TX_CHEATTIP_40 }
+			},
+			{
 				WM_BUTTON37,
 				0,{ 1, IC_BT_ARROWRIGHT },
 				484, 411,
@@ -2826,7 +2861,7 @@ static Phase table[] =
 			{
 				WM_BUTTON38,
 				0,{ 1, IC_BT_ARROWLEFT },
-				484, 411,
+				440, 411,
 				{ 1, TX_CHEATLESS }
 			},
 			{
@@ -5310,6 +5345,11 @@ static struct { short cheat, page, x, y; } table_cheat[] =
 	{ CHEAT_COPTER, 1, 234, 198 },
 	{ CHEAT_REVIVE, 1, 484, 78 },
 	{ CHEAT_BRING, 1, 484, 118 },
+	{ CHEAT_FAST, 2, 44, 78 },
+	{ CHEAT_WATER, 2, 44, 118 },
+	{ CHEAT_STEADY, 2, 44, 158 },
+	{ CHEAT_DISCO, 2, 234, 78 },
+	{ CHEAT_HEADS, 2, 484, 78 },
 };
 
 static struct { int page, text; POINT pos; int font; } table_cheatText[] =
@@ -5325,17 +5365,28 @@ static struct { int page, text; POINT pos; int font; } table_cheatText[] =
 	{ 1, TX_CHEATNET, { 486, 58 }, FONTWHITE },
 	{ 1, TX_CHEATNOTE1, { 46, 334 }, FONTWHITE },
 	{ 1, TX_CHEATNOTE2, { 46, 350 }, FONTWHITE },
+	{ 2, TX_CHEATSWITCH, { 46, 58 }, FONTWHITE },
+	{ 2, TX_CHEATSIZE, { 236, 58 }, FONTWHITE },
+	{ 2, TX_CHEATNET, { 486, 58 }, FONTWHITE },
+	{ 2, TX_CHEATNOTE1, { 46, 334 }, FONTWHITE },
+	{ 2, TX_CHEATNOTE2, { 46, 350 }, FONTWHITE },
 };
 
-#define WM_CHEATMORE	WM_BUTTON37		// the two buttons for the other page
+#define NBCHEATPAGE		3
+#define WM_CHEATMORE	WM_BUTTON37		// the two buttons for the other pages
 #define WM_CHEATLESS	WM_BUTTON38
-#define WM_CHEATALL		WM_BUTTON39		// on both pages, for the host of a game with others: see CheatIsForAll
+#define WM_CHEATALL		WM_BUTTON39		// on all pages, for the host of a game with others: see CheatIsForAll
 #define WM_CHEATOTHERS	(WM_BUTTON39 + 1)	// and he can let the others cheat: see COOPOPTION_CHEAT
 #define CHEATALLX		484
 #define CHEATALLY		297
 #define CHEATOTHERSY	337
 
 static int		g_cheatPage = 0;
+
+static UINT GetCheatButton(int cheat)
+{
+	return (cheat < 36) ? WM_BUTTON1 + cheat : WM_CHEAT36 + cheat - 36;
+}
 
 // Shows which cheats are on. Those that would not change anything are disabled.
 
@@ -5344,7 +5395,7 @@ void CEvent::UpdateCheats()
 	for (int i = 0; i < sizeof(table_cheat) / sizeof(table_cheat[0]); i++)
 	{
 		int cheat = table_cheat[i].cheat;
-		int button = WM_BUTTON1 + cheat;
+		int button = GetCheatButton(cheat);
 		int state = m_pDecor->GetCheatState(cheat);
 
 		if (cheat == 0) state = m_bBuildOfficialMissions != FALSE;
@@ -5361,7 +5412,7 @@ void CEvent::UpdateCheats()
 		if (state == -1) state = 0;
 		if (GetState(button) != state) SetState(button, state);
 	}
-	SetHide(WM_CHEATMORE, g_cheatPage != 0);
+	SetHide(WM_CHEATMORE, g_cheatPage == NBCHEATPAGE - 1);
 	SetHide(WM_CHEATLESS, g_cheatPage == 0);
 	SetHide(WM_CHEATALL, !CheatCanBeForAll());
 	if (GetState(WM_CHEATALL) != CheatIsForAll())
@@ -6426,6 +6477,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_DIMS4 + 3:
 	case WM_DIMS4 + 4:
 	case WM_DIMS4 + 5:
+	case WM_CHEAT36: // not in the original, like the next ones
+	case WM_CHEAT36 + 1:
+	case WM_CHEAT36 + 2:
+	case WM_CHEAT36 + 3:
+	case WM_CHEAT36 + 4:
 		ChangeButtons(message);
 		break;
 	case WM_MOVIE:
@@ -8641,11 +8697,16 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_CHEAT) // not in the original
 	{
-		if (message >= WM_BUTTON1 && message < WM_BUTTON1 + NBCHEAT) UseCheat(message - WM_BUTTON1);
+		for (int i = 0; i < NBCHEAT; i++)
+		{
+			if (message != (int)GetCheatButton(i)) continue;
+			UseCheat(i);
+			return;
+		}
 		if (message == WM_CHEATMORE || message == WM_CHEATLESS)
 		{
-			g_cheatPage = (message == WM_CHEATMORE);
-			m_textToolTips[0] = 0; // the other button is there now
+			g_cheatPage = max(0, min(NBCHEATPAGE - 1, g_cheatPage + ((message == WM_CHEATMORE) ? 1 : -1)));
+			m_textToolTips[0] = 0; // this button can be gone now
 		}
 		if (message == WM_CHEATALL && CheatCanBeForAll())
 		{

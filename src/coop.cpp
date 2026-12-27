@@ -1447,6 +1447,7 @@ static BOOL CheckSample(CoopSample* pSample)
 	if ( pSample->icon < -1 )  return FALSE;
 	if ( pSample->channel > CHMAX )  return FALSE;
 	if ( pSample->lift < -1 || pSample->lift > MAXMOVEOBJECT )  return FALSE;
+	if ( pSample->lift == LIFT_HEAD && (pSample->crateX < 0 || pSample->crateX >= MAXCOOP) )  pSample->lift = -1;
 	if ( !EmoteCheckSample(pSample->emote, pSample->emoteTime) )  return FALSE;
 	if ( pSample->bodyLeft >= DIMBLUPIX/2 || pSample->bodyTop >= pSample->bodyBottom || pSample->bodyBottom > DIMBLUPIY )
 	{

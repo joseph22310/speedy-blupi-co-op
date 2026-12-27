@@ -524,7 +524,7 @@ protected:
 	CMovie* m_pMovie;
 	char m_movieToStart[260];
 	UINT m_phaseAfterMovie;
-	CButton m_buttons[40];
+	CButton m_buttons[MAXBUTTON]; // original: 40
 	BOOL m_bRunMovie;
 	int m_keyPress;
 	CMenu m_menu;

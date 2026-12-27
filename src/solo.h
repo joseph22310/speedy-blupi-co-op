@@ -36,6 +36,7 @@ extern void			PictureState(StateMove move);	// what is not in CDecor
 extern void			BlupiState(StateMove move);
 extern void			LiftState(StateMove move);
 extern void			CheatState(StateMove move);
+extern void			CheatStateMore(StateMove move);
 extern void			WatchState(StateMove move);
 
 // While a level runs.

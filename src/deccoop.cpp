@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdio.h>
 #include <math.h>
+#include "cheats.h"
 #include "colors.h"
 #include "coop.h"
 #include "keys.h"
@@ -205,6 +206,7 @@ void CDecor::CoopStep()
 			sample.liftY = (short)(m_blupiPos.y - pos.y);
 		}
 	}
+	HeadTell(&sample);
 	CoopStepDone(&sample);
 }
 
@@ -235,6 +237,7 @@ POINT CDecor::CoopGetPos(const CoopSample* pSample)
 	POINT	pos = { pSample->x, pSample->y };
 	int		type, rank = ShareGetRank(pSample->lift);
 
+	if (HeadFollow(pSample, &pos)) return pos;
 	if (rank != -1)
 	{
 		type = m_moveObject[rank].type;
@@ -433,7 +436,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		}
 
 		channel = sample.channel;
-		if (channel == CHBLUPI) channel = GetBlupiChannel(CoopGetLook(i));
+		if (channel == CHBLUPI) channel = GetBlupiChannel(CheatIsDisco(i) ? CheatGetColor(i) : CoopGetLook(i));
 		if (sample.sec == SEC_HIDE)
 		{
 			m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xF5, POINT(0, 0), 0, TRUE);

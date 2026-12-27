@@ -880,9 +880,9 @@ void ShareDie(int nbVies)
 	if (ShareIsOn() && CoopIsBattle()) Act(SHARE_DIE, 0, 0, 0, 0, max(nbVies, 0));
 }
 
-void ShareSize(int size)
+void ShareSize(int size, BOOL bDisco)
 {
-	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_SIZE, 0, 0, 0, 0, size);
+	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_SIZE, 0, 0, bDisco, 0, size); // version 1.3 doesn't look at bDisco
 }
 
 void ShareBring(POINT pos, POINT valid)
@@ -890,13 +890,15 @@ void ShareBring(POINT pos, POINT valid)
 	if (ShareIsOn() && CoopIsTogether()) Act(SHARE_BRING, 0, 0, max(pos.x, 0), max(pos.y, 0), 0, max(valid.x, 0), max(valid.y, 0));
 }
 
-// Version 1.23 and the older ones ignore the whole message if there is a cheat in the value that they don't know.
+// Version 1.23 and the older ones ignore the whole message if there is a cheat in the value that they don't know. Version 1.3
+// does the same with the next number. It doesn't look at the third one.
 
-#define GIVENOLD	9		// cheats that they know
+#define GIVENOLD	9		// cheats that the first ones know
+#define GIVENMORE	10		// and version 1.3
 
 void ShareGiven(int given)
 {
-	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIVEN, 0, 0, given >> GIVENOLD, 0, given & ((1 << GIVENOLD) - 1));
+	if (ShareIsOn() && CoopIsTogether() && CoopIsHost()) Act(SHARE_GIVEN, 0, 0, (given >> GIVENOLD) & ((1 << (GIVENMORE - GIVENOLD)) - 1), given >> GIVENMORE, given & ((1 << GIVENOLD) - 1));
 }
 
 void ShareGift(int cheat)
@@ -2267,7 +2269,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_SIZE:
-		SizeSet(pAction->player, pAction->value);
+		SizeSet(pAction->player, pAction->value, pAction->x == TRUE);
 		break;
 
 	case SHARE_BRING:
@@ -2275,7 +2277,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_GIVEN:
-		GivenSet(pAction->value | (pAction->x << GIVENOLD));
+		GivenSet(pAction->value | (pAction->x << GIVENOLD) | (pAction->y << GIVENMORE));
 		break;
 
 	case SHARE_GIFT:
@@ -2567,7 +2569,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
 
 	case SHARE_GIVEN:
-		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value < (1 << GIVENOLD) && pAction->x >= 0 && pAction->x <= (GIVENALL >> GIVENOLD);
+		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value < (1 << GIVENOLD) && pAction->x >= 0 && pAction->x < (1 << (GIVENMORE - GIVENOLD)) && pAction->y >= 0 && pAction->y <= (GIVENALL >> GIVENMORE);
 
 	case SHARE_GIFT:
 		return !CoopIsBattle() && pAction->player == 0 && CheatIsGift(pAction->value);

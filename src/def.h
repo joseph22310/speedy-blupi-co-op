@@ -459,7 +459,7 @@ enum {
 
 // Boutons (play) :
 
-#define MAXBUTTON			40
+#define MAXBUTTON			48			// original: 40
 
 // Lutins pour la souris
 
@@ -540,6 +540,8 @@ enum {
 	WM_DIMS2,
 	WM_DIMS3,
 	WM_DIMS4,
+
+	WM_CHEAT36 = WM_USER + 250,	// not in the original: the buttons of the cheats after WM_BUTTON36, see GetCheatButton
 
 	WM_READ0 = WM_USER + 300,
 	WM_READ1,
@@ -878,6 +880,11 @@ enum {
 	IC_BT_COPY,
 	IC_BT_CUT,
 	IC_BT_MIRROR,
+	IC_BT_FAST, // UI: more cheats
+	IC_BT_WATERWALK,
+	IC_BT_STEADY,
+	IC_BT_DISCO,
+	IC_BT_HEADS,
 	IC_BT_MAX
 };
 

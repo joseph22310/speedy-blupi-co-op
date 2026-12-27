@@ -46,7 +46,7 @@ enum // CoopAction::kind
 	SHARE_ALLDOORS,		// value: a cheat opens all doors
 	SHARE_CLOUD,		// battle: id: the cloud of this player has hit somebody, and is used up
 	SHARE_DIE,			// battle: value = how many lives he still has
-	SHARE_SIZE,			// value = SIZE_TINY..., see cheats.h. Version 1.1 doesn't know this one and the next one
+	SHARE_SIZE,			// value = SIZE_TINY..., see cheats.h, x: his color changes. Version 1.1 doesn't know this one and the next one
 	SHARE_BRING,		// a cheat: all come to him. x, y: his place, endX, endY: the last one where he was safe
 	SHARE_GOAL,			// value: he waits at the goal, or not any more. x, y: his place. Version 1.1 doesn't know this one and the next one
 	SHARE_ALLGOAL,		// all have reached the goal: the level is won (only from the host). id, x, y: one of them
@@ -129,7 +129,7 @@ extern void	AngelStart(int player, POINT pos, BOOL bLava);
 extern void	AngelStep();
 extern void	ShareStopCloud(int player);
 extern void	ShareDie(int nbVies);
-extern void	ShareSize(int size);
+extern void	ShareSize(int size, BOOL bDisco);
 extern void	ShareBring(POINT pos, POINT valid);
 extern void	ShareGiven(int given);
 extern void	ShareGift(int cheat);

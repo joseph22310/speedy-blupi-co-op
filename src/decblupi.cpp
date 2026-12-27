@@ -22,6 +22,7 @@ int CDecor::GetBlupiChannelActual()
 	if (m_bMulti && m_blupiChannel == CHBLUPI && m_team > 0) {
 		return GetBlupiChannel(m_team); // original: m_team + CHBLUPI1 - 1
 	}
+	else if (m_blupiChannel == CHBLUPI && CheatIsDisco(-1)) return GetBlupiChannel(CheatGetColor(-1)); // not in the original
 	else return GetChannelColor(m_blupiChannel); // original: m_blupiChannel
 }
 
@@ -184,14 +185,16 @@ void CDecor::BlupiSearchIcon()
 	{
 		MoveObjectTiplouf(m_blupiPos);
 	}
+	int blupiPhase = m_blupiPhase;
+	if (action == ACTION_MARCH && CheatIsOn(CHEAT_FAST)) blupiPhase *= 2; // not in the original: his feet too
 	for (int i = 0; table_blupi[i] != 0; i += table_blupi[i + 1] + 3)
 	{
 		if (action == table_blupi[i])
 		{
 			phase = table_blupi[i + 2];
-			if (phase == 0 || m_blupiPhase <= phase)
+			if (phase == 0 || blupiPhase <= phase)
 			{
-				phase = m_blupiPhase % table_blupi[i + 1];
+				phase = blupiPhase % table_blupi[i + 1];
 			}
 			icon = table_blupi[i + 3 + phase];
 			break;
@@ -526,6 +529,8 @@ static LONGLONG ScrollFaster(int from, int to, int margin)
 void CDecor::BlupiStep()
 {
 	FlyBegin(); // not in the original, like all the others of cheats.h
+	HeadBegin();
+	WaterFloor water(CheatIsOn(CHEAT_WATER) && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
 	BOOL bNear;
 	int icon;
 	POINT tinyPoint;
@@ -563,7 +568,7 @@ void CDecor::BlupiStep()
 	else if (bWasAir && !m_blupiAir) bLanded = TRUE;
 	bWasAir = m_blupiAir;
 	if (m_blupiTransport == -1 && !m_blupiJeep && !m_blupiTank && !m_blupiSkate
-		&& m_blupiFocus && !FlyIsOn())
+		&& m_blupiFocus && !FlyIsOn() && !CheatIsOn(CHEAT_STEADY))
 	{
 		num = m_decor[(end.x + DIMBLUPIX / 2) / DIMOBJX][(end.y + DIMBLUPIY / 2) / DIMOBJY].icon;
 		if (num == 110)
@@ -700,7 +705,7 @@ void CDecor::BlupiStep()
 		}
 		if ((m_blupiAction == ACTION_JUMP && m_blupiPhase == 3 && g_bStepBegin) || bAirJump)
 		{
-			if (m_blupiTransport != -1) g_jumpLift = LiftWay(m_moveObject[m_blupiTransport]);
+			if (m_blupiTransport != -1 && m_blupiTransport < HEADFIRST) g_jumpLift = LiftWay(m_moveObject[m_blupiTransport]);
 			m_blupiAction = ACTION_AIR;
 			m_blupiPhase = 0;
 			if (m_blupiSkate)
@@ -785,12 +790,13 @@ void CDecor::BlupiStep()
 		rect.top = end.y + DIMBLUPIY - 35; // original: 0x40b251 (end.y + 25)
 		rect.bottom = end.y + DIMBLUPIY - 1;
 		icon = AscenseurDetect(rect, m_blupiPos, end);
+		if (icon == -1) icon = HeadDetect(m_blupiPos, end); // not in the original
 		if (m_blupiVitesse.y >= 0 && icon != -1)
 		{
 			m_blupiTransport = icon;
 			bAirStart = FALSE;
 			PlaySound(SOUND_JUMPEND, end, FALSE);
-			end.y = m_moveObject[icon].posCurrent.y - DIMOBJY + BLUPIOFFY;
+			end.y = LiftGetY(icon) - DIMOBJY + BLUPIOFFY; // original: m_moveObject[icon].posCurrent.y
 			if (m_blupiFocus)
 			{
 				if (m_blupiVitesse.y > 20)
@@ -1187,6 +1193,7 @@ void CDecor::BlupiStep()
 					num4 *= 3;
 					num4 /= 2;
 				}
+				if (CheatIsOn(CHEAT_FAST)) num4 *= 2; // not in the original
 				end.x -= StepPart(num4);
 			}
 		}
@@ -1262,6 +1269,7 @@ void CDecor::BlupiStep()
 					num4 *= 3;
 					num4 /= 2;
 				}
+				if (CheatIsOn(CHEAT_FAST)) num4 *= 2; // not in the original
 				end.x += StepPart(num4);
 			}
 		}
@@ -4773,7 +4781,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 				{
 					num6 = j % 4;
 					num7 = i % 4;
-					if (table_decor_quart[icon * 16 + num7 * 4 + num6] != 0)
+					if (table_decor_quart[icon * 16 + num7 * 4 + num6] != 0 || WaterIsFloor(icon, j / 4, i / 4)) // not in the original: WaterIsFloor
 					{
 						src.left = j * 16;
 						src.right = src.left + 16;

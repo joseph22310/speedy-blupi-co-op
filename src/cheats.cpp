@@ -18,6 +18,8 @@
 
 // Not in the original, see cheats.h.
 
+extern CDecor*	g_pDecor;
+
 static BOOL		g_bOn[NBCHEAT - CHEAT_FREECAM];
 static BOOL		g_bDemo = FALSE;
 static int		g_given = 0;		// which ones the host has switched on for everybody, see table_given
@@ -27,7 +29,8 @@ static int		g_given = 0;		// which ones the host has switched on for everybody, 
 static const int table_given[NBGIVEN] =
 {
 	3, 11, CHEAT_FLY, CHEAT_GHOST, CHEAT_AIRJUMP, CHEAT_MOONJUMP, CHEAT_LUNGS, CHEAT_TINY, CHEAT_GIANT, // 3: megablupi, 11: showsecret
-	CHEAT_COPTER // version 1.23 only knows the first nine, see ShareGiven
+	CHEAT_COPTER, // version 1.23 only knows the first nine, see ShareGiven
+	CHEAT_FAST, CHEAT_WATER, CHEAT_STEADY, CHEAT_DISCO, CHEAT_HEADS // and version 1.3 those up to here
 };
 
 static BOOL IsGiven(int cheat)
@@ -50,7 +53,7 @@ BOOL CheatGet(int cheat)
 
 void CheatSet(int cheat, BOOL bOn)
 {
-	static const int	other[NBCHEAT - CHEAT_FREECAM] = { 0, CHEAT_GHOST, CHEAT_FLY, 0, 0, 0, 0, 0, CHEAT_GIANT, CHEAT_TINY, 0 };
+	static const int	other[NBCHEAT - CHEAT_FREECAM] = { 0, CHEAT_GHOST, CHEAT_FLY, 0, 0, 0, 0, 0, CHEAT_GIANT, CHEAT_TINY, 0, 0, 0, 0, 0, 0 };
 
 	if (cheat < CHEAT_FREECAM || cheat >= NBCHEAT) return;
 	g_bOn[cheat - CHEAT_FREECAM] = (bOn != FALSE);
@@ -297,9 +300,18 @@ BOOL CDecor::AirJumpBegins()
 	return TRUE;
 }
 
+// The first recordings of one player only have the cheats up to here. What came later is at the end of the state, see solo.cpp.
+
+#define NBCHEATFIRST	(CHEAT_COPTER + 1 - CHEAT_FREECAM)
+
+void CheatStateMore(StateMove move)
+{
+	move(g_bOn + NBCHEATFIRST, sizeof(g_bOn) - NBCHEATFIRST * sizeof(g_bOn[0]), 4, FALSE);
+}
+
 void CheatState(StateMove move)
 {
-	move(g_bOn, sizeof(g_bOn), 4, FALSE);
+	move(g_bOn, NBCHEATFIRST * sizeof(g_bOn[0]), 4, FALSE);
 	move(&g_bFlying, sizeof(g_bFlying), 4, FALSE);
 	move(&g_bGhost, sizeof(g_bGhost), 4, FALSE);
 	move(&g_flyFree, sizeof(g_flyFree), 4, FALSE);
@@ -308,13 +320,54 @@ void CheatState(StateMove move)
 }
 
 /////////////////////////////////////////////////////////////////////////////
-// The size
+// Walking on the water
+
+static int		g_waterFeet = -1;		// the feet of Blupi, or -1: the water is only water
+
+WaterFloor::WaterFloor(BOOL bOn, int y)
+{
+	m_before = g_waterFeet;
+	g_waterFeet = bOn ? max(y, 0) : -1;
+}
+
+WaterFloor::~WaterFloor()
+{
+	g_waterFeet = m_before;
+}
+
+// Only its surface can carry him, and only if he comes from above: who is in the water can jump out of it.
+
+BOOL CDecor::WaterIsFloor(int icon, int x, int y)
+{
+	if (g_waterFeet == -1 || (icon != 91 && icon != 92) || y * DIMOBJY < g_waterFeet) return FALSE;
+	return y == 0 || (m_decor[x][y - 1].icon != 91 && m_decor[x][y - 1].icon != 92);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// How he looks
 
 #define SIZETIME	40		// steps, until somebody who comes in has the level
+#define DISCOTIME	8		// steps, until the next color
 
 static int		g_size[MAXCOOP];		// of the others
+static BOOL		g_bDisco[MAXCOOP];
 static int		g_sizeTold;				// what they know about this one
+static BOOL		g_bDiscoTold;
 static int		g_sizeWait;
+
+BOOL CheatIsDisco(int player)
+{
+	if (player == -1 || (CoopIsPlaying() && player == CoopGetSelf())) return CheatIsOn(CHEAT_DISCO);
+	return CoopIsPlaying() && player >= 0 && player < MAXCOOP && g_bDisco[player];
+}
+
+// They don't all have the same one.
+
+int CheatGetColor(int player)
+{
+	if (player == -1) player = CoopIsPlaying() ? CoopGetSelf() : 0;
+	return (g_pDecor->GetTime() / DISCOTIME + player) % MAXCOLOR;
+}
 
 int CheatGetSize()
 {
@@ -334,9 +387,10 @@ static double GetZoom(int player)
 	return zoom[GetSize(player)];
 }
 
-void CDecor::SizeSet(int player, int size)
+void CDecor::SizeSet(int player, int size, BOOL bDisco)
 {
 	g_size[player] = size;
+	g_bDisco[player] = bDisco;
 }
 
 void CheatsEnter()
@@ -394,6 +448,174 @@ void CDecor::SizeEnd()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// On the heads of the others
+
+// Only the one who stands there needs the cheat, and the one below doesn't notice it. It is like on a lift: he goes with
+// this player as he is seen here, and m_blupiTransport is HEADFIRST + the number of this player. His place on the head is what
+// the others hear (LIFT_HEAD). So on all screens he moves together with this player, however late the messages are.
+
+#define HEADEDGE	4				// from the side of the picture to where the head begins. In truth it is smaller
+#define HEADFOOT	20				// and to the feet of the one who stands there
+#define HEADSIDE	(DIMBLUPIX - HEADEDGE - HEADFOOT)	// so far from the middle, he falls
+#define HEADHIGH	16				// further from the head than this, something holds him back
+#define HEADSLIP	4				// he can miss it by so much
+#define HEADFAR		(2 * DIMOBJX)	// nobody goes so far in one part of a step
+#define HEADLATE	(8 * DIMOBJX)	// what he said about his place, and where he is on this screen
+
+static int		g_head = -1;			// on whose head he is
+static BOOL		g_bHead[MAXCOOP];		// who has one that somebody can stand on
+static POINT	g_headPos[MAXCOOP];		// where they are now: x of the picture, and y of the top
+static POINT	g_headLast[MAXCOOP];	// and before this part of the step
+
+// Where is his head?
+
+BOOL CDecor::HeadGet(int player, POINT* pPos)
+{
+	CoopSample	sample;
+
+	if (player == CoopGetSelf() || !CoopGetBlupi(player, pPos, &sample) || sample.bodyLeft == 0) return FALSE;
+	pPos->y += FOOTY - (int)((FOOTY - sample.bodyTop) * GetZoom(player));
+	return TRUE;
+}
+
+BOOL CDecor::HeadIsFree()
+{
+	return CoopIsTogether() && CheatIsOn(CHEAT_HEADS) && !IsDeadAction(m_blupiAction) && !IsBlupiVehicle() && !m_blupiBalloon && !m_blupiEcrase && !m_blupiNage && !m_blupiSurf && !m_blupiSuspend;
+}
+
+// Does this player stand on this one, or on somebody who does? What both see is a bit late, so it could happen. Then the one
+// with the higher number lets go, otherwise they would lift each other up for ever.
+
+static BOOL HeadIsLoop(int player, BOOL bNew)
+{
+	CoopSample	sample;
+	int			i, most = CoopGetSelf();
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!CoopGetLast(player, 0, &sample) || sample.lift != LIFT_HEAD || sample.crate != 0) return FALSE;
+		most = max(most, player);
+		player = sample.crateX;
+		if (player == CoopGetSelf()) return bNew || most == CoopGetSelf();
+	}
+	return FALSE;
+}
+
+// At the beginning of BlupiStep: the others have moved.
+
+void CDecor::HeadBegin()
+{
+	POINT	pos = { 0, 0 }, way;
+	int		i;
+
+	if (g_head != -1 && (!HeadIsFree() || m_blupiAir || m_blupiTransport != -1 || HeadIsLoop(g_head, FALSE))) g_head = -1;
+	if (!CoopIsTogether() || !CheatIsOn(CHEAT_HEADS))
+	{
+		ZeroMemory(g_bHead, sizeof(g_bHead));
+		return;
+	}
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		g_headLast[i] = g_headPos[i];
+		if (!HeadGet(i, &pos))
+		{
+			g_bHead[i] = FALSE;
+			if (g_head == i) g_head = -1;
+			continue;
+		}
+		way = pos - g_headPos[i];
+		if (!g_bHead[i] || abs(way.x) > HEADFAR || abs(way.y) > HEADFAR) // he has just come there
+		{
+			g_headLast[i] = pos;
+			if (g_head == i) g_head = -1;
+		}
+		if (g_head == i && (abs(m_blupiPos.x - g_headLast[i].x) > HEADSIDE || abs(m_blupiPos.y + FOOTY - g_headLast[i].y) > HEADHIGH)) g_head = -1;
+		if (g_head == i)
+		{
+			m_blupiTransport = HEADFIRST + i;
+			m_blupiVector.x += way.x;
+			m_blupiVector.y += pos.y - FOOTY - m_blupiPos.y;
+		}
+		g_bHead[i] = TRUE;
+		g_headPos[i] = pos;
+	}
+}
+
+// He falls from one place to the other in this part of the step. Is there a head in between? The highest one counts.
+
+int CDecor::HeadDetect(POINT from, POINT to)
+{
+	int		i, head = -1;
+
+	if (!m_blupiFocus || m_blupiVitesse.y < 0 || !HeadIsFree()) return -1;
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		if (!g_bHead[i] || abs(to.x - g_headPos[i].x) > HEADSIDE) continue;
+		if (from.y + FOOTY > g_headLast[i].y + HEADSLIP || to.y + FOOTY < g_headPos[i].y) continue;
+		if ((head != -1 && g_headPos[head].y <= g_headPos[i].y) || HeadIsLoop(i, TRUE)) continue;
+		head = i;
+	}
+	if (head == -1) return -1;
+	g_head = head;
+	return HEADFIRST + head;
+}
+
+// The top of what carries him, and how wide it is.
+
+int CDecor::LiftGetY(int transport)
+{
+	return (transport >= HEADFIRST) ? g_headPos[transport - HEADFIRST].y : m_moveObject[transport].posCurrent.y;
+}
+
+void CDecor::LiftGetEdges(int transport, int* pLeft, int* pRight)
+{
+	if (transport >= HEADFIRST)
+	{
+		*pLeft = g_headPos[transport - HEADFIRST].x + HEADEDGE;
+		*pRight = g_headPos[transport - HEADFIRST].x + DIMBLUPIX - HEADEDGE;
+		return;
+	}
+	*pLeft = m_moveObject[transport].posCurrent.x;
+	*pRight = m_moveObject[transport].posCurrent.x + DIMOBJX;
+}
+
+// For the others, at the end of a step.
+
+void CDecor::HeadTell(CoopSample* pSample)
+{
+	CoopSample	sample;
+	POINT		pos;
+
+	if (g_head == -1 || m_blupiAir || pSample->lift != -1 || pSample->crate != 0 || !CoopGetBlupi(g_head, &pos, &sample)) return;
+	pSample->lift = LIFT_HEAD;
+	pSample->crateX = (short)g_head;
+	pSample->liftX = (short)(m_blupiPos.x - pos.x);
+	pSample->liftY = (short)(m_blupiPos.y - pos.y);
+}
+
+// And here for one of them: his place is on the head of another one. If this one has gone away on this screen, or can't be
+// seen, it is the place that he has told.
+
+BOOL CDecor::HeadFollow(const CoopSample* pSample, POINT* pPos)
+{
+	static int	depth = 0;
+	CoopSample	sample;
+	POINT		pos = m_blupiPos;
+	BOOL		bFound = TRUE;
+
+	if (pSample->lift != LIFT_HEAD || pSample->crate != 0 || depth == MAXCOOP) return FALSE;
+	depth++;
+	if (pSample->crateX == CoopGetSelf()) bFound = !CoopIsWatching();
+	else bFound = CoopGetBlupi(pSample->crateX, &pos, &sample);
+	depth--;
+	pos.x += pSample->liftX;
+	pos.y += pSample->liftY;
+	if (!bFound || abs(pos.x - pSample->x) > HEADLATE || abs(pos.y - pSample->y) > HEADLATE) return FALSE;
+	*pPos = pos;
+	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // The other players
 
 #define BRINGTIME	200		// steps: this long, he can still come if he can't do it at once
@@ -442,6 +664,7 @@ BOOL CDecor::BringFind(int player, POINT pos, POINT* pPlace)
 	POINT	place, end;
 	RECT	rect;
 	int		i, side, dist, rank = 0;
+	WaterFloor	water(CheatIsOn(CHEAT_WATER) && !IsDeepWater(pos) && !IsSurfWater(pos), pos.y + FOOTY); // who can walk on it stays on it
 
 	if (!StandIsPlace(pos, 0)) return FALSE;
 	for (i = 0; i < BRINGDOWN && !StandIsPlace(pos, 1); i++)
@@ -583,6 +806,7 @@ BOOL CheatIsGift(int cheat)
 
 int CheatGetName(int cheat)
 {
+	if (cheat > CHEAT_COPTER) return TX_CHEAT_36 + cheat - CHEAT_FAST;
 	if (cheat == CHEAT_COPTER) return TX_CHEAT_35;
 	return (cheat < CHEAT_FREECAM) ? TX_CHEAT_0 + cheat : TX_CHEAT_25 + cheat - CHEAT_FREECAM;
 }
@@ -769,8 +993,12 @@ void CDecor::CheatInit()
 	CheatSet(CHEAT_FREECAM, FALSE);
 	g_bNoWalls = g_bFlying = g_bGhost = FALSE;
 	g_bringTime = 0;
+	g_head = -1;
+	ZeroMemory(g_bHead, sizeof(g_bHead));
 	ZeroMemory(g_size, sizeof(g_size));
+	ZeroMemory(g_bDisco, sizeof(g_bDisco));
 	g_sizeTold = SIZE_NORMAL;
+	g_bDiscoTold = FALSE;
 	g_sizeWait = 0;
 	g_givenTold = -1;
 	g_nbGift = 0;
@@ -782,9 +1010,10 @@ void CDecor::CheatStep()
 {
 	if (g_sizeWait > 0 && --g_sizeWait == 0) g_givenTold = -1; // now he can hear it
 	GivenStep();
-	if (!ShareIsOn() || CoopIsBattle() || g_sizeWait > 0 || g_sizeTold == CheatGetSize()) return;
+	if (!ShareIsOn() || CoopIsBattle() || g_sizeWait > 0 || (g_sizeTold == CheatGetSize() && g_bDiscoTold == CheatIsOn(CHEAT_DISCO))) return;
 	g_sizeTold = CheatGetSize();
-	ShareSize(g_sizeTold);
+	g_bDiscoTold = CheatIsOn(CHEAT_DISCO);
+	ShareSize(g_sizeTold, g_bDiscoTold);
 }
 
 // For the buttons: 1 if it is on, 0 if not, and -1 if it can't be used now.

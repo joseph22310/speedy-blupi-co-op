@@ -2,6 +2,7 @@
 //
 
 #include "def.h"
+#include "cheats.h"
 #include "decor.h"
 #include "build.h"
 #include "misc.h"
@@ -732,11 +733,11 @@ void CDecor::MoveObjectStepLine(int i)
 		{
 			m_blupiVector.y += StepPart(g_liftBack);
 		}
-		if (m_moveObject[i].type == TYPE_ASCENSEURs)
+		if (m_moveObject[i].type == TYPE_ASCENSEURs && !CheatIsOn(CHEAT_STEADY)) // not in the original: CheatIsOn, like in the next one
 		{
 			m_blupiVector.x += StepPart(2);
 		}
-		if (m_moveObject[i].type == TYPE_ASCENSEURsi)
+		if (m_moveObject[i].type == TYPE_ASCENSEURsi && !CheatIsOn(CHEAT_STEADY))
 		{
 			m_blupiVector.x -= StepPart(2);
 		}
@@ -1777,11 +1778,13 @@ void CDecor::AscenseurVertigo(int i, BOOL* pbVertigoLeft, BOOL* pbVertigoRight)
 	*pbVertigoLeft = FALSE;
 	
 	*pbVertigoRight = FALSE;
-	if (m_blupiPos.x + 20 + 4 < m_moveObject[i].posCurrent.x)
+	int left, right; // not in the original: it can be the head of another player
+	LiftGetEdges(i, &left, &right);
+	if (m_blupiPos.x + 20 + 4 < left)
 	{
 		*pbVertigoLeft = TRUE;
 	}
-	if (m_blupiPos.x + DIMBLUPIX - 20 - 4 > m_moveObject[i].posCurrent.x + DIMOBJX)
+	if (m_blupiPos.x + DIMBLUPIX - 20 - 4 > right)
 	{
 		*pbVertigoRight = TRUE;
 	}
@@ -1805,6 +1808,7 @@ void CDecor::AscenseurVertigo(int i, BOOL* pbVertigoLeft, BOOL* pbVertigoRight)
 
 BOOL CDecor::AscenseurShift(int i)
 {
+	if (i >= HEADFIRST || CheatIsOn(CHEAT_STEADY)) return FALSE; // not in the original
 	return i != -1 && m_moveObject[i].icon >= 311 && m_moveObject[i].icon <= 316;
 }
 

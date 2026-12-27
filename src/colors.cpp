@@ -1382,6 +1382,102 @@ static const char* table_buildmirror[DIMSYMBOL] =
 	"....................",
 };
 
+static const char* table_fast[DIMSYMBOL] =
+{
+	"....................",
+	"....................",
+	"....................",
+	".####....####.......",
+	"..####....####......",
+	"...####....####.....",
+	"....####....####....",
+	".....####....####...",
+	"......####....####..",
+	".......####....####.",
+	".......####....####.",
+	"......####....####..",
+	".....####....####...",
+	"....####....####....",
+	"...####....####.....",
+	"..####....####......",
+	".####....####.......",
+	"....................",
+	"....................",
+	"....................",
+};
+
+static const char* table_waterwalk[DIMSYMBOL] = // Blupi on the waves
+{
+	".......######.......",
+	".....##yyyyyy##.....",
+	"....#yyyyyyyyyy#....",
+	"....#yyooyyooyy#....",
+	"....#yyo#yyo#yy#....",
+	"....#yyyyyyyyyy#....",
+	"....#yyy####yyy#....",
+	".....#yyyyyyyy#.....",
+	"......##yyyy##......",
+	".......#y##y#.......",
+	".....###y##y###.....",
+	".....#rrr##rrr#.....",
+	".....####..####.....",
+	"....................",
+	"..##...##...##...##.",
+	".#bb#.#bb#.#bb#.#bb#",
+	"#bbbb#bbbb#bbbb#bbbb",
+	"bbbbbbbbbbbbbbbbbbbb",
+	"bbbbbbbbbbbbbbbbbbbb",
+	"bbbbbbbbbbbbbbbbbbbb",
+};
+
+static const char* table_steady[DIMSYMBOL] = // an anchor
+{
+	"........####........",
+	".......##..##.......",
+	".......##..##.......",
+	"........####........",
+	".........##.........",
+	".....##########.....",
+	".....##########.....",
+	".........##.........",
+	".........##.........",
+	".........##.........",
+	".#.......##.......#.",
+	"###......##......###",
+	"####.....##.....####",
+	".##......##......##.",
+	".###.....##.....###.",
+	"..###....##....###..",
+	"...####..##..####...",
+	"....############....",
+	"......########......",
+	"........####........",
+};
+
+static const char* table_disco[DIMSYMBOL] = // the ball under the ceiling
+{
+	".........##.........",
+	".........##.........",
+	".........##.........",
+	".........##.........",
+	".......######.......",
+	".....##oooobo##.....",
+	"....##boooobbo##....",
+	"...##############...",
+	"...#yybbbrryyybr#...",
+	"..#ryybbrrryyybbr#..",
+	"..################..",
+	"..#boooobbbboooob#..",
+	"..#boooobbbboooob#..",
+	"..################..",
+	"..#ybbrryyybbbrry#..",
+	"...#bbrrryybbbry#...",
+	"...##############...",
+	"....##obboooob##....",
+	".....##oboooo##.....",
+	".......######.......",
+};
+
 // Draws icons of the picture again, with another size: all of them in the same place.
 
 typedef struct
@@ -1458,6 +1554,10 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_COPY,	table_buildcopy,	0x000000 },
 		{ IC_BT_CUT,	table_buildcut,	0x000000 },
 		{ IC_BT_MIRROR,	table_buildmirror,	0x000000 },
+		{ IC_BT_FAST,		table_fast,		0x000000 },
+		{ IC_BT_WATERWALK,	table_waterwalk,	0x000000 },
+		{ IC_BT_STEADY,		table_steady,	0x000000 },
+		{ IC_BT_DISCO,		table_disco,	0x000000 },
 	};
 	static const SizedIcon sized[] =
 	{
@@ -1470,6 +1570,8 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_BLUPI, 0.75, -7, 4 },
 		{ IC_BT_BLUPI, 0.75, -8, 4 }, // a battle: one with a bomb
 		{ IC_BT_PERSO, 0.75, 8, 6 },
+		{ IC_BT_BLUPI1, 0.6, 0, 14 }, // one on the head of the other
+		{ IC_BT_BLUPI, 0.6, 0, -1 },
 	};
 	CSurface*	pOld = pButton;
 	int		i, x, y, icon;
@@ -1513,5 +1615,6 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 	DrawSized(pButton, IC_BT_FORALL, &sized[2], 3);
 	DrawSized(pButton, IC_BT_TOGETHER, &sized[5], 2);
 	DrawSized(pButton, IC_BT_BATTLE, &sized[7], 2);
+	DrawSized(pButton, IC_BT_HEADS, &sized[9], 2);
 	return pButton;
 }

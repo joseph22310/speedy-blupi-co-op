@@ -204,6 +204,16 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_CHEATTIP_40                  5288
+#define TX_CHEAT_40                     5283
+#define TX_CHEATTIP_39                  5287
+#define TX_CHEAT_39                     5282
+#define TX_CHEATTIP_38                  5286
+#define TX_CHEAT_38                     5281
+#define TX_CHEATTIP_37                  5285
+#define TX_CHEAT_37                     5280
+#define TX_CHEATTIP_36                  5284
+#define TX_CHEAT_36                     5279
 #define TX_JOINTKEEP                    5278
 #define TX_JOINTFAIL                    5277
 #define TX_JOINTOLD                     5276

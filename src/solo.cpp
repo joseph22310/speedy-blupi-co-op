@@ -31,6 +31,7 @@ extern BOOL		g_bQuiet;	// decor.cpp
 typedef DWORD State[MAXUNIT];
 
 static int		g_nbUnit = 0;
+static int		g_nbUnitFirst;		// so many are in the first recordings
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
 static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, or 0
@@ -199,6 +200,8 @@ void CDecor::StateList(StateMove move)
 	LiftState(move);
 	CheatState(move);
 	WatchState(move);
+	if (move == MoveCount) g_nbUnitFirst = g_nbUnit;
+	CheatStateMore(move);
 	ChanceSet(chance);
 }
 
@@ -332,6 +335,7 @@ typedef struct					// both sides know this
 	State	base;				// the last state that was packed
 	BYTE	change[MAXUNIT];	// a bit for each of the last states, if it had changed there
 	BYTE	block[MAXUNIT / BLOCK + 1];
+	int		nbUnit;				// those that are in it. The others stay 0
 	BOOL	bFirst;
 }
 Coder;
@@ -757,15 +761,19 @@ static BOOL GetState(int item)
 	int		i, j, way = WAY_SAME, end;
 	BOOL	bChange;
 
-	if (g_in.bFirst && GetNumber(2) != g_nbUnit) return FALSE;
+	if (g_in.bFirst)
+	{
+		g_in.nbUnit = GetNumber(2);
+		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst) return FALSE;
+	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;
 	if (!AddEvent(item, g_nbState >> 16, g_nbState & 0xffff)) return FALSE;
 	g_nbState++;
 	memcpy(now, g_in.base, sizeof(State));
-	for (i = 0; i < g_nbUnit; i = end)
+	for (i = 0; i < g_in.nbUnit; i = end)
 	{
-		end = min(i + BLOCK, g_nbUnit);
+		end = min(i + BLOCK, g_in.nbUnit);
 		if (!g_in.bFirst)
 		{
 			bChange = UnpackByte(CONTEXTBLOCK + g_in.block[i / BLOCK]);

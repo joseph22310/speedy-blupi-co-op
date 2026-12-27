@@ -219,6 +219,8 @@ CoopAction;
 
 #pragma pack(pop)
 
+#define LIFT_HEAD		0	// in lift: he stands on the head of the player crateX, and moves no crate. Older versions only use x, y
+
 #define COOPFLAG_FRONT	1	// he is in front of everything
 #define COOPFLAG_SAFE	2	// validX, validY can be used
 #define COOPFLAG_ENGINE	4	// 4, 8, 16, 32: which engine is heard, see CDecor::CoopSounds

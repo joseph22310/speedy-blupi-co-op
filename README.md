@@ -48,9 +48,9 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **More saves and settings:** up to 80 saves instead of 8, in the order that you like, full screen (Alt+Enter), eight
   colors for Blupi, and everything is kept for the next start.
 - **[Update notice](#playing-the-game):** the title screen tells you when there is a newer version here.
-- **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with eleven new ones: flying,
-  also through walls, a free camera, moon jumps, a giant Blupi and more. In co-op, the host can use them for all
-  players.
+- **[Cheats menu](#this-branch):** the built-in cheats are in a menu of the pause screen, with sixteen new ones: flying,
+  also through walls, a free camera, moon jumps, walking on water, standing on another player's head and more. In
+  co-op, the host can use them for all players.
 - **[Your own keys](#this-branch):** choose the keys and the buttons of your controller, which can also chat, use emotes
   and open the menu now.
 - **[Level editor](#level-editor):** build a level together with friends online, copy and move whole areas, keep pieces
@@ -243,7 +243,7 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
   connection of the battles), each with a button and the word that you can type instead while you play. A button does
   the same as the word. It is pressed in while the cheat is on, and disabled when there is nothing to do, for example
   when a level has no enemies left.
-- The arrow at the bottom leads to a second page with eleven new cheats, which the original does not have:
+- The arrow at the bottom leads to two more pages with sixteen new cheats, which the original does not have:
 
   | Word | What it does |
   | --- | --- |
@@ -255,8 +255,13 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
   | `waterlungs` | He never runs out of air under water. |
   | `tinyblupi`, `giantblupi` | He is small or big. This is only for looks: what he can reach and what can hit him stays the same. |
   | `safecopter` | The helicopter no longer blows up when it hits the ceiling. |
+  | `fastblupi` | He runs twice as fast. He swims, drives and pushes crates as usual. |
+  | `waterwalk` | He walks on water and doesn't fall in, also in a vehicle. When he is already in the water, he can jump out of it and stand on it. |
+  | `steadyfeet` | Wind and conveyor belts don't move him. |
+  | `discoblupi` | He keeps changing color. The others see it too. |
   | `reviveall` | Co-op: the players who have lost all their lives are back, with all of them. |
   | `bringall` | Co-op: all the others come to you. |
+  | `headstand` | Co-op: jump on another player's head and stand there. When this player walks, jumps or drives, you go with them. Only the one on top needs the cheat, and it works with several on top of each other. |
 
   They stay on until you switch them off, also in the next level; only the free camera ends with the level. They do
   nothing in battles and demos. While he flies, Blupi can take chests, reach the goal and get hurt as always.
@@ -415,7 +420,7 @@ network or the internet. They can go through a whole game together, or play one 
 - Only the host can change the speed (F5 to F8) or pause the game (Pause key), for everybody. The menus pause nobody,
   not even those of the host: the level goes on behind them, also for your own Blupi.
 - Tab brings you right beside a teammate. The host can switch this off.
-- At first, only the host can cheat. The cheats menu of the host has two switches for this, on both pages:
+- At first, only the host can cheat. The cheats menu of the host has two switches for this, on all pages:
   - **Others** lets the others cheat themselves. The host can change it at any time, and a message tells everybody. The
     cheat that opens all doors then does it for everybody, but not in the saved game.
   - **My cheats** makes every cheat that the host uses, with a button or as a word, one for all players. Everybody gets
@@ -431,6 +436,8 @@ network or the internet. They can go through a whole game together, or play one 
   `reviveall`, `bringall` and the host's cheats for all players don't reach them, and they see everybody in the usual
   size. If one of them reaches the goal, the level is over for all. At x1.5 speed, they are a little behind the others.
   Going idle only works if the host has a newer version than 1.22, and the table after a level if it is newer than 1.23.
+  Up to version 1.3, the host's `fastblupi`, `waterwalk`, `steadyfeet`, `discoblupi` and `headstand` don't reach the
+  others, and they see nobody's color change.
   For players with an older version than the host, it shows "-" in place of the lost lives. If the host has version 1.23,
   the last player who is still there can't go idle.
 
