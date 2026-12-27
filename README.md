@@ -322,8 +322,8 @@ network or the internet. They can go through a whole game together, or play one 
     game. A game can begin in the hub, with the doors to all areas, or in one of the levels.
 
   The others can come and write while the host is there, the last messages are at the bottom. Every change counts at
-  once and is kept for the next lobby, except the choice of a custom level. To go to the next level, the arrows on the
-  map in the lobby are enough.
+  once and is kept for the next lobby, except the choice of a custom level. To go to another level, the arrows on the
+  map in the lobby or the mouse wheel are enough. With Ctrl, both go ten levels further.
 - From the hub, all players go through the doors together, to the areas and the levels, as in a game for one player. The
   doors are those of the host's saved game, and what the players win together is kept there. The host can choose another
   save on the settings page. A free one begins a new game. At first, it is the one that was used last. The lives of
@@ -442,8 +442,8 @@ The host chooses "Battle" at the top of the lobby, for 2 to 8 players. The rules
 original: everybody has 10 lives, chooses a team and says when they are ready, and the last one who is left wins. The
 rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 
-- The host chooses the level. The button next to the arrows changes between the games: the first one has 10 battle
-  levels, the second one 12. The second game took over those of the first one, with small changes and level 10 built
+- The host chooses the level with the arrows or the mouse wheel. The button next to the arrows changes between the
+  games: the first one has 10 battle levels, the second one 12. The second game took over those of the first one, with small changes and level 10 built
   differently. The first game's levels have its own backgrounds, lava and rules.
 - The same button leads to the missions that the host has made with the level editor, from all saves together. The
   others don't need the files. Players with version 1.23 or older can play them too, but see the number of another level
@@ -582,6 +582,9 @@ the button with the question mark shows all keys.
   arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
   If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
   after a look at its page, until you open another level.
+- Levels can be saved to files and opened from them. The files are in the folder `User` of the drive that the game is on,
+  usually `C:\User`. The list shows all of them, and the mouse wheel goes through its pages. The original stops after 100
+  files.
 - When you import a level of the first game from a file, it gets the first game's lava, background and rules. The files
   don't say which game they are from, so it is known by its Dream blocks, or by lava without anything that only the
   second game has. For other levels, choose one of the first game's backgrounds.

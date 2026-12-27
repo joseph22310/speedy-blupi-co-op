@@ -248,6 +248,11 @@ void CButton::SetDemo(BOOL bDemo)
 }
 
 
+BOOL CButton::GetEnable()
+{
+	return m_bEnable;
+}
+
 BOOL CButton::GetHide()
 {
 	return m_bHide;

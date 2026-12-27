@@ -215,6 +215,7 @@ protected:
 	BOOL	BuildPressRight(POINT pos, int fwKeys);
 	BOOL	BuildHasMouse(UINT message);
 	BOOL	BuildMouse(UINT message, LPARAM lParam, int fwKeys);
+	BOOL	ArrowWheel(int turn);
 	BOOL	BuildWheel(int turn, int fwKeys);
 	BOOL	BuildKey(WPARAM key, LPARAM lParam);
 	void	BuildKeyUp(WPARAM key);

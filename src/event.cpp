@@ -127,6 +127,43 @@ static int SavePlace(int gamer)
 	return -1;
 }
 
+// Not in the original, which stops after 100 of them: the names of all levels in the folder User.
+
+static char (*g_pUserFile)[MAX_PATH] = NULL;
+static int g_maxUserFile = 0;			// there is room for so many
+
+static int CompareUserFile(const void* pA, const void* pB)
+{
+	return strcmp((const char*)pA, (const char*)pB);
+}
+
+static int UserFileRead()
+{
+	struct _finddata_t	find;
+	long				hFile;
+	void*				pNew;
+	int					nb = 0;
+
+	hFile = _findfirst("\\User\\*.xch", &find);
+	if (hFile == -1) return 0;
+	do
+	{
+		if (nb == g_maxUserFile)
+		{
+			pNew = realloc(g_pUserFile, (g_maxUserFile * 2 + 100) * sizeof(g_pUserFile[0]));
+			if (pNew == NULL) break;
+			g_pUserFile = (char (*)[MAX_PATH])pNew;
+			g_maxUserFile = g_maxUserFile * 2 + 100;
+		}
+		strcpy(g_pUserFile[nb++], find.name);
+	}
+	while (_findnext(hFile, &find) == 0);
+	_findclose(hFile);
+
+	if (nb > 0) qsort(g_pUserFile, nb, sizeof(g_pUserFile[0]), CompareUserFile);
+	return nb;
+}
+
 #define DRAGMOVE	6		// so far, the mouse must move until a save goes with it
 #define DRAGTIME	600		// so long, it must be on the button of another page to go there, in milliseconds
 
@@ -4739,7 +4776,7 @@ BOOL CEvent::DrawButtons()
 		for (i = 0; i < m_nbFiles && i < 6; i++)
 		{
 			if (m_filePageOffset + i >= m_nbFiles) break;
-			strncpy(res, m_filenameBuffer[m_filePageOffset + i], 100);
+			strncpy(res, g_pUserFile[m_filePageOffset + i], 100);
 			strcpy(res + 26, "..."); // original: 0x41ef63 (file names are cut at 26)
 			DrawTextLeft(m_pPixmap, pos, res, m_fileIndex == m_filePageOffset + i ? FONTSELECTED : FONTWHITE);
 			pos.y += 40;
@@ -4757,7 +4794,7 @@ BOOL CEvent::DrawButtons()
 		for (i = 0; i < m_nbFiles && i < 12; i++)
 		{
 			if (m_filePageOffset + i >= m_nbFiles) break;
-			strncpy(res, m_filenameBuffer[m_filePageOffset + i], 100);
+			strncpy(res, g_pUserFile[m_filePageOffset + i], 100);
 			strcpy(res + 32, "..."); // original: 0x41f0cc (file names are cut at 32)
 			DrawTextLeft(m_pPixmap, pos, res, FONTWHITE);
 			pos.y += DIMTEXTY;
@@ -5400,6 +5437,29 @@ BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 	return TreatEventBase(message, wParam, lParam);
 }
 
+// Not in the original: the mouse wheel does the same as the two arrows, for the levels in a lobby and for the pages with the
+// files of the folder User. Up is back, and down is on. Some wheels turn in smaller parts than WHEEL_DELTA.
+
+BOOL CEvent::ArrowWheel(int turn)
+{
+	static int	wheel = 0;
+	UINT		message;
+	int			index;
+
+	if (IsCoopLobby() || m_phase == WM_PHASE_MULTI) message = (turn < 0) ? WM_NEXT : WM_PREV;
+	else if (m_phase == WM_PHASE_READDESIGN || m_phase == WM_PHASE_WRITEDESIGN) message = (turn < 0) ? WM_BUTTON11 : WM_BUTTON10;
+	else return FALSE;
+
+	if ((turn < 0) != (wheel < 0)) wheel = 0;
+	for (wheel += turn; abs(wheel) >= WHEEL_DELTA; wheel -= (turn < 0) ? -WHEEL_DELTA : WHEEL_DELTA)
+	{
+		index = GetButtonIndex(message);
+		if (index < 0 || m_buttons[index].GetHide() || !m_buttons[index].GetEnable()) continue;
+		TreatEventBase(message, 0, 0);
+	}
+	return TRUE;
+}
+
 BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 {
 	POINT	pos;
@@ -5422,6 +5482,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_MOUSEWHEEL: // not in the original
 		if (EmoteWheel((short)HIWORD(wParam))) return TRUE;
 		if (BuildWheel((short)HIWORD(wParam), LOWORD(wParam))) return TRUE;
+		if (ArrowWheel((short)HIWORD(wParam))) return TRUE;
 		if (m_phase == WM_PHASE_GAMER)
 		{
 			SavePage(((short)HIWORD(wParam) > 0) ? -1 : 1);
@@ -7297,37 +7358,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	if (m_phase == WM_PHASE_WRITEDESIGN || m_phase == WM_PHASE_READDESIGN)
 	{
-		long hFile;
-		struct _finddata_t fBuffer;
-		BOOL bDo;
-		char temp[_MAX_FNAME];
-
-		m_nbFiles = 0;
-		hFile = _findfirst("\\User\\*.xch", &fBuffer);
-		if (hFile != -1)
-		{
-			do
-			{
-				strcpy(m_filenameBuffer[m_nbFiles++], fBuffer.name);
-			} while (_findnext(hFile, &fBuffer) == 0 &&
-				m_nbFiles < 100);
-		}
-		do
-		{
-			bDo = FALSE;
-
-			for (i = 0; i < m_nbFiles - 1; i++)
-			{
-				if (strcmp(m_filenameBuffer[i], m_filenameBuffer[i + 1]) > 0)
-				{
-					strcpy(temp, m_filenameBuffer[i]);
-					strcpy(m_filenameBuffer[i], m_filenameBuffer[i + 1]);
-					strcpy(m_filenameBuffer[i + 1], temp);
-					bDo = TRUE;
-				}
-			}
-			
-		} while (bDo);
+		m_nbFiles = UserFileRead(); // original: the first 100 of them, in m_filenameBuffer
 		m_filePageOffset = 0;
 		m_fileIndex = 0;
 	}
@@ -8711,7 +8742,7 @@ void CEvent::ChangeButtons(int message)
 	{
 		BOOL bBuild;
 		char out[100];
-		char file[256];
+		char file[MAX_PATH + 10];
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON6)
 		{
 			m_fileIndex = m_filePageOffset + message - WM_BUTTON1;
@@ -8727,7 +8758,7 @@ void CEvent::ChangeButtons(int message)
 			m_filePageOffset += 6;
 		if (message == WM_PHASE_DOREADDESIGN)
 		{
-			AddUserExportPath(file, m_filenameBuffer[m_fileIndex]);
+			AddUserExportPath(file, g_pUserFile[m_fileIndex]);
 			bBuild = !m_bBuildOfficialMissions;
 			m_pDecor->GetMissionPath(out, m_gamer, GetWorld(), bBuild);
 			CopyMission(file, out);
