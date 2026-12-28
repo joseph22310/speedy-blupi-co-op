@@ -44,6 +44,7 @@ public:
 	void    HudClear();
 	void    HudBegin();
 	void    HudEnd();
+	void    HudCut(RECT rect);
 	void    HudIconZoom(int channel, int rank, POINT pos, double zoom, int slime = 0);
 	void    SetInk(int part, COLORREF color = CLR_INVALID);
 	void    SetTint(int part, COLORREF color);

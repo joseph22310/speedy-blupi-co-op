@@ -265,7 +265,7 @@ void CEvent::BuildShow()
 	BuildSetState(WM_BUILDPIECES, g_build.panel == PANEL_PIECES);
 	BuildSetState(WM_BUILDMAP,    g_build.panel == PANEL_MAP);
 	BuildSetState(WM_BUILDHELP,   g_build.panel == PANEL_HELP);
-	BuildSetState(WM_DECOR1+m_menuIndex, g_build.tool == TOOL_ITEM);
+	ItemsShow();
 
 	if ( g_build.bFull )
 	{

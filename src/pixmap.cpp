@@ -196,6 +196,20 @@ void CPixmap::HudClear()
 	if ( m_pSurfaceHud != NULL )  m_pSurfaceHud->Clear();
 }
 
+// The same for a part of it: something in the picture of the level (that is where this rectangle is) is above it.
+
+void CPixmap::HudCut(RECT rect)
+{
+	POINT	first = ViewToHud(POINT(rect.left, rect.top)), last = ViewToHud(POINT(rect.right, rect.bottom));
+	int		x, y;
+
+	if ( m_pSurfaceHud == NULL || !IsHud() )  return;
+	for ( y=max(first.y, 0) ; y<min(last.y, m_pSurfaceHud->GetDy()) ; y++ )
+	{
+		for ( x=max(first.x, 0) ; x<min(last.x, m_pSurfaceHud->GetDx()) ; x++ )  m_pSurfaceHud->GetRow(y)[x] = NOPIXEL;
+	}
+}
+
 // Everything drawn between HudBegin and HudEnd goes to the layer of the counters, if there is one.
 
 void CPixmap::HudBegin()
@@ -745,6 +759,7 @@ static BOOL FirstGameButton(int* pRank)
 	switch ( *pRank-6 )
 	{
 		case IC_BT_LAVA:		// that of the second game, next to the one of the first
+			return g_bFirstLook;
 		case IC_BT_DYNAMITE:	// all these are something else, or nothing, in the first game
 		case IC_BT_CHEESE:
 		case IC_BT_INVERTER:

@@ -93,7 +93,7 @@ static const int	table_look[NBMENU-1][MAXLOOK][2] =
 {
 	{ USUAL },
 	{ BIG(20), BIG(16), BIG(23), BLOCK(203), BIG(26), BIG(28), BIG(45), BIG(66), BIG(87), BLOCK(76), BLOCK(403) },
-	{ BLOCK(5), BLOCK(19), BLOCK(15), BLOCK(73), BLOCK(78), BLOCK(87), BLOCK(85), BLOCK(252) },
+	{ BLOCK(10), BLOCK(19), BLOCK(15), BLOCK(73), BLOCK(78), BLOCK(87), BLOCK(85), BLOCK(252) },
 	{ BLOCK(153), BLOCK(75), BLOCK(185), BLOCK(301), BLOCK(337), BLOCK(248), BLOCK(339), BLOCK(361), BLOCK(157), BLOCK(92) },
 	{ BLOCK(387), BLOCK(398), BLOCK(186), BLOCK(193), BLOCK(283), BLOCK(139), BLOCK(41), BLOCK(215), BLOCK(223), USUAL, BLOCK(48) },
 	{ OBJ(12), OBJ(48), OBJ(256), BLOCK(68), BLOCK(126), USUAL, BLOCK(373), BLOCK(406), BLOCK(378), OBJ(187), BLOCK(304), BLOCK(317), BLOCK(CEL_LAVAFIRST) },
@@ -121,7 +121,7 @@ static const int	table_name[][3] =		// menu, item
 struct ItemTile
 {
 	int		item;
-	RECT	rect;			// in the layer of the counters
+	RECT	rect;
 };
 
 static int		g_menu = 1;			// the group that is shown
@@ -161,17 +161,22 @@ int CEvent::ItemsGetName(int menu, int item, BOOL bShort)
 	return (pButton == NULL) ? 0 : pButton->GetTip(BuildFindMenu(menu, item));
 }
 
-// The buttons at the left: what they show, and the names of the groups.
+// The buttons at the left: what they show, and the names of the groups. The one that is pressed is that of the open group, or
+// else that of the current item. This one shows the item.
 
-void CEvent::ItemsInit()
+void CEvent::ItemsShow()
 {
 	CButton*	pButton;
 	int			i;
+	BOOL		bCurrent;
 
-	for ( i=1 ; i<NBMENU ; i++ )
+	for ( i=0 ; i<NBMENU ; i++ )
 	{
 		pButton = BuildGetButton(WM_DECOR1+i);
-		if ( pButton != NULL )  pButton->SetGroup(table_group[i].icon, table_group[i].text);
+		if ( pButton == NULL )  continue;
+		bCurrent = (i == m_menuIndex && g_build.tool == TOOL_ITEM);
+		if ( i > 0 )  pButton->SetGroup(bCurrent ? 0 : table_group[i].icon, table_group[i].text);
+		BuildSetState(WM_DECOR1+i, (g_build.panel == PANEL_ITEMS) ? i == g_menu : bCurrent);
 	}
 }
 
@@ -188,17 +193,17 @@ int CEvent::ItemsGetGroupAt(POINT pos)
 	return -1;
 }
 
-// Where everything is. The panel is next to the button of its group.
+// Where everything is. The panel is next to the button of its group, and has the same zoom: it is in the picture of the level,
+// not in the layer of the counters.
 
 void CEvent::ItemsPlace()
 {
 	const ItemGroup*	pGroup = &table_group[g_menu];
 	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
-	POINT		screen = IsHud() ? GetHudDim() : g_viewDim, button = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos, corner;
+	POINT		screen = g_viewDim, corner = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos;
 	int			part, i, x, y, nb, item, left;
 
-	corner   = ViewToHud(POINT(button.x+DIMBUTTONX, button.y));
-	left     = min(corner.x+PANELLEFT, screen.x-NBTILEX*TILEDX-2*PANELEDGE-2);
+	left     = min(corner.x+DIMBUTTONX+PANELLEFT, screen.x-NBTILEX*TILEDX-2*PANELEDGE-2);
 	y        = PANELEDGE+PANELHEAD;
 	g_nbTile = 0;
 	for ( part=0 ; part<max(pGroup->nbPart, 1) ; part++ )
@@ -259,7 +264,7 @@ void CEvent::ItemsOpen(int menu)
 	g_menu = menu;
 	if ( g_build.panel != PANEL_ITEMS )  BuildPanel(PANEL_ITEMS);
 	ItemsPlace();
-	g_mouse = ViewToHud(g_build.mouse);
+	g_mouse = g_build.mouse;
 	g_over  = GetTileAt(g_mouse);
 	m_textToolTips[0] = m_textToolTips2[0] = 0;
 	m_pDecor->SetCelHiliFromScreenPos(POINT(-1, -1));
@@ -292,15 +297,14 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 {
 	BOOL	bDown = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN), bUp = (message == WM_LBUTTONUP || message == WM_RBUTTONUP);
 	BOOL	bOpen = (g_build.panel == PANEL_ITEMS);
-	POINT	place = ViewToHud(pos);
 	int		menu, tile;
 
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE || (g_build.panel != PANEL_NONE && !bOpen) )  return FALSE;
-	menu = (bOpen && IsIn(g_rect, place)) ? -1 : ItemsGetGroupAt(pos);
+	menu = (bOpen && IsIn(g_rect, pos)) ? -1 : ItemsGetGroupAt(pos);
 	if ( !bOpen && (!bDown || menu == -1) )  return FALSE;
 
 	g_build.mouse = pos;
-	tile = bOpen ? GetTileAt(place) : -1;
+	tile = bOpen ? GetTileAt(pos) : -1;
 	if ( bDown )
 	{
 		BuildIgnore();
@@ -315,16 +319,16 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 			g_bPressed = TRUE;
 		}
 		else if ( tile != -1 )                BuildClick(), ItemsChoose(tile);
-		else if ( !IsIn(g_rect, place) )      BuildPanel(PANEL_NONE);
+		else if ( !IsIn(g_rect, pos) )        BuildPanel(PANEL_NONE);
 		return TRUE;
 	}
 	if ( message == WM_MOUSEMOVE )
 	{
 		if ( !(fwKeys & (MK_LBUTTON|MK_RBUTTON)) )      g_bPressed = FALSE;
 		if ( g_bPressed && menu != -1 && menu != g_menu )  ItemsOpen(menu);
-		if ( place.x != g_mouse.x || place.y != g_mouse.y )
+		if ( pos.x != g_mouse.x || pos.y != g_mouse.y )
 		{
-			g_mouse = place;
+			g_mouse = pos;
 			g_over  = tile;
 		}
 		return menu == -1;			// the buttons show their names
@@ -406,6 +410,9 @@ void CEvent::ItemsDrawPicture(int item, RECT rect)
 		channel = table_look[g_menu][item][0];
 		icon    = table_look[g_menu][item][1];
 		if ( channel == 0 && icon == 0 )  channel = -1;
+		if ( channel == CHOBJECT )        icon = GetShownIcon(icon);
+		if ( channel == CHBLUPI1 )        channel = g_buildChannel;		// the enemies can have the color of a team
+		if ( channel == CHELEMENT && icon == 144 && m_pDecor->HasFirstLook() )  icon = 147;		// this shield is very small at first
 	}
 	if ( channel == -1 && pButton != NULL )		// that of its button
 	{
@@ -450,7 +457,7 @@ void CEvent::ItemsDraw()
 	ItemsPlace();		// the size of the window can be another one
 	if ( g_over >= g_nbTile )  g_over = -1;
 	current = ItemsGetCurrent();
-	m_pPixmap->HudBegin();
+	m_pPixmap->HudCut(g_rect);
 	m_pPixmap->DrawPanel(g_rect, COLOREDGE, 250);
 	LoadString(pGroup->text, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.top+PANELEDGE-1), text, FONTGOLD);
@@ -484,11 +491,9 @@ void CEvent::ItemsDraw()
 			LoadString(name+1, text, sizeof(text));
 			pText = GetTextLine(text, line, rect.right-rect.left, FONTWHITE);
 			DrawText(m_pPixmap, POINT(rect.left, rect.top+14), line, FONTWHITE);
-			m_pPixmap->HudEnd();
 			return;
 		}
 	}
 	LoadString(TX_ITEMSHELP, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(rect.left, rect.top+14), text, FONTWHITE);
-	m_pPixmap->HudEnd();
 }

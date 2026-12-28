@@ -141,7 +141,7 @@ void CButton::Draw()
 	pos = m_pos;
 	if (m_nbMenu > 0 && (m_bEnable || m_bDemo)) // original: 0x402670, no pictogram on a disabled button
 	{
-		DrawMenuIcon((m_groupTip != 0 && m_groupIcon != 0 && m_state == 0) ? m_groupIcon : m_iconMenu[m_selMenu], pos);
+		DrawMenuIcon((m_groupTip != 0 && m_groupIcon != 0) ? m_groupIcon : m_iconMenu[m_selMenu], pos);
 	}
 	if (m_message == WM_DECOR12) m_pPixmap->DrawIcon(-1, CHCUSTOMMENU, NBCUSTOMITEM, m_pos); // not in the original: its star
 	if (m_groupTip != 0) return; // not in the original: see builditem.cpp
@@ -168,8 +168,8 @@ m_bRedraw = TRUE;
 //////////////////////////////////////////////
 */
 
-// Not in the original: the button opens the panel of builditem.cpp instead of a row of buttons. As long as none of its items
-// is the current one, it has this icon. tip: the name of the group.
+// Not in the original: the button opens the panel of builditem.cpp instead of a row of buttons. It has this icon,
+// or that of the chosen item (0). tip: the name of the group.
 
 void CButton::SetGroup(int icon, int tip)
 {

@@ -238,7 +238,7 @@ protected:
 	BOOL	BuildIsGhost();
 	void	BuildGhost(POINT cel, int fwKeys, BOOL bMix);
 	int		ItemsGetName(int menu, int item, BOOL bShort);	// builditem.cpp
-	void	ItemsInit();
+	void	ItemsShow();
 	int		ItemsGetGroupAt(POINT pos);
 	void	ItemsPlace();
 	int		ItemsGetItem(CButton* pButton, int place);

@@ -1054,7 +1054,7 @@ RECT CDecor::BuildToScreen(RECT area)
 
 // How a block looks that is drawn by CDecor::Build in another way.
 
-static int GetShownIcon(int icon)
+int GetShownIcon(int icon)
 {
 	if ( icon == CEL_LAVAFIRST )  return HasFirstGame() ? ICON_LAVAFIRST : 68;
 	if ( icon == 410 )            return 404;

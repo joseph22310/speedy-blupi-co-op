@@ -37,6 +37,7 @@ struct BlockKind
 	int*	pLast;		// the next one that is placed
 };
 
+extern int		GetShownIcon(int icon);
 extern const BlockKind*	KindFind(int icon);		// the one that has this block, or NULL
 extern const BlockKind*	KindGet(int index);		// the one of this item
 

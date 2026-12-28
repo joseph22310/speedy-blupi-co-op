@@ -4194,7 +4194,7 @@ BOOL CEvent::CreateButtons()
 		m_buttons[i].SetIconMenu(&iconMenu[1], nbMenu); // original: always from the table
 		m_buttons[i].SetToolTips(&toolTips[1], toolTips[0]);
 	}
-	if (m_phase == WM_PHASE_BUILD) ItemsInit(); // not in the original
+	if (m_phase == WM_PHASE_BUILD) ItemsShow(); // not in the original
 	return TRUE;
 }
 
