@@ -45,6 +45,8 @@
 #define CRATEOVER		16					// so high must a crate be beside him, otherwise he is just coming down on it
 #define CRATEBACK		12					// the same from behind, when it goes away from him
 #define SHIFTBACK		16					// how fast another player comes back to his real place, in a step
+#define SHIFTWAIT		8					// so far does he wait for a crate that he moves with others, instead of going back
+#define SHIFTCATCH		3					// how much faster than this crate can he be to come to it, in a step
 #define FOLLOWSEND		4					// steps between two places of a homing bomb
 #define DOORWIDTH		36					// between the first and the last Blupi at a door
 #define DOORTELL		100					// steps until the others are told again that somebody is at a door
@@ -120,6 +122,10 @@ static int		g_let;							// so many steps he has already let another one take th
 static int		g_crateHeard[MAXCOOP][2];		// the last step with the sound of pushing or pulling from each player
 static int		g_crateWay[MAXCOOP + 1];			// where the crates of each player went at last, not 0
 static int		g_shift[MAXCOOP + 1];				// how far the others are shown from their place, because of a crate
+static int		g_atId[MAXCOOP];					// the crate that they push or pull together with somebody else, or -1
+static int		g_atX[MAXCOOP];						// where it was
+static int		g_atWay[MAXCOOP];					// where it goes
+static int		g_atStep[MAXCOOP];					// the last step when it has moved
 static int		g_shownX[MAXCOOP + 1];				// where they were shown
 static POINT	g_target[MAXLEVEL];				// where a homing bomb of another player goes
 static int		g_justOut;						// the number of the vehicle where Blupi has got out, or -1
@@ -2048,6 +2054,43 @@ int CDecor::ShareGetShift(int player, POINT pos, const CoopSample* pSample)
 	return (abs(shown + need) <= abs(shown + g_shift[player]) + 1) ? need : g_shift[player];
 }
 
+// Where is somebody who moves this crate together with others? The crate is shown as it is now, but his place, and how far
+// he is from the crate, were told a moment ago. This doesn't fit together exactly when it changes, and he would shake.
+
+static int GetPlaceAt(int player, int id, int x, POINT pos, int lift)
+{
+	int		holder = IsLevelId(id) ? g_holder[id] : -1;
+	int		shown = g_shownX[player], place = x + lift, hand, move, way, with = 0;
+
+	if (id != g_atId[player])
+	{
+		g_atId[player] = id;
+		g_atWay[player] = (holder == -1) ? 0 : g_crateWay[holder];
+		g_atStep[player] = CoopGetStep();
+	}
+	else if (x != g_atX[player])
+	{
+		with = x - g_atX[player];
+		g_atWay[player] = with;
+		g_atStep[player] = CoopGetStep();
+	}
+	g_atX[player] = x;
+	way = g_atWay[player];
+	if (way == 0 || CoopGetStep() - g_atStep[player] > 2) return place; // it stands still
+
+	if ((lift < 0) == (way > 0)) // he pushes it: he only goes along when it is too far for his hands, see ShareFollow
+	{
+		hand = (lift < 0) ? 12 - CRATEHAND - DIMBLUPIX : DIMOBJX - 12 + CRATEHAND;
+		place = (way > 0) ? max(pos.x, x + min(lift, hand)) : min(pos.x, x + max(lift, hand));
+	}
+	move = place - shown;
+	if (move != 0 && (move < 0) == (way > 0)) return (abs(move) <= SHIFTWAIT) ? shown : place;
+	move -= with;
+	if (abs(move) > SHIFTWAIT) return place;
+	move = shown + with + max(-StepPart(SHIFTCATCH), min(StepPart(SHIFTCATCH), move));
+	return (way > 0) ? min(move, place) : max(move, place);
+}
+
 void CDecor::ShareShift()
 {
 	CoopSample	sample;
@@ -2066,6 +2109,8 @@ void CDecor::ShareShift()
 		need = ShareFindShift(i, pos, &sample, &bHold);
 		slow = g_shift[i] + max(-most, min(most, need - g_shift[i]));
 		shown = pos.x - g_shownX[i];
+		if (!bHold || sample.liftY + sample.bodyBottom <= 0) g_atId[i] = -1; // he may walk on it
+		else need = GetPlaceAt(i, sample.lift, m_moveObject[ShareGetRank(sample.lift)].posCurrent.x, pos, sample.liftX) - pos.x;
 		g_shift[i] = bHold ? GetHold(i, pos, need, most) : (abs(shown + need) <= abs(shown + slow) + 1 || abs(shown) > CRATEJUMP) ? need : slow;
 		g_shownX[i] = pos.x + g_shift[i];
 	}
@@ -2095,6 +2140,7 @@ void CDecor::ShareInit()
 	ZeroMemory(g_crateWay, sizeof(g_crateWay));
 	memset(g_crateHeard, -1, sizeof(g_crateHeard));
 	ZeroMemory(g_shift, sizeof(g_shift));
+	memset(g_atId, -1, sizeof(g_atId));
 	ZeroMemory(g_levelType, sizeof(g_levelType));
 	g_nextId = 0;
 	g_serial = 0;
