@@ -7,6 +7,7 @@
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
+#include "folders.h"
 #include "game.h"
 #include "misc.h"
 #include "network.h"
@@ -65,7 +66,7 @@ static BOOL IsFileThere(const char* pFilename)
 
 // The old file stays as it is until the new one is complete. bNew: there must not be an old one.
 
-static BOOL WriteWhole(const char* pFilename, const void* pData, int size, BOOL bNew = FALSE)
+BOOL WriteWhole(const char* pFilename, const void* pData, int size, BOOL bNew = FALSE)
 {
 	char	temp[MAX_PATH];
 	FILE*	file;
@@ -479,7 +480,7 @@ RenameList;
 
 static void AddFiles(RenameList* pList, int from, int to)
 {
-	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-" };
+	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-", "folders%.3d" };
 	WIN32_FIND_DATA		find;
 	HANDLE		hFind;
 	Rename*		pNew;
@@ -593,6 +594,7 @@ BOOL CEvent::MoveSave(int from, int to)
 	if (list.pList != NULL) free(list.pList);
 	if (!bOK) return FALSE;
 
+	FoldersForget();
 	if (m_gamer == from) m_gamer = to;
 	else if (m_gamer == to) m_gamer = from;
 	SetSetting(SET_LASTSAVE, m_gamer);

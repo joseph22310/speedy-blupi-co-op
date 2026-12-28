@@ -708,9 +708,11 @@ enum {
 	WM_BUILDITEM8,
 	WM_PHASE_LEVELS,		// all levels that he has made, see evlevels.cpp
 	WM_PHASE_IMPORT,		// imports many of them, see evimport.cpp
+	WM_PHASE_MAPS,			// pictures of whole levels, see evmaps.cpp
 	WM_BUILDSTACK,			// the buttons for how items are placed, see buildfree.cpp
 	WM_BUILDGRID,
 	WM_BUILDFREE,
+	WM_DISCORD,				// the players' Discord server in the browser, see newversion.h
 };
 
 // Types de gestion de la souris.
@@ -917,6 +919,10 @@ enum {
 	IC_BT_GRID16,
 	IC_BT_GRID8,
 	IC_BT_FREE,
+	IC_BT_FOLDER, // UI: a new folder for levels
+	IC_BT_OPEN, // UI: opens a folder
+	IC_BT_FILES, // UI: picks files
+	IC_BT_DISCORD, // UI: the Discord server
 	IC_BT_MAX
 };
 

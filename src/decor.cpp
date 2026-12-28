@@ -17,6 +17,7 @@
 #include "keys.h"
 #include "cheats.h"
 #include "text.h"
+#include "mapfile.h"
 #include "misc.h"
 #include "event.h"
 #include "dectables.h"
@@ -72,6 +73,7 @@ CDecor::CDecor()
 CDecor::~CDecor()
 {
 	// FUN_2be30(m_jauges, sizeof(CJauge), 2, OutputDebug);
+	MapEnd(); // not in the original
 }
 
 void CDecor::Create(HWND hWnd, CSound* pSound, CPixmap* pPixmap, CNetwork* pNetwork)
@@ -737,6 +739,7 @@ void CDecor::Build(RECT rect)
 
 	POINT posDecor = DecorNextAction();
 	POINT pos = { posDecor.x * 2 / 3 % DIMDECORX, posDecor.y * 2 / 3 % DIMDECORY };
+	if (g_bMap) pos = POINT(posDecor.x % DIMDECORX, posDecor.y % DIMDECORY); // not in the original, see mapfile.cpp
 
 	for (i = 0; i < (g_viewDim.x - 1) / DIMDECORX + 2; i++)
 	{
@@ -869,6 +872,10 @@ void CDecor::Build(RECT rect)
 		}
 	}
 
+	for (i = NBTEAM - 1; i > 0 && g_bMap; i--) // not in the original
+	{
+		if (MapHasStart(i)) m_pPixmap->QuickIcon(GetBlupiChannel(i), (m_blupiStartDir[i] == DIR_RIGHT) ? 0 : 4, m_blupiStartPos[i] - posDecor);
+	}
 	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original, like the next one
 	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, FALSE);
 
@@ -1165,7 +1172,7 @@ void CDecor::Build(RECT rect)
 					num2 = table_decor_eau2[(i * 13 + j * 7 + m_time / 3) % 4]; // original: 0x404ef6
 					m_pPixmap->QuickIcon(1, num2, pos);
 				}
-				if (num2 == 305 && BlitzActif(POINT( i, j )))
+				if (num2 == 305 && (g_bMap || BlitzActif(POINT( i, j )))) // original: without g_bMap
 				{
 					num2 = table_decor_blitz[(m_time + i * 13 + j * 7) % 50]; // original: 0x404f55
 					m_pPixmap->QuickIcon(1, num2, pos);
@@ -1250,7 +1257,7 @@ void CDecor::Build(RECT rect)
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
-	DrawInfo();
+	if (!g_bMap) DrawInfo(); // original: always
 	if (m_phase == WM_PHASE_PLAY) AngelDraw(posDecor); // not in the original
 	VoyageDraw();
 	m_pPixmap->SetClipping(lastClip); // original: 0x405244
@@ -2500,7 +2507,9 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	m_scrollPoint = m_posDecor;
 	g_viewDim = POINT(LXIMAGE, LYIMAGE); // the small picture always shows the same part of the level
 	EnableHud(FALSE);
+	g_bQuiet = TRUE; // not in the original: a picture makes no sounds, see BlitzActif
 	Build(RECT(0, 0, LXIMAGE, LYIMAGE));
+	g_bQuiet = FALSE;
 	m_pPixmap->DrawMap(CHMAP, RECT(0, 0, 522, 400), RECT(0, 0, 206, 158));
 	g_viewDim = oldViewDim;
 	EnableHud(TRUE);

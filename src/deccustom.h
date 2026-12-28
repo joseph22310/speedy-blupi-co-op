@@ -12,9 +12,27 @@
 #define TIMEDMAX	99			// seconds of a timed switch, or from one bird of a nest to the next one
 #define TIMEDUSUAL	5
 #define NBNEST		16			// so many birds of a nest have different numbers, see CDecor::ShareNest
+#define SWITCHFAR	20		// cells: the saws next to a switch
+
+#define NBSWARM		3			// so many come out of a nest that has been destroyed
 #define SIGNPART	7			// letters in each part of the text of a sign
 #define SIGNTEXT	(SIGNPART * (TYPE_SIGNEND - TYPE_SIGNTEXT + 1))
 #define SLIMEVALUE	4096		// see SHARE_START
+
+struct NestSwarm
+{
+	int		number;				// of the first one, see NBNEST
+	int		way[NBSWARM];		// see CDecor::SwarmChoose. 16 bits
+};
+
+typedef struct
+{
+	int			id;				// see share.h
+	int			type;
+	POINT		pos;
+	NestSwarm	swarm;
+}
+NestBroken;
 
 extern BOOL		CustomIsBlock(int icon);
 extern BOOL		CustomIsObject(const MoveObject* pObject);
@@ -48,5 +66,7 @@ extern void		SlimeSetStop(MoveObject* pObject, int stop);
 extern RECT		WallBombGetRect(const MoveObject* pObject);
 extern BOOL		NestIs(int type);
 extern BOOL		NestIsBird(const MoveObject* pObject);
+extern BOOL		SwarmIs(const MoveObject* pObject);			// it has just come out of a nest that was destroyed
+extern const NestSwarm*	NestGetSwarm(int id);				// what comes out of a nest that this player has just destroyed, or NULL
 
 #endif

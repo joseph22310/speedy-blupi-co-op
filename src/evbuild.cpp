@@ -33,6 +33,7 @@
 #define LIFTWAY			20			// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
+#define NBTOOLPANEL		4			// see BuildShow
 
 struct Recent
 {
@@ -58,6 +59,7 @@ static BOOL			g_bIgnore = FALSE;		// this click doesn't change the level
 static POINT		g_placed;				// while the button is pressed: here is the last item that it has placed
 static POINT		g_erased;				// and here it has deleted one (a cell)
 static int			g_wheel = 0;
+static BOOL			g_bHideTools = FALSE;	// the buttons at the lower right are out of the way (the key H)
 
 // The panels, in the 640 x 480 pixels of the original screen
 
@@ -145,6 +147,14 @@ void CEvent::BuildInit()
 	BoxClose();
 }
 
+// The player has come here. If he has hidden the buttons the last time, he sees how to get them back.
+
+void CEvent::BuildEnter()
+{
+	BuildInit();
+	if ( g_bHideTools )  ShowNote(TX_BUILDHIDDEN);
+}
+
 void CEvent::BuildLeave()
 {
 	BuildDragStop();
@@ -194,6 +204,11 @@ BOOL CEvent::BuildHasCustom()
 void CEvent::BuildShow()
 {
 	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
+	static const int	table_tool[] =		// those at the lower right. A panel hides the first ones
+	{
+		WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
+		WM_BUILDAREA, WM_BUILDPIECES, WM_BUILDMAP, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO
+	};
 	static const int	table_area[5] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDMIRROR, WM_BUILDERASE, WM_BUILDKEEP };
 	CButton*	pMenu;
 	CButton*	pButton;
@@ -222,10 +237,10 @@ void CEvent::BuildShow()
 		pButton->SetToolTips(&tip, 1);
 		BuildSetState(WM_BUILDITEM1+i, g_build.tool == TOOL_ITEM && m_menuIndex == g_recent[i].menu && BuildGetItem() == g_recent[i].index);
 	}
-	SetHide(WM_BUILDHERE, bPanel);
-	SetHide(WM_BUILDFREE, bPanel);
-	SetHide(WM_BUILDGRID, bPanel);
-	SetHide(WM_BUILDSTACK, bPanel);
+	for ( i=0 ; i<sizeof(table_tool)/sizeof(table_tool[0]) ; i++ )
+	{
+		SetHide(table_tool[i], g_bHideTools || (bPanel && i < NBTOOLPANEL));
+	}
 	BuildSetState(WM_BUILDFREE,   BuildIsFree());
 	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
 	pButton = BuildGetButton(WM_BUILDGRID);
@@ -1075,6 +1090,18 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		return TRUE;
 	}
 
+	if ( key == 'H' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('H')) )
+	{
+		if ( !bRepeat )
+		{
+			g_bHideTools = !g_bHideTools;
+			BuildClick();
+			BuildShow();
+			ShowNote(g_bHideTools ? TX_BUILDHIDDEN : 0);
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
 	if ( !bCtrl || (key != 'A' && key != 'C' && key != 'X' && key != 'V' && key != 'M' && key != 'T') )  return FALSE;
 	m_posCheat = 0;
 	if ( bRepeat || g_build.drag != DRAG_NONE )  return TRUE;
@@ -1352,8 +1379,9 @@ static const int	table_help[] =		// the text behind each one is next to it
 {
 	TX_BUILDHELP1, TX_BUILDHELP3, TX_BUILDHELP5, TX_BUILDHELP7, TX_BUILDHELP9, TX_BUILDHELP11, TX_BUILDHELP31, TX_BUILDHELP29,
 	TX_BUILDHELP13, TX_BUILDHELP15, TX_BUILDHELP17, TX_BUILDHELP33, TX_BUILDHELP19, TX_BUILDHELP21, TX_BUILDHELP23, TX_BUILDHELP25,
-	TX_BUILDHELP27
+	TX_BUILDHELP27, TX_BUILDHELP35
 };
+#define HELPDY		16
 #define NBHELP		(sizeof(table_help)/sizeof(table_help[0]))
 
 void CEvent::BuildDrawHelp(POINT origin)
@@ -1363,8 +1391,8 @@ void CEvent::BuildDrawHelp(POINT origin)
 	DrawLine(m_pPixmap, origin, 72, 36, TX_BUILDHELP, FONTGOLD);
 	for ( i=0 ; i<NBHELP ; i++ )
 	{
-		DrawLine(m_pPixmap, origin, 72, 58+i*17, table_help[i], FONTGOLD);
-		DrawLine(m_pPixmap, origin, 236, 58+i*17, table_help[i]+1, FONTWHITE);
+		DrawLine(m_pPixmap, origin, 72, 58+i*HELPDY, table_help[i], FONTGOLD);
+		DrawLine(m_pPixmap, origin, 236, 58+i*HELPDY, table_help[i]+1, FONTWHITE);
 	}
 }
 

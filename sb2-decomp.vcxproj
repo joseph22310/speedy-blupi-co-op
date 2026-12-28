@@ -251,6 +251,10 @@
     <ClCompile Include="src\evbest.cpp" />
     <ClCompile Include="src\evlevels.cpp" />
     <ClCompile Include="src\evimport.cpp" />
+    <ClCompile Include="src\evmaps.cpp" />
+    <ClCompile Include="src\folders.cpp" />
+    <ClCompile Include="src\mapfile.cpp" />
+    <ClCompile Include="src\pickfile.cpp" />
     <ClCompile Include="src\evsize.cpp" />
     <ClCompile Include="src\unzip.cpp" />
     <ClCompile Include="src\levelbig.cpp" />
@@ -311,7 +315,10 @@
     <ClInclude Include="src\deccustom.h" />
     <ClInclude Include="src\solo.h" />
     <ClInclude Include="src\ghost.h" />
+    <ClInclude Include="src\folders.h" />
     <ClInclude Include="src\levels.h" />
+    <ClInclude Include="src\mapfile.h" />
+    <ClInclude Include="src\pickfile.h" />
     <ClInclude Include="src\unzip.h" />
     <ClInclude Include="src\keys.h" />
     <ClInclude Include="src\watch.h" />

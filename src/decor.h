@@ -351,6 +351,8 @@ struct BuildState;
 struct BuildItem; // not in the original, see build.h, like the next one
 struct BuildPiece;
 
+struct NestSwarm;	// deccustom.h
+
 class CDecor
 {
 public:
@@ -659,10 +661,18 @@ public:
 	BOOL	TimedPress(int rank, int* pLate);
 	void	TimedStep(int rank);
 	BOOL	TimedIsOff(int x, int y);
-	void	SwitchRow(BOOL bState, POINT cel, int late, BOOL bTimed = FALSE);
-	void	SawSwitch(int rank, BOOL bOn, int late);
+	void	SwitchRow(BOOL bState, POINT cel, BOOL bTimed = FALSE);
+	void	SawSwitch(int rank, BOOL bOn);
+	void	SawShift(int rank, int steps);
+	int		SawCount(POINT cel, BOOL bOn, int from, int without, BOOL* pbOn);
+	void	SawCorrect(int index);
 	BOOL	SawIsHere(POINT pos);
 	void	NestStep(int rank);
+	void	NestBegin();
+	void	NestBreak(int rank, BOOL bMine);
+	void	NestRelease();
+	void	SwarmChoose(POINT pos, NestSwarm* pSwarm);
+	void	SwarmPut(int id, int type, POINT pos, const NestSwarm* pSwarm, int late);
 	void	SignGetText(POINT place, char* pText);
 	BOOL	SignSetText(POINT place, const char* pText);
 	void	CustomRemoveAll();
@@ -729,6 +739,11 @@ public:
 	void	PlaceStart(int color, POINT pos, BOOL bAll);
 	void	SameStarts();
 	int		GetStart(BOOL* pbOwn = NULL);
+	BOOL	MapHasStart(int i);					// a picture of the whole level, see mapfile.cpp
+	RECT	MapGetRect();
+	BOOL	MapBegin(const WCHAR* pName);
+	int		MapStep();
+	void	MapEnd();
 	void	DrawStarts(POINT posDecor);
 	void	BattlePrepare(const int* pTeam);
 	void	BattleBombs(const int* pHome);
@@ -841,8 +856,10 @@ public:
 	void	ShareState(CState* pState);
 	void	ShareStepBegin();
 	void	ShareStepEnd();
-	int		ShareNest(int rank, int number, int type);
-	void NestLost(int id, int step);
+	int		ShareNest(int nest, int number, int type, int born, BOOL bReplace);
+	void	NestLost(int id, int step);
+	BOOL	ShareSwarmIsFirst(int id, int step, int player, int number);
+	void	ShareSwarm(const CoopAction* pAction);
 	void	ShareLate();
 	void	ShareScan();
 	void	ShareApply(const CoopAction* pAction);

@@ -1096,6 +1096,18 @@ BOOL CPixmap::GetPicture(int channel, DWORD* pPixel, POINT dim)
 	return TRUE;
 }
 
+// The same for what has just been drawn. line: so many pixels from a row to the next one.
+
+BOOL CPixmap::GetBack(POINT pos, DWORD* pPixel, POINT dim, int line)
+{
+	int			y;
+
+	if (m_pSurfaceBack == NULL || m_pSurfaceBack->GetDx() < pos.x + dim.x || m_pSurfaceBack->GetDy() < pos.y + dim.y) return FALSE;
+	m_bBackDisplayed = FALSE;	// see DrawMap
+	for (y = 0; y < dim.y; y++) memcpy(pPixel + y * line, m_pSurfaceBack->GetRow(pos.y + y) + pos.x, dim.x * sizeof(DWORD));
+	return TRUE;
+}
+
 void CPixmap::DrawPicture(const DWORD* pPixel, POINT dim, RECT dest)
 {
 	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;

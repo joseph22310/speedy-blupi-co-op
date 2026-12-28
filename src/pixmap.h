@@ -77,6 +77,7 @@ public:
 	BOOL	DrawImage(int chDst, int channel, RECT rect, int mode=0);
 	BOOL    DrawMap(int channel, RECT src, RECT dest);
 	BOOL	GetPicture(int channel, DWORD* pPixel, POINT dim);	// not in the original, like the next ones: for small pictures of levels
+	BOOL	GetBack(POINT pos, DWORD* pPixel, POINT dim, int line);
 	void	DrawPicture(const DWORD* pPixel, POINT dim, RECT dest);
 	static void	ReducePicture(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);
 

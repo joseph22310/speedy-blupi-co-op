@@ -138,6 +138,7 @@ public:
 
 	void	NetStep();			// not in the original, like the next ones
 	void	LevelsStep();
+	void	MapsStep();
 	void	BattleEnd();
 	BOOL	IsLevelRunning();
 	BOOL	IsTalking();
@@ -186,7 +187,8 @@ protected:
 	void	BuildCel(POINT cel, int fwKeys, BOOL bMix);	// not in the original, like the next ones
 	int		BuildGetItem();
 	int		BuildFindMenu(int menu, int index);
-	void	BuildInit();			// evbuild.cpp
+	void	BuildInit();
+	void	BuildEnter();			// evbuild.cpp
 	void	BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix);
 	void	BuildDelete(POINT pos, BOOL bMix);
 	void	BuildLeave();
@@ -417,16 +419,33 @@ protected:
 	void	TalkClear();
 	BOOL	LevelsAreMine();	// the page of all own levels, see evlevels.cpp
 	void	LevelsInit();
+	void	LevelsAgain();
 	void	LevelsPage(int step);
+	void	LevelsFolder(int folder);
+	BOOL	LevelsBack();
+	void	LevelsPanel(int panel, int folder);
+	void	LevelsPanelDone();
 	void	LevelsButton(int message);
-	void	LevelsOpen(int number);
+	void	LevelsOpen(int index);
+	void	LevelsDelete();
+	void	LevelsMove(const int* pList, int nb, int folder, int before);
+	int		LevelsNext(int step);
 	BOOL	LevelsIsOn(POINT pos);
-	BOOL	LevelsClick(POINT pos);
+	void	LevelsClick(int index);
+	void	LevelsDrop(POINT pos);
+	BOOL	LevelsMouse(UINT message, WPARAM wParam, POINT pos);
 	BOOL	LevelsKey(WPARAM wParam);
+	BOOL	LevelsChar(WPARAM wParam);
+	BOOL	LevelsGetName(int index, char* pText);
 	void	LevelsDraw();
+	void	LevelsDrawTile(int index, POINT pos, BOOL bFrame);
+	void	LevelsDrawFolder(int folder, RECT rect);
 	void	LevelsDrawLarge();
+	void	LevelsDrawPanel();
 	BOOL	ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, BOOL* pbTitle);	// many levels at once, see evimport.cpp
 	void	ImportAll();
+	void	ImportSource(const struct ImportFrom* pSource, struct ImportState* p);
+	void	ImportPick(BOOL bFolder);
 	void	ImportInit();
 	void	ImportShow();
 	void	ImportChoose(int choice);
@@ -444,6 +463,16 @@ protected:
 	BOOL	SizeKey(WPARAM key);
 	void	SizeDraw();
 	void	ImportDraw();
+	void	MapsInit(UINT from);	// pictures of whole levels, see evmaps.cpp
+	void	MapsShow();
+	void	MapsChoose(int choice);
+	void	MapsStop();
+	void	MapsLeave();
+	int		MapsGetKind();
+	BOOL	MapsBegin(int level);
+	void	MapsButton(int message);
+	BOOL	MapsKey(WPARAM wParam);
+	void	MapsDraw();
 	void	BestInit();			// the best times, see evbest.cpp
 	void	BestPage(int step);
 	void	BestButton(int message);

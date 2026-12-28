@@ -9,9 +9,11 @@
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
+#include "folders.h"
 #include "game.h"
 #include "levels.h"
 #include "misc.h"
+#include "pickfile.h"
 #include "pixmap.h"
 #include "resource.h"
 #include "text.h"
@@ -20,8 +22,9 @@
 void FitText(char* pText, int width);	// evcoop.cpp
 
 // Not in the original: the page that imports all levels of a folder or of a zip file (WM_PHASE_IMPORT). These are in the
-// folder User, like the levels that are imported one by one (WM_PHASE_READDESIGN). Each level goes to the first number that
-// is still free, so nothing is lost. Names can have all letters of Windows, so everything here works with WCHAR.
+// folder User, like the levels that are imported one by one (WM_PHASE_READDESIGN), or the player picks them anywhere. Each
+// level goes to the first number that is still free, so nothing is lost. Names can have all letters of Windows, so
+// everything here works with WCHAR.
 
 #define USERFOLDER		L"\\User"
 #define MAXITEM			20000		// levels in one of them
@@ -32,15 +35,18 @@ void FitText(char* pText, int width);	// evcoop.cpp
 
 enum
 {
+	SOURCE_PICKED,		// all that the player has picked: several of the next ones
+	SOURCE_FILES,		// single levels that he has picked
 	SOURCE_HERE,		// the levels that are directly in the folder User
 	SOURCE_FOLDER,		// all in a folder, and in those that are in it
 	SOURCE_ZIP
 };
 
-typedef struct
+typedef struct ImportFrom
 {
 	int		kind;
 	WCHAR	name[MAX_PATH];
+	WCHAR	path[MAX_PATH];
 	int		nb;				// levels in it, or -1: the zip file is damaged
 	BOOL	bCounted;
 }
@@ -60,8 +66,25 @@ typedef struct
 }
 Mark;
 
+typedef struct ImportState		// while they are being imported
+{
+	BOOL	bUsed[NBCUSTOM + 1];
+	Mark	mark[NBCUSTOM];
+	int		nbMark;
+	int		place;			// the numbers before this one are used
+	int		first;			// the first new level
+	char	temp[MAX_PATH];
+}
+State;
+
 static Source*	g_source = NULL;
 static int		g_nbSource = 0;
+static Source*	g_pick = NULL;		// for SOURCE_PICKED: what the player has picked. The single levels are the first one of them
+static int		g_nbPick = 0;
+static WCHAR**	g_pickFile = NULL;	// the single levels
+static int		g_nbPickFile = 0;
+static int		g_nbPickBad = 0;	// the way to them is too long
+static BOOL		g_bPickNew;			// the next one takes the place of the others
 static int		g_choice = 0;
 static int		g_nbFree = 0;
 static Item**	g_item = NULL;
@@ -69,7 +92,7 @@ static int		g_nbItem = 0;
 static BOOL		g_bDone = FALSE;	// what has happened, for the page
 static int		g_nbNew, g_nbHave, g_nbFull, g_nbBad;
 
-static const WCHAR* GetUserFolder()
+const WCHAR* GetUserFolder()
 {
 	return USERFOLDER;
 }
@@ -200,53 +223,132 @@ static void FindInFolder(const WCHAR* pFolder, int depth)
 	FindClose(hFind);
 }
 
-static void GetSourcePath(const Source* pSource, WCHAR* pPath)
-{
-	wcscpy(pPath, GetUserFolder());
-	if (pSource->kind == SOURCE_HERE) return;
-	wcscat(pPath, L"\\");
-	wcscat(pPath, pSource->name);
-}
-
 // Returns FALSE if it can't be read.
 
 static BOOL FindItems(const Source* pSource)
 {
-	WCHAR	path[2 * MAX_PATH];
 	FILE*	file;
 	BOOL	bOK = TRUE;
+	int		i;
 
 	FreeItems();
-	GetSourcePath(pSource, path);
-	if (pSource->kind == SOURCE_ZIP)
+	if (pSource->kind == SOURCE_FILES)
 	{
-		file = _wfopen(path, L"rb");
+		for (i = 0; i < g_nbPickFile; i++) AddItem(g_pickFile[i], NULL);
+	}
+	else if (pSource->kind == SOURCE_ZIP)
+	{
+		file = _wfopen(pSource->path, L"rb");
 		bOK = (file != NULL && ZipCount(file, UseEntry, NULL) >= 0);
 		if (file != NULL) fclose(file);
 	}
-	else FindInFolder(path, (pSource->kind == SOURCE_HERE) ? 0 : MAXDEPTH);
+	else FindInFolder(pSource->path, (pSource->kind == SOURCE_HERE) ? 0 : MAXDEPTH);
 	if (g_nbItem > 0) qsort(g_item, g_nbItem, sizeof(Item*), CompareItems);
 	return bOK;
 }
 
 static void CountSource(Source* pSource)
 {
+	int		i;
+
 	if (pSource->bCounted) return;
-	pSource->nb = FindItems(pSource) ? g_nbItem : -1;
 	pSource->bCounted = TRUE;
+	if (pSource->kind == SOURCE_PICKED)
+	{
+		pSource->nb = (g_nbPick == 1) ? -1 : 0;
+		for (i = 0; i < g_nbPick; i++)
+		{
+			CountSource(&g_pick[i]);
+			if (g_pick[i].nb >= 0) pSource->nb = max(pSource->nb, 0) + g_pick[i].nb;
+		}
+		return;
+	}
+	pSource->nb = FindItems(pSource) ? g_nbItem : -1;
 	FreeItems();
 }
+
+// A folder or a zip file in the folder User, or this folder itself.
 
 static void AddSource(int kind, const WCHAR* pName)
 {
 	Source*	p;
 
-	if (g_source == NULL) g_source = (Source*)malloc(MAXSOURCE * sizeof(Source));
+	if (g_source == NULL) g_source = (Source*)malloc((MAXSOURCE + 1) * sizeof(Source));
 	if (g_source == NULL || g_nbSource == MAXSOURCE) return;
+	if (wcslen(GetUserFolder()) + 1 + wcslen(pName) + 1 > MAX_PATH) return;
 	p = &g_source[g_nbSource++];
 	ZeroMemory(p, sizeof(Source));
 	p->kind = kind;
 	wcscpy(p->name, pName);
+	wcscpy(p->path, GetUserFolder());
+	if (kind == SOURCE_HERE) return;
+	wcscat(p->path, L"\\");
+	wcscat(p->path, pName);
+}
+
+static void FreePick()
+{
+	int		i;
+
+	for (i = 0; i < g_nbPickFile; i++) free(g_pickFile[i]);
+	free(g_pickFile);
+	free(g_pick);
+	g_pickFile = NULL;
+	g_pick = NULL;
+	g_nbPickFile = g_nbPick = g_nbPickBad = 0;
+}
+
+// The player has picked this.
+
+static void UsePick(const WCHAR* pPath, BOOL bFolder)
+{
+	Source*	p;
+	int		lg = wcslen(pPath), kind = bFolder ? SOURCE_FOLDER : IsLevelName(pPath) ? SOURCE_FILES : SOURCE_ZIP;
+
+	if (g_bPickNew) FreePick();
+	g_bPickNew = FALSE;
+	if (g_pick == NULL) g_pick = (Source*)malloc(MAXSOURCE * sizeof(Source));
+	if (g_pickFile == NULL) g_pickFile = (WCHAR**)malloc(MAXITEM * sizeof(WCHAR*));
+	if (g_pick == NULL || g_pickFile == NULL || lg >= MAX_PATH || g_nbPickFile == MAXITEM)
+	{
+		g_nbPickBad++;
+		return;
+	}
+	if (kind == SOURCE_FILES)
+	{
+		g_pickFile[g_nbPickFile] = _wcsdup(pPath);
+		if (g_pickFile[g_nbPickFile] == NULL) return;
+		g_nbPickFile++;
+		if (g_nbPickFile > 1) return;		// they are together
+	}
+	if (g_nbPick == MAXSOURCE)
+	{
+		g_nbPickBad++;
+		return;
+	}
+	p = &g_pick[g_nbPick++];
+	ZeroMemory(p, sizeof(Source));
+	p->kind = kind;
+	wcscpy(p->path, pPath);
+	for (; lg > 0 && pPath[lg - 1] == '\\'; lg--) p->path[lg - 1] = 0;	// a whole drive: "D:\"
+	wcscpy(p->name, GetFileName(p->path));
+	if (wcslen(p->name) == 2 && p->name[1] == ':') p->name[1] = 0;
+}
+
+// It is above the others.
+
+static void AddPick()
+{
+	Source*	p;
+
+	if (g_nbPick == 0 || g_source == NULL) return;
+	qsort(g_pick, g_nbPick, sizeof(Source), CompareSources);
+	memmove(g_source + 1, g_source, g_nbSource * sizeof(Source));
+	g_nbSource++;
+	p = &g_source[0];
+	ZeroMemory(p, sizeof(Source));
+	p->kind = SOURCE_PICKED;
+	if (g_nbPick == 1 && g_nbPickFile <= 1) wcscpy(p->name, g_pick[0].name);
 }
 
 static void FindSources()
@@ -280,6 +382,12 @@ static void FindSources()
 		}
 		while (FindNextFileW(hFind, &data));
 		FindClose(hFind);
+	}
+	for (lg = 0; lg < g_nbSource; lg++)		// not the folder with the pictures of levels
+	{
+		if (g_source[lg].kind != SOURCE_FOLDER || _wcsicmp(g_source[lg].name, MAPSFOLDER) != 0) continue;
+		CountSource(&g_source[lg]);
+		if (g_source[lg].nb == 0) g_source[lg--] = g_source[--g_nbSource];
 	}
 	if (g_nbSource > 0) qsort(g_source, g_nbSource, sizeof(Source), CompareSources);
 }
@@ -363,52 +471,51 @@ BOOL CEvent::ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, 
 	return bOK;
 }
 
-void CEvent::ImportAll()
+// The levels of a folder or a zip file get a folder of their own on the page of all levels. If there is one with this name
+// already, they are added to it. Returns 0 for single levels: they are in none.
+
+static int ImportFolder(const Source* pSource)
 {
-	static BOOL	bUsed[NBCUSTOM + 1];
-	Source*	pSource = &g_source[g_choice];
-	Mark*	pMark;
+	char	name[MAX_PATH];
+	int		folder, lg;
+
+	if (pSource->kind == SOURCE_HERE || pSource->kind == SOURCE_FILES) return 0;
+	ZeroMemory(name, sizeof(name));
+	WideCharToMultiByte(CP_ACP, 0, pSource->name, -1, name, MAX_PATH - 1, NULL, NULL);
+	lg = strlen(name);
+	if (pSource->kind == SOURCE_ZIP && lg > 4 && _stricmp(name + lg - 4, ".zip") == 0) name[lg - 4] = 0;
+	folder = FoldersFind(name);
+	return (folder != 0) ? folder : FoldersAdd(name);
+}
+
+void CEvent::ImportSource(const Source* pSource, State* p)
+{
 	Mark	mark;
-	WCHAR	name[2 * MAX_PATH];
-	char	temp[MAX_PATH], file[MAX_PATH];
+	char	file[MAX_PATH];
 	FILE*	pZip = NULL;
 	BYTE*	pData;
 	BYTE*	pLevel;
-	int		i, j, size, nbMark = 0, place = 1, first = 0;
-	BOOL	bOriginal, bTitle, bOK;
+	int		i, j, size, folder = -1;
+	BOOL	bTitle, bOK;
 
-	g_nbNew = g_nbHave = g_nbFull = g_nbBad = 0;
-	pMark = (Mark*)malloc(NBCUSTOM * sizeof(Mark));
-	if (pMark == NULL) return;
-	WaitMouse(TRUE);
-
-	// What is already there?
-	ZeroMemory(bUsed, sizeof(bUsed));
-	for (i = 1; i <= NBCUSTOM; i++)
+	bOK = FindItems(pSource);
+	if (bOK && pSource->kind == SOURCE_ZIP)
 	{
-		m_pDecor->GetMissionPath(file, m_gamer, i, TRUE);
-		if (!IsFile(file)) continue;
-		bUsed[i] = TRUE;
-		pLevel = m_pDecor->CoopReadLevel(m_gamer, COOP_CUSTOM + i, &size, &bOriginal);
-		if (pLevel != NULL && CoopCheckLevel(pLevel, size)) GetMark(pLevel, size, &pMark[nbMark++]);
-		free(pLevel);
+		pZip = _wfopen(pSource->path, L"rb");
+		bOK = (pZip != NULL);
 	}
-
-	strcpy(temp, "data\\import.tmp");
-	AddUserPath(temp);
-	FindItems(pSource);
-	if (pSource->kind == SOURCE_ZIP)
+	if (!bOK)
 	{
-		GetSourcePath(pSource, name);
-		pZip = _wfopen(name, L"rb");
-		if (pZip == NULL) FreeItems();
+		FreeItems();
+		g_nbBad++;
+		return;
 	}
 	for (i = 0; i < g_nbItem; i++)
 	{
 		pData = ReadItem(g_item[i], pZip, &size);
-		bOK = (pData != NULL && ImportFile(pData, size, g_item[i]->path, temp, &bTitle));
+		bOK = (pData != NULL && ImportFile(pData, size, g_item[i]->path, p->temp, &bTitle));
 		free(pData);
-		pLevel = bOK ? m_pDecor->ReadLevelFile(temp, &size) : NULL;
+		pLevel = bOK ? m_pDecor->ReadLevelFile(p->temp, &size) : NULL;
 		if (pLevel == NULL || !CoopCheckLevel(pLevel, size))
 		{
 			free(pLevel);
@@ -417,43 +524,102 @@ void CEvent::ImportAll()
 		}
 		GetMark(pLevel, size, &mark);
 		free(pLevel);
-		for (j = 0; j < nbMark; j++)
+		for (j = 0; j < p->nbMark; j++)
 		{
-			if (pMark[j].level == mark.level && (!bTitle || pMark[j].title[0] == 0 || strcmp(pMark[j].title, mark.title) == 0)) break;
+			if (p->mark[j].level == mark.level && (!bTitle || p->mark[j].title[0] == 0 || strcmp(p->mark[j].title, mark.title) == 0)) break;
 		}
-		if (j < nbMark)
+		if (j < p->nbMark)
 		{
 			g_nbHave++;
 			continue;
 		}
-		for (; place <= NBCUSTOM && bUsed[place]; place++);
-		if (place > NBCUSTOM)
+		for (; p->place <= NBCUSTOM && p->bUsed[p->place]; p->place++);
+		if (p->place > NBCUSTOM)
 		{
 			g_nbFull++;
 			continue;
 		}
-		m_pDecor->GetMissionPath(file, m_gamer, place, TRUE);
-		if (!MoveFile(temp, file))
+		m_pDecor->GetMissionPath(file, m_gamer, p->place, TRUE);
+		if (!MoveFile(p->temp, file))
 		{
 			g_nbBad++;
 			continue;
 		}
-		bUsed[place] = TRUE;
-		pMark[nbMark++] = mark;		// there can't be more than numbers
-		if (first == 0) first = place;
+		p->bUsed[p->place] = TRUE;
+		p->mark[p->nbMark++] = mark;		// there can't be more than numbers
+		if (p->first == 0) p->first = p->place;
+		if (folder == -1) folder = ImportFolder(pSource);
+		FoldersPut(p->place, folder);
 		g_nbNew++;
 	}
-	remove(temp);
 	if (pZip != NULL) fclose(pZip);
 	FreeItems();
-	free(pMark);
-	if (first != 0)
+}
+
+void CEvent::ImportAll()
+{
+	State*	p = (State*)calloc(1, sizeof(State));
+	char	file[MAX_PATH];
+	BYTE*	pLevel;
+	int		i, size;
+	BOOL	bOriginal;
+
+	if (p == NULL) return;
+	g_nbNew = g_nbHave = g_nbFull = g_nbBad = 0;
+	WaitMouse(TRUE);
+
+	// What is already there?
+	for (i = 1; i <= NBCUSTOM; i++)
 	{
-		m_private = first;			// the page of all levels shows them
+		m_pDecor->GetMissionPath(file, m_gamer, i, TRUE);
+		if (!IsFile(file)) continue;
+		p->bUsed[i] = TRUE;
+		pLevel = m_pDecor->CoopReadLevel(m_gamer, COOP_CUSTOM + i, &size, &bOriginal);
+		if (pLevel != NULL && CoopCheckLevel(pLevel, size)) GetMark(pLevel, size, &p->mark[p->nbMark++]);
+		free(pLevel);
+	}
+
+	FoldersRead(m_gamer);
+	strcpy(p->temp, "data\\import.tmp");
+	AddUserPath(p->temp);
+	p->place = 1;
+	if (g_source[g_choice].kind == SOURCE_PICKED)
+	{
+		g_nbBad = g_nbPickBad;
+		for (i = 0; i < g_nbPick; i++) ImportSource(&g_pick[i], p);
+	}
+	else ImportSource(&g_source[g_choice], p);
+	remove(p->temp);
+	if (p->first != 0)
+	{
+		FoldersWrite();
+		m_private = p->first;		// the page of all levels shows them
 		WriteInfo(m_gamer);			// now he has levels in this save
 	}
+	free(p);
 	WaitMouse(FALSE);
 	g_bDone = TRUE;
+}
+
+// The player picks files or folders in a window of Windows. Then they are the first thing on the page.
+
+void CEvent::ImportPick(BOOL bFolder)
+{
+	char	text[100];
+	WCHAR	title[100];
+
+	LoadString(bFolder ? TX_IMPORTFOLDERTIP : TX_IMPORTFILESTIP, text, 100);
+	ZeroMemory(title, sizeof(title));
+	MultiByteToWideChar(CP_ACP, 0, text, -1, title, 99);
+	g_bPickNew = TRUE;
+	if (!PickFiles(m_hWnd, bFolder, title, UsePick) || m_phase != WM_PHASE_IMPORT) return;
+	WaitMouse(TRUE);
+	FindSources();
+	AddPick();
+	g_choice = 0;
+	g_bDone = FALSE;
+	ImportShow();
+	WaitMouse(FALSE);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -473,6 +639,7 @@ static int CountFree(CDecor* pDecor, int gamer)
 
 void CEvent::ImportInit()
 {
+	FreePick();
 	FindSources();
 	g_choice = 0;
 	g_bDone = FALSE;
@@ -495,6 +662,7 @@ void CEvent::ImportShow()
 	SetEnable(WM_BUTTON10, first > 0);
 	SetEnable(WM_BUTTON11, first + IMPORTROWS < g_nbSource);
 	SetHide(WM_BUTTON12, g_nbSource == 0 || g_source[g_choice].nb <= 0 || g_bDone);
+	m_textToolTips[0] = 0;		// this button can be gone
 }
 
 void CEvent::ImportChoose(int choice)
@@ -523,6 +691,8 @@ void CEvent::ImportButton(int message)
 		g_nbFree = CountFree(m_pDecor, m_gamer);
 		ImportShow();
 	}
+	if (message == WM_BUTTON13) ImportPick(FALSE);
+	if (message == WM_BUTTON14) ImportPick(TRUE);
 }
 
 BOOL CEvent::ImportKey(WPARAM wParam)
@@ -542,7 +712,7 @@ BOOL CEvent::ImportKey(WPARAM wParam)
 
 // "C:\\User"
 
-static void GetFolderText(char* pText)
+void GetFolderText(char* pText)
 {
 	WCHAR	path[MAX_PATH];
 
@@ -555,6 +725,12 @@ static void GetSourceName(const Source* pSource, char* pText)
 {
 	char	res[200], folder[MAX_PATH];
 
+	if (pSource->kind == SOURCE_PICKED && pSource->name[0] == 0)
+	{
+		LoadString(TX_IMPORTPICKED, res, sizeof(res));
+		sprintf(pText, res, g_nbPick + max(g_nbPickFile - 1, 0));
+		return;
+	}
 	if (pSource->kind != SOURCE_HERE)
 	{
 		ZeroMemory(pText, MAX_PATH);
@@ -572,6 +748,22 @@ static void GetCountText(int nb, char* pText)
 
 	LoadString((nb == 1) ? TX_IMPORTONE : TX_IMPORTNB, res, 100);
 	sprintf(pText, res, nb);
+}
+
+// Where will they be on the page of all levels?
+
+static void GetPlaceText(const Source* pSource, char* pText)
+{
+	int		kind = pSource->kind;
+
+	pText[0] = 0;
+	if (kind == SOURCE_PICKED && g_nbPick > 1)
+	{
+		LoadString(TX_IMPORTINTOALL, pText, 200);
+		return;
+	}
+	if (kind == SOURCE_PICKED) kind = g_pick[0].kind;
+	if (kind != SOURCE_HERE && kind != SOURCE_FILES) LoadString(TX_IMPORTINTO, pText, 200);
 }
 
 // Draws a text in lines. Returns where the next one begins.
@@ -603,6 +795,10 @@ void CEvent::ImportDraw()
 
 	LoadString(TX_IMPORTALL, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 36), text, FONTGOLD);
+	LoadString(TX_IMPORTFILES, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(IMPORTDOX + DIMBUTTONX + 6, IMPORTFILESY + 12), text, FONTWHITE);
+	LoadString(TX_IMPORTFOLDER, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(IMPORTDOX + DIMBUTTONX + 6, IMPORTFOLDERY + 12), text, FONTWHITE);
 	if (g_nbSource == 0)
 	{
 		LoadString(TX_IMPORTNONE, res, sizeof(res));
@@ -650,6 +846,8 @@ void CEvent::ImportDraw()
 		{
 			LoadString(TX_IMPORTFREE, res, sizeof(res));
 			sprintf(text, res, g_nbFree);
+			y = DrawLines(m_pPixmap, POINT(RIGHTX, y), text, RIGHTDX, FONTWHITE) + 6;
+			GetPlaceText(p, text);
 			DrawLines(m_pPixmap, POINT(RIGHTX, y), text, RIGHTDX, FONTWHITE);
 		}
 	}

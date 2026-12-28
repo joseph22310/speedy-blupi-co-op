@@ -96,6 +96,9 @@ than yours, the arrow is yellow and a bubble says so. You are also told each tim
 screen, because everybody in a game should have the same version. To know all that, the game asks GitHub for the newest
 version when it starts. It sends nothing about you or your game, and it never downloads or installs anything by itself.
 
+The button with the small face at the lower left opens the [Discord server](https://discord.com/invite/xtbcbeQteF)
+of the players.
+
 The music is played with the instruments which every Windows has (`gm.dls`). To use other ones, save a General MIDI
 SoundFont as `data\GM.DLS.sf2`.
 
@@ -521,8 +524,8 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 #### Recordings
 
 - Every game is recorded: alone, in co-op and in battles. In a game with others, each player has a recording on their own
-  computer. The button with the red dot opens the list: on the title screen, on the page with the saves, and on the one
-  with the list of games. The newest recording is at the top.
+  computer. The button with the red dot opens the list: on the page with the saves, and on the one with the list of games.
+  The newest recording is at the top.
 - It isn't a video: the file only has what the players have done, and the game plays the level again with it. So an hour
   needs about 0.5 MB alone, 0.7 MB with two players and 1.4 MB with eight. The page shows the size of each recording and
   of all together.
@@ -573,9 +576,20 @@ the button with the question mark shows all keys.
 
 - **All levels on one page:** before the page of a level, there is one with a small picture of each level and its name.
   Point at one to see it larger, click to open it. A save can have 500 levels.
-- **Import many levels at once:** put a folder or a zip file with levels (`.xch`) into the folder `User` (see below), and
-  press "Import all" on this page. They go into the free places, so nothing is overwritten. Levels that you already have
-  are left out.
+- **Folders for levels:** the button with the folder makes a new one, and F2 or the button with the letters in a folder
+  changes its name. If you delete a folder, the levels in it are deleted too; the game asks first.
+- **Several levels at once:** Ctrl + click selects a level or takes it out again, Shift + click selects all up to there, and
+  Ctrl+A all of them. Drag them to another place in the list, onto a folder or out of it. Del or the red X deletes them:
+  they go to the recycle bin of Windows. When levels change their places, their numbers change too.
+- **Import many levels at once:** press the button with the arrow on this page. "Pick files" and "Pick folders" open a
+  window of Windows, where you can choose zip files, levels (`.xch`) or folders anywhere on your PC, also several. What
+  is in the folder `User` (see below) is in the list without that. Each zip file and each folder gets a folder of its own
+  on the page with your levels. They go into the free places, so nothing is overwritten. Levels that you already have are
+  left out.
+- **Levels as pictures:** the button with the map, on this page and on the page of a level, saves whole levels as PNG
+  files: one, those that are selected, a folder, all of your own, or all of one of the two games. They are as large as in
+  the game, 64 pixels for each cell. Only very large levels are made smaller. The pictures are in `User\Maps`. All levels
+  of the second game need about a minute and 450 MB, those of the first game half of that.
 - **Size:** the page with the backgrounds also has the width and the height of the level, from 100x100 to 1000x1000
   cells.
 - **Pick from the level:** click an item with the middle mouse button to go on with it.
@@ -590,6 +604,7 @@ the button with the question mark shows all keys.
   you are back where you were.
 - **Moving around:** drag the level with the middle mouse button, or with Space and the left one. The wheel scrolls, with
   Shift sideways and with Ctrl it zooms. With Shift, the arrow keys are faster.
+- **More space:** H hides the twelve buttons at the bottom right, and shows them again. You can build there then.
 - **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
 - **Items between the cells:** the button with the grid lets you place items every 64, 32, 16 or 8 pixels. With the
   button with the arrows, you can drag an item anywhere: hold the middle mouse button on it.
@@ -634,7 +649,7 @@ the item lets you type a time or a text.
 | Air bubbles | They rise from the ground under water and fill Blupi's air. |
 | Bomb on a wall | It hangs on the wall at its left or right side. |
 | Moving saw | It goes back and forth like a lift. A switch in its row stops it. |
-| Bird nest, wasp nest | A bird or a wasp flies out every few seconds, until the nest is blown up. |
+| Bird nest, wasp nest | A bird or a wasp flies out every few seconds. When the nest is blown up, three come out at once, and then no more. |
 | Colored slime | Click on a tank, a helicopter or slime for another color of the slime. |
 | Timed switch | It stops the saws in its row for some seconds. |
 | Team switch, team door | The door opens when players stand at all switches of its color. |

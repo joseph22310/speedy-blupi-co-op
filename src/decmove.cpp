@@ -427,6 +427,9 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 	return TRUE;
 }
 
+static BOOL g_bLoop = FALSE;		// not in the original: the objects are just being moved
+static BOOL g_bLoopMine = TRUE;		// what this one destroys is up to this computer, see ShareIsMine
+
 BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 {
 	int num = MoveObjectSearch(pos, type);
@@ -434,6 +437,7 @@ BOOL CDecor::ObjectDelete(POINT pos, int type, BOOL bMulti)
 	{
 		return FALSE;
 	}
+	if (g_bLoop && NestIs(type)) NestBreak(num, g_bLoopMine); // not in the original
 	m_moveObject[num].type = 0;
 	// original: PK_OBJECTDELETE for the others in a battle, if bMulti
 	return TRUE;
@@ -448,7 +452,6 @@ void LiftState(StateMove move)
 	move(&g_liftBack, sizeof(g_liftBack), 4, FALSE);
 }
 
-static BOOL g_bLoop = FALSE;	// not in the original: the objects are just being moved
 
 void CDecor::MoveObjectStep()
 {
@@ -460,10 +463,12 @@ void CDecor::MoveObjectStep()
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
 	g_bLoop = TRUE;
+	NestBegin();
 	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0)
 		{
+			if (m_moveObject[i].type == TYPE_BALLE || m_moveObject[i].type == TYPE_DYNAMITEf) g_bLoopMine = ShareIsMine(i); // not in the original
 			MoveObjectStepLine(i);
 			if (g_bStepEnd) MoveObjectStepIcon(i);
 			if (m_moveObject[i].type == TYPE_BULLDOZER ||
@@ -541,6 +546,7 @@ void CDecor::MoveObjectStep()
 		}
 	}
 	g_bLoop = FALSE;
+	NestRelease();
 	for (int i = 0; i < g_nbPlace && ShareIsOn(); i++) MoveObjectPriority(i); // see there
 }
 
@@ -1721,6 +1727,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			src2.top = m_moveObject[i].posCurrent.y;
 			src2.bottom = m_moveObject[i].posCurrent.y + 60; // original: 0x41861d (+0x3c)
 			RECT tinyRect = { 0, 0, 0, 0 };
+			if (SwarmIs(&m_moveObject[i]) || (!g_bLoopMine && ShareIsFromNest(i))) continue; // the player with the dynamite tells which birds are gone
 			if (IntersectRect(&tinyRect, &src2, &src) && !ShareIsEndless(i))
 			{
 				if (m_moveObject[i].type == TYPE_CAISSE)

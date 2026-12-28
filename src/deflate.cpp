@@ -282,9 +282,10 @@ static int GetHash(const BYTE* p)
 	return ((p[0] | p[1]<<8 | p[2]<<16)*2654435761u) >> 17;
 }
 
-// Returns the packed data, or NULL if there is no memory. It must be freed with free.
+// Returns the packed data, or NULL if there is no memory. It must be freed with free. If bLast is FALSE, the packed data of
+// what comes next can be put behind it.
 
-BYTE* Deflate(const BYTE* pIn, DWORD size, DWORD* pSize)
+BYTE* Deflate(const BYTE* pIn, DWORD size, DWORD* pSize, BOOL bLast)
 {
 	Out			out = { NULL, 0, max(size/8, 1000) };
 	Symbol*		pSymbol = (Symbol*)malloc(MAXSYMBOL*sizeof(Symbol));
@@ -346,8 +347,15 @@ BYTE* Deflate(const BYTE* pIn, DWORD size, DWORD* pSize)
 				nb = 0;
 			}
 		}
-		PutBlock(&out, pSymbol, nb, TRUE);
+		PutBlock(&out, pSymbol, nb, bLast);
+		if ( !bLast )  PutBits(&out, 0, 3);		// an empty block, because the next one can only begin with a whole byte then
 		PutBits(&out, 0, 7);		// the rest of the last byte
+		if ( !bLast )
+		{
+			out.nbBit = 0;
+			PutBits(&out, 0, 16);
+			PutBits(&out, 0xFFFF, 16);
+		}
 	}
 	else  out.bBad = TRUE;
 	free(pSymbol);

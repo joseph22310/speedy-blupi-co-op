@@ -322,6 +322,7 @@ extern int		CoopFindOldMode();		// host: somebody whose version doesn't know Coo
 extern BOOL		CoopHasGame();			// does this player have the first game?
 extern int		CoopFindOldJoint();		// host: somebody whose version doesn't know it, or -1
 extern int		CoopFindOldLarge();		// host: the same for a level with more than OLDOBJECT objects
+extern BOOL		CoopKnowsSwarm();		// does everybody know what comes out of a nest that is destroyed?
 extern BOOL		CoopKnowsLarge(int player);	// does his version know it? A player who isn't the host only knows it of the host and of himself
 extern void		CoopSendJoint(int player, const void* pData, int size, BOOL bSure);	// player: only for the host, -1 = all
 extern void		CoopTellJoint(int what, int player = 0);

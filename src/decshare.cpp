@@ -57,6 +57,7 @@
 #define MAXVEHICLE		20					// vehicles that the players have left somewhere
 #define KEEPFREE		10					// places in m_moveObject that the effects of the others leave free
 #define NESTFIRSTID		(g_firstId + NBPLAYER * (MAXCOOP + 1))	// behind the numbers of the players: what comes out of the nests
+#define MAXSWARMLATE	1200	// steps
 #define MAXNEST			((SHRT_MAX - 1 - NESTFIRSTID) / NBNEST)
 
 typedef struct
@@ -88,6 +89,10 @@ static int		g_firstId = NBPLAYER;			// behind them, those of the players
 static BOOL		g_bShare = FALSE;
 static int		g_id[MAXMOVEOBJECT];			// numbers of the objects in m_moveObject
 static int		g_born[MAXMOVEOBJECT];			// step in which it has come out of a nest
+static POINT	g_nestPos[MAXLEVEL];			// where the nests are
+static int		g_swarm[MAXLEVEL];				// who has destroyed them, and when, see ShareSwarmIsFirst
+static BYTE		g_swarmNumber[MAXLEVEL];
+static BOOL		g_bSawOn[MAXLEVEL];				// the saws that move at the beginning of the level
 static int		g_nestGone = 0;					// a nest that this player has just destroyed, see NestLost
 static int		g_type[MAXMOVEOBJECT];			// what they were at the last look
 static int		g_nextId;
@@ -374,6 +379,28 @@ static void ShareTell(int player, int type, int step)
 	if (type == TYPE_CLE3) NoticeTake(player, NOTICE_KEYBLUE, step);
 }
 
+// A nest is gone, and this has come out of it. Up to version 1.5, only the first part is known.
+
+static void ActNest(int id, int type)
+{
+	const NestSwarm*	pSwarm = NestGetSwarm(id);
+	CoopAction			action;
+
+	ZeroMemory(&action, sizeof(action));
+	action.kind = SHARE_REMOVE;
+	action.id = id;
+	action.type = type;
+	action.step = CoopGetStep() + 1;
+	if (pSwarm != NULL)
+	{
+		action.x.value = (short)pSwarm->way[0];
+		action.y.value = (short)pSwarm->way[1];
+		action.endX.value = (short)pSwarm->way[2];
+		action.value = pSwarm->number + 1;
+	}
+	CoopAct(&action);
+}
+
 // An object has disappeared on this computer.
 
 static void Gone(int id, int type)
@@ -398,8 +425,12 @@ static void Gone(int id, int type)
 		g_bGone[id] = TRUE;
 	}
 	if (type == TYPE_BALLE) return; // its way ends at the same place for all, see also ShareHit
-	Act(SHARE_REMOVE, id, type, 0, 0);
-	if (NestIs(type)) g_nestGone = id;
+	if (NestIs(type))
+	{
+		ActNest(id, type);
+		g_nestGone = id;
+	}
+	else Act(SHARE_REMOVE, id, type, 0, 0);
 	if (IsLevelId(id)) ShareTell(CoopGetSelf(), type, CoopGetStep());
 }
 
@@ -429,6 +460,21 @@ void ShareSwap(int rank1, int rank2)
 BOOL ShareIsForeign(int rank)
 {
 	return ShareIsOn() && g_id[rank] >= g_firstId && !IsNestId(g_id[rank]) && GetMaker(g_id[rank]) != CoopGetSelf();
+}
+
+// Does this computer decide what a shot or a stick of dynamite does? It is the one of the player who has made it. The host
+// decides about the shots of the enemies.
+
+BOOL ShareIsMine(int rank)
+{
+	if (!ShareIsOn()) return TRUE;
+	if (CoopIsReplay()) return FALSE;
+	return (GetMaker(g_id[rank]) == -1 ? 0 : GetMaker(g_id[rank])) == CoopGetSelf();
+}
+
+BOOL ShareIsFromNest(int rank)
+{
+	return ShareIsOn() && IsNestId(g_id[rank]);
 }
 
 int ShareGetColor(int rank)
@@ -489,6 +535,83 @@ void ShareSwitch(int x, int y, BOOL bState)
 	if (!g_bShareMine || !ShareIsOn()) return;
 	AddSwitch(CoopGetStep() + 1, CoopGetSelf(), x, y, bState);
 	Act(SHARE_SWITCH, 0, 0, x, y, bState != FALSE);
+}
+
+static int SwitchGetStep(int index)
+{
+	return (g_switch[index].stamp - 1) / MAXCOOP;
+}
+
+static BOOL SwitchIsFor(int index, POINT cel)
+{
+	return g_switch[index].y == cel.y && abs(g_switch[index].x - cel.x) <= SWITCHFAR;
+}
+
+// How many steps has the saw of this cell moved since then? bOn: did it move before all this? without: not with this
+// one of the switches. *pbOn: does it move now?
+
+#define MAXSAWTIMED		16		// timed switches for the same saw that are used together
+
+int CDecor::SawCount(POINT cel, BOOL bOn, int from, int without, BOOL* pbOn)
+{
+	int		rank[MAXSAWTIMED], end[MAXSAWTIMED];
+	int		i, j, k, step, timed, nb = 0, last = from, count = 0;
+
+	for (i = 0; i <= g_nbSwitch; i++)
+	{
+		if (i < g_nbSwitch && (i == without || !SwitchIsFor(i, cel))) continue;
+		step = (i < g_nbSwitch) ? min(SwitchGetStep(i), CoopGetStep()) : CoopGetStep();
+		while (nb > 0)		// the timed ones that are over before it
+		{
+			for (j = 1, k = 0; j < nb; j++)
+			{
+				if (end[j] < end[k]) k = j;
+			}
+			if (end[k] > step) break;
+			if (bOn) count += max(end[k] - last, 0);
+			last = max(last, end[k]);
+			nb--;
+			rank[k] = rank[nb];
+			end[k] = end[nb];
+			if (nb == 0) bOn = TRUE;
+		}
+		if (bOn) count += max(step - last, 0);
+		last = max(last, step);
+		if (i == g_nbSwitch) break;
+
+		timed = TimedFindCel(POINT(g_switch[i].x, g_switch[i].y));
+		bOn = (timed == -1 && g_switch[i].bState);
+		if (timed == -1) continue;
+		for (j = 0; j < nb && rank[j] != timed; j++);
+		if (j == MAXSAWTIMED) continue;
+		if (j == nb) end[nb++] = 0;
+		rank[j] = timed;
+		end[j] = max(end[j], step + min(max(m_moveObject[timed].timeStopEnd, 1), TIMEDMAX) * 20);
+	}
+	*pbOn = bOn;
+	return count;
+}
+
+// Everybody hears of a switch a bit later than the one who has used it. In the meantime, he may have used it too, or another
+// one for the same saws. So they are put to where they are if everything has happened in the order of its time.
+
+void CDecor::SawCorrect(int index)
+{
+	POINT	cel;
+	BOOL	bOn, bFirst;
+	int		i, count, from = SwitchGetStep(index);
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_SAWMOVE || !IsLevelId(g_id[i])) continue;
+		cel = ObjectGetCel(m_moveObject[i].posStart);
+		if (!SwitchIsFor(index, cel)) continue;
+		bFirst = g_bSawOn[g_id[i]];
+		count = -SawCount(cel, bFirst, from, index, &bOn);
+		count += SawCount(cel, bFirst, from, -1, &bOn);
+		SawShift(i, count);
+		SawSwitch(i, bOn);
+	}
 }
 
 #define DOOR_KEY		334		// red, green, blue
@@ -1980,6 +2103,7 @@ void CDecor::ShareInit()
 	g_nextEarly = 0;
 	ZeroMemory(g_born, sizeof(g_born));
 	g_nestGone = 0;
+	ZeroMemory(g_swarm, sizeof(g_swarm));
 	g_justOut = -1;
 	ZeroMemory(g_slime, sizeof(g_slime));
 	g_slimeTold = 0;
@@ -1990,6 +2114,8 @@ void CDecor::ShareInit()
 		g_type[i] = m_moveObject[i].type;
 		g_id[i] = (g_type[i] == 0) ? ID_NONE : i + 1;
 		g_levelType[i + 1] = g_type[i];
+		g_bSawOn[i + 1] = (m_moveObject[i].icon != ICON_SAWSTILL);
+		if (NestIs(g_type[i])) g_nestPos[i + 1] = m_moveObject[i].posStart;
 	}
 }
 
@@ -2110,15 +2236,16 @@ static int GetNestId(int id)
 }
 
 // Something comes out of a nest, at the same moment on every computer (see CDecor::NestStep). All give it the same number,
-// so that they know which one is meant when somebody has shot it. Returns its place, or -1.
+// so that they know which one is meant when somebody has shot it. born: the first step when it is there. bReplace: also
+// if there still is one with this number. Returns its place, or -1.
 
-int CDecor::ShareNest(int rank, int number, int type)
+int CDecor::ShareNest(int nest, int number, int type, int born, BOOL bReplace)
 {
 	int		i, id;
 
 	if (!ShareIsOn()) return MoveObjectFree();
-	if (!IsLevelId(g_id[rank])) return -1;
-	id = GetNestId(g_id[rank]);
+	if (!IsLevelId(nest)) return -1;
+	id = GetNestId(nest);
 	if (id == -1) return -1;
 	id += number;
 	for (i = 0; i < NBEARLY && (g_early[i] != id || CoopGetStep() - g_earlyStep[i] > MAXEARLY); i++);
@@ -2127,13 +2254,53 @@ int CDecor::ShareNest(int rank, int number, int type)
 		g_early[i] = 0;
 		return -1;
 	}
-	if (Find(id) != -1) return -1;
-	i = ShareFindPlace(TRUE);
+	i = Find(id);
+	if (i != -1 && !bReplace) return -1;
+	if (i == -1) i = ShareFindPlace(TRUE);
 	if (i == -1) return -1;
 	g_id[i] = id;
 	g_type[i] = type;
-	g_born[i] = CoopGetStep() + 1;
+	g_born[i] = born;
 	return i;
+}
+
+// If two players have destroyed the same nest before they knew of each other, the first one counts. What has come out of it
+// for the other one goes away again. Returns FALSE if this isn't the first one.
+
+BOOL CDecor::ShareSwarmIsFirst(int id, int step, int player, int number)
+{
+	int		i, stamp = step * MAXCOOP + player + 1, first;
+
+	if (!IsLevelId(id) || (g_swarm[id] != 0 && g_swarm[id] <= stamp)) return FALSE;
+	first = GetNestId(id);
+	for (i = 0; i < g_nbPlace && g_swarm[id] != 0; i++)
+	{
+		if (g_id[i] < first || g_id[i] >= first + NBNEST || (g_id[i] - first - g_swarmNumber[id] + NBNEST) % NBNEST >= NBSWARM) continue;
+		g_id[i] = ID_NONE;
+		g_type[i] = 0;
+		m_moveObject[i].type = 0;
+	}
+	g_swarm[id] = stamp;
+	g_swarmNumber[id] = (BYTE)number;
+	return TRUE;
+}
+
+// Somebody has destroyed a nest. What has come out of it for him comes out of it here too, and is where it is for him.
+
+static BOOL	g_bAfter = FALSE;		// the objects have already moved, see ShareLate
+
+void CDecor::ShareSwarm(const CoopAction* pAction)
+{
+	NestSwarm	swarm;
+	int			id = pAction->id, late = CoopGetStep() - pAction->step + (g_bAfter && g_bStepEnd);
+
+	if (pAction->value < 1 || pAction->value > NBNEST || !IsLevelId(id) || !NestIs(g_levelType[id])) return;
+	swarm.number = pAction->value - 1;
+	swarm.way[0] = (WORD)pAction->x.value;
+	swarm.way[1] = (WORD)pAction->y.value;
+	swarm.way[2] = (WORD)pAction->endX.value;
+	if (!ShareSwarmIsFirst(id, pAction->step, pAction->player, swarm.number)) return;
+	SwarmPut(id, g_levelType[id], g_nestPos[id], &swarm, min(max(late, -1), MAXSWARMLATE));
 }
 
 // Somebody has destroyed a nest. The others hear of it a bit later. What has come out of it since then is not there for him.
@@ -2258,7 +2425,9 @@ void CDecor::ShareLate()
 {
 	int		i;
 
+	g_bAfter = TRUE;
 	for (i = 0; i < g_nbLate; i++) ShareApply(&g_late[i]);
+	g_bAfter = FALSE;
 	g_nbLate = 0;
 }
 
@@ -2317,6 +2486,11 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			g_earlyStep[g_nextEarly] = CoopGetStep();
 			g_nextEarly = (g_nextEarly + 1) % NBEARLY;
 		}
+		if (i == -1 && IsLevelId(id) && NestIs(g_levelType[id]) && (pAction->value != 0 || !CoopIsReplay()))	// the same dynamite has already destroyed it here
+		{
+			NestLost(id, pAction->step);
+			ShareSwarm(pAction);
+		}
 		if (i == -1 || !IsShared(id, g_type[i])) break;
 		if (g_type[i] == TYPE_TRESOR && IsLevelId(id))
 		{
@@ -2332,7 +2506,11 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		g_id[i] = ID_NONE;
 		m_moveObject[i].type = 0;
 		if (g_type[i] == TYPE_CAISSE) UpdateCaisse();
-		if (NestIs(g_type[i])) NestLost(id, pAction->step);
+		if (NestIs(g_type[i]))
+		{
+			NestLost(id, pAction->step);
+			ShareSwarm(pAction);
+		}
 		break;
 
 	case SHARE_BLOCK:
@@ -2342,7 +2520,8 @@ void CDecor::ShareApply(const CoopAction* pAction)
 	case SHARE_SWITCH:
 		i = AddSwitch(pAction->step, pAction->player, pos.x, pos.y, pAction->value);
 		if (i == -1) break;
-		for (; i < g_nbSwitch; i++) ActiveSwitch(g_switch[i].bState, POINT(g_switch[i].x, g_switch[i].y), CoopGetStep() - (g_switch[i].stamp - 1) / MAXCOOP);
+		for (rank = i; rank < g_nbSwitch; rank++) ActiveSwitch(g_switch[rank].bState, POINT(g_switch[rank].x, g_switch[rank].y), CoopGetStep() - SwitchGetStep(rank));
+		SawCorrect(i);
 		break;
 
 	case SHARE_OPEN:

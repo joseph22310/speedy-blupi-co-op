@@ -272,22 +272,22 @@ static Phase table[] =
 				{ 1, 212 }
 			},
 			{
-				WM_PHASE_RECORDS,	// not in the original
-				0,{ 1, IC_BT_RECORD },
-				107, 410,
-				{ 1, TX_RECORDS }
-			},
-			{
 				WM_PHASE_SETUP,		// not in the original
 				0,{ 1, 47 },
-				149, 410,
+				107, 410,
 				{ 1, 128 }
 			},
 			{
 				WM_PHASE_SERVICE,	// not in the original
 				0,{ 1, 83 },
-				191, 410,
+				149, 410,
 				{ 1, 196 }
+			},
+			{
+				WM_DISCORD,			// not in the original
+				0,{ 1, IC_BT_DISCORD },
+				191, 410,
+				{ 1, TX_DISCORD }
 			},
 			{
 				WM_NEWEST,			// not in the original: only one of these two is shown
@@ -826,20 +826,26 @@ static Phase table[] =
 			{
 				WM_PHASE_WRITEDESIGN,
 				0,{ 1, 53 },
-				188, 306,
+				166, 306, // original: 188, 232 and 276, there was no button for the picture
 				{ 1, 113 }
 			},
 			{
 				WM_PHASE_READDESIGN,
 				0,{ 1, 52 },
-				232, 306,
+				210, 306,
 				{ 1, 112 }
 			},
 			{
 				WM_PHASE_CLEARDESIGN,
 				0,{ 1, 36 },
-				276, 306,
+				298, 306,
 				{ 1, 183 }
+			},
+			{
+				WM_PHASE_MAPS,			// not in the original
+				0,{ 1, IC_BT_MAP },
+				254, 306,
+				{ 1, TX_MAPSTIP }
 			},
 			{
 				WM_PREV,
@@ -3344,20 +3350,56 @@ static Phase table[] =
 			{
 				WM_BUTTON1,
 				0,{ 1, IC_BT_ARROWLEFT },
-				54, 409,
+				LEVELSPREV, LEVELSY,
 				{ 1, TX_RECPREV }
 			},
 			{
 				WM_BUTTON2,
 				0,{ 1, IC_BT_ARROWRIGHT },
-				94, 409,
+				LEVELSNEXT, LEVELSY,
 				{ 1, TX_RECNEXT }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_FOLDER },
+				LEVELSFOLDER, LEVELSY,
+				{ 1, TX_FOLDERDEFAULT }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_NAME },
+				LEVELSFOLDER, LEVELSY,
+				{ 1, TX_FOLDERRENAME }
 			},
 			{
 				WM_PHASE_IMPORT,
 				0,{ 1, 52 },
-				IMPORTX, IMPORTY,
+				LEVELSIMPORT, LEVELSY,
 				{ 1, TX_IMPORTTIP }
+			},
+			{
+				WM_PHASE_MAPS,
+				0,{ 1, IC_BT_MAP },
+				LEVELSMAPS, LEVELSY,
+				{ 1, TX_MAPSTIP }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_DELETE },
+				LEVELSDELETE, LEVELSY,
+				{ 1, TX_LEVELSDELTIP }
+			},
+			{
+				WM_BUTTON10,	// these two are on the panel, see LevelsDrawPanel
+				0,{ 1, IC_BT_ACCEPT },
+				275, 213,
+				{ 1, 174 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_CANCEL2 },
+				325, 213,
+				{ 1, TX_LEVELSNO }
 			},
 			{
 				WM_PHASE_GAMER,
@@ -3429,10 +3471,91 @@ static Phase table[] =
 				{ 1, TX_IMPORTDO }
 			},
 			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_FILES },
+				IMPORTDOX, IMPORTFILESY,
+				{ 1, TX_IMPORTFILESTIP }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_OPEN },
+				IMPORTDOX, IMPORTFOLDERY,
+				{ 1, TX_IMPORTFOLDERTIP }
+			},
+			{
 				WM_PHASE_LEVELS,
 				0,{ 1, 40 },
 				549, 410,
 				{ 1, TX_LEVELSBACK }
+			},
+			{ 0 }
+		},
+	},
+	{
+		WM_PHASE_MAPS, // not in the original: see MapsDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 0 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 1 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 2 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 3 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 4 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_MAP },
+				54, IMPORTTOP + 5 * IMPORTSTEP,
+				{ 0 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_ACCEPT },
+				IMPORTDOX, IMPORTDOY,
+				{ 1, TX_MAPSDO }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_CANCEL2 },
+				IMPORTDOX, IMPORTDOY,
+				{ 1, TX_MAPSSTOP }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_OPEN },
+				IMPORTDOX, IMPORTDOY,
+				{ 1, TX_MAPSOPEN }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, 40 },
+				549, 410,
+				{ 1, 111 }
 			},
 			{ 0 }
 		},
@@ -4914,6 +5037,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_BEST) BestDraw();
 	if (m_phase == WM_PHASE_LEVELS) LevelsDraw();
 	if (m_phase == WM_PHASE_IMPORT) ImportDraw();
+	if (m_phase == WM_PHASE_MAPS) MapsDraw();
 	if (IsKeysPage()) KeysDraw();
 
 	if (m_phase == WM_PHASE_MULTI)
@@ -5729,6 +5853,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (m_phase == WM_PHASE_BEST && BestKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_LEVELS && LevelsKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_IMPORT && ImportKey(wParam)) return TRUE;
+		if (m_phase == WM_PHASE_MAPS && MapsKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam, (lParam & 0x40000000) != 0)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			  m_phase == WM_PHASE_NETNAME || // not in the original
@@ -6079,7 +6204,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			return TRUE;
 		}
 		MouseSprite(pos);
-		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
+		if (LevelsMouse(message, wParam, pos)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (message == WM_LBUTTONDOWN && SizePress(pos)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam)) return TRUE;
@@ -6115,7 +6241,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		m_oldMousePos = pos;
 
 		MouseSprite(pos);
-		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
+		if (LevelsMouse(message, wParam, pos)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
@@ -6144,7 +6271,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_LBUTTONUP:
 	case WM_RBUTTONUP:
 		m_bMousePress = FALSE;
-		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original
+		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
+		if (LevelsMouse(message, wParam, pos)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
@@ -6159,7 +6287,6 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				return TRUE;
 			}
 		}
-		if (message == WM_LBUTTONUP && LevelsClick(pos)) return TRUE; // not in the original, like the next one
 		if (m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos))
 		{
 			m_pSound->PlayImage(SOUND_CLICK, pos);
@@ -6184,6 +6311,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_CHAR:
 		if (TalkChar(wParam, lParam)) return TRUE; // not in the original, like the next one
 		if (BoxChar(wParam)) return TRUE;
+		if (LevelsChar(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
 			m_phase == WM_PHASE_NETNAME ||
 			m_phase == WM_PHASE_NAMEDESIGN ||
@@ -6246,6 +6374,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_BEST:
 	case WM_PHASE_LEVELS:
 	case WM_PHASE_IMPORT:
+	case WM_PHASE_MAPS:
 	case WM_PHASE_KEYS:
 	case WM_PHASE_STOP:
 	case WM_PHASE_HELP:
@@ -6289,6 +6418,10 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_NEWEST:
 	case WM_NEWVERSION:
 		NewVersionOpen(m_hWnd);
+		m_demoTime = 0;
+		return TRUE;
+	case WM_DISCORD:
+		DiscordOpen(m_hWnd);
 		m_demoTime = 0;
 		return TRUE;
 	case WM_BUILDUNDO:
@@ -6353,7 +6486,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 		if (m_bPrivate)
 		{
-			m_private -= i;
+			m_private = LevelsAreMine() ? LevelsNext(-i) : m_private - i;
 			if (m_private < 1) m_private = 1;
 			if (m_private == 100 && m_bBuildOfficialMissions && GetGame() == GAME_FIRST) m_private--; // see GetNbMissions
 
@@ -6386,7 +6519,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 			if (m_bPrivate)
 			{
-				m_private += i;
+				m_private = LevelsAreMine() ? LevelsNext(i) : m_private + i;
 				if (m_private > nbMax) m_private = nbMax;
 				if (m_private == 100 && m_bBuildOfficialMissions && GetGame() == GAME_FIRST) m_private++; // see GetNbMissions
 			}
@@ -7062,7 +7195,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	// The same for the recorded games.
 	static UINT recordsFrom = WM_PHASE_SESSION;
-	if (phase == WM_PHASE_RECORDS && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_SESSION)) recordsFrom = m_phase;
+	if (phase == WM_PHASE_RECORDS && (m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_SESSION)) recordsFrom = m_phase;
 	if (phase == WM_PHASE_SESSION && m_phase == WM_PHASE_RECORDS) phase = recordsFrom;
 
 	// Not in the original: the title screen has the button for several players too. If there is a newer version of
@@ -7088,6 +7221,11 @@ BOOL CEvent::ChangePhase(UINT phase)
 	// Not in the original: the backgrounds of both games are on two screens.
 	if (phase == WM_PHASE_REGION && m_phase == WM_PHASE_INFO &&
 		m_pDecor->GetRegion() >= REGION_FIRST && HasFirstGame()) phase = WM_PHASE_REGIONFIRST;
+
+	if (m_phase == WM_PHASE_MAPS) MapsStop(); // not in the original
+
+	// not in the original: on the page of all own levels, first out of the folder
+	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_LEVELS && LevelsBack()) return TRUE;
 
 	// not in the original: from the page of one of his own levels, back to that of all
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_INFO && LevelsAreMine()) phase = WM_PHASE_LEVELS;
@@ -7431,7 +7569,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetMenu(WM_DECOR10, m_menuDecor[9]);
 		SetMenuBlupi(m_menuDecor[10]); // original: SetMenu(WM_DECOR11...
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
-		BuildInit(); // not in the original, like the next ones
+		BuildEnter(); // not in the original, like the next ones
 		m_pDecor->UndoOpen(GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0)); // not in the original
 		BuildButtons();
 	}
@@ -7469,9 +7607,15 @@ BOOL CEvent::ChangePhase(UINT phase)
 			bEnable = FALSE;
 		}
 		SetEnable(WM_NEXT, bEnable);
+		if (LevelsAreMine()) // not in the original: only those of the same folder
+		{
+			SetEnable(WM_PREV, LevelsNext(-1) != m_private);
+			SetEnable(WM_NEXT, LevelsNext(1) != m_private);
+		}
 		SetHide(WM_PHASE_BUILD, FALSE);
 		SetEnable(WM_PHASE_WRITEDESIGN, m_bDrawMap);
 		SetEnable(WM_PHASE_READDESIGN, !m_bDrawMap);
+		SetEnable(WM_PHASE_MAPS, m_bDrawMap); // not in the original
 #endif
 		SetEnable(WM_PHASE_CLEARDESIGN, m_bDrawMap);
 		SetEnable(WM_PHASE_PLAYMOVIE, m_bDrawMap);
@@ -7594,6 +7738,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_BEST) BestInit();
 	if (m_phase == WM_PHASE_LEVELS) LevelsInit();
 	if (m_phase == WM_PHASE_IMPORT) ImportInit();
+	if (m_phase == WM_PHASE_MAPS) MapsInit(oldPhase);
 	if (m_phase == WM_PHASE_INFO && LevelsAreMine()) SetTip(WM_PHASE_GAMER, TX_LEVELSBACK);
 	if (IsKeysPage()) KeysInit();
 	if (m_phase == WM_PHASE_CHEAT) g_cheatPage = 0; // not in the original
@@ -8902,6 +9047,11 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_IMPORT)
 	{
 		ImportButton(message);
+		return;
+	}
+	if (m_phase == WM_PHASE_MAPS)
+	{
+		MapsButton(message);
 		return;
 	}
 	if (IsKeysPage())

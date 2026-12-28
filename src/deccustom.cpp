@@ -10,6 +10,7 @@
 #include "deccustom.h"
 #include "decor.h"
 #include "dectables.h"
+#include "game.h"
 #include "misc.h"
 #include "record.h"
 #include "share.h"
@@ -20,6 +21,8 @@
 
 // Not in the original: the rules of the items that only own levels have, see custom.h. Nothing in here does anything in
 // a level without them.
+
+#define SWARMMARK	30000		// see SwarmIs. No item of the editor waits that long (STEPMAX)
 
 #define ISCOLOR(icon, first)	((icon) >= (first) && (icon) < (first) + NBCUSTOMCOLOR)
 
@@ -150,7 +153,7 @@ void CustomCheck(MoveObject* pObject)
 {
 	SlimeSet(pObject, SlimeGet(pObject));
 	if (pObject->type == TYPE_TIMED || NestIs(pObject->type)) pObject->timeStopEnd = min(max(pObject->timeStopEnd, 1), TIMEDMAX);
-	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SHRT_MAX - 1); // see NestIsBird
+	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SWARMMARK - 1); // see NestIsBird and SwarmIs
 }
 
 // Blupi doesn't touch them. So they must not hide what is behind them, see CDecor::MoveObjectDetect.
@@ -496,10 +499,8 @@ void CDecor::TimedStep(int rank)
 	pObject->phase = 0;
 	pObject->icon = ICON_TIMED;
 	PlaySound(SOUND_SWITCHON, pObject->posStart);
-	SwitchRow(TRUE, ObjectGetCel(pObject->posStart), 0, TRUE);
+	SwitchRow(TRUE, ObjectGetCel(pObject->posStart), TRUE);
 }
-
-#define SWITCHFAR	20		// cells
 
 // Does another timed switch still stop the saw in this cell?
 
@@ -519,7 +520,7 @@ BOOL CDecor::TimedIsOff(int x, int y)
 
 // The saws in the row of a switch. In the original, this is a part of ActiveSwitch.
 
-void CDecor::SwitchRow(BOOL bState, POINT cel, int late, BOOL bTimed)
+void CDecor::SwitchRow(BOOL bState, POINT cel, BOOL bTimed)
 {
 	int		i, x;
 
@@ -533,7 +534,7 @@ void CDecor::SwitchRow(BOOL bState, POINT cel, int late, BOOL bTimed)
 		if (m_moveObject[i].type != TYPE_SAWMOVE || ObjectGetCel(m_moveObject[i].posStart).y != cel.y) continue;
 		x = ObjectGetCel(m_moveObject[i].posStart).x;
 		if (abs(x - cel.x) > SWITCHFAR || (bTimed && TimedIsOff(x, cel.y))) continue;
-		SawSwitch(i, bState, late);
+		SawSwitch(i, bState);
 	}
 }
 
@@ -555,35 +556,49 @@ static void SawNext(int* pStep, int* pTime, const MoveObject* pObject)
 	*pStep = (*pStep == STEP_RECEDE) ? STEP_STOPSTART : *pStep + 1;
 }
 
-// It stops or goes on. If this has already happened some steps ago, it is where it is for the one who has done it.
-
-void CDecor::SawSwitch(int rank, BOOL bOn, int late)
+static void WaySetPlace(MoveObject* pObject)
 {
-	MoveObject*	pObject = &m_moveObject[rank];
-	int			step = pObject->step, time = pObject->time, i, cycle;
-	POINT		start = pObject->posStart, end = pObject->posEnd;
+	POINT	start = pObject->posStart, end = pObject->posEnd;
+	int		time = max(pObject->time, 0);
 
-	if ((pObject->icon != ICON_SAWSTILL) == bOn) return;
-	pObject->icon = bOn ? ICON_SAWMOVE : ICON_SAWSTILL;
-	if (late <= 0 || step < STEP_STOPSTART || step > STEP_RECEDE || (start.x == end.x && start.y == end.y)) return;
-
-	cycle = max(pObject->timeStopStart, 0) + max(pObject->stepAdvance, 0) + max(pObject->timeStopEnd, 0) + max(pObject->stepRecede, 0) + 4;
-	late %= cycle;
-	for (i = bOn ? late : cycle - late; i > 0; i--) SawNext(&step, &time, pObject);
-	pObject->step = step;
-	pObject->time = time;
 	pObject->posCurrent = start;
-	if (step == STEP_STOPEND) pObject->posCurrent = end;
-	if (step == STEP_ADVANCE && pObject->stepAdvance > 0)
+	if (pObject->step == STEP_STOPEND) pObject->posCurrent = end;
+	if (pObject->step == STEP_ADVANCE && pObject->stepAdvance > 0)
 	{
 		pObject->posCurrent.x = start.x + (end.x - start.x) * time / pObject->stepAdvance;
 		pObject->posCurrent.y = start.y + (end.y - start.y) * time / pObject->stepAdvance;
 	}
-	if (step == STEP_RECEDE && pObject->stepRecede > 0)
+	if (pObject->step == STEP_RECEDE && pObject->stepRecede > 0)
 	{
 		pObject->posCurrent.x = end.x + (start.x - end.x) * time / pObject->stepRecede;
 		pObject->posCurrent.y = end.y + (start.y - end.y) * time / pObject->stepRecede;
 	}
+}
+
+// It stops or goes on. With other players, see also CDecor::SawCorrect.
+
+void CDecor::SawSwitch(int rank, BOOL bOn)
+{
+	if ((m_moveObject[rank].icon != ICON_SAWSTILL) != bOn) m_moveObject[rank].icon = bOn ? ICON_SAWMOVE : ICON_SAWSTILL;
+}
+
+// It goes so many steps on or back on its way.
+
+void CDecor::SawShift(int rank, int steps)
+{
+	MoveObject*	pObject = &m_moveObject[rank];
+	int			step = pObject->step, time = pObject->time, cycle;
+	POINT		start = pObject->posStart, end = pObject->posEnd;
+
+	if (step < STEP_STOPSTART || step > STEP_RECEDE || (start.x == end.x && start.y == end.y)) return;
+	cycle = max(pObject->timeStopStart, 0) + max(pObject->stepAdvance, 0) + max(pObject->timeStopEnd, 0) + max(pObject->stepRecede, 0) + 4;
+	steps %= cycle;
+	if (steps == 0) return;
+	if (steps < 0) steps += cycle;
+	for (; steps > 0; steps--) SawNext(&step, &time, pObject);
+	pObject->step = step;
+	pObject->time = time;
+	WaySetPlace(pObject);
 }
 
 #define SAWRADIUS	26
@@ -622,8 +637,8 @@ RECT WallBombGetRect(const MoveObject* pObject)
 //
 // All that comes out of a nest is a usual bird or wasp, but it goes its way only once. The way is that of the nest, and
 // also how long it takes. Such a bird is known by its timeStopStart. With several players, each one has a number that
-// only depends on the nest and on how many have been before it (ShareGetNest), so that all know which one is meant when
-// somebody has shot it.
+// only depends on the nest and on how many have been before it (ShareNest), so that all know which one is meant when
+// somebody has shot it. If the nest is destroyed, see NestBreak.
 
 #define NESTMARK	SHRT_MAX
 #define NESTFIRST	20		// steps until the first one comes
@@ -666,7 +681,7 @@ void CDecor::NestStep(int rank)
 	}
 	if (m_phase == WM_PHASE_BUILD || (pNest->posStart.x == pNest->posEnd.x && pNest->posStart.y == pNest->posEnd.y)) return;
 
-	i = ShareNest(rank, number % NBNEST, (pNest->type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE);
+	i = ShareNest(ShareGetId(rank), number % NBNEST, (pNest->type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE, CoopGetStep() + 1, FALSE);
 	if (i == -1) return;
 	pObject = &m_moveObject[i];
 	pObject->type          = (pNest->type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE;
@@ -680,6 +695,248 @@ void CDecor::NestStep(int rank)
 	pObject->step          = STEP_ADVANCE;
 	pObject->channel       = CHELEMENT;
 	pObject->icon          = (pNest->type == TYPE_NESTBIRD) ? 0x5A : 0xC3;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// A nest has been destroyed: some more come out of it, and stay
+//
+// Each one flies from the nest to a place near it, and from then on back and forth between this place and another one.
+// The places are random, and there is nothing in the way. Who has destroyed the nest chooses them (NestBreak). With
+// several players, the others read them in the message that the nest is gone (see CDecor::ShareSwarm).
+
+#define SWARMFAR	7			// cells: from the nest to the first place, and from there to the other one
+#define SWARMDIM	(2 * SWARMFAR + 1)
+#define SWARMCEL	(SWARMDIM * SWARMDIM)
+#define SWARMTRY	400
+#define MAXBROKEN	16			// nests in the same step
+
+static NestBroken	g_broken[MAXBROKEN];	// in this step, or in this part of it
+static int			g_nbBroken = 0;
+
+static POINT SwarmGetPlace(int code)
+{
+	return POINT(code % SWARMDIM - SWARMFAR, code / SWARMDIM - SWARMFAR);
+}
+
+static int SwarmGetCode(POINT cel)
+{
+	return (cel.y + SWARMFAR) * SWARMDIM + cel.x + SWARMFAR;
+}
+
+static POINT SwarmGetPos(POINT cel)
+{
+	return POINT(min(max(cel.x, 0), g_celX - 1) * DIMOBJX, min(max(cel.y, 0), g_celY - 1) * DIMOBJY);
+}
+
+// Until it has come to its place, its timeStopStart tells where the other one is. The dynamite that has destroyed the nest
+// goes on exploding for a while. That doesn't harm it as long as it is on this way.
+
+#define SWARMSAFE	25			// steps
+
+BOOL SwarmIs(const MoveObject* pObject)
+{
+	return (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) && pObject->timeStopStart >= SWARMMARK && pObject->timeStopStart < SWARMMARK + SWARMCEL;
+}
+
+static int SwarmGetSteps(const MoveObject* pObject)
+{
+	int		way = max(abs(pObject->posEnd.x - pObject->posStart.x), abs(pObject->posEnd.y - pObject->posStart.y));
+
+	return max(way * ((pObject->type == TYPE_OISEAU) ? 8 : 6) / DIMOBJX, 1);	// see CDecor::PlaceDecor6
+}
+
+// It is at its place. From now on, it is a usual one.
+
+static void SwarmArrive(MoveObject* pObject)
+{
+	POINT	cel = ObjectGetCel(pObject->posEnd) + SwarmGetPlace(pObject->timeStopStart - SWARMMARK);
+	BOOL	bLeft = pObject->posStart.x > pObject->posEnd.x;
+
+	pObject->posStart      = pObject->posEnd;
+	pObject->posEnd        = SwarmGetPos(cel);
+	pObject->posCurrent    = pObject->posStart;
+	pObject->timeStopStart = pObject->timeStopEnd = NestGetStop((pObject->type == TYPE_OISEAU) ? TYPE_NESTBIRD : TYPE_NESTWASP);
+	pObject->stepAdvance   = pObject->stepRecede = SwarmGetSteps(pObject);
+	pObject->step          = (bLeft == (pObject->posStart.x > pObject->posEnd.x)) ? STEP_ADVANCE : STEP_STOPSTART; // else it turns around
+	pObject->time          = 0;
+}
+
+static BOOL IsWayFree(const BOOL bFree[SWARMDIM][SWARMDIM], POINT a, POINT b)
+{
+	int		i, x, y, nb = 4 * max(max(abs(b.x - a.x), abs(b.y - a.y)), 1);
+
+	for (i = 0; i <= nb; i++)
+	{
+		x = a.x * DIMOBJX + (b.x - a.x) * DIMOBJX * i / nb;
+		y = a.y * DIMOBJY + (b.y - a.y) * DIMOBJY * i / nb;
+		if (!bFree[(x + 12) / DIMOBJX][(y + 12) / DIMOBJY] || !bFree[(x + 51) / DIMOBJX][(y + 12) / DIMOBJY]) return FALSE;
+		if (!bFree[(x + 12) / DIMOBJX][(y + 51) / DIMOBJY] || !bFree[(x + 51) / DIMOBJX][(y + 51) / DIMOBJY]) return FALSE;
+	}
+	return TRUE;
+}
+
+// All that it depends on is in the state of the level, so that it goes the same way in a recording.
+
+static int SwarmRandom(DWORD* pChance, int nb)
+{
+	*pChance = *pChance * 214013 + 2531011;
+	return ((*pChance >> 16) & 0x7fff) % nb;
+}
+
+void CDecor::SwarmChoose(POINT pos, NestSwarm* pSwarm)
+{
+	static const POINT	middle = { SWARMFAR, SWARMFAR };
+	BOOL	bFree[SWARMDIM][SWARMDIM];
+	POINT	nest = ObjectGetCel(pos), cel, a, b, used[2 * NBSWARM];
+	POINT	list[SWARMCEL];			// the free ones, at first those that can be reached from the nest
+	DWORD	chance = ((m_time * 31 + m_blupiPos.x) * 31 + m_blupiPos.y) * 31 + Chance();
+	int		i, j, k, x, y, icon, way, nbFirst = 0, nbFree = 0;
+	BOOL	bOK;
+
+	for (x = 0; x < SWARMDIM; x++)
+	{
+		for (y = 0; y < SWARMDIM; y++)
+		{
+			cel = POINT(nest.x + x - SWARMFAR, nest.y + y - SWARMFAR);
+			bFree[x][y] = FALSE;
+			if (cel.x < 0 || cel.y < 0 || cel.x >= g_celX || cel.y >= g_celY) continue;
+			if ((m_dimDecor.x == 0 && cel.x >= LXIMAGE / DIMOBJX) || (m_dimDecor.y == 0 && cel.y >= LYIMAGE / DIMOBJY)) continue;
+			icon = m_decor[cel.x][cel.y].icon;
+			bFree[x][y] = IsPassIcon(icon) && !WaterIs(icon) && icon != 68 && icon != CEL_LAVAFIRST && icon != 324; // not in water or lava, 324: comes and goes
+		}
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_CAISSE) continue;
+		x = m_moveObject[i].posCurrent.x - (nest.x - SWARMFAR) * DIMOBJX;
+		y = m_moveObject[i].posCurrent.y - (nest.y - SWARMFAR) * DIMOBJY;
+		for (k = 0; k < 4; k++)
+		{
+			a = POINT(x + ((k & 1) ? DIMOBJX - 1 : 0), y + ((k & 2) ? DIMOBJY - 1 : 0));
+			if (a.x >= 0 && a.y >= 0 && a.x < SWARMDIM * DIMOBJX && a.y < SWARMDIM * DIMOBJY) bFree[a.x / DIMOBJX][a.y / DIMOBJY] = FALSE;
+		}
+	}
+	for (i = 0; i < SWARMCEL; i++)
+	{
+		a = POINT(i % SWARMDIM, i / SWARMDIM);
+		if (!bFree[a.x][a.y]) continue;
+		b = list[nbFirst];
+		list[nbFree++] = a;
+		if ((a.x == middle.x && a.y == middle.y) || !IsWayFree(bFree, middle, a)) continue;	// it must leave the nest, see SwarmIs
+		if (nbFree - 1 > nbFirst) list[nbFree - 1] = b;
+		list[nbFirst++] = a;
+	}
+	for (i = 0; i < NBSWARM; i++)
+	{
+		bOK = FALSE;
+		for (k = 0; k < SWARMTRY && !bOK && nbFirst > 0; k++)	// a long way at first, and then what there is
+		{
+			a = list[SwarmRandom(&chance, nbFirst)];
+			b = list[SwarmRandom(&chance, nbFree)];
+			way = max(abs(a.x - b.x), abs(a.y - b.y));
+			if (way > SWARMFAR || way < 4 - 4 * k / SWARMTRY || way == 0) continue;
+			if (k % 3 != 0 && abs(a.x - b.x) < abs(a.y - b.y)) continue;	// more often to the side than up
+			for (j = 0; j < 2 * i && (used[j].x != a.x || used[j].y != a.y) && (used[j].x != b.x || used[j].y != b.y); j++);
+			bOK = (j == 2 * i || k > SWARMTRY * 3 / 4) && IsWayFree(bFree, a, b);
+		}
+		if (!bOK)	// no place at all
+		{
+			a = b = middle;
+			a.x += (nest.x + 2 < g_celX) ? 2 : -2;
+		}
+		used[2 * i] = a;
+		used[2 * i + 1] = b;
+		pSwarm->way[i] = SwarmGetCode(a - middle) * SWARMCEL + SwarmGetCode(b - a);
+	}
+}
+
+// Before the objects move.
+
+void CDecor::NestBegin()
+{
+	g_nbBroken = 0;
+}
+
+// This one is about to disappear. bMine: this computer decides what comes out of it.
+
+void CDecor::NestBreak(int rank, BOOL bMine)
+{
+	MoveObject*	pNest = &m_moveObject[rank];
+	NestBroken*	pBroken = &g_broken[g_nbBroken];
+	int			last = (pNest->phase < NESTFIRST) ? -1 : (pNest->phase - NESTFIRST) / NestGetPeriod(pNest);
+
+	if (!bMine || g_nbBroken == MAXBROKEN || !CoopKnowsSwarm()) return;
+	pBroken->id   = ShareGetId(rank);
+	pBroken->type = pNest->type;
+	pBroken->pos  = pNest->posStart;
+	pBroken->swarm.number = (last + NBNEST / 2 - NBSWARM + 1) % NBNEST; // no one that is still there has these numbers
+	SwarmChoose(pBroken->pos, &pBroken->swarm);
+	g_nbBroken++;
+}
+
+// After the objects have moved.
+
+void CDecor::NestRelease()
+{
+	int		i;
+
+	for (i = 0; i < g_nbBroken; i++)
+	{
+		if (ShareIsOn() && !ShareSwarmIsFirst(g_broken[i].id, CoopGetStep() + 1, CoopGetSelf(), g_broken[i].swarm.number)) continue;
+		SwarmPut(g_broken[i].id, g_broken[i].type, g_broken[i].pos, &g_broken[i].swarm, g_bStepEnd ? 0 : -1);
+	}
+}
+
+const NestSwarm* NestGetSwarm(int id)
+{
+	int		i;
+
+	for (i = 0; i < g_nbBroken; i++)
+	{
+		if (g_broken[i].id == id) return &g_broken[i].swarm;
+	}
+	return NULL;
+}
+
+// late: so many steps ago. -1: their first step is the next one, but this one is not over yet.
+
+void CDecor::SwarmPut(int id, int type, POINT pos, const NestSwarm* pSwarm, int late)
+{
+	MoveObject*	pObject;
+	int			i, j, rank, step, time;
+	int			bird = (type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE;
+
+	for (i = 0; i < NBSWARM; i++)
+	{
+		if (pSwarm->way[i] < 0 || pSwarm->way[i] >= SWARMCEL * SWARMCEL) continue;
+		rank = ShareNest(id, (pSwarm->number + i) % NBNEST, bird, 0, TRUE);
+		if (rank == -1) continue;
+		pObject = &m_moveObject[rank];
+		pObject->type          = bird;
+		pObject->posStart      = pos;
+		pObject->posEnd        = SwarmGetPos(ObjectGetCel(pos) + SwarmGetPlace(pSwarm->way[i] / SWARMCEL));
+		pObject->posCurrent    = pos;
+		pObject->stepAdvance   = max(SwarmGetSteps(pObject) * 2 / 3, SWARMSAFE);
+		pObject->stepRecede    = 1;
+		pObject->timeStopStart = SWARMMARK + pSwarm->way[i] % SWARMCEL;
+		pObject->timeStopEnd   = 0;
+		pObject->step          = STEP_ADVANCE;
+		pObject->time          = 0;
+		pObject->phase         = 0;
+		pObject->channel       = CHELEMENT;
+		pObject->icon          = (type == TYPE_NESTBIRD) ? 0x5A : 0xC3;
+		if (late < 0) pObject->time = -1;
+		for (j = 0; j < late; j++)
+		{
+			step = pObject->step;
+			time = pObject->time;
+			SawNext(&step, &time, pObject);
+			pObject->step = step;
+			pObject->time = time;
+			if (step == STEP_STOPEND && SwarmIs(pObject)) SwarmArrive(pObject);
+		}
+		WaySetPlace(pObject);
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -697,6 +954,7 @@ void CDecor::CustomStep()
 			ShareForget(i);
 			m_moveObject[i].type = 0;	// it is in its nest again
 		}
+		if (SwarmIs(&m_moveObject[i]) && m_moveObject[i].step == STEP_STOPEND) SwarmArrive(&m_moveObject[i]);
 	}
 	for (i = 0; i < nb; i++)
 	{

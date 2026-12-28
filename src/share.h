@@ -29,7 +29,7 @@
 enum // CoopAction::kind
 {
 	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance (+ SLIMEVALUE * color of its slime): a new object
-	SHARE_REMOVE,		// id
+	SHARE_REMOVE,		// id, type. A nest: value, x, y, endX = what comes out of it (NestSwarm). Up to version 1.5, nobody knows this
 	SHARE_BLOCK,		// x, y (cell), type = icon
 	SHARE_SWITCH,		// x, y (cell), value = on or off
 	SHARE_OPEN,			// x, y (cell): a door
@@ -105,6 +105,8 @@ extern void	ShareSwap(int rank1, int rank2);
 extern BOOL	ShareIsForeign(int rank);			// has another player made this object?
 extern BOOL	ShareIsJustOut(int rank);			// Blupi has got out of one here, and has not gone away since then
 extern BOOL	ShareIsEndless(int rank);			// is this a vehicle that stays at its place for the next player?
+extern BOOL	ShareIsMine(int rank);				// is what it destroys up to this computer?
+extern BOOL	ShareIsFromNest(int rank);			// has it come out of a nest?
 extern int	ShareGetColor(int rank);			// the color of this player
 extern int	ShareGetSlime(int player);			// the color of the slime that covers him
 extern void	ShareForget(int rank);				// this object goes away by itself for all, nobody is told about it

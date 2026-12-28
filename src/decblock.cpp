@@ -183,7 +183,7 @@ void CDecor::ActiveSwitch(BOOL bState, POINT cel, int late)
 	if (timed == -1 || TimedPress(timed, &late))
 	{
 		PlaySound(bState ? 77 : 76, pos);
-		SwitchRow(bState, cel, late); // original: the loop is here
+		SwitchRow(bState, cel); // original: the loop is here
 	}
 	g_bShareMine = bMine;
 }

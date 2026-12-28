@@ -21,6 +21,8 @@
 #define PAGEPATH		L"/joseph22310/speedy-blupi-co-op/releases/latest"
 #define PAGETAG			L"/releases/tag/"
 
+#define DISCORDPAGE		L"https://discord.com/invite/xtbcbeQteF"
+
 #define TIMEANSWER		10000			// ms, for each part of the question
 #define TIMERETRY		60000			// ms after a question without an answer, for example without internet
 #define MAXURL			500
@@ -166,8 +168,18 @@ const char* NewVersionGet()
 	return (g_state == STATE_KNOWN && g_new[0] != 0) ? g_new : NULL;
 }
 
+static void OpenPage(HWND hWnd, const WCHAR* pAddress, const WCHAR* pError)
+{
+	if ((INT_PTR)ShellExecuteW(hWnd, L"open", pAddress, NULL, NULL, SW_SHOWNORMAL) > 32) return;
+	MessageBoxW(hWnd, pError, L"Speedy Blupi Co-op", MB_OK | MB_ICONWARNING);
+}
+
 void NewVersionOpen(HWND hWnd)
 {
-	if ((INT_PTR)ShellExecuteW(hWnd, L"open", L"https://" PAGEHOST PAGEPATH, NULL, NULL, SW_SHOWNORMAL) > 32) return;
-	MessageBoxW(hWnd, L"Your browser can't be opened. The newest version is here:\n\nhttps://" PAGEHOST PAGEPATH, L"Speedy Blupi Co-op", MB_OK | MB_ICONWARNING);
+	OpenPage(hWnd, L"https://" PAGEHOST PAGEPATH, L"Your browser can't be opened. The newest version is here:\n\nhttps://" PAGEHOST PAGEPATH);
+}
+
+void DiscordOpen(HWND hWnd)
+{
+	OpenPage(hWnd, DISCORDPAGE, L"Your browser can't be opened. The Discord server is here:\n\n" DISCORDPAGE);
 }

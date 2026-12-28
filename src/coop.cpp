@@ -80,6 +80,8 @@ MsgHello;
 #define HELLO_JOINT		16			// COOPMSG_JOINT
 #define HELLO_LARGE		64			// levels with more than OLDOBJECT objects, with the items of custom.h, and more than OLDCUSTOM own ones (32: only the first)
 
+#define HELLO_SWARM		128			// what comes out of a nest that is destroyed
+
 typedef struct
 {
 	BYTE	type;
@@ -130,6 +132,7 @@ MsgLobby;
 #define LOBBY_IDLE		2
 #define LOBBY_KEEP		2
 #define LOBBY_LARGE		8			// his version knows HELLO_LARGE (4: see there)
+#define LOBBY_SWARM		16			// all know HELLO_SWARM
 
 typedef struct
 {
@@ -486,6 +489,7 @@ static void AddPlayer(int player, const char* pName, int color, BOOL bFirstGame)
 static BOOL		g_bSendLobby = FALSE;
 static BOOL		g_bKeep = FALSE;		// see CoopMayKeep
 static BOOL			g_bHostLarge = FALSE;	// see LOBBY_LARGE
+static BOOL			g_bAllSwarm = FALSE;	// see LOBBY_SWARM
 
 static void CheckGame()
 {
@@ -526,6 +530,7 @@ static void FillLobby(MsgLobby* pMsg)
 		pMsg->player[i].bPresent   = g_player[i].bPresent != FALSE;
 		if ( i == 0 && g_bKeep )  pMsg->player[i].bPresent |= LOBBY_KEEP;
 		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE;
+		if ( i == 0 && CoopKnowsSwarm() )  pMsg->player[i].bPresent |= LOBBY_SWARM;
 		pMsg->player[i].color      = g_player[i].color;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
 		pMsg->player[i].team       = g_player[i].team;
@@ -712,7 +717,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -1198,6 +1203,21 @@ int CoopFindOldLarge()
 		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_LARGE) )  return i;
 	}
 	return -1;
+}
+
+// If somebody has an older version, nothing comes out of a nest that is destroyed, for nobody: he wouldn't see it.
+
+BOOL CoopKnowsSwarm()
+{
+	int		i;
+
+	if ( g_state == COOP_OFF )  return TRUE;
+	if ( !g_bHost )  return g_bAllSwarm;
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_SWARM) )  return FALSE;
+	}
+	return TRUE;
 }
 
 BOOL CoopKnowsLarge(int player)
@@ -2976,6 +2996,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_bHostRuns = msg.bRunning != 0;
 	g_bKeep   = (msg.player[0].bPresent & LOBBY_KEEP) != 0;
 	g_bHostLarge = (msg.player[0].bPresent & LOBBY_LARGE) != 0;
+	g_bAllSwarm  = (msg.player[0].bPresent & LOBBY_SWARM) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{

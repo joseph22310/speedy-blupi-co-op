@@ -119,6 +119,15 @@
     <ClInclude Include="src\levels.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\mapfile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\pickfile.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\folders.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\unzip.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -378,6 +387,18 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\evimport.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evmaps.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\folders.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\mapfile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\pickfile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\evsize.cpp">

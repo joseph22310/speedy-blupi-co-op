@@ -497,7 +497,8 @@ void SetDecor()
 	char  test[12];
 
 	UpdateView();
-	g_pEvent->LevelsStep(); // not in the original
+	g_pEvent->LevelsStep(); // not in the original, like the next one
+	g_pEvent->MapsStep();
 	g_pPixmap->HudClear();
 	g_pPixmap->MouseBackClear();
 	posMouse = g_pEvent->GetLastMousePos();

@@ -15,4 +15,6 @@ extern void			NewVersionCheck();			// asks GitHub in the background, until there
 extern const char*	NewVersionGet();			// the newer version, for example "1.2", or NULL
 extern void			NewVersionOpen(HWND hWnd);	// shows the newest version in the browser
 
+extern void			DiscordOpen(HWND hWnd);		// shows the invitation to the players' Discord server in the browser
+
 #endif
