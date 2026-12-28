@@ -4,6 +4,7 @@
 #include "def.h"
 #include "cheats.h"
 #include "decor.h"
+#include "deccustom.h"
 #include "build.h"
 #include "misc.h"
 #include "record.h"
@@ -195,7 +196,7 @@ void CDecor::MoveObjectBlup(POINT pos)
 	while (tinyPoint.y > 0)
 	{
 		int icon = m_decor[(tinyPoint.x + 16) / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
-		if (icon != 91 && icon != 92)
+		if (!WaterIs(icon))
 		{
 			break;
 		}
@@ -229,7 +230,7 @@ void CDecor::MoveObjectBlup(POINT pos)
 
 void CDecor::FlushBalleTraj()
 {
-	ZeroMemory(m_balleTraj, sizeof(m_balleTraj));
+	ZeroMemory(m_balleTraj, TRAJBYTEX * g_celY);
 }
 
 void CDecor::SetBalleTraj(POINT cel)
@@ -255,7 +256,7 @@ BOOL CDecor::IsBalleTraj(POINT pos)
 
 void CDecor::FlushMoveTraj()
 {
-	memset(m_moveTraj, 0, sizeof(m_moveTraj));
+	memset(m_moveTraj, 0, TRAJBYTEX * g_celY);
 }
 
 void CDecor::SetMoveTraj(POINT cel)
@@ -361,6 +362,8 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 	m_moveObject[index].posCurrent = pos;
 	m_moveObject[index].posStart = pos;
 	m_moveObject[index].posEnd = pos;
+	SlimeStart(&m_moveObject[index]); // not in the original, like the next one
+	if (type == TYPE_HELICO || type == TYPE_TANK) SlimeSet(&m_moveObject[index], m_slimeRide); // he gets out of it
 	MoveObjectStepIcon(index);
 	if (speed != 0)
 	{
@@ -445,6 +448,8 @@ void LiftState(StateMove move)
 	move(&g_liftBack, sizeof(g_liftBack), 4, FALSE);
 }
 
+static BOOL g_bLoop = FALSE;	// not in the original: the objects are just being moved
+
 void CDecor::MoveObjectStep()
 {
 	if (g_bStepBegin)
@@ -454,6 +459,7 @@ void CDecor::MoveObjectStep()
 	}
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
+	g_bLoop = TRUE;
 	for (int i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0)
@@ -503,7 +509,8 @@ void CDecor::MoveObjectStep()
 				}
 				else if (num != -1)
 				{
-					g_bShareMine = ShareHit(i); // not in the original
+					SlimeUse slime(SlimeGet(&m_moveObject[i])); // not in the original, like the next one
+					g_bShareMine = ShareHit(i);
 					if (HasFirstRules())
 					{
 						POINT posCurrent = m_moveObject[i].posCurrent;
@@ -533,6 +540,8 @@ void CDecor::MoveObjectStep()
 			}
 		}
 	}
+	g_bLoop = FALSE;
+	for (int i = 0; i < g_nbPlace && ShareIsOn(); i++) MoveObjectPriority(i); // see there
 }
 
 // Returns where something is that needs total steps from start to end, and has already made time steps.
@@ -626,7 +635,7 @@ void CDecor::MoveObjectStepLine(int i)
 			m_decorPhase = 0;
 		}
 	}
-	if (m_moveObject[i].posStart.x != m_moveObject[i].posEnd.x || m_moveObject[i].posStart.y != m_moveObject[i].posEnd.y)
+	if ((m_moveObject[i].posStart.x != m_moveObject[i].posEnd.x || m_moveObject[i].posStart.y != m_moveObject[i].posEnd.y) && !CustomIsStill(&m_moveObject[i])) // original: without CustomIsStill
 	{
 		// The next state begins with the next step.
 		if (m_moveObject[i].step == STEP_STOPSTART && g_bStepEnd)
@@ -676,7 +685,7 @@ void CDecor::MoveObjectStepLine(int i)
 		else if (m_moveObject[i].step == STEP_STOPEND && g_bStepEnd)
 		{
 			// original: the host of a battle tells it to the others (PK_ASCENSEUREND). Now all have the same clock.
-			if (m_moveObject[i].time < m_moveObject[i].timeStopEnd)
+			if (m_moveObject[i].time < SlimeGetStop(&m_moveObject[i])) // original: timeStopEnd
 			{
 				m_moveObject[i].time ++;
 			}
@@ -753,9 +762,19 @@ void CDecor::MoveObjectStepLine(int i)
 	}
 }
 
+// original: the picture nb is the first one again. With another waiting time (see BoxSetValue), it would turn again and again.
+// Then it looks as on its way (pWay), or it stands still.
+
+static int TurnIcon(const int* pTurn, int nb, const int* pWay, int nbWay, int time)
+{
+	if (time < nb) return pTurn[max(time, 0)];
+	return (pWay == NULL) ? pTurn[nb - 1] : pWay[time % nbWay];
+}
+
 void CDecor::MoveObjectStepIcon(int i)
 {
 	POINT pos;
+	if (m_moveObject[i].type >= TYPE_CUSTOM && m_moveObject[i].type <= TYPE_SIGNEND) CustomStepIcon(i); // not in the original
 	if (m_moveObject[i].type == TYPE_ASCENSEURs)
 	{
 		m_moveObject[i].icon = table_chenille[m_moveObject[i].phase / 1 % 6];
@@ -1109,7 +1128,7 @@ void CDecor::MoveObjectStepIcon(int i)
 			pos.x = m_moveObject[i].posStart.x / DIMOBJX;
 			pos.y = m_moveObject[i].posStart.y / DIMOBJY;
 			// Not in the original: a damaged level can have one outside.
-			if (m_moveObject[i].posStart.x >= 0 && pos.x < MAXCELX && m_moveObject[i].posStart.y >= 0 && pos.y < MAXCELY)
+			if (m_moveObject[i].posStart.x >= 0 && pos.x < g_celX && m_moveObject[i].posStart.y >= 0 && pos.y < g_celY)
 			{
 				m_decor[pos.x][pos.y].icon = m_moveObject[i].icon;
 			}
@@ -1198,11 +1217,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_bulldozer_turn2l[m_moveObject[i].time % 22];
+				m_moveObject[i].icon = TurnIcon(table_bulldozer_turn2l, 22, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_bulldozer_turn2r[m_moveObject[i].time % 22];
+				m_moveObject[i].icon = TurnIcon(table_bulldozer_turn2r, 22, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1217,11 +1236,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_bulldozer_turn2r[m_moveObject[i].time % 22];
+				m_moveObject[i].icon = TurnIcon(table_bulldozer_turn2r, 22, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_bulldozer_turn2l[m_moveObject[i].time % 22];
+				m_moveObject[i].icon = TurnIcon(table_bulldozer_turn2l, 22, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1240,11 +1259,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_poisson_turn2l[m_moveObject[i].time % 48];
+				m_moveObject[i].icon = TurnIcon(table_poisson_turn2l, 48, table_poisson_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_poisson_turn2r[m_moveObject[i].time % 48];
+				m_moveObject[i].icon = TurnIcon(table_poisson_turn2r, 48, table_poisson_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1259,11 +1278,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_poisson_turn2r[m_moveObject[i].time % 48];
+				m_moveObject[i].icon = TurnIcon(table_poisson_turn2r, 48, table_poisson_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_poisson_turn2l[m_moveObject[i].time % 48];
+				m_moveObject[i].icon = TurnIcon(table_poisson_turn2l, 48, table_poisson_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1282,11 +1301,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_oiseau_turn2l[m_moveObject[i].time % 10];
+				m_moveObject[i].icon = TurnIcon(table_oiseau_turn2l, 10, table_oiseau_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_oiseau_turn2r[m_moveObject[i].time % 10];
+				m_moveObject[i].icon = TurnIcon(table_oiseau_turn2r, 10, table_oiseau_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1301,11 +1320,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_oiseau_turn2r[m_moveObject[i].time % 10];
+				m_moveObject[i].icon = TurnIcon(table_oiseau_turn2r, 10, table_oiseau_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_oiseau_turn2l[m_moveObject[i].time % 10];
+				m_moveObject[i].icon = TurnIcon(table_oiseau_turn2l, 10, table_oiseau_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1324,11 +1343,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_guepe_turn2l[m_moveObject[i].time % 5];
+				m_moveObject[i].icon = TurnIcon(table_guepe_turn2l, 5, table_guepe_left, 6, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_guepe_turn2r[m_moveObject[i].time % 5];
+				m_moveObject[i].icon = TurnIcon(table_guepe_turn2r, 5, table_guepe_right, 6, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1343,11 +1362,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_guepe_turn2r[m_moveObject[i].time % 5];
+				m_moveObject[i].icon = TurnIcon(table_guepe_turn2r, 5, table_guepe_right, 6, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_guepe_turn2l[m_moveObject[i].time % 5];
+				m_moveObject[i].icon = TurnIcon(table_guepe_turn2l, 5, table_guepe_left, 6, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1408,11 +1427,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_blupih_turn2l[m_moveObject[i].time % 26];
+				m_moveObject[i].icon = TurnIcon(table_blupih_turn2l, 26, table_blupih_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_blupih_turn2r[m_moveObject[i].time % 26];
+				m_moveObject[i].icon = TurnIcon(table_blupih_turn2r, 26, table_blupih_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1427,11 +1446,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_blupih_turn2r[m_moveObject[i].time % 26];
+				m_moveObject[i].icon = TurnIcon(table_blupih_turn2r, 26, table_blupih_right, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_blupih_turn2l[m_moveObject[i].time % 26];
+				m_moveObject[i].icon = TurnIcon(table_blupih_turn2l, 26, table_blupih_left, 8, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1447,6 +1466,7 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			pos.x = m_moveObject[i].posCurrent.x;
 			pos.y = m_moveObject[i].posCurrent.y + 40;
+			SlimeUse slime(SlimeGet(&m_moveObject[i])); // not in the original
 			if (ObjectStart(pos, TYPE_BALLE, 55, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
@@ -1459,11 +1479,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_blupit_turn2l[m_moveObject[i].time % 24];
+				m_moveObject[i].icon = TurnIcon(table_blupit_turn2l, 24, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_blupit_turn2r[m_moveObject[i].time % 24];
+				m_moveObject[i].icon = TurnIcon(table_blupit_turn2r, 24, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1478,11 +1498,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			if (m_moveObject[i].step == STEP_STOPSTART)
 			{
-				m_moveObject[i].icon = table_blupit_turn2r[m_moveObject[i].time % 24];
+				m_moveObject[i].icon = TurnIcon(table_blupit_turn2r, 24, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_STOPEND)
 			{
-				m_moveObject[i].icon = table_blupit_turn2l[m_moveObject[i].time % 24];
+				m_moveObject[i].icon = TurnIcon(table_blupit_turn2l, 24, NULL, 1, m_moveObject[i].time);
 			}
 			if (m_moveObject[i].step == STEP_ADVANCE)
 			{
@@ -1509,6 +1529,7 @@ void CDecor::MoveObjectStepIcon(int i)
 				pos.y = m_moveObject[i].posCurrent.y + BLUPIOFFY;
 				speed = 5;
 			}
+			SlimeUse slime(SlimeGet(&m_moveObject[i])); // not in the original
 			if (ObjectStart(pos, TYPE_BALLE, speed, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
@@ -1530,6 +1551,7 @@ void CDecor::MoveObjectStepIcon(int i)
 				pos.y = m_moveObject[i].posCurrent.y + BLUPIOFFY;
 				speed = -5;
 			}
+			SlimeUse slime(SlimeGet(&m_moveObject[i])); // not in the original
 			if (ObjectStart(pos, TYPE_BALLE, speed, TRUE))
 			{
 				PlaySound(SOUND_FIREOK, pos);
@@ -1644,7 +1666,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 		tinyPoint.x = posStart.x / DIMOBJX;
 		for (int k = 0; k < 2; k++)
 		{
-			if (tinyPoint.x >= 0 && tinyPoint.x < MAXCELX && tinyPoint.y >= 0 && tinyPoint.y < MAXCELY)
+			if (tinyPoint.x >= 0 && tinyPoint.x < g_celX && tinyPoint.y >= 0 && tinyPoint.y < g_celY)
 			{
 				int icon = m_decor[tinyPoint.x][tinyPoint.y].icon;
 				if (icon == 378 || icon == 379 || icon == 404 || icon == 410)
@@ -1687,6 +1709,10 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			m_moveObject[i].type == TYPE_OVER ||
 			(m_moveObject[i].type == TYPE_BRIDGE && !ShareIsOn()) || // with others, it would not have fallen equally far for all
 			m_moveObject[i].type == TYPE_CREATURE ||
+			m_moveObject[i].type == TYPE_BOMBELEFT || // not in the original, like the next ones
+			m_moveObject[i].type == TYPE_BOMBERIGHT ||
+			m_moveObject[i].type == TYPE_SAWMOVE ||
+			NestIs(m_moveObject[i].type) ||
 			IsBombePerso(m_moveObject[i].type))
 		{
 			RECT src2;
@@ -2028,7 +2054,7 @@ int CDecor::MockeryDetect(POINT pos)
 		// original: 0x418ed0 tests two cells below Blupi (y + 94 and y + 158)
 		for (int j = 0; j < 2; j++)
 		{
-			if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*MAXCELX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*MAXCELY)
+			if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*g_celX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*g_celY)
 			{
 				int icon = m_decor[tinyPoint.x / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
 				if (icon == 68 || icon == CEL_LAVAFIRST || icon == 317)
@@ -2170,6 +2196,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			m_moveObject[i].type != TYPE_GLU &&
 			m_moveObject[i].type != TYPE_CLEAR &&
 			m_moveObject[i].type != TYPE_ELECTRO &&
+			!CustomIsBehind(m_moveObject[i].type) && // not in the original
 			((m_blupiAction != ACTION_PUSH && m_blupiAction != ACTION_POP) ||
 			m_moveObject[i].type != TYPE_CAISSE)) // original: 0x41934c..0x419360 (type 12, inside the && chain)
 		{
@@ -2235,6 +2262,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 				src3.top = m_moveObject[i].posCurrent.y + 10;
 				src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY - 32;
 			}
+			if (m_moveObject[i].type == TYPE_BOMBELEFT || m_moveObject[i].type == TYPE_BOMBERIGHT) src3 = WallBombGetRect(&m_moveObject[i]); // not in the original
 			RECT rect = { 0, 0, 0, 0 };
 			if (IntersectRect(&rect, &src3, &src))
 			{
@@ -2353,7 +2381,8 @@ int CDecor::MoveBalleDetect(POINT pos)
 			m_moveObject[i].type == TYPE_OISEAU ||
 			m_moveObject[i].type == TYPE_GUEPE ||
 			m_moveObject[i].type == TYPE_BLUPIHELICO ||
-			m_moveObject[i].type == TYPE_BLUPITANK)
+			m_moveObject[i].type == TYPE_BLUPITANK ||
+			NestIs(m_moveObject[i].type)) // not in the original
 		{
 			rcSrc1.right = m_moveObject[i].posCurrent.x + DIMBLUPIX - 16;
 			rcSrc1.left = m_moveObject[i].posCurrent.x + 16;
@@ -2374,12 +2403,14 @@ int CDecor::MoveObjectDelete(POINT cel)
 	{
 		if (m_moveObject[i].type != 0)
 		{
-			if (cel.x == m_moveObject[i].posStart.x / DIMOBJX && cel.y == m_moveObject[i].posStart.y / DIMOBJY)
+			// original: the cell of the left upper corner. That is the same if it is not between two cells
+			POINT start = ObjectGetCel(m_moveObject[i].posStart), end = ObjectGetCel(m_moveObject[i].posEnd);
+			if (cel.x == start.x && cel.y == start.y)
 			{
 				result = m_moveObject[i].type;
 				m_moveObject[i].type = 0;
 			}
-			else if (cel.x == m_moveObject[i].posEnd.x / DIMOBJX && cel.y == m_moveObject[i].posEnd.y / DIMOBJY)
+			else if (cel.x == end.x && cel.y == end.y)
 			{
 				result = m_moveObject[i].type;
 				m_moveObject[i].type = 0;
@@ -2413,6 +2444,8 @@ int CDecor::SortGetType(int type)
 {
 	if (type == TYPE_BOMBEDOWN ||
 		type == TYPE_BOMBEUP ||
+		type == TYPE_BOMBELEFT || // not in the original, like the next one
+		type == TYPE_BOMBERIGHT ||
 		type == TYPE_BOMBEFOLLOW1 ||
 		type == TYPE_BOMBEFOLLOW2)
 	{
@@ -2482,6 +2515,9 @@ void CDecor::MoveObjectPriority(int rank)
 {
 	MoveObject tempMob;
 	int i;
+	// Not in the original: an enemy shoots while the objects are moved. The one that changes its place would move twice in this
+	// step, and only for those who have as many bullets as this player. With others, it is done after it.
+	if (g_bLoop && ShareIsOn()) return;
 	if (rank != 0 && m_moveObject[rank].type == TYPE_BALLE) // original: 0x419a00, bullets go before the first other object
 	{
 		for (i = 0; i < g_nbPlace; i++)

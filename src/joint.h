@@ -40,7 +40,7 @@ enum // JointGetPlayer
 
 extern BOOL		JointIsOn();				// do they build a level?
 extern BOOL		JointIsHere();				// does this player take part?
-extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects?
+extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects, and the items of custom.h?
 extern BOOL		JointIsOut(int player);		// host: his version is too old for this level
 extern int		JointGetPlayer(int player);
 extern int		JointGetGame();

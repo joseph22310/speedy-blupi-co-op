@@ -752,8 +752,7 @@ BYTE* RecordGetLevel(int part, int* pSize, BOOL* pbMayKeep)
 	}
 	if (!ReplayOpenLevel(pData, g_pPart[part].size, g_pPart[part].last)) return NULL;
 	pReplay = ReplayGetLevel(pSize);
-	pLevel = (BYTE*)malloc(*pSize);
-	if (pLevel != NULL) memcpy(pLevel, pReplay, *pSize);
+	pLevel = LevelUnpack(pReplay, *pSize, pSize);
 	if (g_open.head.self != 0) *pbMayKeep = CoopReplayMayKeep(); // the host is number 0
 	ReplayClose();
 	return pLevel;

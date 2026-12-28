@@ -23,13 +23,26 @@ struct BuildItem
 	int		key;		// the color of a key
 	int		channel;	// the color of an enemy
 	BOOL	bBelt;		// a conveyor belt to the left
+	int		color;		// of the last menu: g_buildColor, or g_buildSlime
+	int		time;		// the seconds of a timed switch or of a nest
 };
+
+#define MENUCUSTOM		11		// WM_DECOR12, see buildcustom.cpp
 
 // What the player chooses with a click on an item that is already there. The usual items don't have it.
 
 extern int		g_buildKey;
 extern int		g_buildChannel;
 extern BOOL		g_buildBelt;
+extern int		g_buildColor;	// these two stay for the next items
+extern int		g_buildSlime;
+extern int		g_buildTime;
+extern BOOL		CustomHasWay(int index);		// buildcustom.cpp
+extern BOOL		CustomIsObjectItem(int index);
+extern BOOL		BoxIsOpen();					// the box above an item
+extern BOOL		BoxIsText();
+extern BOOL		BoxIsTyping();
+extern void		BoxClose();
 extern void		BuildReset();
 extern int*		GetLiftTable(int iconLift);		// decdesign.cpp: what a lift can look like
 
@@ -60,29 +73,29 @@ extern int		PieceList(int* pList, int max);
 
 struct BuildState
 {
-	Cellule		decor[MAXCELX][MAXCELY];
-	Cellule		bigDecor[MAXCELX][MAXCELY];
+	Grid<Cellule>	decor;		// both have the size of the level
+	Grid<Cellule>	bigDecor;
 	POINT		blupiStartPos[NBTEAM];
 	int			blupiStartDir[NBTEAM];
 	int			startTeams;
 	int			startCoop;
-	int			nbPlace;		// so many of moveObject are in use. Those behind them are empty, or not even there (see BuildGetSize)
+	int			nbPlace;		// so many of moveObject are in use. Those behind them are empty
 	MoveObject	moveObject[MAXMOVEOBJECT];	// must be the last one
 };
 
-extern int		BuildGetSize(const BuildState* pState);							// decundo.cpp: without what is empty
-extern void		BuildCopyState(BuildState* pDest, const BuildState* pSource);	// pDest must have all its places
+extern void		BuildCopyState(BuildState* pDest, const BuildState* pSource);		// decundo.cpp
 extern BOOL		BuildHasColor(int type);		// an object with a color that the player chooses (MoveObject::channel)
 extern BOOL		BuildIsSameCell(const Cellule* pA, const Cellule* pB);				// decundo.cpp
 extern BOOL		BuildHasIcon(int type);
 extern BOOL		BuildIsSameObject(const MoveObject* pA, const MoveObject* pB);
-extern BOOL		BuildCheckObject(MoveObject* pObject);								// decbuild.cpp: can it be in a level?
+extern BOOL		BuildCheckObject(MoveObject* pObject, POINT dim);					// decbuild.cpp: can it be in a level of this size?
 extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildState* pState);	// decbattle.cpp
 
 // What the player is doing.
 
 enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE };
-enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP };
+enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
+enum { PART_ALL, PART_START, PART_END };	// of an object
 enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP };
 
 struct BuildTool
@@ -98,12 +111,27 @@ struct BuildTool
 	BOOL		bErase;			// the rectangle will be empty
 	int			lift;			// the object whose way changes
 	BOOL		bEnd;			// at its end, or at its start
+	int			part;			// DRAG_OBJECT: all of it, or one end of its way
+	int			start;			// or this start place, otherwise -1
+	POINT		dragFrom;		// where it was in the level
+	POINT		dragMouse;		// where the mouse was in the level
+	BOOL		bMoved;			// the mouse has moved since the button was pressed
 	BuildPiece*	pPiece;			// what is on the mouse
 	POINT		grip;			// its cell that is under the mouse
 	BOOL		bFull;			// no object was free
 };
 
 extern BuildTool	g_build;
+
+// How items are placed: buildfree.cpp.
+
+extern int		BuildGetGrid();					// pixels
+extern void		BuildNextGrid();
+extern BOOL		BuildIsFree();					// the middle button moves an item to any place
+extern BOOL		BuildIsStack();					// an item goes behind what is already there
+extern BOOL		BuildFindObject(const MoveObject* pObject, BuildItem* pItem);	// decbuild.cpp: which item of the menus is it?
+extern BOOL		IsMovingType(int type);			// decbuild.cpp: it always has a way
+extern BOOL		BuildHasSnap();					// evbuild.cpp: is the current item one that the grid is for?
 
 extern RECT		BuildGetRect(POINT cel);		// from where he has pressed the button up to here
 extern RECT		BuildGetPlace(POINT cel);		// where the piece on the mouse will be

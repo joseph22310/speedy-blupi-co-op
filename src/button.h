@@ -10,6 +10,7 @@
 // Not in the original: from this number on, an icon of a menu is one of CHCOLOR (colors.h).
 
 #define MENU_COLOR		1000
+#define MENU_CUSTOM		2000	// and one of CHCUSTOMMENU (custom.h)
 
 class CButton
 {
@@ -25,6 +26,10 @@ public:
 	void	Redraw();
 
 	void	SetPos(POINT pos);
+	void	SetRows(const int* pRows, const int* pHeads, int nb);	// not in the original, like the next three
+	RECT	GetRowsRect();
+	POINT	GetRowsPos(int menu);
+	void	DrawRows();
 	void	DrawMenuIcon(int icon, POINT pos);	// not in the original
 
 	int		GetState();
@@ -78,6 +83,9 @@ protected:
 	BOOL		m_bMousePress;	// TRUE -> bouton souris pressé
 	BOOL		m_bMinimizeRedraw;
 	BOOL		m_bRedraw;		
+	int			m_nbRow;		// not in the original, like the next two: a menu with several rows
+	int			m_row[4];		// so many items are in each one
+	int			m_head[4];		// its title
 };
 
 #endif

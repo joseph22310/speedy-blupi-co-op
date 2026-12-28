@@ -16,6 +16,7 @@
 #include "game.h"
 #include "colors.h"
 #include "pixtables.h"
+#include "custom.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -213,7 +214,7 @@ void CPixmap::HudEnd()
 
 // Draws an icon with another size in the layer of the counters.
 
-void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom)
+void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom, int slime)
 {
 	CSurface	icon(128, 128);		// larger than all icons
 	CSurface*	pHud = m_pSurfaceHud;
@@ -224,7 +225,7 @@ void CPixmap::HudIconZoom(int channel, int rank, POINT pos, double zoom)
 	icon.Clear();
 	m_pSurfaceHud = &icon;
 	HudBegin();
-	QuickIcon(channel, rank, origin);
+	SlimeIcon(channel, rank, origin, slime);
 	HudEnd();
 	m_pSurfaceHud = pHud;
 	pHud->DrawZoom(pos.x, pos.y, &icon, zoom);
@@ -467,7 +468,7 @@ BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
 // kept as long as the cells have the same size.
 
 #define MAXTHUMB	9
-#define TINYRANK	512
+#define TINYRANK	640			// more than all icons, see ICON_CUSTOMEND
 
 typedef struct
 {
@@ -549,6 +550,27 @@ void CPixmap::ThumbIcon(int channel, int rank, POINT pos)
 	}
 	pIcon = g_pTiny[index];
 	g_pThumbNow->DrawSmall((int)floor(pos.x * zoom + 0.5), (int)floor(pos.y * zoom + 0.5), pIcon->pixel, pIcon->dim);
+}
+
+// Makes the whole picture smaller.
+
+BOOL CPixmap::ThumbReduce(int thumb, POINT dim)
+{
+	CSurface*	pSrc = g_pThumb[thumb];
+	CSurface*	pDst;
+
+	if ( pSrc == NULL )  return FALSE;
+	pDst = new CSurface(dim.x, dim.y);
+	if ( pDst->GetDx() == 0 )
+	{
+		delete pDst;
+		return FALSE;
+	}
+	ReducePixels(pSrc->GetRow(0), POINT(pSrc->GetDx(), pSrc->GetDy()), pDst->GetRow(0), dim);
+	delete pSrc;
+	g_pThumb[thumb] = pDst;
+	g_pThumbNow = NULL;
+	return TRUE;
 }
 
 void CPixmap::ThumbDraw(int thumb, POINT pos)
@@ -697,6 +719,18 @@ BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
 		return TRUE;
 	}
 
+	if ( *pChannel == CHOBJECT && rank >= ICON_CUSTOM )		// those of no game, see custom.h
+	{
+		rank -= ICON_CUSTOM;
+		if ( rank >= ICON_CUSTOMEND - ICON_CUSTOM || m_pSurface[CHCUSTOM] == NULL )  return FALSE;
+		pRect->left   = rank % (m_totalDim[CHCUSTOM].x / DIMOBJX) * DIMOBJX;
+		pRect->top    = rank / (m_totalDim[CHCUSTOM].x / DIMOBJX) * DIMOBJY;
+		pRect->right  = pRect->left + DIMOBJX;
+		pRect->bottom = pRect->top + DIMOBJY;
+		*pChannel = CHCUSTOM;
+		return TRUE;
+	}
+
 	if ( *pChannel == CHOBJECT )
 	{
 		channel = CHOBJECTFIRST;
@@ -736,7 +770,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	int num;
 	RECT rect;
 
-	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHARROW)) return;
+	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHSLIME)) return;
 	channel = GetExistingChannel(channel);
 	if (rank < 0 || m_pSurface[channel] == NULL) return;
 
@@ -836,9 +870,75 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	}
 	if (rect.left < rect.right && rect.top < rect.bottom)
 	{
-		(m_bHud ? m_pSurfaceHud : m_pSurfaceBack)->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
+		if (m_bHud && g_inkPart < 256) m_pSurfaceHud->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_inkPart, NOPIXEL); // not in the original: who is out
+		else (m_bHud ? m_pSurfaceHud : m_pSurfaceBack)->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
 	}
 	return;
+}
+
+// Not in the original: like QuickIcon, but the slime in the picture has another color (see SlimeGetColor). Each picture is
+// made once, and kept as long as there is a place for it.
+
+#define NBSLIMECELL		64
+#define DIMSLIMECELL	128		// larger than all icons
+
+static int	g_slimeKey[NBSLIMECELL];	// 0: free
+static int	g_slimeNext = 0;
+
+void CPixmap::SlimeIcon(int channel, int rank, POINT pos, int slime)
+{
+	CSurface*	pSlime;
+	RECT		rect;
+	POINT		offset;
+	int			key, i, x, y, from;
+	DWORD*		pDst;
+	DWORD*		pSrc;
+
+	from = channel;
+	if ( slime <= 0 || slime >= NBSLIME || !FindIcon(&from, rank, &rect, &offset) || offset.x < 0 || offset.y < 0 ||
+		 offset.x + rect.right - rect.left > DIMSLIMECELL || offset.y + rect.bottom - rect.top > DIMSLIMECELL )
+	{
+		QuickIcon(channel, rank, pos);
+		return;
+	}
+
+	if ( m_pSurface[CHSLIME] == NULL )
+	{
+		pSlime = new CSurface(8 * DIMSLIMECELL, NBSLIMECELL / 8 * DIMSLIMECELL);
+		if ( pSlime->GetDx() == 0 )
+		{
+			delete pSlime;
+			QuickIcon(channel, rank, pos);
+			return;
+		}
+		m_pSurface[CHSLIME] = pSlime;
+		m_totalDim[CHSLIME] = POINT( 8 * DIMSLIMECELL, NBSLIMECELL / 8 * DIMSLIMECELL );
+		m_iconDim[CHSLIME]  = POINT( DIMSLIMECELL, DIMSLIMECELL );
+		SetTransparent(CHSLIME, RGB(0, 0, 255));
+		ZeroMemory(g_slimeKey, sizeof(g_slimeKey));
+	}
+
+	pSlime = m_pSurface[CHSLIME];
+	key = (from * 1000 + rank) * NBSLIME + slime;
+	for ( i=0 ; i<NBSLIMECELL ; i++ )  if ( g_slimeKey[i] == key )  break;
+	if ( i == NBSLIMECELL )
+	{
+		i = g_slimeNext;
+		g_slimeNext = (g_slimeNext + 1) % NBSLIMECELL;
+		g_slimeKey[i] = key;
+		for ( y=0 ; y<DIMSLIMECELL ; y++ )
+		{
+			pDst = pSlime->GetRow(i / 8 * DIMSLIMECELL + y) + i % 8 * DIMSLIMECELL;
+			for ( x=0 ; x<DIMSLIMECELL ; x++ )  pDst[x] = 0x0000FF;
+		}
+		for ( y=rect.top ; y<min(rect.bottom, m_pSurface[from]->GetDy()) ; y++ )
+		{
+			pDst = pSlime->GetRow(i / 8 * DIMSLIMECELL + offset.y + y - rect.top) + i % 8 * DIMSLIMECELL + offset.x;
+			pSrc = m_pSurface[from]->GetRow(y);
+			for ( x=rect.left ; x<min(rect.right, m_pSurface[from]->GetDx()) ; x++ )  *pDst++ = SlimeChange(pSrc[x] & 0xFFFFFF, slime);
+		}
+	}
+	QuickIcon(CHSLIME, i, pos);
 }
 
 
@@ -984,6 +1084,30 @@ BOOL CPixmap::DrawMap(int channel, RECT src, RECT dest)
 	return m_pSurface[channel]->Shrink(dest, m_pSurfaceBack, src);
 }
 
+// Not in the original: gives the pixels of a picture, to draw it later.
+
+BOOL CPixmap::GetPicture(int channel, DWORD* pPixel, POINT dim)
+{
+	CSurface*	pSrc = m_pSurface[channel];
+	int			y;
+
+	if (pSrc == NULL || pSrc->GetDx() < dim.x || pSrc->GetDy() < dim.y) return FALSE;
+	for (y = 0; y < dim.y; y++) memcpy(pPixel + y * dim.x, pSrc->GetRow(y), dim.x * sizeof(DWORD));
+	return TRUE;
+}
+
+void CPixmap::DrawPicture(const DWORD* pPixel, POINT dim, RECT dest)
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if (pDst != NULL) pDst->DrawPicture(pPixel, dim, dest);
+}
+
+void CPixmap::ReducePicture(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst)
+{
+	ReducePixels(pSrc, dimSrc, pDst, dimDst);
+}
+
 // Cache une image globale.
 
 BOOL CPixmap::Cache(int channel, char* pFilename, POINT totalDim, POINT iconDim, BOOL bUsePalette)
@@ -1062,6 +1186,7 @@ BOOL CPixmap::CacheBack(const char* pFilename)
 	if (strcmp(pFilename, "cheat.blp") == 0) return CacheCheat();
 	if (strcmp(pFilename, "coop.blp") == 0) return CacheCoop();
 	if (strcmp(pFilename, "coopset.blp") == 0) return CacheCoopSettings();
+	if (strcmp(pFilename, "levels.blp") == 0) return CacheLevels();
 
 	if (GetLook() == GAME_FIRST)
 	{
@@ -1195,6 +1320,18 @@ BOOL CPixmap::CacheCoopSettings()
 	return TRUE;
 }
 
+// Not in the original: for the small pictures of all levels, both panels of it become a large one. The ends stay as they are.
+
+BOOL CPixmap::CacheLevels()
+{
+	const int	END = 20;
+
+	if (!CacheCoopSettings()) return FALSE;
+	if (GetLook() == GAME_FIRST) m_pSurface[CHBACK]->Widen(RECT(26 + END, 64, 611 - END, 380), 324 + END, 611 - END);
+	else m_pSurface[CHBACK]->Widen(RECT(40 + END, 64, 604 - END, 386), 337 + END, 604 - END);
+	return TRUE;
+}
+
 // Not in the original: loads the background of a level. See game.h for those of the first game.
 
 BOOL CPixmap::CacheDecor(int region)
@@ -1262,6 +1399,28 @@ void CPixmap::CacheColors()
 	m_totalDim[CHARROW] = POINT( MAXARROW*DIMARROW, MAXCOLOR*DIMARROW );
 	m_iconDim[CHARROW] = POINT( DIMARROW, DIMARROW );
 	SetTransparent(CHARROW, RGB(0, 0, 255));
+}
+
+// Not in the original: makes the pictures of the items that only own levels have, see custom.cpp. If it is not possible,
+// the game goes on without them.
+
+void CPixmap::CacheCustom()
+{
+	Flush(CHCUSTOM);
+	Flush(CHCUSTOMMENU);
+	Flush(CHSLIME);
+
+	m_pSurface[CHCUSTOM] = MakeCustomIcons(m_pSurface[CHOBJECT], m_pSurface[CHELEMENT]);
+	if ( m_pSurface[CHCUSTOM] == NULL )  return;
+	m_totalDim[CHCUSTOM] = POINT( m_pSurface[CHCUSTOM]->GetDx(), m_pSurface[CHCUSTOM]->GetDy() );
+	m_iconDim[CHCUSTOM]  = POINT( DIMOBJX, DIMOBJY );
+	SetTransparent(CHCUSTOM, RGB(0, 0, 255));
+
+	m_pSurface[CHCUSTOMMENU] = MakeCustomMenu(m_pSurface[CHCUSTOM], m_pSurface[CHOBJECT]);
+	if ( m_pSurface[CHCUSTOMMENU] == NULL )  return;
+	m_totalDim[CHCUSTOMMENU] = POINT( m_pSurface[CHCUSTOMMENU]->GetDx(), DIMBUTTONY );
+	m_iconDim[CHCUSTOMMENU]  = POINT( DIMBUTTONX, DIMBUTTONY );
+	SetTransparent(CHCUSTOMMENU, RGB(0, 0, 255));
 }
 
 BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor, BOOL bTrueColorDecor, int mouseType, const char* pFilename, int region)
@@ -1441,6 +1600,7 @@ BOOL CPixmap::CacheAll(BOOL cache, HWND hWnd, BOOL bFullScreen, BOOL bTrueColor,
 		SetTransparent(CHBUTTONFIRST, RGB(0, 0, 255));
 	}
 	CacheColors(); // not in the original
+	CacheCustom();
 	totalDim.x = 124;
 	totalDim.y = 88;
 	iconDim.x = 124;

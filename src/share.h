@@ -28,7 +28,7 @@
 
 enum // CoopAction::kind
 {
-	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance: a new object
+	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance (+ SLIMEVALUE * color of its slime): a new object
 	SHARE_REMOVE,		// id
 	SHARE_BLOCK,		// x, y (cell), type = icon
 	SHARE_SWITCH,		// x, y (cell), value = on or off
@@ -52,6 +52,7 @@ enum // CoopAction::kind
 	SHARE_ALLGOAL,		// all have reached the goal: the level is won (only from the host). id, x, y: one of them
 	SHARE_GIVEN,		// value: the cheats that the host has switched on for everybody, see cheats.h. Version 1.1 doesn't know this one and the next one
 	SHARE_GIFT,			// value: a cheat of the host that everybody gets now
+	SHARE_SLIME,		// value: the color of the slime that has hit him. Only in levels with items of custom.h
 	SHARE_MAX
 };
 
@@ -105,6 +106,8 @@ extern BOOL	ShareIsForeign(int rank);			// has another player made this object?
 extern BOOL	ShareIsJustOut(int rank);			// Blupi has got out of one here, and has not gone away since then
 extern BOOL	ShareIsEndless(int rank);			// is this a vehicle that stays at its place for the next player?
 extern int	ShareGetColor(int rank);			// the color of this player
+extern int	ShareGetSlime(int player);			// the color of the slime that covers him
+extern void	ShareForget(int rank);				// this object goes away by itself for all, nobody is told about it
 extern BOOL	ShareHit(int rank);					// a shot has hit something: is it one of this player?
 extern BOOL	ShareIsGhost(int rank);				// a crate that somebody has moved into Blupi
 extern BOOL	ShareWake(int rank);

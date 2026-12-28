@@ -9,6 +9,7 @@
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
+#include "build.h"
 #include "game.h"
 #include "joint.h"
 #include "misc.h"
@@ -250,9 +251,8 @@ BOOL CEvent::JointSave()
 {
 	char	path[MAX_PATH], temp[MAX_PATH], old[MAX_PATH];
 	BYTE*	pLevel;
-	FILE*	file;
 	int		size;
-	BOOL	bOK = FALSE;
+	BOOL	bOK;
 
 	pLevel = JointGetFile(&size);
 	if (pLevel == NULL)
@@ -263,12 +263,10 @@ BOOL CEvent::JointSave()
 	m_pDecor->GetMissionPath(path, CustomSave(), JointGetMission() - COOP_CUSTOM, TRUE);
 	strcpy(temp, path);
 	strcpy(temp + strlen(temp) - 3, "new");
-	file = fopen(temp, "wb");
-	if (file != NULL)
+	bOK = LevelWriteFile(temp, pLevel, size);
+	if (bOK)
 	{
-		bOK = (fwrite(pLevel, size, 1, file) == 1);
-		if (fclose(file) != 0) bOK = FALSE;
-		if (bOK && !g_bBackup)
+		if (!g_bBackup)
 		{
 			strcpy(old, path);
 			strcpy(old + strlen(old) - 3, "old");
@@ -277,7 +275,7 @@ BOOL CEvent::JointSave()
 			SetFileAttributes(old, FILE_ATTRIBUTE_NORMAL);
 			g_bBackup = TRUE;
 		}
-		if (bOK) bOK = MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING);
+		bOK = MoveFileEx(temp, path, MOVEFILE_REPLACE_EXISTING);
 		if (!bOK) remove(temp);
 	}
 	free(pLevel);
@@ -298,7 +296,7 @@ void CEvent::JointStep()
 		m_pDecor->UndoTake(JointGetLevel());
 		BuildButtons();
 	}
-	if (!BuildIsPanel()) JointSetMouse(m_pDecor->GetPosView() + BuildGetMouse());
+	if (!BuildIsPanel() || BoxIsOpen()) JointSetMouse(m_pDecor->GetPosView() + BuildGetMouse());
 }
 
 // See COOPEVENT_JOINT.

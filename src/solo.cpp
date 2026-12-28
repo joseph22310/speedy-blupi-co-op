@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "coop.h"
+#include "custom.h"
 #include "decor.h"
 #include "game.h"
 #include "jauge.h"
@@ -24,19 +25,22 @@ extern BOOL		g_bQuiet;	// decor.cpp
 /////////////////////////////////////////////////////////////////////////////
 // The state of a level, as numbers of 4 bytes
 
-#define MAXUNIT			(16000 + (MAXMOVEOBJECT - OLDOBJECT) * (sizeof(MoveObject) / 4 + 2))
+#define MAXUNIT			(16000 + MAXCELX * MAXCELY + MAXTRAJ / 2 + (MAXMOVEOBJECT - OLDOBJECT) * (sizeof(MoveObject) / 4 + 2))
 #define MAXCOLUMN		0x400
 #define BLOCK			64		// so many numbers have one flag, if nothing of them has changed
 
 typedef DWORD State[MAXUNIT];
 
-static int		g_nbUnit = 0;		// depends on g_nbPlace
+static int		g_nbUnit = 0;		// depends on g_nbPlace, and on how large the level is
 static int		g_unitPlace = 0;	// this was it
+static POINT	g_unitDim;
 static int		g_nbUnitFirst;		// so many are in the first recordings
+static int		g_nbUnitSecond;		// so many are in those up to version 1.41
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
 static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, or 0
 static BOOL		g_bCell[MAXUNIT];
+static BOOL		g_bSkipCell = FALSE;	// StateSave doesn't look at the blocks
 
 static DWORD*	g_pMove;			// for the next one
 
@@ -51,8 +55,11 @@ static void MoveSave(void* pData, int size, int row, BOOL bCell)
 {
 	int		nb = GetUnits(size);
 
-	g_pMove[nb - 1] = 0;
-	memcpy(g_pMove, pData, size);
+	if (!bCell || !g_bSkipCell)
+	{
+		g_pMove[nb - 1] = 0;
+		memcpy(g_pMove, pData, size);
+	}
 	g_pMove += nb;
 }
 
@@ -86,11 +93,11 @@ void CDecor::StateList(StateMove move)
 	DWORD	chance = ChanceGet();
 	int		i, jauge[3];
 
-	move(m_decor, sizeof(m_decor), MAXCELY * sizeof(Cellule), TRUE);
-	move(m_bigDecor, sizeof(m_bigDecor), MAXCELY * sizeof(Cellule), TRUE);
+	move(m_decor.cell, m_decor.GetSize(), g_celY * sizeof(Cellule), TRUE);
+	move(m_bigDecor.cell, m_bigDecor.GetSize(), g_celY * sizeof(Cellule), TRUE);
 	move(m_moveObject, g_nbPlace * sizeof(MoveObject), sizeof(MoveObject), FALSE);
-	STATEROW(m_balleTraj, 4);
-	STATEROW(m_moveTraj, 4);
+	move(m_balleTraj, TRAJBYTEX * g_celY, 4, FALSE);
+	move(m_moveTraj, TRAJBYTEX * g_celY, 4, FALSE);
 	move(m_rankCaisse, g_nbPlace * sizeof(int), sizeof(int), FALSE);
 	move(m_linkCaisse, g_nbPlace * sizeof(int), sizeof(int), FALSE);
 	STATE(m_nbRankCaisse);
@@ -205,21 +212,41 @@ void CDecor::StateList(StateMove move)
 	WatchState(move);
 	if (move == MoveCount) g_nbUnitFirst = g_nbUnit;
 	CheatStateMore(move);
+	if (move == MoveCount) g_nbUnitSecond = g_nbUnit;
+	STATE(m_slimeGun);
+	STATE(m_slimeRide);
+	STATE(m_slimeOn);
 	ChanceSet(chance);
 }
 
 static void StateInit()
 {
-	if (g_unitPlace == g_nbPlace) return;
+	if (g_unitPlace == g_nbPlace && g_unitDim.x == g_celX && g_unitDim.y == g_celY) return;
 	g_unitPlace = g_nbPlace;
+	g_unitDim = POINT(g_celX, g_celY);
 	g_nbUnit = g_nbColumn = 0;
 	g_pDecor->StateList(MoveCount);
 }
 
-static void StateSave(State state)
+static void StateSave(State state, BOOL bCells = TRUE)
 {
 	g_pMove = state;
+	g_bSkipCell = !bCells;
 	g_pDecor->StateList(MoveSave);
+	g_bSkipCell = FALSE;
+}
+
+// The blocks of a large level are millions of bytes. Copying them for each picture would take too long: this is only done where
+// a step begins and where it ends, and for each state that is recorded.
+
+static BOOL IsWithCells(BOOL bEdge)
+{
+	return bEdge || !g_pDecor->IsBig();
+}
+
+static int GetNbCellUnit()
+{
+	return 2 * GetUnits(g_celX * g_celY * sizeof(Cellule)); // they come first
 }
 
 static void StateLoad(DWORD* state)
@@ -234,16 +261,16 @@ static void StateLoad(DWORD* state)
 
 static void LimitPos(POINT* pPos, int more)
 {
-	LIMIT(pPos->x, -more * DIMOBJX, (MAXCELX + more) * DIMOBJX);
-	LIMIT(pPos->y, -more * DIMOBJY, (MAXCELY + more) * DIMOBJY);
+	LIMIT(pPos->x, -more * DIMOBJX, (g_celX + more) * DIMOBJX);
+	LIMIT(pPos->y, -more * DIMOBJY, (g_celY + more) * DIMOBJY);
 }
 
 // He can fall out of the level, but not to the side.
 
 static void LimitBlupi(POINT* pPos)
 {
-	LIMIT(pPos->x, -DIMOBJX, MAXCELX * DIMOBJX);
-	LIMIT(pPos->y, -5 * DIMOBJY, (MAXCELY + 20) * DIMOBJY);
+	LIMIT(pPos->x, -DIMOBJX, g_celX * DIMOBJX);
+	LIMIT(pPos->y, -5 * DIMOBJY, (g_celY + 20) * DIMOBJY);
 }
 
 void CDecor::StateLimit()
@@ -251,10 +278,10 @@ void CDecor::StateLimit()
 	MoveObject*	pObject;
 	int			i;
 
-	for (i = 0; i < MAXCELX * MAXCELY; i++)
+	for (i = 0; i < g_celX * g_celY; i++)
 	{
-		LIMIT(m_decor[i / MAXCELY][i % MAXCELY].icon, -1, MAXQUART - 1);
-		LIMIT(m_bigDecor[i / MAXCELY][i % MAXCELY].icon, -1, MAXQUART - 1);
+		LIMIT(m_decor[i / g_celY][i % g_celY].icon, -1, MAXQUART - 1);
+		LIMIT(m_bigDecor[i / g_celY][i % g_celY].icon, -1, MAXQUART - 1);
 	}
 	for (i = 0; i < g_nbPlace; i++)
 	{
@@ -274,8 +301,8 @@ void CDecor::StateLimit()
 	LIMIT(m_nbRankCaisse, 0, g_nbPlace);
 	LIMIT(m_nbLinkCaisse, 0, g_nbPlace);
 	LimitPos(&m_posDecor, 10);
-	m_dimDecor.x = (m_dimDecor.x == 0) ? 0 : MAXCELX;
-	m_dimDecor.y = (m_dimDecor.y == 0) ? 0 : MAXCELY;
+	m_dimDecor.x = (m_dimDecor.x == 0) ? 0 : g_celX;
+	m_dimDecor.y = (m_dimDecor.y == 0) ? 0 : g_celY;
 	LIMIT(m_music, 0, 50);
 	LIMIT(m_region, 0, REGION_FIRST + NBREGION_FIRST - 1);
 	LIMIT(m_time, 0, 0x7fff);
@@ -298,6 +325,9 @@ void CDecor::StateLimit()
 	LIMIT(m_nbVies, -1, 100);
 	LIMIT(m_blupiBullet, 0, 1000);
 	LIMIT(m_blupiPerso, 0, 1000);
+	LIMIT(m_slimeGun, 0, NBSLIME - 1);
+	LIMIT(m_slimeRide, 0, NBSLIME - 1);
+	LIMIT(m_slimeOn, 0, NBSLIME - 1);
 	LimitPos(&m_scrollPoint, 10);
 	LimitPos(&m_scrollAdd, 10);
 	LimitPos(&m_voyageStart, 200); // it begins or ends at a counter, so it can be far away: it is only drawn
@@ -442,9 +472,15 @@ static void PutState(int item)
 	BOOL	bChange;
 
 	PutItem(item);
-	if (g_out.bFirst && g_nbPlace > OLDOBJECT) // an older version doesn't take it then
+	if (g_out.bFirst && (g_nbPlace > OLDOBJECT || g_pDecor->IsBig())) // an older version doesn't take it then
 	{
 		PutNumber(0, 2);
+		if (g_pDecor->IsBig())
+		{
+			PutNumber(0, 2);
+			PutNumber(g_celX, 2);
+			PutNumber(g_celY, 2);
+		}
 		PutNumber(g_nbPlace, 2);
 		PutNumber(g_nbUnit, 4);
 	}
@@ -483,14 +519,18 @@ static void PutState(int item)
 
 // Has something changed the level, but not its steps? bCheck: tells the state anyway.
 
-static void Compare(BOOL bCheck = FALSE)
+static void Compare(BOOL bEdge, BOOL bCheck = FALSE)
 {
-	StateSave(g_now);
-	if (memcmp(g_now, g_known, g_nbUnit * sizeof(DWORD)) == 0)
+	BOOL	bCells = IsWithCells(bEdge) || bCheck;
+	int		first = bCells ? 0 : GetNbCellUnit();
+
+	StateSave(g_now, bCells);
+	if (memcmp(g_now + first, g_known + first, (g_nbUnit - first) * sizeof(DWORD)) == 0)
 	{
 		if (bCheck) PutState(ITEM_CHECK);
 		return;
 	}
+	if (!bCells) StateSave(g_now);
 	PutState(ITEM_STATE);
 }
 
@@ -554,15 +594,19 @@ void CDecor::SoloBegin()
 void CDecor::PutLevel(int gamer, int mission)
 {
 	BYTE*	pLevel;
+	BYTE*	pPacked;
 	BOOL	bOriginal;
 	int		size;
 
 	pLevel = CoopReadLevel(gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return;
+	pPacked = LevelPack(pLevel, size, &size);
+	free(pLevel);
+	if (pPacked == NULL) return;
 	PutItem(ITEM_LEVEL);
 	PutNumber(size, 3);
-	PackBlock(pLevel, size);
-	free(pLevel);
+	PackBlock(pPacked, size);
+	free(pPacked);
 }
 
 static int GetNumber(int nb);
@@ -575,11 +619,15 @@ static BYTE* GetLevel(int* pSize)
 
 BYTE* SoloReadLevel(const BYTE* pData, int size, int* pSize)
 {
-	BYTE*	pLevel = NULL;
+	BYTE*	pPacked = NULL;
+	BYTE*	pLevel;
 
 	CoderInit(&g_in);
-	if (UnpackOpen(pData, size) && UnpackByte(ItemContext(&g_in)) == ITEM_LEVEL) pLevel = GetLevel(pSize);
+	if (UnpackOpen(pData, size) && UnpackByte(ItemContext(&g_in)) == ITEM_LEVEL) pPacked = GetLevel(pSize);
 	UnpackShut();
+	if (pPacked == NULL) return NULL;
+	pLevel = LevelUnpack(pPacked, *pSize, pSize);
+	free(pPacked);
 	return pLevel;
 }
 
@@ -601,7 +649,7 @@ void SoloBefore()
 
 	if (g_bNew && g_bStepBegin) g_pDecor->SoloBegin();
 	if (!g_bPack) return;
-	Compare(g_bStepBegin && g_step >= g_check + SOLOCHECK);
+	Compare(g_bStepBegin, g_bStepBegin && g_step >= g_check + SOLOCHECK);
 	if (g_levelSpeed != g_speed)
 	{
 		g_speed = g_levelSpeed;
@@ -635,7 +683,7 @@ void SoloAfter()
 {
 	if (g_bPack)
 	{
-		StateSave(g_known);
+		StateSave(g_known, IsWithCells(g_bStepEnd));
 		g_keys = g_pDecor->GetKeys();
 	}
 	if (g_bRun) GhostStep();
@@ -651,14 +699,14 @@ void SoloAfter()
 BOOL SoloPicture(BOOL bNext)
 {
 	if (!g_bPack || g_pDecor->GetPause() || (!bNext && !g_out.bWait)) return FALSE;
-	Compare();
+	Compare(FALSE);
 	PutItem(bNext ? ITEM_NEXT : ITEM_PICTURE);
 	return TRUE;
 }
 
 void SoloPictureDone()
 {
-	StateSave(g_known);
+	StateSave(g_known, IsWithCells(FALSE));
 }
 
 void CDecor::SoloCount()
@@ -709,7 +757,7 @@ typedef struct
 Point;
 
 #define MAXPOINT		400			// in memory, to go back to them
-#define POINTROOM		64000000	// but not more than this
+#define POINTROOM		160000000	// but not more than this
 #define MAXEVENT		0x2000000
 
 static BYTE*	g_pData = NULL;
@@ -772,6 +820,7 @@ static BOOL GetState(int item)
 {
 	static State	now;
 	DWORD	value, number;
+	POINT	dim;
 	int		i, j, way = WAY_SAME, end, nbPlace;
 	BOOL	bChange;
 
@@ -781,12 +830,22 @@ static BOOL GetState(int item)
 		if (g_in.nbUnit == 0)
 		{
 			nbPlace = GetNumber(2);
-			if (nbPlace <= OLDOBJECT || nbPlace > MAXMOVEOBJECT) return FALSE;
+			if (nbPlace == 0)
+			{
+				dim.x = GetNumber(2);
+				dim.y = GetNumber(2);
+				if (!LevelIsDim(dim)) return FALSE;
+				g_pDecor->SetCells(dim);
+				nbPlace = GetNumber(2);
+				if (nbPlace < OLDOBJECT) return FALSE;
+			}
+			else if (nbPlace <= OLDOBJECT) return FALSE;
+			if (nbPlace > MAXMOVEOBJECT) return FALSE;
 			g_pDecor->SetPlaces(nbPlace);
 			StateInit();
 			g_in.nbUnit = GetNumber(4);
 		}
-		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst) return FALSE;
+		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond) return FALSE;
 	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;
@@ -896,6 +955,7 @@ BOOL SoloOpen(BYTE* pData, int size, int last)
 	BOOL	bOK;
 
 	SoloShut();
+	g_pDecor->SetCells(POINT(OLDCELX, OLDCELY));
 	g_pDecor->SetPlaces(OLDOBJECT);
 	StateInit();
 	g_pData = pData;

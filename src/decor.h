@@ -14,7 +14,7 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#define MAXQUART		441
+#define MAXQUART		472 // original: 441. The last ones are only in own levels, see custom.h
 #define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
@@ -42,7 +42,7 @@ typedef struct
 	short   stepRecede;
 	short   timeStopStart;
 	short	timeStopEnd;
-	short	unknown1;
+	short	depth;			// original: not used. In the editor, how far behind other objects it is (see ObjectGetDepth)
 	POINT	posStart;
 	POINT	posEnd;
 	POINT	posCurrent;
@@ -104,6 +104,39 @@ typedef struct
 }
 NetPacket;
 
+// Not in the original: how large the level is, in cells. It has at least OLDCELX x OLDCELY of them, also if it only is as large
+// as the screen (then the width or the height of CDecor::m_dimDecor is 0). See CDecor::SetCells.
+
+extern int		g_celX, g_celY;
+
+// A table with a value for each cell of a level. There are no gaps between its columns: with the usual size, it is exactly like
+// the one of the original.
+
+template<class T> struct Grid
+{
+	int		dimX, dimY;
+	T		cell[(MAXCELX + 2) * MAXCELY];	// with some room behind the last column, see CDecor::SetCells
+
+	T*			operator[](int x)		{ return cell + x * dimY; }
+	const T*	operator[](int x) const	{ return cell + x * dimY; }
+	int			GetNb() const			{ return dimX * dimY; }
+	int			GetSize() const			{ return dimX * dimY * sizeof(T); }
+	BOOL		IsSameDim(const Grid& other) const	{ return dimX == other.dimX && dimY == other.dimY; }
+
+	void SetDim(int x, int y)
+	{
+		dimX = x;
+		dimY = y;
+	}
+
+	void Copy(const Grid& from)
+	{
+		dimX = from.dimX;
+		dimY = from.dimY;
+		memcpy(cell, from.cell, GetSize());
+	}
+};
+
 typedef struct
 {
 	short majRev;
@@ -121,6 +154,9 @@ typedef struct
 	short reserve3[196];
 }
 DescFile;
+
+#define LEVELDIMX		reserve2[2]	// not in the original: how many cells it has, if it is a large one. Never in a file, see levelbig.cpp
+#define LEVELDIMY		reserve2[3]
 
 #define FILE_BATTLE		1		// not in the original, in reserve2[1]: a level of the player that is made for battles
 
@@ -163,10 +199,10 @@ typedef struct
 
 	short reseve1[100];
 
-	short decor[MAXCELX][MAXCELY];
-	short bigDecor[MAXCELX][MAXCELY];
-	char balleTraj[TRAJBYTEX][MAXCELY];
-	char moveTraj[TRAJBYTEX][MAXCELY];
+	short decor[OLDCELX][OLDCELY];
+	short bigDecor[OLDCELX][OLDCELY];
+	char balleTraj[OLDTRAJ];
+	char moveTraj[OLDTRAJ];
 	MoveObject moveObject[OLDOBJECT];
 
 	short reseve2[100];
@@ -301,6 +337,16 @@ extern POINT g_viewDim;
 extern int GetSign(int icon); // the number of the door that has this sign, or -1 (DecBlock.cpp)
 
 struct BattleWalk; // not in the original, see decbattle.cpp
+// What the box above an item in the editor is for, see buildcustom.cpp.
+
+struct BoxItem
+{
+	int		kind;			// BOX_...
+	POINT	cel;			// a block is there
+	int		type;			// or this object, which begins there
+	POINT	pos;
+};
+
 struct BuildState;
 struct BuildItem; // not in the original, see build.h, like the next one
 struct BuildPiece;
@@ -353,13 +399,36 @@ public:
 	void	BuildErase(RECT area, BOOL bEnds);
 	void	BuildClear(RECT area);
 	BOOL	BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bStarts);
-	int		BuildFindLift(POINT cel, BOOL* pbEnd);
+	int		BuildFindLift(POINT pos, BOOL* pbEnd);
 	BOOL	BuildIsMoving(int rank);
-	void	BuildMoveLift(int rank, BOOL bEnd, POINT cel);
+	void	BuildMoveLift(int rank, BOOL bEnd, POINT place);
+	int		BuildFindAt(POINT pos, int* pPart);	// buildfree.cpp, like the next ones
+	int		BuildFindStart(POINT pos);
+	int		BuildFindStill(POINT pos);
+	BOOL	BuildIsCrate(POINT pos);
+	int		BuildFindSlime(POINT pos);
+	POINT	GetObjectPlace(int rank)	{ return m_moveObject[rank].posStart; }
+	void	BuildSetLift(int rank);
+	BOOL	BuildPlaceWay(POINT place, int menu, int index);
+	POINT	BuildSnap(POINT pos, int grid);
+	void	BuildPlaceBegin(POINT place, int grid, int menu, int index);
+	void	BuildPlaceEnd(POINT place);
+	void	BlockDelete(POINT cel);
+	void	ObjectMoveTo(int rank, POINT pos);
+	void	ObjectRemove(int rank);
+	BOOL	BuildDeleteFirst(POINT pos);
+	void	BuildDeleteNear(POINT pos);
+	BOOL	BuildDragBegin(POINT pos);
+	void	BuildDragDrop();
+	int		BuildDragFind();
+	BOOL	BuildDragHides(int rank);
+	POINT	BuildGetDragPos();
+	void	BuildDrawDrag();
+	void	BuildGetEnds(int rank, POINT* pStart, POINT* pEnd);
 	void	BuildDrawPaths(POINT posDecor);
 	RECT	BuildToScreen(RECT area);
 	void	BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb);
-	POINT	BuildThumb(int thumb, const BuildPiece* pPiece, int cell);
+	POINT	BuildThumb(int thumb, const BuildPiece* pPiece, double cell);
 	BOOL	BuildDraw();
 	void	BuildTestAt(POINT cel);
 	void	BuildTestBegin();
@@ -373,7 +442,7 @@ public:
 	void	SoloCount();
 	void	PutLevel(int gamer, int mission);
 	void	GhostBegin(int gamer, const char* pName, BOOL bSaved);	// see ghost.h
-	void	GhostGetPlace(short* pX, short* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront);
+	void	GhostGetPlace(Place16* pX, Place16* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront);
 	void	GhostDraw(POINT posDecor, BOOL bFront);
 	int		GetSoloMission();
 	int		GetKeys();
@@ -449,7 +518,7 @@ public:
 	BOOL	BlitzActif(POINT cel);
 	int		SoundEnviron(int sound, int obstacle);
 	int		IsWorld(POINT pos);
-	void	ActiveSwitch(BOOL bState, POINT cel);
+	void	ActiveSwitch(BOOL bState, POINT cel, int late = 0);
 	int	GetTypeBarre(POINT pos);
 	BOOL	IsLave(POINT pos);
 	BOOL	IsPiege(POINT pos);
@@ -565,10 +634,60 @@ public:
 	void	MoveObjectPriority(int i);
 	int		MoveObjectSearch(POINT pos, int type);
 
+	// DecCustom.cpp (not in the original): the items of custom.h
+	BOOL	CustomIsLevel();
+	void	CustomInit();
+	void	CustomPrepare();
+	void	CustomStep();
+	void	CustomStepIcon(int i);
+	void	CustomDraw(int i, int channel, POINT pos);
+	void	CustomDrawBack(POINT posDecor);
+	void	CustomDrawInfo();
+	int		AirGetHeight(POINT cel);
+	BOOL	AirIsHere(POINT pos);
+	void	AirUse();
+	void	AirDraw(POINT posDecor);
+	int		SlimeGetShot();
+	int		SlimeGetOn(int player, int channel, int icon);
+	int		TeamGetSwitch(POINT pos, POINT* pCel);
+	BOOL	TeamGetPlayer(int player, POINT* pPos);
+	int		TeamCount(int color, int* pNeed);
+	BOOL	TeamIsHeld(POINT cel);
+	void	TeamStep();
+	int		TimedFind(POINT pos);
+	int		TimedFindCel(POINT cel);
+	BOOL	TimedPress(int rank, int* pLate);
+	void	TimedStep(int rank);
+	BOOL	TimedIsOff(int x, int y);
+	void	SwitchRow(BOOL bState, POINT cel, int late, BOOL bTimed = FALSE);
+	void	SawSwitch(int rank, BOOL bOn, int late);
+	BOOL	SawIsHere(POINT pos);
+	void	NestStep(int rank);
+	void	SignGetText(POINT place, char* pText);
+	BOOL	SignSetText(POINT place, const char* pText);
+	void	CustomRemoveAll();
+	BOOL	EnterHasExit(int icon);
+	int		CustomFind(POINT cel, int type);	// buildcustom.cpp: the editor
+	int		CustomPlace(POINT cel, int type, int icon);
+	int		SlimeFind(POINT cel);
+	void	PlaceWater(POINT cel, int color, BOOL bMix);
+	void	PlaceWay(POINT cel, int index);
+	void	PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix);
+	int		BoxFind(const BoxItem* pItem);
+	BOOL	BoxGetAt(POINT pos, BOOL bSlime, BoxItem* pItem, POINT* pAnchor);
+	int		BoxGetRows(const BoxItem* pItem, int* pRow);
+	BOOL	BoxHasSlime(const BoxItem* pItem, BOOL bSlime);
+	int		BoxGetValue(const BoxItem* pItem, int row);
+	void	BoxGetTitle(const BoxItem* pItem, char* pText);
+	void	BoxSetValue(const BoxItem* pItem, int row, int value, const char* pText, BOOL bNew);
+	void	SignDrawText(POINT cel, int part);
+	void	SignDraw();
+
 	// DecCoop.cpp (not in the original)
 	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
 	BOOL	CoopIsLevel(int gamer, int mission);
 	BOOL	CoopIsCustom(int gamer, int mission, BOOL bBattle = FALSE);
+	BYTE*	ReadLevelFile(const char* pFilename, int* pSize);
 	void	CoopStep();
 	void	CoopFillNet();
 	POINT	CoopGetPos(const CoopSample* pSample);
@@ -594,6 +713,13 @@ public:
 	void	BattleSameBombs();
 	void	BattleWriteTeams(DescFile* pDesc, MoveObject* pObject);
 	void	FillDesc(DescFile* pBuffer);
+	void	SetCells(POINT dim);
+	void	Resize(POINT dim);
+	POINT	GetNeed();
+	BOOL	IsBig();
+	BYTE*	MakeLevel(int* pSize);
+	BOOL	WriteBigGame(FILE* file);
+	BOOL	ReadBigGame(FILE* file);
 	void	SetBuildBattle(BOOL bBattle);
 	BOOL	IsBattleLevel();
 	void	SetBattleLevel(BOOL bBattle);
@@ -642,6 +768,8 @@ public:
 	void	WatchStep();
 	void	WatchTakeView();
 	void	WatchMove();
+	void	WatchMoveTime(double time);
+	void	WatchJump();
 	void	WatchSetView();
 	void	WatchDraw();
 	BOOL	WatchKey(UINT key, BOOL bRepeat);
@@ -713,6 +841,8 @@ public:
 	void	ShareState(CState* pState);
 	void	ShareStepBegin();
 	void	ShareStepEnd();
+	int		ShareNest(int rank, int number, int type);
+	void NestLost(int id, int step);
 	void	ShareLate();
 	void	ShareScan();
 	void	ShareApply(const CoopAction* pAction);
@@ -814,10 +944,8 @@ protected:
 	CSound*		m_pSound;
 	CPixmap*	m_pPixmap;
 	CNetwork*	m_pNetwork;
-	Cellule		m_decor[MAXCELX][MAXCELY];
-	Cellule		m_bigDecor[MAXCELX][MAXCELY];
-	byte		m_balleTraj[TRAJBYTEX * MAXCELY];
-	byte		m_moveTraj[TRAJBYTEX * MAXCELY];
+	byte		m_balleTraj[MAXTRAJ];
+	byte		m_moveTraj[MAXTRAJ];
 	MoveObject  m_moveObject[MAXMOVEOBJECT];
 	int         m_keyPress;
 	int         m_lastKeyPress;
@@ -953,8 +1081,14 @@ protected:
 	int 		m_decorAction;
 	int 		m_decorPhase;
 	int 		m_lastDecorIndexes[200];
+	int			m_slimeGun;					// not in the original: the color of what Blupi shoots, see CDecor::SlimeGetShot
+	int			m_slimeRide;				// not in the original: the same of his helicopter or tank
+	int			m_slimeOn;					// not in the original: the color of what has hit him
+	int			m_teamAt;					// not in the original: the team switch where he stands, or -1
 	int			reserve[11];
 	BYTE 		dummy[100000];
+	Grid<Cellule>	m_decor;			// must be the last ones, see MoveStepDemo
+	Grid<Cellule>	m_bigDecor;
 };
 
 // Not in the original: another player in a battle, as he is in this moment. icon is -1 if he can't be seen.
@@ -978,6 +1112,18 @@ extern int		g_nbPlace;				// so many places of m_moveObject are in use for this 
 extern int		ObjectsPack(MoveObject* pObject);
 extern int		ObjectsPlaces(int nbMore);
 extern int		LevelGetSize(const void* pLevel, int size);
+extern BYTE*	LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int* pSize);
+extern POINT	LevelGetDim(const void* pLevel);		// levelbig.cpp: the size of its tables. Also for a DescFile
+extern void		LevelSetDim(DescFile* pDesc, POINT dim);
+extern BOOL		LevelIsDim(POINT dim);					// is this a possible size?
+#define CELSTEP	10										// the width and the height are multiples of this
+extern int		LevelGetNbCell(const void* pLevel);
+extern BOOL		LevelIsBig(const void* pLevel);
+extern BYTE*	LevelPack(const void* pLevel, int size, int* pSize);	// for a file or a message. Free it
+extern BYTE*	LevelUnpack(const void* pData, int size, int* pSize);
+extern BYTE*	LevelReadFile(const char* pFilename, int max, int* pSize);
+extern BOOL		LevelWriteFile(const char* pFilename, const void* pLevel, int size);
+#define MAXLEVELFILE	4000000		// no file of a level is larger
 extern BOOL		LevelIsLarge(const void* pLevel, int size);
 extern int		LevelGetPlaces(const void* pLevel, int size);
 extern int		LevelGetNbObject(const void* pLevel, int size);
@@ -991,7 +1137,7 @@ POINT GetVector(int direct);
 
 inline BOOL CDecor::IsValidCel(POINT cel)
 {
-	return cel.x >= 0 && cel.x < MAXCELX && cel.y >= 0 && cel.y < MAXCELY;
+	return cel.x >= 0 && cel.x < g_celX && cel.y >= 0 && cel.y < g_celY;
 }
 
 inline void CDecor::MoveObjectCopy(MoveObject *dest, MoveObject *src)
@@ -1041,5 +1187,20 @@ inline BOOL CDecor::IsBlupiStanding()
 		!(m_blupiAir || m_blupiBalloon || m_blupiEcrase ||
 		m_blupiNage || m_blupiSurf || m_blupiSuspend);		
 }
+
+// Not in the original: objects between two cells, or behind others, see buildfree.cpp.
+
+#define MAXDEPTH		7
+#define ICONBITS		12		// when an object is sent, MoveObject::depth is above its picture
+#define STEPMAX			19980	// steps of a way, or of a stop: 999 seconds
+#define NESTSTEPMAX		6000	// the same for a nest: 300 seconds, see NestGetPeriod
+
+extern POINT	ObjectGetCel(POINT pos);				// the cell where its middle is
+extern int		ObjectGetDepth(const MoveObject* pObject);
+extern POINT	ObjectGetRest(int type);				// where it usually is in its cell
+extern BOOL		ObjectCanMove(int type);
+extern BOOL		ObjectIsMoving(const MoveObject* pObject);
+extern int		ObjectGetWay(const MoveObject* pObject);	// in pixels
+extern void		ObjectChangeWay(MoveObject* pObject, int oldWay);
 
 #endif

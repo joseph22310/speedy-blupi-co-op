@@ -79,8 +79,8 @@ enum
 #define FIRSTWINDOW		(10*MAXPACKET)		// may be on its way before anything is known about the line
 #define MINWINDOW		(8*MAXPACKET)		// also with many losses, which a radio network can have
 #define MAXWINDOW		100000
-#define MAXBACKLOG		4000000				// sure messages that a peer hasn't got yet
-#define MAXQUEUE		4000000				// messages of a peer that the game hasn't taken yet
+#define MAXBACKLOG		10000000			// sure messages that a peer hasn't got yet
+#define MAXQUEUE		10000000			// messages of a peer that the game hasn't taken yet
 #define EVENTCOST		64					// also counts for an empty message
 #define SOCKETSIZE		1000000				// what arrives while the game is stopped
 
@@ -2168,6 +2168,11 @@ int CLink::GetSelf()
 BOOL CLink::IsPeer(int peer)
 {
 	return m_p != NULL && peer >= 0 && peer < LINK_MAXPEER && m_p->peer[peer].bUsed;
+}
+
+int CLink::GetBacklog(int peer)
+{
+	return (IsPeer(peer)) ? m_p->peer[peer].backlog : 0;
 }
 
 int CLink::GetPing(int peer)

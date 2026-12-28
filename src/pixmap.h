@@ -43,7 +43,7 @@ public:
 	void    HudClear();
 	void    HudBegin();
 	void    HudEnd();
-	void    HudIconZoom(int channel, int rank, POINT pos, double zoom);
+	void    HudIconZoom(int channel, int rank, POINT pos, double zoom, int slime = 0);
 	void    SetInk(int part, COLORREF color = CLR_INVALID);
 	void    SetTint(int part, COLORREF color);
 	void    SetZoom(double zoom, POINT pos);
@@ -58,12 +58,14 @@ public:
 	void    DrawCross(RECT rect);
 	BOOL    ThumbBegin(int thumb, POINT dim, int cell, COLORREF color);
 	void    ThumbIcon(int channel, int rank, POINT pos);
+	BOOL    ThumbReduce(int thumb, POINT dim);
 	void    ThumbDraw(int thumb, POINT pos);
 	void    ThumbFree();
 	void    SetClipping(RECT clip);
 	RECT    GetClipping();
 	void    HudIcon(int channel, int rank, POINT pos);
 	void    QuickIcon(int channel, int rank, POINT pos);
+	void    SlimeIcon(int channel, int rank, POINT pos, int slime);	// not in the original
 
 	BOOL    IsIconPixel(int channel, int rank, POINT pos);
 
@@ -74,6 +76,9 @@ public:
 	BOOL	DrawPart(int chDst, int channel, POINT dest, RECT rect, int mode=0, BOOL bMask=FALSE);
 	BOOL	DrawImage(int chDst, int channel, RECT rect, int mode=0);
 	BOOL    DrawMap(int channel, RECT src, RECT dest);
+	BOOL	GetPicture(int channel, DWORD* pPixel, POINT dim);	// not in the original, like the next ones: for small pictures of levels
+	void	DrawPicture(const DWORD* pPixel, POINT dim, RECT dest);
+	static void	ReducePicture(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);
 
 	BOOL	BuildIconMask(int channelMask, int rankMask,
 						  int channel, int rankSrc, int rankDst);
@@ -103,7 +108,9 @@ protected:
 	BOOL	CacheCheat();
 	BOOL	CacheCoop();
 	BOOL	CacheCoopSettings();
+	BOOL	CacheLevels();
 	void	CacheColors();
+	void	CacheCustom();
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
 	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);

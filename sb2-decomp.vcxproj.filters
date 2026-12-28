@@ -104,10 +104,22 @@
     <ClInclude Include="src\record.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\custom.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\deccustom.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\solo.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\ghost.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\levels.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\unzip.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\keys.h">
@@ -338,6 +350,18 @@
     <ClCompile Include="src\record.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\custom.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildcustom.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildfree.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\deccustom.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\solo.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -348,6 +372,24 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\evbest.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evlevels.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evimport.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\evsize.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\unzip.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\levelbig.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\deflate.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\evkeep.cpp">

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "colors.h"
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
@@ -465,16 +466,20 @@ void CEvent::RecDraw()
 #define LINELEFT		156			// the timeline
 #define LINERIGHT		488
 #define LINEY			456
+#define PLAYERTOP		393			// above it, all who can be followed
+#define PLAYERBOTTOM	423
+#define PLAYERSPACE		6			// at both sides of each of them
 #define BARTIME			3000		// milliseconds without the mouse, and it goes away
 #define BARJUMP			200			// steps for the arrows: 10 seconds
 
-enum { BAR_BACK, BAR_PLAY, BAR_FORWARD, BAR_SPEED, BAR_CLOSE, BAR_LINE, BAR_NONE };
+enum { BAR_BACK, BAR_PLAY, BAR_FORWARD, BAR_SPEED, BAR_CLOSE, BAR_LINE, BAR_NONE, BAR_PLAYER };	// the last one + his number
 
 static const int	g_barX[] = { 14, 56, 98, 536, 580 };	// of the buttons
 static const int	g_barSpeed[] = { 1, 2, 4, 8 };
 
 static BOOL		g_bShow = FALSE;
 static int		g_look;				// the color of this player
+static int		g_recSelf;			// the number of the one who has made it
 static int		g_part;				// the level that is shown
 static int		g_speedNb = 0;		// of g_barSpeed
 static BOOL		g_bStop;			// the player has stopped it
@@ -576,6 +581,8 @@ BOOL CEvent::RecPlay()
 	m_pSound->StopMusic();
 	g_bShow = TRUE;
 	g_look = pHead->look[0];
+	g_recSelf = pHead->self;
+	WatchChoose(-1);
 	g_part = -1;
 	g_speedNb = 0;
 	g_bStop = g_bEnd = g_bDrag = FALSE;
@@ -645,6 +652,7 @@ BOOL CEvent::RecSolo(int part, BOOL bSame)
 void CEvent::RecStop()
 {
 	g_bShow = FALSE;
+	WatchChoose(-1);
 	DisableMouse(TRUE);
 	StepReset();
 	DemoCoopStop();
@@ -776,12 +784,74 @@ void CEvent::RecBarStep()
 	DisableMouse(TRUE);
 }
 
+// The players of this level, from left to right. Alone, there is nobody else to look at.
+
+static int GetPlayers(int* pList)
+{
+	int		i, nb = 0;
+
+	for (i = 0; i < MAXCOOP && !SoloIsOpen(); i++)
+	{
+		if (CoopIsPlayer(i)) pList[nb++] = i;
+	}
+	return (nb > 1) ? nb : 0;
+}
+
+// His place in this row, and his name as far as there is room for it.
+
+static RECT GetPlayerRect(const int* pList, int nb, int index, char* pName)
+{
+	RECT	rect;
+	POINT	pos = HudPos(BARLEFT, PLAYERTOP);
+	int		most = (BARRIGHT - BARLEFT) / nb - DIMLIFEX - 3 * PLAYERSPACE, i;
+
+	rect.right = pos.x;
+	for (i = 0; i <= index; i++)
+	{
+		strcpy(pName, CoopGetName(pList[i]));
+		while (pName[0] != 0 && GetTextWidth(pName, FONTLITTLE) > most) pName[strlen(pName) - 1] = 0;
+		rect.left = rect.right;
+		rect.right += DIMLIFEX + GetTextWidth(pName, FONTLITTLE) + 3 * PLAYERSPACE;
+	}
+	rect.top = pos.y;
+	rect.bottom = pos.y + PLAYERBOTTOM - PLAYERTOP;
+	return rect;
+}
+
+static void ChoosePlayer(int player)
+{
+	if (!WatchIsThere(player)) return;
+	WatchChoose((player == g_recSelf) ? -1 : player);
+	if (player == g_recSelf) WatchPlayer(player); // he may have looked at another one
+	if (g_bStop || g_bEnd) g_pDecor->WatchJump();
+}
+
+static void NextPlayer(int step)
+{
+	int		list[MAXCOOP], nb = GetPlayers(list), now, i;
+
+	for (now = 0; now < nb && list[now] != WatchGetPlayer(); now++);
+	for (i = 1; i <= nb; i++)
+	{
+		if (!WatchIsThere(list[(now + (step + nb) * i) % nb])) continue;
+		ChoosePlayer(list[(now + (step + nb) * i) % nb]);
+		return;
+	}
+}
+
 static int GetBarItem(POINT pos)
 {
 	POINT	left;
-	int		i;
+	RECT	rect;
+	int		i, list[MAXCOOP], nb = GetPlayers(list);
+	char	name[COOP_NAME + 1];
 
 	pos = ViewToHud(pos);
+	for (i = 0; i < nb; i++)
+	{
+		rect = GetPlayerRect(list, nb, i, name);
+		if (PtInRect(&rect, pos)) return BAR_PLAYER + list[i];
+	}
 	for (i = 0; i <= BAR_CLOSE; i++)
 	{
 		left = HudPos(g_barX[i], BARBUTTONY);
@@ -819,6 +889,9 @@ void CEvent::RecBarUse(int item)
 	case BAR_CLOSE:
 		RecStop();
 		break;
+	default:
+		if (item >= BAR_PLAYER) ChoosePlayer(item - BAR_PLAYER);
+		break;
 	}
 }
 
@@ -848,6 +921,9 @@ BOOL CEvent::RecEvent(UINT message, WPARAM wParam, LPARAM lParam)
 		case VK_LEFT:
 		case VK_RIGHT:
 			RecSeek(GetNow() + ((wParam == VK_LEFT) ? -BARJUMP : BARJUMP));
+			break;
+		case VK_TAB:
+			NextPlayer((GetKeyState(VK_SHIFT) < 0) ? -1 : 1);
 			break;
 		case VK_PRIOR:
 			RecSkip(-1);
@@ -924,6 +1000,31 @@ BOOL CEvent::RecEvent(UINT message, WPARAM wParam, LPARAM lParam)
 	return FALSE;
 }
 
+static void DrawPlayers(CPixmap* pPixmap, int item)
+{
+	int		list[MAXCOOP], nb = GetPlayers(list), i;
+	char	name[COOP_NAME + 1];
+	RECT	rect, all;
+
+	if (nb == 0) return;
+	all = GetPlayerRect(list, nb, nb - 1, name);
+	rect = GetPlayerRect(list, nb, 0, name);
+	all.left = rect.left;
+	pPixmap->DrawPanel(all, RGB(255, 210, 60), 224);
+	for (i = 0; i < nb; i++)
+	{
+		rect = GetPlayerRect(list, nb, i, name);
+		InflateRect(&rect, -3, -3);
+		if (list[i] == WatchGetPlayer()) pPixmap->DrawPanel(rect, RGB(255, 255, 255), 256);
+		else if (item == BAR_PLAYER + list[i] && WatchIsThere(list[i])) pPixmap->DrawPanel(rect, RGB(170, 150, 100), 256);
+		if (!WatchIsThere(list[i])) pPixmap->SetInk(90); // out, or idle
+		pPixmap->QuickIcon(GetBlupiChannel(CoopGetLook(list[i])), ICONLIFE, POINT(rect.left + PLAYERSPACE - 3 - ICONLIFEX, rect.top - ICONLIFEY));
+		if (list[i] == WatchGetPlayer()) pPixmap->SetInk(256, RGB(255, 255, 255));
+		DrawText(pPixmap, POINT(rect.left + 2 * PLAYERSPACE - 3 + DIMLIFEX, rect.top + 7), name, FONTLITTLE);
+		pPixmap->SetInk(256);
+	}
+}
+
 void CEvent::RecBarDraw()
 {
 	static const int	tip[] = { TX_RECBACK, TX_RECPAUSE, TX_RECFORWARD, TX_RECSPEED, TX_RECCLOSE, TX_RECJUMP };
@@ -946,6 +1047,7 @@ void CEvent::RecBarDraw()
 	m_pPixmap->DrawPanel(rect, RGB(255, 210, 60), 224);
 
 	item = GetBarItem(g_barMouse);
+	DrawPlayers(m_pPixmap, item);
 	for (i = 0; i <= BAR_CLOSE; i++)
 	{
 		pos = HudPos(g_barX[i], BARBUTTONY);
@@ -985,6 +1087,7 @@ void CEvent::RecBarDraw()
 	DrawText(m_pPixmap, HudPos(LINERIGHT - GetTextWidth(text, FONTLITTLE), BARTOP + 6), text, FONTLITTLE);
 	x = GetTextWidth(text, FONTLITTLE);
 	if (item == BAR_PLAY && (g_bStop || g_bEnd)) LoadString(TX_RECPLAY, text, 100);
+	else if (item >= BAR_PLAYER) LoadString(TX_RECPLAYER, text, 100);
 	else if (item != BAR_NONE) LoadString(tip[item], text, 100);
 	else
 	{

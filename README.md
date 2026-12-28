@@ -29,7 +29,8 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   player. After a level, a table shows who was how good, and the host can remove players. The demos on the title screen
   show how all that looks.
 - **[Recordings](#recordings):** every game is recorded: alone, in co-op and in battles. You can watch it again, go to any
-  moment of it on a timeline, and see your statistics: chests, lost lives and what has cost them, and more.
+  moment of it on a timeline, follow any of the players, and see your statistics: chests, lost lives and what has cost
+  them, and more.
 - **[Best times](#best-times):** the game keeps your best run of every level. You can race against it: a see-through Blupi
   shows where you were then.
 - **Emotes:** hold V in co-op and battles to wave, laugh, dance, explode and more, with the game's own animations and
@@ -56,6 +57,10 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Level editor](#level-editor):** build a level together with friends online, copy and move whole areas, keep pieces
   for other levels, test from any place, and find your way with a map. It has the items of both games, missions for
   battles, undo and redo, and never writes over the game's own levels.
+- **[New items for your own levels](#new-items):** colored water and slime, bombs on walls, signs, moving saws, timed
+  switches, team doors, heavy crates, nests, one-way teleporters and air bubbles.
+- **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, and up to 500 levels in a
+  save instead of 20, on a page with a small picture of each.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
 With the original view and 20 FPS, the levels look and play like in the original. All of this is in the branch `co-op`;
@@ -524,7 +529,8 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 - Alone, a recording goes on until you are back at the list of the saves, with the hub and all levels on the way. Saved
   games and cheats don't disturb it. The menus are not in it, and trying out a level in the editor is not recorded.
 - You see what you have seen in the game: your own Blupi, or the player that you were watching while you were out or
-  idle.
+  idle. In a recording with others, you can follow any of them: click on a player in the row above the line, or press Tab
+  for the next one.
 - Move the mouse for the bar at the bottom. A click on the line goes to this moment, and you can also drag it. The keys:
 
   | Key | What it does |
@@ -533,6 +539,7 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
   | Left, Right, mouse wheel | 10 seconds back or forward |
   | Page up, Page down | The level before, the next level |
   | Up, Down, or F5 to F8 | The speed: x1, x2, x4 or x8 |
+  | Tab | Follows the next player |
   | Esc | Back to the list |
 
 - Next to the list, there are the statistics of the chosen recording: how long you have played, levels and battles won,
@@ -564,6 +571,13 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 Everything from the original editor works as before, and looks the same. The new buttons are at the bottom right. F1 or
 the button with the question mark shows all keys.
 
+- **All levels on one page:** before the page of a level, there is one with a small picture of each level and its name.
+  Point at one to see it larger, click to open it. A save can have 500 levels.
+- **Import many levels at once:** put a folder or a zip file with levels (`.xch`) into the folder `User` (see below), and
+  press "Import all" on this page. They go into the free places, so nothing is overwritten. Levels that you already have
+  are left out.
+- **Size:** the page with the backgrounds also has the width and the height of the level, from 100x100 to 1000x1000
+  cells.
 - **Pick from the level:** click an item with the middle mouse button to go on with it.
 - **The last items:** what you have used last is in a row at the top. The keys 1 to 8 choose one of them.
 - **Fill a rectangle:** hold Shift and drag. With the right mouse button, everything in it is taken away.
@@ -577,11 +591,18 @@ the button with the question mark shows all keys.
 - **Moving around:** drag the level with the middle mouse button, or with Space and the left one. The wheel scrolls, with
   Shift sideways and with Ctrl it zooms. With Shift, the arrow keys are faster.
 - **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
+- **Items between the cells:** the button with the grid lets you place items every 64, 32, 16 or 8 pixels. With the
+  button with the arrows, you can drag an item anywhere: hold the middle mouse button on it.
+- **Items behind others:** with the button next to it, a new item goes behind the one that is already there, for example a
+  bomb behind a crate. Without it, the new one takes its place, as in the original.
 - **Ways of the lifts:** a dotted line shows where a lift or an enemy goes. With the lift tool, you can drag both ends
   of it.
-- **Objects:** a level can have as many moving things, chests, bombs and so on as you like: one in each of its 10,000
-  cells (the original: 200). The number at the bottom shows how many there are. Version 1.41 and older only show the
-  first 200 of them, and a co-op game or a battle in a larger level only begins if nobody has such a version.
+- **Everything can move:** click with the lift tool on a chest, a bomb or another item, then where it should go, and it
+  moves back and forth like a lift. This doesn't work with crates, signs, timed switches and air bubbles.
+- **Times:** point at something that moves, and a small box shows how long it waits at both ends and how long it takes to
+  go there and back. Type other numbers to change them. An enemy that shoots only does so if it waits 1.05 seconds or more.
+- **Objects:** a level can have about 10,000 moving things, chests, bombs and so on (the original: 200). The number at the
+  bottom shows how many there are.
 - It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
   the sixth button, and looks the same on every background. The usual lava looks like that of the game that the
@@ -600,6 +621,32 @@ the button with the question mark shows all keys.
 - One of your own levels can be a mission for [battles](#battles): the button with the bomb on its page changes it, and
   changes it back. A new one begins with some ground for all teams. The Blupi button then has their 8 start points, and
   no chests or goal are needed.
+
+#### New items
+
+The last button of the editor has items that the original games don't have. They are only for your own levels, with the
+backgrounds of both games. Point at one of them, and the editor tells what it does. For some of them, a small box above
+the item lets you type a time or a text.
+
+| Item | What it does |
+| --- | --- |
+| Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
+| Air bubbles | They rise from the ground under water and fill Blupi's air. |
+| Bomb on a wall | It hangs on the wall at its left or right side. |
+| Moving saw | It goes back and forth like a lift. A switch in its row stops it. |
+| Bird nest, wasp nest | A bird or a wasp flies out every few seconds, until the nest is blown up. |
+| Colored slime | Click on a tank, a helicopter or slime for another color of the slime. |
+| Timed switch | It stops the saws in its row for some seconds. |
+| Team switch, team door | The door opens when players stand at all switches of its color. |
+| One-way teleporter | From the entrance to the exit of the same color. There is no way back. |
+| Heavy crate | It takes two players to push it. Who plays alone can push it too. |
+| Sign | Blupi reads your text when he stands at it. |
+
+#### Older versions
+
+Version 1.41 and older don't know levels with the new items, larger levels, levels with more than 200 objects, and the
+levels with the numbers above 20. With others, such a level only begins if everybody has a newer version. The usual levels
+can still be played together with them.
 
 #### Building together
 

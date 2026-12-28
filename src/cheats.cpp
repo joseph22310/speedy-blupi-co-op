@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include "cheats.h"
+#include "custom.h"
 #include "coop.h"
 #include "decor.h"
 #include "dectables.h"
@@ -339,8 +340,8 @@ WaterFloor::~WaterFloor()
 
 BOOL CDecor::WaterIsFloor(int icon, int x, int y)
 {
-	if (g_waterFeet == -1 || (icon != 91 && icon != 92) || y * DIMOBJY < g_waterFeet) return FALSE;
-	return y == 0 || (m_decor[x][y - 1].icon != 91 && m_decor[x][y - 1].icon != 92);
+	if (g_waterFeet == -1 || !WaterIs(icon) || y * DIMOBJY < g_waterFeet) return FALSE;
+	return y == 0 || !WaterIs(m_decor[x][y - 1].icon);
 }
 
 /////////////////////////////////////////////////////////////////////////////

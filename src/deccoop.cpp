@@ -27,21 +27,28 @@
 // Reads a level from the editor. Everything that a game for one player can read is also good here: a very old version
 // has less in it, and becomes a new one. Returns NULL if a part of it is missing.
 
-#define CELLSIZE	(MAXCELX * MAXCELY * sizeof(Cellule))
-#define LEVELSIZE	(sizeof(DescFile) + 2 * CELLSIZE + OLDOBJECT * sizeof(MoveObject))
-#define LARGESIZE	(LEVELSIZE + sizeof(MoreObjects) + (MAXMOVEOBJECT - OLDOBJECT) * sizeof(MoveObject))
+#define CELLSIZE	(OLDCELX * OLDCELY * sizeof(Cellule))
+#define LEVELSIZE	((int)(sizeof(DescFile) + 2 * CELLSIZE + OLDOBJECT * sizeof(MoveObject)))
 
 static BYTE* ReadCustom(const char* pFilename, int* pSize)
 {
-	FILE*	file = fopen(pFilename, "rb");
-	BYTE*	pData = (BYTE*)calloc(LARGESIZE, 1);
+	BYTE*	pData;
+	BYTE*	pNew;
 	BYTE*	pObject;
-	int		size = 0, need = LEVELSIZE, half = OLDOBJECT / 2 * sizeof(MoveObject);
+	int		size, need, half = OLDOBJECT / 2 * sizeof(MoveObject);
 	short	minRev;
 
-	if (file != NULL && pData != NULL) size = fread(pData, 1, LARGESIZE, file);
-	if (file != NULL) fclose(file);
-	*pSize = LevelGetSize(pData, size);
+	pData = LevelReadFile(pFilename, MAXLEVELFILE, &size);
+	if (pData == NULL) return NULL;
+	if (size < LEVELSIZE) // a very old one can become longer
+	{
+		pNew = (BYTE*)calloc(LEVELSIZE, 1);
+		if (pNew != NULL) memcpy(pNew, pData, size);
+		free(pData);
+		if (pNew == NULL) return NULL;
+		pData = pNew;
+	}
+	need = *pSize = LevelGetSize(pData, max(size, LEVELSIZE));
 
 	if (size >= (int)sizeof(DescFile) && ((DescFile*)pData)->majRev == 1 && ((DescFile*)pData)->minRev <= 1) // see CDecor::Read
 	{
@@ -57,6 +64,13 @@ static BYTE* ReadCustom(const char* pFilename, int* pSize)
 	if (size >= need) return pData;
 	free(pData);
 	return NULL;
+}
+
+// The same for a file that isn't in its place yet, see CEvent::ImportAll.
+
+BYTE* CDecor::ReadLevelFile(const char* pFilename, int* pSize)
+{
+	return ReadCustom(pFilename, pSize);
 }
 
 // Is there a level of the editor with this number, for battles or not?
@@ -82,8 +96,6 @@ BOOL CDecor::CoopIsCustom(int gamer, int mission, BOOL bBattle)
 BYTE* CDecor::CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal)
 {
 	char	filename[MAX_PATH], world[MAX_PATH];
-	FILE*	file;
-	BYTE*	pData;
 
 	if (mission > COOP_CUSTOM)
 	{
@@ -96,19 +108,7 @@ BYTE* CDecor::CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal
 	GetWorldPath(world, mission);
 	*pbOriginal = (strcmp(filename, world) == 0);
 
-	file = fopen(filename, "rb");
-	if (file == NULL) return NULL;
-	fseek(file, 0, SEEK_END);
-	*pSize = ftell(file);
-	fseek(file, 0, SEEK_SET);
-	pData = (*pSize > 0 && *pSize < LINK_MAXSURE) ? (BYTE*)malloc(*pSize) : NULL;
-	if (pData != NULL && fread(pData, *pSize, 1, file) != 1)
-	{
-		free(pData);
-		pData = NULL;
-	}
-	fclose(file);
-	return pData;
+	return LevelReadFile(filename, MAXLEVELFILE, pSize);
 }
 
 // Can this level be finished? Otherwise there are only doors to others in it, or it doesn't exist.
@@ -132,7 +132,7 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 		}
 		// In a level of the editor, a door doesn't lead to another one: who goes through it has won.
 		pCell = (Cellule*)(pData + sizeof(DescFile));
-		for (i = 0; i < MAXCELX * MAXCELY && mission > COOP_CUSTOM; i++)
+		for (i = 0; i < LevelGetNbCell(pData) && mission > COOP_CUSTOM; i++)
 		{
 			if (GetSign(pCell[i].icon) != -1) bLevel = TRUE;
 		}
@@ -169,13 +169,13 @@ void CDecor::CoopStep()
 	}
 
 	ZeroMemory(&sample, sizeof(sample));
-	sample.x = (short)m_blupiPos.x;
-	sample.y = (short)m_blupiPos.y;
+	sample.x = m_blupiPos.x;
+	sample.y = m_blupiPos.y;
 	sample.icon = (short)m_blupiIcon;
 	sample.channel = (BYTE)m_blupiChannel;
 	sample.lift = -1;
-	sample.validX = (short)m_blupiValidPos.x;
-	sample.validY = (short)m_blupiValidPos.y;
+	sample.validX = m_blupiValidPos.x;
+	sample.validY = m_blupiValidPos.y;
 
 	// What is around him blinks when it is almost over, like in Build. In a battle, only he sees this: an
 	// invisible player must stay invisible.
@@ -448,7 +448,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		}
 		else
 		{
-			m_pPixmap->QuickIcon(channel, sample.icon, pos);
+			m_pPixmap->SlimeIcon(channel, sample.icon, pos, SlimeGetOn(i, channel, sample.icon));
 		}
 		EmoteEffect(i, pos);
 		SizeEnd();

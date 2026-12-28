@@ -78,11 +78,7 @@ BOOL CDecor::LivesLeft()
 // All players are in the corner where the original has the lives, this one first: in two lines, with their names if
 // there are not too many. The small Blupi is the one of the original.
 
-#define ICONLIFE		48
 #define ICONDYNAMITE	252
-#define ICONLIFEX		21		// from the place of the icon to what is seen of it
-#define ICONLIFEY		32
-#define DIMLIFEX		17
 #define LIVESX			4
 #define LIVESDX			164		// up to the first gauge
 #define LIVESDY			22
@@ -210,6 +206,7 @@ void CDecor::LivesDraw()
 #define FREEFAST		60		// the same after a while
 #define FREETIME		40
 #define FREESMOOTH		1.5
+#define GONETIME		40		// who comes back so soon is waited for
 #define PLACEJUMP		(DIMOBJX * 3 / 2)	// he can't go so far in one step: he is somewhere else now
 
 static BOOL		g_bWatch = FALSE;		// has it begun?
@@ -226,11 +223,15 @@ static double	g_glideX, g_glideY;		// from there to where it was when it has beg
 static double	g_glideTime;
 static double	g_freeX, g_freeY;		// speed
 static double	g_freeTime;				// how long a key has been pressed
+static int		g_told = -1;			// whom the one who has made the recording has seen
+static int		g_choice = -1;			// whom this player wants to see in it, or -1. He stays the same one in the next level
+static int		g_goneTime = 0;			// for so many steps he hasn't been there
 
 void WatchReset()
 {
 	g_bWatch = FALSE;
-	g_watched = -1;
+	g_watched = g_told = -1;
+	g_goneTime = 0;
 }
 
 static BOOL CanWatch(int player)
@@ -276,6 +277,45 @@ void WatchPlayer(int player)
 	if (g_bFree || player != g_watched) g_bGlide = TRUE;
 	g_bFree = FALSE;
 	g_watched = player;
+}
+
+void WatchTold(int player)
+{
+	g_told = player;
+	if (g_choice == -1 || g_watched == -1) WatchPlayer(player);
+}
+
+void WatchChoose(int player)
+{
+	g_choice = player;
+	g_goneTime = 0;
+	if (player == -1) player = g_told;
+	if (player != -1 && player != g_watched) WatchPlayer(player);
+}
+
+BOOL WatchIsThere(int player)
+{
+	return CanWatch(player);
+}
+
+// The chosen one is out, or not there yet: then it is like the recording was, until he comes.
+
+static void FindChoice()
+{
+	int		player = g_told;
+
+	if (g_choice == -1) return;
+	if (CanWatch(g_choice))
+	{
+		player = g_choice;
+		g_goneTime = 0;
+	}
+	else if (g_goneTime < GONETIME)
+	{
+		if (g_bStepEnd) g_goneTime++;
+		return;
+	}
+	if (player != -1 && player != g_watched) WatchPlayer(player);
 }
 
 // The battle is won: there is only one to look at.
@@ -457,8 +497,8 @@ static void MoveFree(int keys, double time)
 
 void CDecor::WatchSetView()
 {
-	g_camX = Limit(g_camX, &g_freeX, m_dimDecor.x != 0, g_viewDim.x, MAXCELX * DIMOBJX);
-	g_camY = Limit(g_camY, &g_freeY, m_dimDecor.y != 0, g_viewDim.y, MAXCELY * DIMOBJY);
+	g_camX = Limit(g_camX, &g_freeX, m_dimDecor.x != 0, g_viewDim.x, g_celX * DIMOBJX);
+	g_camY = Limit(g_camY, &g_freeY, m_dimDecor.y != 0, g_viewDim.y, g_celY * DIMOBJY);
 	m_posDecor.x = (int)floor(g_camX + 0.5) - LXIMAGE / 2;
 	m_posDecor.y = (int)floor(g_camY + 0.5) - LYIMAGE / 2;
 }
@@ -467,9 +507,22 @@ void CDecor::WatchSetView()
 
 void CDecor::WatchMove()
 {
+	WatchMoveTime((double)(g_stepTo - g_stepFrom) / STEPONE * SPEEDONE / g_levelSpeed);
+}
+
+// A recording stands still, but another player is to be seen.
+
+void CDecor::WatchJump()
+{
+	g_bPlace = TRUE;
+	WatchMoveTime(0);
+}
+
+void CDecor::WatchMoveTime(double time)
+{
 	CoopSample	sample;
 	POINT		pos, view;
-	double		time = (double)(g_stepTo - g_stepFrom) / STEPONE * SPEEDONE / g_levelSpeed, part, x, y;
+	double		part, x, y;
 
 	if (!g_bWatch) return;
 	if (ShareIsWatching()) // somebody has reached the goal: ShareWatch
@@ -477,6 +530,8 @@ void CDecor::WatchMove()
 		WatchTakeView();
 		return;
 	}
+
+	if (CoopIsReplay() && ReplayIsRecord()) FindChoice();
 
 	// A recording tells whom he has looked at. This one can leave the level a bit before it ends: the camera stays there.
 	if (!CanWatch(g_watched) && (g_watched == -1 || !CoopIsReplay() || !ReplayIsRecord()))

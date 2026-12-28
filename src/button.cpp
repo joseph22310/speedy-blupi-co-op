@@ -11,10 +11,13 @@
 #endif
 
 #include "button.h"
+#include "custom.h"
 #include "misc.h"
 #include "def.h"
 #include "pixmap.h"
 #include "sound.h"
+#include "text.h"
+#include "view.h"
 
 //////////////////////////////////////////////////////////
 
@@ -34,6 +37,7 @@ CButton::CButton()
 	m_bMousePress = FALSE;
 	m_bMinimizeRedraw = FALSE;
 	m_bRedraw = FALSE;
+	m_nbRow = 0;
 }
 
 // Destructor
@@ -77,6 +81,7 @@ BOOL CButton::Create(HWND hWnd, CPixmap *pPixmap, CSound *pSound,
 	m_dim.y = iconDim.y;
 	m_nbMenu = 0;
 	m_nbToolTips = 0;
+	m_nbRow = 0;
 	m_selMenu = 0;
 	m_state = 0;
 	m_mouseState = 0;
@@ -137,6 +142,13 @@ void CButton::Draw()
 		DrawMenuIcon(m_iconMenu[m_selMenu], pos);
 	}
 
+	if (m_nbRow > 0 && m_bEnable) // not in the original
+	{
+		m_pPixmap->DrawIcon(-1, CHCUSTOMMENU, NBCUSTOMITEM, m_pos);
+		if (m_bMousePress) DrawRows();
+		return;
+	}
+
 	if (m_nbMenu == 1 || !m_bEnable || !m_bMousePress)	 return;
 
 	pos = m_pos;
@@ -159,11 +171,81 @@ m_bRedraw = TRUE;
 //////////////////////////////////////////////
 */
 
+// Not in the original: a menu with several rows. Each one has a title. At the bottom, there is what the item is for: that is
+// the text after its name.
+
+#define ROWHEAD		15
+#define ROWEDGE		8
+#define ROWTEXT		300		// width
+#define NBROWTEXT	2		// lines
+
+void CButton::SetRows(const int* pRows, const int* pHeads, int nb)
+{
+	m_nbRow = nb;
+	memcpy(m_row, pRows, nb * sizeof(int));
+	memcpy(m_head, pHeads, nb * sizeof(int));
+}
+
+RECT CButton::GetRowsRect()
+{
+	RECT	rect;
+	int		i, most = 0;
+
+	for (i = 0; i < m_nbRow; i++) most = max(most, m_row[i]);
+	rect.left   = m_pos.x + m_dim.x + 2;
+	rect.right  = rect.left + max(most * (m_dim.x - 1) + 1, ROWTEXT) + 2 * ROWEDGE;
+	rect.bottom = min(m_pos.y + m_dim.y + 2, g_viewDim.y - 2);
+	rect.top    = rect.bottom - m_nbRow * (ROWHEAD + m_dim.y + 2) - (NBROWTEXT + 1) * DIMTEXTY - 2 * ROWEDGE - 2;
+	return rect;
+}
+
+POINT CButton::GetRowsPos(int menu)
+{
+	RECT	rect = GetRowsRect();
+	int		i;
+
+	for (i = 0; i < m_nbRow - 1 && menu >= m_row[i]; i++) menu -= m_row[i];
+	return POINT(rect.left + ROWEDGE + menu * (m_dim.x - 1), rect.top + ROWEDGE + i * (ROWHEAD + m_dim.y + 2) + ROWHEAD);
+}
+
+void CButton::DrawRows()
+{
+	RECT		rect = GetRowsRect();
+	POINT		pos;
+	const char*	pText;
+	char		text[100], line[100];
+	int			i, first;
+
+	m_pPixmap->DrawPanel(rect, RGB(255, 210, 60), 236);
+	for (i = first = 0; i < m_nbRow; first += m_row[i++])
+	{
+		LoadString(m_head[i], text, sizeof(text));
+		pos = GetRowsPos(first);
+		DrawText(m_pPixmap, POINT(pos.x + 2, pos.y - ROWHEAD), text, FONTGOLD);
+	}
+	for (i = 0; i < m_nbMenu; i++)
+	{
+		pos = GetRowsPos(i);
+		m_pPixmap->DrawIcon(-1, CHBUTTON + m_type, i == m_selMenu ? 1 : 0, pos);
+		DrawMenuIcon(m_iconMenu[i], pos);
+	}
+	pos = POINT(rect.left + ROWEDGE + 2, rect.bottom - ROWEDGE - (NBROWTEXT + 1) * DIMTEXTY);
+	LoadString(GetTip(m_selMenu), text, sizeof(text));
+	DrawText(m_pPixmap, pos, text, FONTGOLD);
+	LoadString(GetTip(m_selMenu) + 1, text, sizeof(text));
+	for (i = 1, pText = text; i <= NBROWTEXT && *pText != 0; i++)
+	{
+		pText = GetTextLine(pText, line, ROWTEXT, FONTWHITE);
+		DrawText(m_pPixmap, POINT(pos.x, pos.y + i * DIMTEXTY), line, FONTWHITE);
+	}
+}
+
 // Not in the original.
 
 void CButton::DrawMenuIcon(int icon, POINT pos)
 {
-	if (icon >= MENU_COLOR) m_pPixmap->DrawIcon(-1, CHCOLOR, icon - MENU_COLOR, pos);
+	if (icon >= MENU_CUSTOM) m_pPixmap->DrawIcon(-1, CHCUSTOMMENU, icon - MENU_CUSTOM, pos);
+	else if (icon >= MENU_COLOR) m_pPixmap->DrawIcon(-1, CHCOLOR, icon - MENU_COLOR, pos);
 	else m_pPixmap->DrawIcon(-1, CHBUTTON + m_type, icon + 6, pos);
 }
 
@@ -315,6 +397,7 @@ int CButton::GetToolTips(POINT pos)
 	int		 rank;
 
 	if (m_bHide || (!m_bEnable && !m_bDemo)) return -1;  // original: 0x40294a
+	if (m_nbRow > 0 && m_bMousePress) return -1; // not in the original: see DrawRows
 
 	if (m_nbMenu > 1 && m_bMousePress) // Drop-down submenu?
 	{
@@ -361,7 +444,12 @@ BOOL CButton::Detect(POINT pos)
 
 	if (m_bHide || !m_bEnable) 	return FALSE;
 
-	if (m_nbMenu > 1 && m_bMousePress)
+	if (m_nbRow > 0 && m_bMousePress) // not in the original
+	{
+		RECT rect = GetRowsRect();
+		if (PtInRect(&rect, pos)) return TRUE;
+	}
+	else if (m_nbMenu > 1 && m_bMousePress)
 	{
 		width += 2 + (m_dim.x - 1)*m_nbMenu;
 	}
@@ -401,7 +489,15 @@ BOOL CButton::MouseMove(POINT pos)
 	else {
 		m_mouseState = m_state;
 	}
-	if (m_nbMenu > 1 && m_bMousePress) {
+	if (m_nbRow > 0 && m_bMousePress) // not in the original
+	{
+		for (int i = 0; i < m_nbMenu; i++)
+		{
+			POINT place = GetRowsPos(i);
+			if (pos.x >= place.x && pos.x < place.x + m_dim.x - 1 && pos.y >= place.y && pos.y < place.y + m_dim.y) m_selMenu = i;
+		}
+	}
+	else if (m_nbMenu > 1 && m_bMousePress) {
 		if ((m_pos.x + m_dim.x + 2 < pos.x))
 		{
 			m_selMenu = (pos.x - m_pos.x - m_dim.x - 2) / (m_dim.x - 1);

@@ -6,6 +6,7 @@
 #include <math.h>
 #include "coop.h"
 #include "decor.h"
+#include "deccustom.h"
 #include "emote.h"
 #include "game.h"
 #include "joint.h"
@@ -77,7 +78,7 @@ MsgHello;
 #define HELLO_STARTS	4			// LevelTeams::coop
 #define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
 #define HELLO_JOINT		16			// COOPMSG_JOINT
-#define HELLO_LARGE		32			// levels with more than OLDOBJECT objects
+#define HELLO_LARGE		64			// levels with more than OLDOBJECT objects, with the items of custom.h, and more than OLDCUSTOM own ones (32: only the first)
 
 typedef struct
 {
@@ -128,7 +129,7 @@ MsgLobby;
 
 #define LOBBY_IDLE		2
 #define LOBBY_KEEP		2
-#define LOBBY_LARGE		4			// his version knows HELLO_LARGE
+#define LOBBY_LARGE		8			// his version knows HELLO_LARGE (4: see there)
 
 typedef struct
 {
@@ -300,7 +301,10 @@ static int			g_mission = 0;
 static int			g_options = 0;
 
 static BYTE			g_level = 0;		// number of the level that is played
+POINT				g_placeDim = POINT(OLDCELX, OLDCELY);
 static BYTE*		g_pLevelData = NULL;
+static BYTE*		g_pLevelPacked = NULL;	// the same as it is sent and recorded: only a large level has another form there (LevelPack)
+static int			g_levelPacked;
 static int			g_levelSize = 0;
 static BOOL			g_bLevelOriginal = FALSE;
 static BYTE			g_doors[200];
@@ -327,6 +331,8 @@ static MsgState		g_stateHead;
 static double		g_stateTime;
 
 static BYTE*		g_pPreview = NULL;
+static BYTE*		g_pPreviewPacked = NULL;
+static int			g_previewPacked;
 static int			g_previewSize = 0;
 static int			g_previewMission = 0;
 
@@ -500,6 +506,7 @@ static void SendLobby()
 static int GetMissionFor(int player)
 {
 	if ( g_bBattle && g_mission > COOP_CUSTOM && !(g_player[player].know & HELLO_MODE) )  return COOP_BATTLE+1;
+	if ( g_mission > COOP_CUSTOM+OLDCUSTOM && !(g_player[player].know & HELLO_LARGE) )  return COOP_CUSTOM+OLDCUSTOM; // he doesn't know this number
 	return g_mission;
 }
 
@@ -617,7 +624,7 @@ static void RecordLevel(const MsgState* pState)
 	BOOL		bArea = (!g_bBattle && g_mission < COOP_CUSTOM && (g_mission == COOP_HUB || g_mission%10 == 0));	// only doors
 
 	if ( g_bReplay )  return;
-	RecordBegin(g_pLevelData, g_levelSize, g_bBattle, g_game, g_mission, bArea, g_step, g_self);
+	RecordBegin(g_pLevelPacked, g_levelPacked, g_bBattle, g_game, g_mission, bArea, g_step, g_self);
 	if ( !bArea && !(g_bBattle && pState != NULL) )  RecordCount(g_bBattle ? STAT_BATTLES : STAT_LEVELS);	// not a battle that he only looks at
 	RecordLobby(-1);
 	FillLevel(&msg);
@@ -746,8 +753,9 @@ static void FreeActions()
 
 static void FreeLevel()
 {
-	if ( g_pLevelData != NULL )  free(g_pLevelData);
-	g_pLevelData = NULL;
+	free(g_pLevelData);
+	free(g_pLevelPacked);
+	g_pLevelData = g_pLevelPacked = NULL;
 	g_levelSize  = 0;
 }
 
@@ -761,8 +769,9 @@ static void FreeState()
 
 static void FreePreview()
 {
-	if ( g_pPreview != NULL )  free(g_pPreview);
-	g_pPreview = NULL;
+	free(g_pPreview);
+	free(g_pPreviewPacked);
+	g_pPreview = g_pPreviewPacked = NULL;
 	g_previewSize = g_previewMission = 0;
 }
 
@@ -1464,8 +1473,8 @@ BOOL CoopIsSampleTime()
 static BOOL CheckSample(CoopSample* pSample)
 {
 	if ( pSample->time < 0 || pSample->time > max(GetClock(), 0)+MAXFUTURE )  return FALSE;
-	if ( pSample->x < -2000 || pSample->x > 8400 )  return FALSE;
-	if ( pSample->y < -2000 || pSample->y > 8400 )  return FALSE;
+	if ( pSample->x < -2000 || pSample->x > g_placeDim.x*DIMOBJX+2000 )  return FALSE;
+	if ( pSample->y < -2000 || pSample->y > g_placeDim.y*DIMOBJY+2000 )  return FALSE;
 	if ( pSample->icon < -1 )  return FALSE;
 	if ( pSample->channel > CHMAX )  return FALSE;
 	if ( pSample->lift < -1 || pSample->lift > MAXMOVEOBJECT )  return FALSE;
@@ -1475,8 +1484,8 @@ static BOOL CheckSample(CoopSample* pSample)
 	{
 		pSample->bodyLeft = 0;
 	}
-	if ( pSample->validX < 0 || pSample->validX > MAXCELX*DIMOBJX-DIMBLUPIX ||
-		 pSample->validY < 0 || pSample->validY > MAXCELY*DIMOBJY-DIMBLUPIY )
+	if ( pSample->validX < 0 || pSample->validX > g_placeDim.x*DIMOBJX-DIMBLUPIX ||
+		 pSample->validY < 0 || pSample->validY > g_placeDim.y*DIMOBJY-DIMBLUPIY )
 	{
 		pSample->flags &= ~COOPFLAG_SAFE;
 	}
@@ -1579,7 +1588,7 @@ static BOOL FindPlace(int player, CoopSample* pFrom, CoopSample* pTo, double* pP
 				pTo->emoteTime = EmoteGoOn(pFrom->emote, pFrom->emoteTime, (pPlayer->sample[i-1].emote == pFrom->emote) ? (int)(g_speed+0.5) : 0);
 				if ( pTo->crate == pPlayer->sample[i-1].crate )
 				{
-					pTo->crateX += (short)((pFrom->crateX-pPlayer->sample[i-1].crateX)*g_speed/gap);
+					pTo->crateX += (short)((short)(pFrom->crateX-pPlayer->sample[i-1].crateX)*g_speed/gap);
 				}
 				*pPart = min((time-pFrom->time)/g_speed, 1);
 			}
@@ -1633,7 +1642,7 @@ BOOL CoopGetCrate(int player, int serial, int* pOffset, BOOL bLast)
 	if ( !FindPlace(player, &from, &to, &part) )  return FALSE;
 	if ( from.crate != serial && to.crate != serial )  return FALSE;
 	start = (from.crate == serial) ? from.crateX : 0;
-	end   = (to.crate == serial) ? to.crateX : start;
+	end   = (to.crate == serial) ? start+(short)(to.crateX-start) : start;	// in a large level, it can go around
 	*pOffset = start + (int)floor((end-start)*part + 0.5);
 	return TRUE;
 }
@@ -2023,10 +2032,26 @@ static void InitLevel()
 static BOOL SetLevel(const void* pData, int size)
 {
 	FreeLevel();
-	g_pLevelData = (BYTE*)malloc(size);
-	if ( g_pLevelData == NULL )  return FALSE;
+	g_pLevelPacked = LevelPack(pData, size, &g_levelPacked);
+	g_pLevelData   = (BYTE*)malloc(size);
+	if ( g_pLevelPacked == NULL || g_pLevelData == NULL )  return FALSE;
 	memcpy(g_pLevelData, pData, size);
 	g_levelSize = size;
+	g_placeDim  = LevelGetDim(g_pLevelData);
+	return TRUE;
+}
+
+// The same for one that comes from another computer or from a recording. Returns FALSE if it is damaged.
+
+static BOOL TakeLevel(const void* pData, int size)
+{
+	FreeLevel();
+	g_pLevelData   = LevelUnpack(pData, size, &g_levelSize);
+	g_pLevelPacked = (BYTE*)malloc(size);
+	if ( g_pLevelPacked == NULL || g_pLevelData == NULL )  return FALSE;
+	memcpy(g_pLevelPacked, pData, size);
+	g_levelPacked = size;
+	g_placeDim    = LevelGetDim(g_pLevelData);
 	return TRUE;
 }
 
@@ -2058,7 +2083,7 @@ static void FillLevel(MsgLevel* pMsg)
 	pMsg->lives     = g_lives;
 	pMsg->bRefill   = g_bRefill != FALSE;
 	pMsg->speed     = PackSpeed();
-	pMsg->size      = g_levelSize;
+	pMsg->size      = g_levelPacked;
 	for ( i=0 ; i<MAXCOOP ; i++ )  pMsg->team[i] = g_startTeam[i];
 	memcpy(pMsg->doors, g_doors, sizeof(pMsg->doors));
 }
@@ -2069,20 +2094,20 @@ static BOOL SendLevel(int player)
 	BYTE*		pBuffer;
 	int			i;
 
-	pBuffer = (BYTE*)malloc(sizeof(msg)+g_levelSize);
+	pBuffer = (BYTE*)malloc(sizeof(msg)+g_levelPacked);
 	if ( pBuffer == NULL )  return FALSE;
 
 	FillLevel(&msg);
 	msg.bLost = g_bLost && player == -1;	// not for who comes in later
 	msg.bJoin = (player != -1);
 	memcpy(pBuffer, &msg, sizeof(msg));
-	memcpy(pBuffer+sizeof(msg), g_pLevelData, g_levelSize);
+	memcpy(pBuffer+sizeof(msg), g_pLevelPacked, g_levelPacked);
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
 		if ( player == -1 )  g_player[i].bLevel = g_player[i].bPresent && !g_player[i].bAway;
 		if ( (player == -1) ? !g_player[i].bLevel : (i != player) )  continue;
 		((MsgLevel*)pBuffer)->mission = GetMissionFor(i);
-		LinkSend(i, pBuffer, sizeof(msg)+g_levelSize, TRUE);
+		LinkSend(i, pBuffer, sizeof(msg)+g_levelPacked, TRUE);
 	}
 	free(pBuffer);
 	return TRUE;
@@ -2115,8 +2140,8 @@ BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const 
 	int		i;
 
 	if ( !CoopIsHost() || (g_state != COOP_LOBBY && !CoopIsHub()) )  return FALSE;
-	if ( size <= 0 || size+sizeof(MsgLevel) > LINK_MAXSURE )  return FALSE;
-	if ( !SetLevel(pLevel, size) )  return FALSE;
+	if ( size <= 0 || !SetLevel(pLevel, size) )  return FALSE;
+	if ( g_levelPacked+sizeof(MsgLevel) > LINK_MAXSURE )  return FALSE;
 
 	SendLobbyNow();
 	if ( g_bWon && g_mission != COOP_HUB && (g_mission%10 != 0 || g_mission > COOP_CUSTOM) )  SendResult();	// not for an area
@@ -2539,7 +2564,7 @@ static void Enter(int player)
 	if ( g_pLevelData == NULL )  return;
 	pTeams = GetLevelTeams((DescFile*)g_pLevelData);
 	if ( (pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS)) ||
-		 (LevelIsLarge(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_LARGE)) )
+		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2709,36 +2734,66 @@ static void SendPreview(int player)
 {
 	MsgPreview	msg;
 	BYTE*		pBuffer;
+	BOOL		bOld = FALSE;
 	int			i;
 
 	if ( g_pPreview == NULL )  return;
-	pBuffer = (BYTE*)malloc(sizeof(msg)+g_previewSize);
+	pBuffer = (BYTE*)malloc(sizeof(msg)+g_previewPacked);
 	if ( pBuffer == NULL )  return;
 	msg.type    = COOPMSG_PREVIEW;
 	msg.mission = g_previewMission;
-	msg.size    = g_previewSize;
+	msg.size    = g_previewPacked;
 	memcpy(pBuffer, &msg, sizeof(msg));
-	memcpy(pBuffer+sizeof(msg), g_pPreview, g_previewSize);
+	memcpy(pBuffer+sizeof(msg), g_pPreviewPacked, g_previewPacked);
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
 		if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  continue;
-		// An older version at least shows the first objects.
-		((MsgPreview*)pBuffer)->size = (g_player[i].know & HELLO_LARGE) ? g_previewSize : LevelGetSize(g_pPreview, 0);
-		LinkSend(i, pBuffer, sizeof(msg)+((MsgPreview*)pBuffer)->size, TRUE);
+		if ( g_player[i].know & HELLO_LARGE )  LinkSend(i, pBuffer, sizeof(msg)+g_previewPacked, TRUE);
+		else                                   bOld = TRUE;
+	}
+	if ( bOld )		// an older version at least shows the first objects
+	{
+		((MsgPreview*)pBuffer)->size = LevelGetSize(pBuffer+sizeof(msg), 0);	// of a large level, its upper left part
+		CustomRemove(pBuffer+sizeof(msg));
+		for ( i=1 ; i<MAXCOOP ; i++ )
+		{
+			if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission || (g_player[i].know & HELLO_LARGE) )  continue;
+			LinkSend(i, pBuffer, sizeof(msg)+((MsgPreview*)pBuffer)->size, TRUE);
+		}
 	}
 	free(pBuffer);
 }
 
+#define MAXSENDING		300000		// bytes, some usual levels
+
 static BOOL KeepPreview(int mission, const void* pLevel, int size)
 {
 	FreePreview();
-	if ( pLevel == NULL || size <= 0 || size+sizeof(MsgPreview) > LINK_MAXSURE )  return FALSE;
+	if ( pLevel == NULL || size <= 0 )  return FALSE;
+	g_pPreviewPacked = LevelPack(pLevel, size, &g_previewPacked);
 	g_pPreview = (BYTE*)malloc(size);
-	if ( g_pPreview == NULL )  return FALSE;
+	if ( g_pPreview == NULL || g_pPreviewPacked == NULL || g_previewPacked+sizeof(MsgPreview) > LINK_MAXSURE )
+	{
+		FreePreview();
+		return FALSE;
+	}
 	memcpy(g_pPreview, pLevel, size);
 	g_previewSize    = size;
 	g_previewMission = mission;
 	return TRUE;
+}
+
+// Does somebody still wait for so much that another level should come later? A large one can take some seconds.
+
+BOOL CoopIsSending()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !g_bReplay && g_pLink->GetBacklog(i) > MAXSENDING )  return TRUE;
+	}
+	return FALSE;
 }
 
 void CoopSetPreview(int mission, const void* pLevel, int size)
@@ -2755,12 +2810,18 @@ const void* CoopGetPreview(int mission, int* pSize)
 static void ReceivePreview(const BYTE* pData, int size)
 {
 	MsgPreview	msg;
+	BYTE*		pLevel;
+	int			sizeLevel;
+	BOOL		bOK;
 
 	if ( size < sizeof(msg) )  return;
 	memcpy(&msg, pData, sizeof(msg));
 	if ( msg.size != size-(int)sizeof(msg) || msg.size > LINK_MAXSURE )  return;
 	if ( msg.mission <= COOP_CUSTOM || msg.mission > COOP_CUSTOM+NBCUSTOM )  return;
-	if ( !KeepPreview(msg.mission, pData+sizeof(msg), msg.size) )  return;
+	pLevel = LevelUnpack(pData+sizeof(msg), msg.size, &sizeLevel);
+	bOK = KeepPreview(msg.mission, pLevel, sizeLevel);
+	free(pLevel);
+	if ( !bOK )  return;
 	if ( CoopCheckLevel(g_pPreview, g_previewSize) )  PushEvent(COOPEVENT_PREVIEW);
 	else                                              FreePreview();
 }
@@ -2771,29 +2832,32 @@ static void ReceivePreview(const BYTE* pData, int size)
 // A level that comes from another computer: nothing in it may lead the game out of its tables. All that
 // can be in a level of the games stays as it is.
 
-static BOOL CheckPos(POINT* pPos)
+static BOOL CheckPos(POINT* pPos, POINT dim)
 {
 	POINT	pos = *pPos;
 
-	pPos->x = min(max(pPos->x, -DIMOBJX), MAXCELX*DIMOBJX-1);
-	pPos->y = min(max(pPos->y, -DIMOBJY), MAXCELY*DIMOBJY-1);
+	pPos->x = min(max(pPos->x, -DIMOBJX), dim.x*DIMOBJX-1);
+	pPos->y = min(max(pPos->y, -DIMOBJY), dim.y*DIMOBJY-1);
 	return pos.x == pPos->x && pos.y == pPos->y;
 }
 
 BOOL CoopCheckDesc(void* pData)
 {
 	DescFile*	pDesc = (DescFile*)pData;
+	POINT		dim = LevelGetDim(pDesc);
 	int			i;
 
+	LevelSetDim(pDesc, dim);
+
 	pDesc->name[sizeof(pDesc->name)-1] = 0;
-	pDesc->dimDecor.x = (pDesc->dimDecor.x == 0) ? 0 : MAXCELX;
-	pDesc->dimDecor.y = (pDesc->dimDecor.y == 0) ? 0 : MAXCELY;
+	pDesc->dimDecor.x = (pDesc->dimDecor.x == 0) ? 0 : dim.x;
+	pDesc->dimDecor.y = (pDesc->dimDecor.y == 0) ? 0 : dim.y;
 	pDesc->music  = min(max(pDesc->music, 0), 50);
 	pDesc->region = min(max(pDesc->region, 0), REGION_FIRST+NBREGION_FIRST-1);
-	CheckPos(&pDesc->posDecor);
+	CheckPos(&pDesc->posDecor, dim);
 	for ( i=0 ; i<4 ; i++ )
 	{
-		CheckPos(&pDesc->blupiPos[i]);
+		CheckPos(&pDesc->blupiPos[i], dim);
 		if ( pDesc->blupiDir[i] != DIR_LEFT )  pDesc->blupiDir[i] = DIR_RIGHT;
 	}
 
@@ -2813,7 +2877,7 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 	if ( !CoopCheckDesc((DescFile*)pData) )  return FALSE;
 
 	pCell = (Cellule*)(pData+sizeof(DescFile));
-	for ( i=0 ; i<2*MAXCELX*MAXCELY ; i++ )
+	for ( i=0 ; i<2*LevelGetNbCell(pData) ; i++ )
 	{
 		if ( pCell[i].icon < -1 || pCell[i].icon >= MAXQUART )  pCell[i].icon = -1;
 	}
@@ -2828,7 +2892,7 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 		}
 		if ( pObject->type < 0 || pObject->type > ((i < OLDOBJECT) ? TYPE_BOMBEPERSO4 : TYPE_BOMBEPERSO8) ||
 			 pObject->channel < 0 || pObject->channel > CHMAX || pObject->icon < 0 ||
-			 !CheckPos(&pObject->posStart) || !CheckPos(&pObject->posEnd) )
+			 !CheckPos(&pObject->posStart, LevelGetDim(pData)) || !CheckPos(&pObject->posEnd, LevelGetDim(pData)) )
 		{
 			pObject->type = 0;
 			continue;
@@ -2837,6 +2901,7 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 		pObject->stepRecede    = max(pObject->stepRecede, 1);
 		pObject->timeStopStart = max(pObject->timeStopStart, 0);
 		pObject->timeStopEnd   = max(pObject->timeStopEnd, 0);
+		CustomCheck(pObject);
 		pObject->posCurrent = pObject->posStart;
 	}
 	return TRUE;
@@ -2861,7 +2926,11 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	if ( msg.size != size-(int)sizeof(msg) || msg.size > LINK_MAXSURE )  return;
 	if ( g_bReplay )  pLevel = ReplayGetLevel(&msg.size);
 	if ( !IsMission(msg.game, msg.mission) )  return;
-	if ( !SetLevel(pLevel, msg.size) )  return;
+	if ( !TakeLevel(pLevel, msg.size) )
+	{
+		FreeLevel();
+		return;
+	}
 	if ( !CoopCheckLevel(g_pLevelData, g_levelSize) )
 	{
 		FreeLevel();
@@ -3289,7 +3358,7 @@ static int Receive(int* pPeer, BYTE* pData, int* pSize)
 		*pSize = size;
 		if ( !ReplayGet((g_state == COOP_PLAY) ? g_step : -REPLAYLEAD, pData, pSize, &bSure) )  break;
 		if ( pData[0] != REPLAY_VIEW )  return bSure ? LINKEVENT_SURE : LINKEVENT_FAST;
-		WatchPlayer(pData[1]);
+		WatchTold(pData[1]);
 	}
 	*pSize = 0;
 	return LINKEVENT_NONE;

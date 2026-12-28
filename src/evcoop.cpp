@@ -9,6 +9,7 @@
 #include "colors.h"
 #include "coop.h"
 #include "keys.h"
+#include "deccustom.h"
 #include "decor.h"
 #include "emote.h"
 #include "event.h"
@@ -1889,8 +1890,8 @@ static int		g_lastCustom = 0;				// and in his own ones
 
 static struct
 {
-	BYTE	gamer;
-	BYTE	number;
+	WORD	gamer;
+	WORD	number;
 }
 g_own[MAXOWN];									// his own ones for battles, those of all his saves
 static int		g_nbOwn = 0;
@@ -1918,13 +1919,25 @@ BYTE* CEvent::CustomRead(int mission, int* pSize)
 
 int CEvent::CustomFirst(int gamer)
 {
-	int		mission;
+	WIN32_FIND_DATA	data;
+	HANDLE			hFind;
+	char			path[MAX_PATH];
+	int				save, number, first = 0;
 
-	for (mission = COOP_CUSTOM + 1; mission <= COOP_CUSTOM + NBCUSTOM; mission++)
+	// Most of the numbers are not used, so it looks at the files that are there.
+	sprintf(path, "data\\u%.3d-*.blp", gamer);
+	AddUserPath(path);
+	hFind = FindFirstFile(path, &data);
+	if (hFind == INVALID_HANDLE_VALUE) return 0;
+	do
 	{
-		if (m_pDecor->CoopIsCustom(gamer, mission)) return mission;
+		if (sscanf(data.cFileName + 1, "%3d-%3d", &save, &number) != 2 || save != gamer) continue;
+		if (first != 0 && COOP_CUSTOM + number > first) continue;
+		if (m_pDecor->CoopIsCustom(gamer, COOP_CUSTOM + number)) first = COOP_CUSTOM + number;
 	}
-	return 0;
+	while (FindNextFile(hFind, &data));
+	FindClose(hFind);
+	return first;
 }
 
 // The host chooses a level.
@@ -2070,7 +2083,7 @@ void CEvent::CustomStep()
 		time = GetTickCount();
 		bDone = (CoopGetPreview(last, &size) != NULL); // it was played just now
 	}
-	if (bDone || GetTickCount() - time < CUSTOMREST) return;
+	if (bDone || GetTickCount() - time < CUSTOMREST || CoopIsSending()) return;
 	bDone = TRUE;
 	pLevel = CustomRead(last, &size);
 	if (pLevel != NULL) CoopSetPreview(last, pLevel, size);
@@ -2246,7 +2259,9 @@ void CEvent::EnterDraw()
 
 static int OwnCompare(const void* pA, const void* pB)
 {
-	return memcmp(pA, pB, sizeof(g_own[0]));
+	const WORD	*a = (const WORD*)pA, *b = (const WORD*)pB; // gamer, number
+
+	return (a[0] != b[0]) ? a[0] - b[0] : a[1] - b[1];
 }
 
 static void OwnFind(CDecor* pDecor)
@@ -2275,13 +2290,13 @@ static void OwnFind(CDecor* pDecor)
 
 void CEvent::BattleRestore()
 {
-	int		i, battle = GetSetting(SET_BATTLE), game = GAME_SECOND;
+	int		i, battle = GetBattle(), game = GAME_SECOND;
 
 	OwnFind(m_pDecor);
 	g_iOwn = 0;
 	for (i = 0; i < g_nbOwn; i++)
 	{
-		if (battle != OWNBATTLE + 100 * g_own[i].gamer + g_own[i].number) continue;
+		if (battle != OWNBATTLE + OWNSAVE * g_own[i].gamer + g_own[i].number) continue;
 		BattleSetOwn(i);
 		return;
 	}
@@ -2489,7 +2504,7 @@ void CEvent::BattleSetOwn(int index)
 	if (CoopGetState() != COOP_LOBBY || index < 0 || index >= g_nbOwn) return;
 	g_iOwn = index;
 	g_map = 0;
-	SetSetting(SET_BATTLE, OWNBATTLE + 100 * g_own[index].gamer + g_own[index].number);
+	SetSetting(SET_BATTLE, OWNBATTLE + OWNSAVE * g_own[index].gamer + g_own[index].number);
 	CoopSetPreview(0, NULL, 0);
 	CoopChoose(CoopGetGame(), COOP_CUSTOM + g_own[index].number);
 }
@@ -2789,14 +2804,34 @@ static void ChooseTeams(DescFile* pDesc)
 }
 
 // All must have the same objects: a level with more than OLDOBJECT only begins if nobody has an older version. If it doesn't
-// have so many, then only the places that are free behind them are missing for everybody.
+// have so many, then only the places that are free behind them are missing for everybody. The same for one with the items of
+// custom.h.
 
-static BOOL ChooseLarge(const BYTE* pLevel, int* pSize, char* pText)
+static BOOL ChooseLarge(int mission, const BYTE* pLevel, int* pSize, char* pText)
 {
 	char	res[100];
 	int		player = CoopFindOldLarge();
 
-	if (player == -1 || !LevelIsLarge(pLevel, *pSize)) return TRUE;
+	if (player == -1) return TRUE;
+	if (mission > COOP_CUSTOM + OLDCUSTOM)
+	{
+		LoadString(TX_COOPOLDNUMBER, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player), OLDCUSTOM);
+		return FALSE;
+	}
+	if (CustomIsFile(pLevel, *pSize))
+	{
+		LoadString(TX_COOPOLDCUSTOM, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player));
+		return FALSE;
+	}
+	if (LevelIsBig(pLevel))
+	{
+		LoadString(TX_COOPOLDBIG, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player));
+		return FALSE;
+	}
+	if (!LevelIsLarge(pLevel, *pSize)) return TRUE;
 	if (LevelGetNbObject(pLevel, *pSize) == OLDOBJECT)
 	{
 		*pSize = LevelGetSize(pLevel, 0);
@@ -2821,7 +2856,7 @@ BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 	pLevel = m_pDecor->CoopReadLevel((mission > COOP_CUSTOM) ? CustomSave() : m_gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return FALSE;
 
-	if (CoopCheckLevel(pLevel, size) && ChooseLarge(pLevel, &size, text))
+	if (CoopCheckLevel(pLevel, size) && ChooseLarge(mission, pLevel, &size, text))
 	{
 		ChooseTeams((DescFile*)pLevel);
 		bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors(), bRefill);
@@ -3075,7 +3110,14 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		return;
 
 	case COOPEVENT_OLD:
-		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
+		if (CoopGetMission() > COOP_CUSTOM + OLDCUSTOM)
+		{
+			LoadString(TX_COOPOLDNUMBER, res, 100);
+			sprintf(text, res, CoopGetName(pEvent->player), OLDCUSTOM);
+			CoopPushChat(text);
+			return;
+		}
+		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : m_pDecor->CustomIsLevel() ? TX_COOPOLDCUSTOM : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
 		return;
 	case COOPEVENT_ENTER:
 		CheatsEnter();
@@ -3099,7 +3141,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		if (text[0] == 0)
 		{
 			LoadString((CoopGetResult()->mission > COOP_CUSTOM) ? TX_CUSTOMLEVEL : TX_SETLEVELNB, res, 100);
-			sprintf(text, res, CoopGetResult()->mission % COOP_CUSTOM);
+			sprintf(text, res, (CoopGetResult()->mission > COOP_CUSTOM) ? CoopGetResult()->mission - COOP_CUSTOM : CoopGetResult()->mission);
 		}
 		text[99] = 0;
 		FitText(text, 290);

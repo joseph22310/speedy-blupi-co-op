@@ -37,7 +37,7 @@
 #define MAXSESSION		100 // maximum multiplayer sessions
 #define OLDOBJECT		200 // not in the original: so many objects are in the file of a level, see MoreObjects
 #define MOREPLACES		200 // and so many places are free in a larger level, for shots, explosions...
-#define MAXMOVEOBJECT	(MAXCELX * MAXCELY + MOREPLACES) // original: 200. No level needs more, there is one object in a cell
+#define MAXMOVEOBJECT	(OLDCELX * OLDCELY + MOREPLACES) // original: 200. With the usual size, a level doesn't need more: there is one object in a cell
 #define MAXNOTIF		4 // maximum text notifications
 #define MAXFIFOPOS		10
 #define MAXCHAT			6
@@ -52,8 +52,10 @@
 #define POSDRAWX		0
 #define POSDRAWY		0
 
-#define MAXCELX			100		// nb max de cellules d'un monde
-#define MAXCELY			100
+#define MAXCELX			1000	// nb max de cellules d'un monde. Original: 100, see g_celX
+#define MAXCELY			1000
+#define OLDCELX			100		// not in the original: the usual size of a level, and the smallest one
+#define OLDCELY			100
 
 #define DIMOBJX			64		// dimensions d'un objet
 #define DIMOBJY			64
@@ -82,7 +84,9 @@
 #define DIMDECORX		640
 #define DIMDECORY		480
 
-#define TRAJBYTEX		((MAXCELX - 1) / 8 + 1) // bytes to store one row of trajectory data
+#define TRAJBYTEX		((g_celX - 1) / 8 + 1) // bytes to store one row of trajectory data
+#define MAXTRAJ			(((MAXCELX - 1) / 8 + 1) * MAXCELY)
+#define OLDTRAJ			(((OLDCELX - 1) / 8 + 1) * OLDCELY)
 
 enum {
 	CHBACK = 0,
@@ -111,7 +115,10 @@ enum {
 	CHBLUPI6,
 	CHBLUPI7,
 	CHCOLOR,		// for each color: his head on a button (0..7), and the mark above his head (8..15)
-	CHARROW			// arrows to the other players: 64 directions for each color
+	CHARROW,		// arrows to the other players: 64 directions for each color
+	CHCUSTOM,		// the items that only own levels have, see custom.h
+	CHCUSTOMMENU,	// the same ones for the menu of the editor
+	CHSLIME			// pictures with slime of another color, see CPixmap::SlimeIcon
 };
 
 enum {
@@ -314,6 +321,17 @@ enum {
 #define TYPE_DYNAMITEf 56 // lit dynamite
 #define TYPE_SHIELDTRACK 57 // particles
 #define TYPE_HIDETRACK 58 // particles
+#define TYPE_CUSTOM 59 // not in the original: from here on they are only in own levels, see custom.h
+#define TYPE_BOMBELEFT 59 // bomb at a wall on the left
+#define TYPE_BOMBERIGHT 60 // the same at one on the right
+#define TYPE_SAWMOVE 61 // moving saw
+#define TYPE_TIMED 62 // switch that goes back after some seconds
+#define TYPE_AIR 63 // air bubbles
+#define TYPE_NESTBIRD 64
+#define TYPE_NESTWASP 65
+#define TYPE_SIGN 66
+#define TYPE_SIGNTEXT 67 // up to TYPE_SIGNEND: the text of the sign at the same place
+#define TYPE_SIGNEND 78
 #define TYPE_EXPLO5 90
 #define TYPE_EXPLO6 91
 #define TYPE_EXPLO7 92
@@ -496,6 +514,7 @@ enum {
 	WM_DECOR9,
 	WM_DECOR10,
 	WM_DECOR11,
+	WM_DECOR12,				// not in the original: the items of custom.h
 
 	WM_BUTTON0 = WM_USER + 200,
 	WM_BUTTON1,
@@ -686,7 +705,12 @@ enum {
 	WM_BUILDITEM5,
 	WM_BUILDITEM6,
 	WM_BUILDITEM7,
-	WM_BUILDITEM8
+	WM_BUILDITEM8,
+	WM_PHASE_LEVELS,		// all levels that he has made, see evlevels.cpp
+	WM_PHASE_IMPORT,		// imports many of them, see evimport.cpp
+	WM_BUILDSTACK,			// the buttons for how items are placed, see buildfree.cpp
+	WM_BUILDGRID,
+	WM_BUILDFREE,
 };
 
 // Types de gestion de la souris.
@@ -887,6 +911,12 @@ enum {
 	IC_BT_STEADY,
 	IC_BT_DISCO,
 	IC_BT_HEADS,
+	IC_BT_STACK, // UI: how the editor places items
+	IC_BT_GRID64,
+	IC_BT_GRID32,
+	IC_BT_GRID16,
+	IC_BT_GRID8,
+	IC_BT_FREE,
 	IC_BT_MAX
 };
 

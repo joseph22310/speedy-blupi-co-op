@@ -1,0 +1,52 @@
+// DecCustom.h
+//
+
+#ifndef DECCUSTOM_H
+#define DECCUSTOM_H
+
+#include "custom.h"
+#include "decor.h"
+
+// Not in the original: the rules of the items in custom.h (deccustom.cpp). Those that need the level are in CDecor.
+
+#define TIMEDMAX	99			// seconds of a timed switch, or from one bird of a nest to the next one
+#define TIMEDUSUAL	5
+#define NBNEST		16			// so many birds of a nest have different numbers, see CDecor::ShareNest
+#define SIGNPART	7			// letters in each part of the text of a sign
+#define SIGNTEXT	(SIGNPART * (TYPE_SIGNEND - TYPE_SIGNTEXT + 1))
+#define SLIMEVALUE	4096		// see SHARE_START
+
+extern BOOL		CustomIsBlock(int icon);
+extern BOOL		CustomIsObject(const MoveObject* pObject);
+extern BOOL		CustomIsFile(const void* pLevel, int size);	// a level as it is in a file: does it have them?
+extern void		CustomRemove(void* pLevel);					// for an older version: only the first OLDOBJECT objects
+extern BOOL		CustomIsStill(const MoveObject* pObject);	// it doesn't go its way (now)
+extern BOOL		CustomIsBehind(int type);					// Blupi doesn't touch it
+extern BOOL		CustomIsText(int type);						// a part of the text of a sign
+extern BOOL		CustomIsBack(int type);						// it is behind Blupi
+extern void		CustomCheck(MoveObject* pObject);			// one from a file or from the network
+
+// As long as there is one of these, new shots and what comes from them have this color.
+
+class SlimeUse
+{
+public:
+	SlimeUse(int slime);
+	~SlimeUse();
+
+private:
+	int		m_before;
+};
+
+extern BOOL		SlimeHas(int type);
+extern int		SlimeGet(const MoveObject* pObject);
+extern void		SlimeSet(MoveObject* pObject, int slime);
+extern void		SlimeStart(MoveObject* pObject);
+extern int		SlimeGetStop(const MoveObject* pObject);	// timeStopEnd without the color
+extern void		SlimeSetStop(MoveObject* pObject, int stop);
+
+extern RECT		WallBombGetRect(const MoveObject* pObject);
+extern BOOL		NestIs(int type);
+extern BOOL		NestIsBird(const MoveObject* pObject);
+
+#endif

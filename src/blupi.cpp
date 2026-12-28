@@ -23,6 +23,7 @@
 #include "button.h"
 #include "menu.h"
 #include "event.h"
+#include "build.h"
 #include "record.h"
 #include "solo.h"
 #include "network.h"
@@ -496,6 +497,7 @@ void SetDecor()
 	char  test[12];
 
 	UpdateView();
+	g_pEvent->LevelsStep(); // not in the original
 	g_pPixmap->HudClear();
 	g_pPixmap->MouseBackClear();
 	posMouse = g_pEvent->GetLastMousePos();
@@ -695,7 +697,7 @@ static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
 {
 	if (!IsLevel(g_pEvent->GetPhase()) || g_pEvent->IsMovie()) return FALSE;
 	if (key != VK_ADD && key != VK_OEM_PLUS && key != VK_SUBTRACT && key != VK_OEM_MINUS && key != VK_F9) return FALSE;
-	if (g_pEvent->IsTalking() && key != VK_F9) return FALSE; // he is typing them
+	if ((g_pEvent->IsTalking() || BoxIsText()) && key != VK_F9) return FALSE; // he is typing them
 
 	if (message == WM_KEYDOWN)
 	{

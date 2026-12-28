@@ -596,9 +596,9 @@ BOOL CEvent::MoveSave(int from, int to)
 	if (m_gamer == from) m_gamer = to;
 	else if (m_gamer == to) m_gamer = from;
 	SetSetting(SET_LASTSAVE, m_gamer);
-	battle = GetSetting(SET_BATTLE) - OWNBATTLE;
-	if (battle / 100 == from) SetSetting(SET_BATTLE, OWNBATTLE + 100 * to + battle % 100);
-	else if (battle / 100 == to) SetSetting(SET_BATTLE, OWNBATTLE + 100 * from + battle % 100);
+	battle = GetBattle() - OWNBATTLE;
+	if (battle / OWNSAVE == from) SetSetting(SET_BATTLE, OWNBATTLE + OWNSAVE * to + battle % OWNSAVE);
+	else if (battle / OWNSAVE == to) SetSetting(SET_BATTLE, OWNBATTLE + OWNSAVE * from + battle % OWNSAVE);
 	m_pDecor->UndoForget(); // the levels have other numbers now
 	return TRUE;
 }

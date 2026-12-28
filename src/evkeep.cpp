@@ -32,7 +32,6 @@ int CEvent::TakeLevel(BYTE* pLevel, int size, int* pNumber)
 {
 	char	path[MAX_PATH];
 	BYTE*	pOld;
-	FILE*	file;
 	BOOL	bSame, bOriginal;
 	int		i, sizeOld, place = 0;
 
@@ -55,15 +54,7 @@ int CEvent::TakeLevel(BYTE* pLevel, int size, int* pNumber)
 	if (place == 0) return TAKE_FULL;
 
 	m_pDecor->GetMissionPath(path, m_gamer, place, TRUE);
-	file = fopen(path, "wb");
-	if (file == NULL) return TAKE_FAIL;
-	bSame = (fwrite(pLevel, size, 1, file) == 1);
-	if (fclose(file) != 0) bSame = FALSE;
-	if (!bSame)
-	{
-		remove(path);
-		return TAKE_FAIL;
-	}
+	if (!LevelWriteFile(path, pLevel, size)) return TAKE_FAIL;
 	*pNumber = place;
 	return TAKE_NEW;
 }

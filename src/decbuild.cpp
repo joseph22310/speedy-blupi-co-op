@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,7 @@
 #include "def.h"
 #include "build.h"
 #include "colors.h"
+#include "deccustom.h"
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
@@ -33,6 +35,7 @@ void BuildReset()
 	g_buildKey     = TYPE_CLE1;
 	g_buildChannel = CHBLUPI2;
 	g_buildBelt    = FALSE;
+	g_buildTime    = TIMEDUSUAL;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -128,6 +131,14 @@ static const ItemFamily table_family[] =
 	{ 410, 410,	5, 7, -1, 0 },
 	{ 214, 214,	4, 9, -1, 0 },
 	{ CEL_LAVAFIRST, CEL_LAVAFIRST, 5, 12, -1, 0 },
+	{ ICON_WATER, ICON_WATER+1,					MENUCUSTOM, CUSTOM_WATER, -1, 0 },
+	{ ICON_WATER+2, ICON_WATER+3,				MENUCUSTOM, CUSTOM_WATER+1, -1, 0 },
+	{ ICON_WATER+4, ICON_WATER+5,				MENUCUSTOM, CUSTOM_WATER+2, -1, 0 },
+	{ ICON_WATER+6, ICON_WATER+7,				MENUCUSTOM, CUSTOM_WATER+3, -1, 0 },
+	{ ICON_ENTER, ICON_ENTER+3,					MENUCUSTOM, CUSTOM_ENTER, -1, 0 },
+	{ ICON_EXIT, ICON_EXIT+3,					MENUCUSTOM, CUSTOM_EXIT, -1, 0 },
+	{ ICON_TEAMDOOR, ICON_TEAMDOOR+3,			MENUCUSTOM, CUSTOM_TEAMDOOR, -1, 0 },
+	{ ICON_TEAMSWITCH, ICON_TEAMSWITCH+3,		MENUCUSTOM, CUSTOM_TEAMSWITCH, -1, 0 },
 };
 
 static const int table_objectitem[][3] =	// type, menu, index
@@ -140,6 +151,9 @@ static const int table_objectitem[][3] =	// type, menu, index
 	{ TYPE_CLE1, 8, 0 }, { TYPE_CLE2, 8, 0 }, { TYPE_CLE3, 8, 0 },
 	{ TYPE_OVER, 9, 0 }, { TYPE_HELICO, 9, 1 }, { TYPE_SKATE, 9, 2 }, { TYPE_JEEP, 9, 3 }, { TYPE_TANK, 9, 4 },
 	{ TYPE_GOAL, 10, 0 }, { TYPE_CLE, 10, 7 },
+	{ TYPE_BOMBELEFT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_BOMBERIGHT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_SAWMOVE, MENUCUSTOM, CUSTOM_SAW },
+	{ TYPE_TIMED, MENUCUSTOM, CUSTOM_TIMED }, { TYPE_AIR, MENUCUSTOM, CUSTOM_AIR }, { TYPE_NESTBIRD, MENUCUSTOM, CUSTOM_NESTBIRD },
+	{ TYPE_NESTWASP, MENUCUSTOM, CUSTOM_NESTWASP }, { TYPE_SIGN, MENUCUSTOM, CUSTOM_SIGN },
 };
 
 static int FindInTable(const int* pTable, int icon)
@@ -163,6 +177,8 @@ static void SetItem(BuildItem* pItem, int menu, int index, int slot, int variant
 	pItem->lift    = -1;
 	pItem->key     = TYPE_CLE1;
 	pItem->channel = CHBLUPI2;
+	pItem->color   = -1;
+	pItem->time    = TIMEDUSUAL;
 }
 
 static BOOL FindDecor(BOOL bBig, int icon, BuildItem* pItem)
@@ -178,6 +194,7 @@ static BOOL FindDecor(BOOL bBig, int icon, BuildItem* pItem)
 	{
 		if ( icon < table_family[i].from || icon > table_family[i].to )  continue;
 		SetItem(pItem, table_family[i].menu, table_family[i].index, table_family[i].slot, table_family[i].variant);
+		if ( icon >= ICON_ENTER && icon < MAXQUART )  pItem->color = (icon-ICON_ENTER)%NBCUSTOMCOLOR;
 		return TRUE;
 	}
 	for ( i=0 ; i<sizeof(table_item)/sizeof(table_item[0]) ; i++ )
@@ -191,25 +208,19 @@ static BOOL FindDecor(BOOL bBig, int icon, BuildItem* pItem)
 	return FALSE;
 }
 
-// The way of a moving object, in cells.
-
-static int GetWay(const MoveObject* pObject)
-{
-	return max(abs(pObject->posEnd.x-pObject->posStart.x), abs(pObject->posEnd.y-pObject->posStart.y)) / DIMOBJX;
-}
-
-static BOOL FindObject(const MoveObject* pObject, BuildItem* pItem)
+BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 {
 	static const int	speed[4][3] = { { 20, 20, 20 }, { 10, 10, 10 }, { 6, 6, 3 }, { 5, 22, 2 } };	// see PlaceDecor6
-	int		type = pObject->type, way = max(GetWay(pObject), 1);
+	int		type = pObject->type, way = ObjectGetWay(pObject);
 	int		i, gap, best = -1, variant;
 
 	if ( type == TYPE_ASCENSEUR )
 	{
+		if ( way == 0 )  way = DIMOBJX;
 		SetItem(pItem, 6, 0, 50, 0);
 		for ( i=0 ; i<4 ; i++ )
 		{
-			gap = abs(pObject->stepAdvance-speed[i][0]*way) + abs(pObject->stepRecede-speed[i][1]*way) + abs(pObject->timeStopStart-speed[i][2]);
+			gap = abs(pObject->stepAdvance-speed[i][0]*way/DIMOBJX) + abs(pObject->stepRecede-speed[i][1]*way/DIMOBJX) + abs(pObject->timeStopStart-speed[i][2]);
 			if ( best != -1 && gap >= best )  continue;
 			best = gap;
 			pItem->index = i;
@@ -225,6 +236,17 @@ static BOOL FindObject(const MoveObject* pObject, BuildItem* pItem)
 			return TRUE;
 		}
 		pItem->slot = -1;
+		return TRUE;
+	}
+	if ( type == TYPE_CAISSE && pObject->icon == ICON_HEAVY )
+	{
+		SetItem(pItem, MENUCUSTOM, CUSTOM_HEAVY, -1, 0);
+		return TRUE;
+	}
+	if ( type == TYPE_BULLET && SlimeGet(pObject) != 0 )
+	{
+		SetItem(pItem, MENUCUSTOM, CUSTOM_SLIME, -1, 0);
+		pItem->color = SlimeGet(pObject);
 		return TRUE;
 	}
 	if ( type == TYPE_CAISSE )
@@ -250,6 +272,7 @@ static BOOL FindObject(const MoveObject* pObject, BuildItem* pItem)
 		SetItem(pItem, table_objectitem[i][1], table_objectitem[i][2], -1, 0);
 		if ( type >= TYPE_CLE1 && type <= TYPE_CLE3 )  pItem->key = type;
 		if ( type == TYPE_ASCENSEURsi )  pItem->bBelt = TRUE;
+		if ( type == TYPE_TIMED || NestIs(type) )  pItem->time = pObject->timeStopEnd;
 		if ( (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK) && pObject->channel >= CHBLUPI1 && pObject->channel <= CHBLUPI3 )  pItem->channel = pObject->channel;
 		return TRUE;
 	}
@@ -274,38 +297,18 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 {
 	static const POINT	table_around[4] = { { 0, 0 }, { 0, -1 }, { -1, 0 }, { -1, -1 } };
 	POINT		place = GetPosView()+pos, cel = GetCel(place), at;
-	MoveObject*	pObject;
-	int			i, pass, icon;
+	int			i, part, icon;
 
 	if ( place.x < 0 || place.y < 0 || !IsValidCel(cel) )  return FALSE;
 
-	for ( i=0 ; i<NBTEAM ; i++ )
+	i = BuildFindStart(pos);
+	if ( i != -1 )
 	{
-		at = GetCel(m_blupiStartPos[i]);
-		if ( !BuildHasStart(i) || at.x != cel.x || at.y != cel.y )  continue;
 		SetItem(pItem, 10, (i < MAXTEAM) ? i+1 : i-MAXTEAM+DESIGN_BLUPI5, -1, 0);
 		return TRUE;
 	}
-
-	for ( pass=0 ; pass<3 ; pass++ )	// the picture of an object, where it begins, where its way ends
-	{
-		for ( i=g_nbPlace-1 ; i>=0 ; i-- )
-		{
-			pObject = &m_moveObject[i];
-			if ( pObject->type == 0 )  continue;
-			if ( pass == 0 )
-			{
-				if ( place.x < pObject->posCurrent.x || place.x >= pObject->posCurrent.x+DIMOBJX ||
-					 place.y < pObject->posCurrent.y || place.y >= pObject->posCurrent.y+DIMOBJY )  continue;
-			}
-			else
-			{
-				at = GetCel((pass == 1) ? pObject->posStart : pObject->posEnd);
-				if ( at.x != cel.x || at.y != cel.y )  continue;
-			}
-			if ( FindObject(pObject, pItem) )  return TRUE;
-		}
-	}
+	i = BuildFindAt(pos, &part);
+	if ( i != -1 && BuildFindObject(&m_moveObject[i], pItem) )  return TRUE;
 
 	icon = m_decor[cel.x][cel.y].icon;
 	if ( icon != -1 && FindDecor(FALSE, icon, pItem) )  return TRUE;
@@ -330,6 +333,10 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	g_buildKey     = pItem->key;
 	g_buildChannel = pItem->channel;
 	g_buildBelt    = pItem->bBelt;
+	g_buildTime    = pItem->time;
+	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
+	if ( pItem->index == CUSTOM_SLIME )  g_buildSlime = pItem->color;
+	else                                 g_buildColor = pItem->color;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -340,7 +347,7 @@ int CDecor::BuildCount()
 
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( m_moveObject[i].type != 0 )  nb ++;
+		if ( m_moveObject[i].type != 0 && !CustomIsText(m_moveObject[i].type) )  nb ++;
 	}
 	return nb;
 }
@@ -364,7 +371,7 @@ void CDecor::BuildNoLift()
 
 RECT CDecor::BuildGetAll()
 {
-	return RECT(0, 0, (m_dimDecor.x != 0) ? MAXCELX : DIMSCREENX, (m_dimDecor.y != 0) ? MAXCELY : DIMSCREENY);
+	return RECT(0, 0, (m_dimDecor.x != 0) ? g_celX : DIMSCREENX, (m_dimDecor.y != 0) ? g_celY : DIMSCREENY);
 }
 
 // This cell is shown in the middle.
@@ -379,7 +386,7 @@ void CDecor::BuildLookAt(POINT cel)
 
 BOOL CDecor::BuildCanScroll(BOOL bVertical)
 {
-	return bVertical ? (m_dimDecor.y != 0 && g_viewDim.y < MAXCELY*DIMOBJY) : (m_dimDecor.x != 0 && g_viewDim.x < MAXCELX*DIMOBJX);
+	return bVertical ? (m_dimDecor.y != 0 && g_viewDim.y < g_celY*DIMOBJY) : (m_dimDecor.x != 0 && g_viewDim.x < g_celX*DIMOBJX);
 }
 
 RECT CDecor::BuildGetView()
@@ -404,8 +411,8 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 
 	area.left   = max(area.left, 0);
 	area.top    = max(area.top, 0);
-	area.right  = min(area.right, MAXCELX);
-	area.bottom = min(area.bottom, MAXCELY);
+	area.right  = min(area.right, g_celX);
+	area.bottom = min(area.bottom, g_celY);
 	ZeroMemory(pPiece, sizeof(*pPiece));
 	pPiece->dim = POINT(max(area.right-area.left, 0), max(area.bottom-area.top, 0));
 	origin = POINT(area.left*DIMOBJX, area.top*DIMOBJY);
@@ -419,7 +426,7 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( m_moveObject[i].type == 0 || !IsInside(area, GetCel(m_moveObject[i].posStart)) )  continue;
+		if ( m_moveObject[i].type == 0 || !IsInside(area, ObjectGetCel(m_moveObject[i].posStart)) )  continue;
 		MoveObject* pObject = &pPiece->object[pPiece->nbObject++];
 		*pObject = m_moveObject[i];
 		pObject->posStart = pObject->posStart-origin;
@@ -431,7 +438,7 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
-		if ( !BuildHasStart(i) || !IsInside(area, GetCel(m_blupiStartPos[i])) )  continue;
+		if ( !BuildHasStart(i) || !IsInside(area, ObjectGetCel(m_blupiStartPos[i])) )  continue;
 		pPiece->starts |= 1<<i;
 		pPiece->startPos[i] = m_blupiStartPos[i]-origin;
 		pPiece->startDir[i] = m_blupiStartDir[i];
@@ -444,14 +451,14 @@ void CDecor::BuildLightning(RECT area)
 {
 	int		i, x, y, icon;
 
-	for ( x=max(area.left, 0) ; x<min(area.right, MAXCELX) ; x++ )
+	for ( x=max(area.left, 0) ; x<min(area.right, g_celX) ; x++ )
 	{
-		for ( y=max(area.top-4, 0) ; y<min(area.bottom+4, MAXCELY) ; y++ )
+		for ( y=max(area.top-4, 0) ; y<min(area.bottom+4, g_celY) ; y++ )
 		{
 			icon = m_decor[x][y].icon;
 			if ( icon == 305 && (y == 0 || (m_decor[x][y-1].icon != 304 && m_decor[x][y-1].icon != 305)) )  m_decor[x][y].icon = -1;
 			if ( icon != 304 )  continue;
-			for ( i=1 ; i<=4 && y+i<MAXCELY ; i++ )
+			for ( i=1 ; i<=4 && y+i<g_celY ; i++ )
 			{
 				if ( m_decor[x][y+i].icon == 305 )  continue;
 				if ( m_decor[x][y+i].icon != -1 )  break;
@@ -484,9 +491,9 @@ void CDecor::BuildErase(RECT area, BOOL bEnds)
 {
 	int		i, x, y;
 
-	for ( x=max(area.left, 0) ; x<min(area.right, MAXCELX) ; x++ )
+	for ( x=max(area.left, 0) ; x<min(area.right, g_celX) ; x++ )
 	{
-		for ( y=max(area.top, 0) ; y<min(area.bottom, MAXCELY) ; y++ )
+		for ( y=max(area.top, 0) ; y<min(area.bottom, g_celY) ; y++ )
 		{
 			m_decor[x][y].icon = -1;
 			m_bigDecor[x][y].icon = -1;
@@ -496,7 +503,7 @@ void CDecor::BuildErase(RECT area, BOOL bEnds)
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 )  continue;
-		if ( IsInside(area, GetCel(m_moveObject[i].posStart)) || (bEnds && IsInside(area, GetCel(m_moveObject[i].posEnd))) )  m_moveObject[i].type = 0;
+		if ( IsInside(area, ObjectGetCel(m_moveObject[i].posStart)) || (bEnds && IsInside(area, ObjectGetCel(m_moveObject[i].posEnd))) )  m_moveObject[i].type = 0;
 	}
 	BuildEdges(area);
 	m_liftEnd = -1;
@@ -510,20 +517,8 @@ void CDecor::BuildClear(RECT area)
 
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( m_moveObject[i].type != 0 && IsInside(area, GetCel(m_moveObject[i].posStart)) )  m_moveObject[i].type = 0;
+		if ( m_moveObject[i].type != 0 && IsInside(area, ObjectGetCel(m_moveObject[i].posStart)) )  m_moveObject[i].type = 0;
 	}
-}
-
-// The way of a moving object changes: it keeps its speed.
-
-static void ChangeWay(MoveObject* pObject, int oldWay)
-{
-	int		way = GetWay(pObject);
-
-	oldWay = max(oldWay, 1);
-	way    = max(way, 1);
-	pObject->stepAdvance = max((pObject->stepAdvance*way + oldWay/2) / oldWay, 1);
-	pObject->stepRecede  = max((pObject->stepRecede*way + oldWay/2) / oldWay, 1);
 }
 
 // Puts a piece into the level. The empty cells of the piece change nothing there, except with bAll. bStarts: the start places
@@ -538,8 +533,9 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 	for ( i=0 ; i<g_nbPlace && bAll ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 )  continue;
-		x = m_moveObject[i].posStart.x/DIMOBJX - cel.x;
-		y = m_moveObject[i].posStart.y/DIMOBJY - cel.y;
+		at = ObjectGetCel(m_moveObject[i].posStart);
+		x = at.x-cel.x;
+		y = at.y-cel.y;
 		if ( x >= 0 && x < pPiece->dim.x && y >= 0 && y < pPiece->dim.y )  m_moveObject[i].type = 0;
 	}
 	for ( x=0 ; x<pPiece->dim.x ; x++ )
@@ -550,7 +546,7 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 			if ( !IsValidCel(at) )  continue;
 			icon = pPiece->decor[x][y].icon;
 			if ( icon != -1 || bAll )  m_decor[at.x][at.y].icon = icon;
-			if ( icon != -1 && !IsPassIcon(icon) )  MoveObjectDelete(at);
+			if ( icon != -1 && !IsPassIcon(icon) )  BlockDelete(at);
 			icon = pPiece->bigDecor[x][y].icon;
 			if ( icon != -1 || bAll )  m_bigDecor[at.x][at.y].icon = icon;
 		}
@@ -558,8 +554,8 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
 	{
-		at = GetCel(pPiece->object[i].posStart)+cel;
-		if ( IsValidCel(at) )  MoveObjectDelete(at);
+		at = ObjectGetCel(pPiece->object[i].posStart)+cel;
+		if ( IsValidCel(at) && !BuildIsStack() )  MoveObjectDelete(at);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
@@ -567,7 +563,7 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 	}
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
 	{
-		at = GetCel(pPiece->object[i].posStart)+cel;
+		at = ObjectGetCel(pPiece->object[i].posStart)+cel;
 		if ( !IsValidCel(at) )  continue;
 		if ( pPiece->object[i].type == TYPE_GOAL || pPiece->object[i].type == TYPE_CLE )
 		{
@@ -578,23 +574,27 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 		if ( rank == -1 )  return FALSE;
 		MoveObject* pObject = &m_moveObject[rank];
 		*pObject = pPiece->object[i];
-		way = GetWay(pObject);
+		way = ObjectGetWay(pObject);
 		pObject->posStart = pObject->posStart+origin;
 		pObject->posEnd   = pObject->posEnd+origin;
+		at = POINT(max(-pObject->posStart.x, 0), max(-pObject->posStart.y, 0));	// a part of it would be outside
+		pObject->posStart = pObject->posStart+at;
+		pObject->posEnd   = pObject->posEnd+at;
 		if ( pObject->posEnd.x < 0 )                  pObject->posEnd.x = 0;
 		if ( pObject->posEnd.y < 0 )                  pObject->posEnd.y = 0;
-		if ( pObject->posEnd.x >= MAXCELX*DIMOBJX )  pObject->posEnd.x = (MAXCELX-1)*DIMOBJX;
-		if ( pObject->posEnd.y >= MAXCELY*DIMOBJY )  pObject->posEnd.y = (MAXCELY-1)*DIMOBJY;
-		if ( GetWay(pObject) != way )  ChangeWay(pObject, way);
+		if ( pObject->posEnd.x >= g_celX*DIMOBJX )  pObject->posEnd.x = (g_celX-1)*DIMOBJX;
+		if ( pObject->posEnd.y >= g_celY*DIMOBJY )  pObject->posEnd.y = (g_celY-1)*DIMOBJY;
+		if ( ObjectGetWay(pObject) != way )  ObjectChangeWay(pObject, way);
 		pObject->posCurrent = pObject->posStart;
 	}
 
 	for ( i=0 ; i<NBTEAM && bStarts ; i++ )
 	{
 		if ( !(pPiece->starts & 1<<i) )  continue;
-		at = GetCel(pPiece->startPos[i])+cel;
+		at = ObjectGetCel(pPiece->startPos[i])+cel;
 		if ( !IsValidCel(at) )  continue;
 		m_blupiStartPos[i] = pPiece->startPos[i]+origin;
+		m_blupiStartPos[i] = POINT(max(m_blupiStartPos[i].x, 0), max(m_blupiStartPos[i].y, 0));
 		m_blupiStartDir[i] = pPiece->startDir[i];
 		if ( i == 0 )  continue;
 		if ( !m_bBuildBattle )       m_startCoop  |= 1<<i;
@@ -685,19 +685,20 @@ void PieceMirror(BuildPiece* pPiece)
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
 	{
 		MoveObject* pObject = &pPiece->object[i];
-		shift = pObject->posStart.x%DIMOBJX;	// an object isn't always at the edge of its cell
-		pObject->posStart.x = (dim.x-1-pObject->posStart.x/DIMOBJX)*DIMOBJX + shift;
+		shift = ObjectGetRest(pObject->type).x;	// many are not at the edge of their cell
+		pObject->posStart.x = (dim.x-1)*DIMOBJX - (pObject->posStart.x-shift) + shift;
 		pObject->posEnd.x   = (dim.x-1)*DIMOBJX - (pObject->posEnd.x-shift) + shift;
 		pObject->posCurrent = pObject->posStart;
 		if ( pObject->type == TYPE_ASCENSEUR )  pObject->icon = MirrorIcon(pObject->icon);
 		if ( pObject->type == TYPE_ASCENSEURs )        pObject->type = TYPE_ASCENSEURsi;
 		else if ( pObject->type == TYPE_ASCENSEURsi )  pObject->type = TYPE_ASCENSEURs;
+		if ( pObject->type == TYPE_BOMBELEFT )         pObject->type = TYPE_BOMBERIGHT;
+		else if ( pObject->type == TYPE_BOMBERIGHT )   pObject->type = TYPE_BOMBELEFT;
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
 		if ( !(pPiece->starts & 1<<i) )  continue;
-		shift = pPiece->startPos[i].x%DIMOBJX;
-		pPiece->startPos[i].x = (dim.x-1-pPiece->startPos[i].x/DIMOBJX)*DIMOBJX + shift;
+		pPiece->startPos[i].x = (dim.x-1)*DIMOBJX - (pPiece->startPos[i].x-2) + 2;	// 2: see CDecor::PlaceDecor10
 		pPiece->startDir[i] = (pPiece->startDir[i] == DIR_LEFT) ? DIR_RIGHT : DIR_LEFT;
 	}
 }
@@ -736,24 +737,26 @@ static BOOL CheckObject(MoveObject* pObject)
 	pObject->stepRecede    = max(pObject->stepRecede, 1);
 	pObject->timeStopStart = max(pObject->timeStopStart, 0);
 	pObject->timeStopEnd   = max(pObject->timeStopEnd, 0);
+	CustomCheck(pObject);
 	pObject->step  = STEP_STOPSTART;
 	pObject->time  = 0;
 	pObject->phase = 0;
 	return TRUE;
 }
 
-static BOOL CheckPos(POINT pos)
+static BOOL CheckPos(POINT pos, POINT dim)
 {
-	return pos.x >= -DIMOBJX && pos.x < MAXCELX*DIMOBJX && pos.y >= -DIMOBJY && pos.y < MAXCELY*DIMOBJY;	// like in CoopCheckLevel
+	return pos.x >= -DIMOBJX && pos.x < dim.x*DIMOBJX && pos.y >= -DIMOBJY && pos.y < dim.y*DIMOBJY;	// like in CoopCheckLevel
 }
 
-BOOL BuildCheckObject(MoveObject* pObject)
+BOOL BuildCheckObject(MoveObject* pObject, POINT dim)
 {
-	return pObject->type != TYPE_BALLE && CheckPos(pObject->posStart) && CheckPos(pObject->posEnd) && CheckObject(pObject);
+	return pObject->type != TYPE_BALLE && CheckPos(pObject->posStart, dim) && CheckPos(pObject->posEnd, dim) && CheckObject(pObject);
 }
 
 BOOL PieceCheck(BuildPiece* pPiece)
 {
+	POINT	cel;
 	int		i, x, y, nb = 0;
 
 	if ( pPiece->dim.x < 1 || pPiece->dim.x > MAXCELX || pPiece->dim.y < 1 || pPiece->dim.y > MAXCELY )  return FALSE;
@@ -772,7 +775,8 @@ BOOL PieceCheck(BuildPiece* pPiece)
 		MoveObject	object = pPiece->object[i];
 
 		if ( !CheckObject(&object) )  continue;
-		if ( object.posStart.x < 0 || object.posStart.x >= pPiece->dim.x*DIMOBJX || object.posStart.y < 0 || object.posStart.y >= pPiece->dim.y*DIMOBJY )  continue;
+		cel = ObjectGetCel(object.posStart);
+		if ( cel.x < 0 || cel.x >= pPiece->dim.x || cel.y < 0 || cel.y >= pPiece->dim.y )  continue;
 		object.posEnd.x = min(max(object.posEnd.x, -MAXCELX*DIMOBJX), MAXCELX*DIMOBJX);
 		object.posEnd.y = min(max(object.posEnd.y, -MAXCELY*DIMOBJY), MAXCELY*DIMOBJY);
 		pPiece->object[nb++] = object;
@@ -861,23 +865,24 @@ int PieceList(int* pList, int max)
 BOOL IsMovingType(int type)
 {
 	return type == TYPE_ASCENSEUR || type == TYPE_ASCENSEURs || type == TYPE_ASCENSEURsi || type == TYPE_BOMBEMOVE || type == TYPE_BULLDOZER ||
-		type == TYPE_POISSON || type == TYPE_OISEAU || type == TYPE_GUEPE || type == TYPE_CREATURE || type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK;
+		type == TYPE_POISSON || type == TYPE_OISEAU || type == TYPE_GUEPE || type == TYPE_CREATURE || type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK ||
+		type == TYPE_SAWMOVE || NestIs(type);
 }
 
 // Finds the object that has one end of its way here.
 
-int CDecor::BuildFindLift(POINT cel, BOOL* pbEnd)
+int CDecor::BuildFindLift(POINT pos, BOOL* pbEnd)
 {
 	int		i, pass;
-	POINT	at;
+	POINT	place = GetPosView()+pos, at;
 
 	for ( pass=0 ; pass<2 ; pass++ )
 	{
 		for ( i=g_nbPlace-1 ; i>=0 ; i-- )
 		{
-			if ( !IsMovingType(m_moveObject[i].type) )  continue;
-			at = GetCel((pass == 0) ? m_moveObject[i].posEnd : m_moveObject[i].posStart);
-			if ( at.x != cel.x || at.y != cel.y )  continue;
+			if ( m_moveObject[i].type == 0 || !ObjectIsMoving(&m_moveObject[i]) )  continue;
+			at = ((pass == 0) ? m_moveObject[i].posEnd : m_moveObject[i].posStart)-ObjectGetRest(m_moveObject[i].type);
+			if ( place.x < at.x || place.x >= at.x+DIMOBJX || place.y < at.y || place.y >= at.y+DIMOBJY )  continue;
 			*pbEnd = (pass == 0);
 			return i;
 		}
@@ -890,29 +895,6 @@ BOOL CDecor::BuildIsMoving(int rank)
 	return rank >= 0 && rank < g_nbPlace && IsMovingType(m_moveObject[rank].type);
 }
 
-void CDecor::BuildMoveLift(int rank, BOOL bEnd, POINT cel)
-{
-	MoveObject*	pObject;
-	POINT		at;
-	int			i, way;
-
-	if ( !BuildIsMoving(rank) || !IsValidCel(cel) )  return;
-	pObject = &m_moveObject[rank];
-	way = GetWay(pObject);
-	if ( bEnd )  pObject->posEnd = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
-	else
-	{
-		for ( i=0 ; i<g_nbPlace ; i++ )		// like when a new one is placed there
-		{
-			at = GetCel(m_moveObject[i].posStart);
-			if ( i != rank && m_moveObject[i].type != 0 && at.x == cel.x && at.y == cel.y )  m_moveObject[i].type = 0;
-		}
-		pObject->posStart = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
-	}
-	ChangeWay(pObject, way);
-	AscenseurSynchro(rank);
-}
-
 /////////////////////////////////////////////////////////////////////////////
 // The pictures of the editor
 
@@ -921,22 +903,39 @@ static POINT GetMiddle(POINT pos)
 	return POINT(pos.x+DIMOBJX/2, pos.y+DIMOBJY/2);
 }
 
+// Where its way begins and ends, also while the mouse is moving something.
+
+void CDecor::BuildGetEnds(int rank, POINT* pStart, POINT* pEnd)
+{
+	POINT	snap = BuildSnap(g_build.mouse, BuildGetGrid()), rest = ObjectGetRest(m_moveObject[rank].type), way;
+
+	*pStart = m_moveObject[rank].posStart;
+	*pEnd   = m_moveObject[rank].posEnd;
+	if ( rank == m_liftEnd && m_posCelHili.x != -1 && snap.x != -1 )  *pEnd = snap+rest;
+	if ( g_build.drag == DRAG_LIFT && rank == g_build.lift && snap.x != -1 )
+	{
+		if ( g_build.bEnd )  *pEnd   = snap+rest;
+		else                 *pStart = snap+rest;
+	}
+	if ( g_build.drag == DRAG_OBJECT && g_build.bMoved && rank == BuildDragFind() )
+	{
+		way = BuildGetDragPos()-g_build.dragFrom;
+		if ( g_build.part != PART_END )    *pStart = *pStart+way;
+		if ( g_build.part != PART_START )  *pEnd   = *pEnd+way;
+	}
+	*pStart = *pStart-rest;
+	*pEnd   = *pEnd-rest;
+}
+
 void CDecor::BuildDrawPaths(POINT posDecor)
 {
-	POINT	start, end, cel = ScreenPosToCelPos(g_build.mouse);
+	POINT	start, end;
 	int		i;
 
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( !IsMovingType(m_moveObject[i].type) )  continue;
-		start = m_moveObject[i].posStart;
-		end   = m_moveObject[i].posEnd;
-		if ( i == m_liftEnd && m_posCelHili.x != -1 && cel.x != -1 )  end = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
-		if ( g_build.drag == DRAG_LIFT && i == g_build.lift && cel.x != -1 )
-		{
-			if ( g_build.bEnd )  end   = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
-			else                 start = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
-		}
+		if ( m_moveObject[i].type == 0 || (!ObjectIsMoving(&m_moveObject[i]) && i != m_liftEnd) )  continue;
+		BuildGetEnds(i, &start, &end);
 		if ( start.x == end.x && start.y == end.y )  continue;
 		m_pPixmap->DrawPath(GetMiddle(start-posDecor), GetMiddle(end-posDecor), COLORFRAME);
 	}
@@ -1013,11 +1012,15 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 			}
 		}
 	}
-	for ( i=0 ; i<pPiece->nbObject ; i++ )
+	for ( pass=MAXDEPTH ; pass>=0 ; pass-- )
 	{
-		pos = pPiece->object[i].posStart+origin;
-		if ( bThumb )  m_pPixmap->ThumbIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
-		else           m_pPixmap->QuickIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
+		for ( i=0 ; i<pPiece->nbObject ; i++ )
+		{
+			if ( CustomIsText(pPiece->object[i].type) || ObjectGetDepth(&pPiece->object[i]) != pass )  continue;
+			pos = pPiece->object[i].posStart+origin;
+			if ( bThumb )  m_pPixmap->ThumbIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
+			else           m_pPixmap->QuickIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
+		}
 	}
 	for ( i=NBTEAM-1 ; i>=0 ; i-- )
 	{
@@ -1029,15 +1032,18 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 	}
 }
 
-// Makes a small picture of a piece. Returns its size.
+// Makes a small picture of a piece. Returns its size. A cell can be smaller than a pixel: then the picture is made larger first.
 
-POINT CDecor::BuildThumb(int thumb, const BuildPiece* pPiece, int cell)
+POINT CDecor::BuildThumb(int thumb, const BuildPiece* pPiece, double cell)
 {
-	POINT	dim = POINT(pPiece->dim.x*cell, pPiece->dim.y*cell);
+	int		full = (int)ceil(cell);
+	POINT	dim = POINT(pPiece->dim.x*full, pPiece->dim.y*full);
 
-	if ( !m_pPixmap->ThumbBegin(thumb, dim, cell, COLORTHUMB) )  return POINT(0, 0);
+	if ( !m_pPixmap->ThumbBegin(thumb, dim, full, COLORTHUMB) )  return POINT(0, 0);
 	BuildDrawPiece(pPiece, POINT(0, 0), TRUE);
-	return dim;
+	if ( full == cell )  return dim;
+	dim = POINT(max((int)(pPiece->dim.x*cell+0.5), 1), max((int)(pPiece->dim.y*cell+0.5), 1));
+	return m_pPixmap->ThumbReduce(thumb, dim) ? dim : POINT(0, 0);
 }
 
 // What the mouse is doing. Returns FALSE if the cell under it is shown like in the original.
@@ -1065,6 +1071,11 @@ BOOL CDecor::BuildDraw()
 	}
 	if ( g_build.bArea )  m_pPixmap->DrawFrame(BuildToScreen(g_build.area), COLORFRAME);
 	if ( g_build.drag == DRAG_VIEW )  return TRUE;
+	if ( g_build.drag == DRAG_OBJECT )
+	{
+		BuildDrawDrag();
+		return TRUE;
+	}
 
 	if ( (g_build.tool == TOOL_PASTE || g_build.drag == DRAG_MOVE) && g_build.pPiece != NULL && cel.x != -1 && m_posCelHili.x != -1 )
 	{

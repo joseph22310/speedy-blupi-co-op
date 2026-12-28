@@ -8,6 +8,7 @@
 #include "cheats.h"
 #include "dectables.h"
 #include "decor.h"
+#include "deccustom.h"
 #include "misc.h"
 #include "notice.h"
 #include "record.h"
@@ -55,6 +56,8 @@
 #define VEHICLENEAR		(5 * DIMOBJX)		// from the place of a vehicle: one that is left here is not needed
 #define MAXVEHICLE		20					// vehicles that the players have left somewhere
 #define KEEPFREE		10					// places in m_moveObject that the effects of the others leave free
+#define NESTFIRSTID		(g_firstId + NBPLAYER * (MAXCOOP + 1))	// behind the numbers of the players: what comes out of the nests
+#define MAXNEST			((SHRT_MAX - 1 - NESTFIRSTID) / NBNEST)
 
 typedef struct
 {
@@ -84,12 +87,14 @@ static int		g_firstId = NBPLAYER;			// behind them, those of the players
 
 static BOOL		g_bShare = FALSE;
 static int		g_id[MAXMOVEOBJECT];			// numbers of the objects in m_moveObject
+static int		g_born[MAXMOVEOBJECT];			// step in which it has come out of a nest
+static int		g_nestGone = 0;					// a nest that this player has just destroyed, see NestLost
 static int		g_type[MAXMOVEOBJECT];			// what they were at the last look
 static int		g_nextId;
 static int		g_levelType[MAXLEVEL];
 static BOOL		g_bGone[MAXLEVEL];
 static int		g_keyUsed[3], g_keyCheat[3];
-static int		g_stamp[MAXCELX][MAXCELY];		// who has changed this block the last time, and when
+static Grid<int>	g_stamp;					// who has changed this block the last time, and when
 
 // What the host has decided, in the same order for everybody. Known as soon as it arrives.
 static int		g_holder[MAXLEVEL];				// who has this crate or homing bomb, or -1
@@ -152,6 +157,9 @@ typedef struct
 Switch;
 
 #define MAXSWITCH	256
+
+static int		g_slime[MAXCOOP + 1];			// the color of what has hit each player
+static int		g_slimeTold;					// what the others know about this player
 
 static Switch	g_switch[MAXSWITCH];			// the switches that were used, in the order of their time
 static int		g_nbSwitch;
@@ -236,8 +244,14 @@ static BOOL IsVehicle(int type)
 
 static BOOL IsSent(int type);
 
+static BOOL IsNestId(int id)
+{
+	return id >= NESTFIRSTID && id < NESTFIRSTID + MAXNEST * NBNEST;
+}
+
 static BOOL IsShared(int id, int type)
 {
+	if (IsNestId(id)) return TRUE;
 	if (id >= g_firstId) return IsPerso(type) || IsVehicle(type) || type == TYPE_BALLE;
 	if (CoopIsBattle()) return IsPerso(type) || IsVehicle(type) || !IsSent(type); // not what vanishes by itself
 
@@ -260,6 +274,11 @@ static BOOL IsShared(int id, int type)
 	case TYPE_CREATURE:
 	case TYPE_BLUPIHELICO:
 	case TYPE_BLUPITANK:
+	case TYPE_BOMBELEFT:
+	case TYPE_BOMBERIGHT:
+	case TYPE_SAWMOVE:
+	case TYPE_NESTBIRD:
+	case TYPE_NESTWASP:
 		return TRUE;
 	}
 	return FALSE;
@@ -380,6 +399,7 @@ static void Gone(int id, int type)
 	}
 	if (type == TYPE_BALLE) return; // its way ends at the same place for all, see also ShareHit
 	Act(SHARE_REMOVE, id, type, 0, 0);
+	if (NestIs(type)) g_nestGone = id;
 	if (IsLevelId(id)) ShareTell(CoopGetSelf(), type, CoopGetStep());
 }
 
@@ -393,20 +413,22 @@ void ShareFree(int rank)
 
 void ShareSwap(int rank1, int rank2)
 {
-	int		id = g_id[rank1], type = g_type[rank1];
+	int		id = g_id[rank1], type = g_type[rank1], born = g_born[rank1];
 
 	if (!ShareIsOn()) return;
 	g_id[rank1] = g_id[rank2];
 	g_type[rank1] = g_type[rank2];
 	g_id[rank2] = id;
 	g_type[rank2] = type;
+	g_born[rank1] = g_born[rank2];
+	g_born[rank2] = born;
 	if (g_goalNum == rank1) g_goalNum = rank2;
 	else if (g_goalNum == rank2) g_goalNum = rank1;
 }
 
 BOOL ShareIsForeign(int rank)
 {
-	return ShareIsOn() && g_id[rank] >= g_firstId && GetMaker(g_id[rank]) != CoopGetSelf();
+	return ShareIsOn() && g_id[rank] >= g_firstId && !IsNestId(g_id[rank]) && GetMaker(g_id[rank]) != CoopGetSelf();
 }
 
 int ShareGetColor(int rank)
@@ -432,7 +454,7 @@ static BOOL IsNewer(int x, int y, int step, int player)
 {
 	int		stamp = step * MAXCOOP + player + 1;
 
-	if (x < 0 || x >= MAXCELX || y < 0 || y >= MAXCELY || stamp <= g_stamp[x][y]) return FALSE;
+	if (x < 0 || x >= g_celX || y < 0 || y >= g_celY || stamp <= g_stamp[x][y]) return FALSE;
 	g_stamp[x][y] = stamp;
 	return TRUE;
 }
@@ -475,7 +497,7 @@ void ShareSwitch(int x, int y, BOOL bState)
 
 static BOOL IsDoorIcon(int icon)
 {
-	return (icon >= DOOR_KEY && icon < DOOR_KEY + 3) || (icon >= DOOR_TRESOR1 && icon <= DOOR_TRESOR2);
+	return (icon >= DOOR_KEY && icon < DOOR_KEY + 3) || (icon >= DOOR_TRESOR1 && icon <= DOOR_TRESOR2) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + NBCUSTOMCOLOR);
 }
 
 void ShareOpen(int x, int y, int icon)
@@ -629,7 +651,7 @@ BOOL CDecor::GoalIsPlace(POINT pos, BOOL bGround)
 	int		detectIcon = m_detectIcon;
 	BOOL	bPlace;
 
-	if (pos.x < 0 || pos.y < 0 || pos.x > MAXCELX * DIMOBJX - DIMBLUPIX || pos.y > MAXCELY * DIMOBJY - DIMBLUPIY) return FALSE;
+	if (pos.x < 0 || pos.y < 0 || pos.x > g_celX * DIMOBJX - DIMBLUPIX || pos.y > g_celY * DIMOBJY - DIMBLUPIY) return FALSE;
 	bPlace = !DecorDetect(rect);
 	rect.top = pos.y + DIMBLUPIY - 2;
 	rect.bottom = pos.y + DIMBLUPIY + 4;
@@ -1546,10 +1568,10 @@ static int GetNewest(int id, int x, int move, int* pMore)
 
 	pGrab = &g_grab[holder];
 	i = FindCrate(pGrab, id);
-	if (i != -1 && last.crate == pGrab->serial) x = pGrab->x[i] + last.crateX;
+	if (i != -1 && last.crate == pGrab->serial) x = PlaceOfCrate(pGrab->x[i], last.crateX);
 	if (CoopGetLast(holder, 1, &before) && before.crate == last.crate)
 	{
-		way = last.crateX - before.crateX;
+		way = (short)(last.crateX - before.crateX);
 		if ((way < 0) == (move < 0) && way != 0) return x; // it goes away
 		speed = max(speed, abs(way) / max(last.time - before.time, 1));
 	}
@@ -1724,6 +1746,19 @@ BOOL CDecor::ShareCanPush(int move)
 	side = 1 + ShareGetSide(move, &bPush, &first);
 	for (i = 0; i < m_nbLinkCaisse && FindCrate(pGrab, g_id[m_linkCaisse[i]]) != -1; i++);
 	bMine = (i == m_nbLinkCaisse);
+
+	// A heavy one only moves when two push or pull it. Until then, he tells the others that he does. Who is alone can do it.
+	for (i = 0; i < m_nbLinkCaisse && m_moveObject[m_linkCaisse[i]].icon != ICON_HEAVY; i++);
+	if (i < m_nbLinkCaisse && side == 1 && CoopGetNbFighter() > 1)
+	{
+		if (bMine) pGrab->step = CoopGetStep();
+		if (bHand)
+		{
+			g_against = CoopGetStep();
+			g_againstId = g_id[m_linkCaisse[0]];
+		}
+		return FALSE;
+	}
 
 	// Two who work to the same side don't both take it when it gets free: the first one does, and the other goes along.
 	if (side > 0 && (bMine || !bHand || first == -1 || first > CoopGetSelf() || g_let >= CRATELET) && ShareHasRoom(move))
@@ -1927,7 +1962,8 @@ void CDecor::ShareInit()
 	ZeroMemory(g_bGone, sizeof(g_bGone));
 	ZeroMemory(g_keyUsed, sizeof(g_keyUsed));
 	ZeroMemory(g_keyCheat, sizeof(g_keyCheat));
-	ZeroMemory(g_stamp, sizeof(g_stamp));
+	g_stamp.SetDim(g_celX, g_celY);
+	ZeroMemory(g_stamp.cell, g_stamp.GetSize());
 	ZeroMemory(g_grab, sizeof(g_grab));
 	ZeroMemory(g_bGhost, sizeof(g_bGhost));
 	g_out = OUT_NONE;
@@ -1942,7 +1978,11 @@ void CDecor::ShareInit()
 	g_nbSwitch = 0;
 	ZeroMemory(g_early, sizeof(g_early));
 	g_nextEarly = 0;
+	ZeroMemory(g_born, sizeof(g_born));
+	g_nestGone = 0;
 	g_justOut = -1;
+	ZeroMemory(g_slime, sizeof(g_slime));
+	g_slimeTold = 0;
 	g_blupi = m_blupiPos;
 	for (i = 0; i < g_nbPlace; i++)
 	{
@@ -1961,15 +2001,15 @@ void CDecor::ShareInit()
 // own g_grab. Only the host needs g_holderSerial and g_holderX. g_levelType comes with the level. g_winner, g_watch...
 // and g_leave: nobody comes in then (ShareIsLeaving).
 
-#define MAXLEVELX	((MAXCELX - 1) * DIMOBJX)	// the last place of a crate
+#define MAXLEVELX	((g_celX - 1) * DIMOBJX)	// the last place of a crate
 
 void CDecor::ShareState(CState* pState)
 {
-	static BYTE	seen[MAXMOVEOBJECT + NBPLAYER * (MAXCOOP + 2)];
+	static BYTE	seen[SHRT_MAX + 1];
 	Grab*	pGrab;
 	Switch*	pSwitch;
 	static int	id[MAXMOVEOBJECT];
-	int		i, j, type, last = g_firstId + NBPLAYER * MAXCOOP - 1;
+	int		i, j, type, last = SHRT_MAX - 1;
 
 	// The numbers of the objects: of the level, or of the players.
 	for (i = 0; i < g_nbPlace; i++) id[i] = (g_id[i] == ID_NEW) ? ID_LOCAL : g_id[i];
@@ -1987,7 +2027,7 @@ void CDecor::ShareState(CState* pState)
 		{
 			if (type != g_levelType[g_id[i]] && !(type == TYPE_BOMBEFOLLOW2 && g_levelType[g_id[i]] == TYPE_BOMBEFOLLOW1)) pState->Fail();
 		}
-		else if (g_id[i] < g_firstId) pState->Fail();
+		else if (g_id[i] < g_firstId || (g_id[i] >= g_firstId + NBPLAYER * MAXCOOP && !IsNestId(g_id[i]))) pState->Fail();
 	}
 
 	pState->List(g_bGone, g_nbLevel, FALSE, TRUE);
@@ -1996,15 +2036,15 @@ void CDecor::ShareState(CState* pState)
 		pState->Num(g_keyUsed[i], 0, 0xFFFF);
 		pState->Num(g_keyCheat[i], 0, 0xFFFF);
 	}
-	pState->List(&g_stamp[0][0], MAXCELX * MAXCELY, 0, INT_MAX);
+	pState->List(g_stamp.cell, g_celX * g_celY, 0, INT_MAX);
 
 	pState->Num(g_nbSwitch, 0, MAXSWITCH);
 	for (i = 0; i < g_nbSwitch; i++)
 	{
 		pSwitch = &g_switch[i];
 		pState->Num(pSwitch->stamp, 0, INT_MAX);
-		pState->Num(pSwitch->x, 0, MAXCELX - 1);
-		pState->Num(pSwitch->y, 0, MAXCELY - 1);
+		pState->Num(pSwitch->x, 0, g_celX - 1);
+		pState->Num(pSwitch->y, 0, g_celY - 1);
 		pState->Num(pSwitch->bState, FALSE, TRUE);
 	}
 
@@ -2020,7 +2060,7 @@ void CDecor::ShareState(CState* pState)
 		pState->Num(pGrab->nb, 0, g_nbPlace);
 		if (pGrab->nb == 0) continue;
 		pState->Num(pGrab->serial, 0, 255);
-		pState->Num(pGrab->offset, -MAXCELX * DIMOBJX, MAXCELX * DIMOBJX);
+		pState->Num(pGrab->offset, -g_celX * DIMOBJX, g_celX * DIMOBJX);
 		for (j = 0; j < pGrab->nb; j++)
 		{
 			pState->Num(pGrab->id[j], 1, g_nbLevel - 1);
@@ -2030,8 +2070,8 @@ void CDecor::ShareState(CState* pState)
 	for (i = 1; i < g_nbLevel; i++)
 	{
 		if (g_levelType[i] != TYPE_BOMBEFOLLOW1 && g_levelType[i] != TYPE_BOMBEFOLLOW2) continue;
-		pState->Num(g_target[i].x, 0, MAXCELX * DIMOBJX - 1);
-		pState->Num(g_target[i].y, 0, MAXCELY * DIMOBJY - 1);
+		pState->Num(g_target[i].x, 0, g_celX * DIMOBJX - 1);
+		pState->Num(g_target[i].y, 0, g_celY * DIMOBJY - 1);
 	}
 
 	for (i = 0; i < NBEARLY; i++)
@@ -2046,8 +2086,8 @@ void CDecor::ShareState(CState* pState)
 		pState->Num(type, -1, MAXDOOR);
 		if (pState->IsLoad()) g_door[i] = type;
 		if (type == -1) continue;
-		pState->Num(g_doorPos[i].x, -DIMOBJX, MAXCELX * DIMOBJX - 1);
-		pState->Num(g_doorPos[i].y, -DIMOBJY, MAXCELY * DIMOBJY - 1);
+		pState->Num(g_doorPos[i].x, -DIMOBJX, g_celX * DIMOBJX - 1);
+		pState->Num(g_doorPos[i].y, -DIMOBJY, g_celY * DIMOBJY - 1);
 	}
 
 	if (!pState->IsLoad()) return;
@@ -2057,6 +2097,69 @@ void CDecor::ShareState(CState* pState)
 	{
 		if (g_holder[i] == CoopGetSelf()) g_holder[i] = -1;
 	}
+}
+
+// The number of the first thing that comes out of a nest, or -1
+
+static int GetNestId(int id)
+{
+	int		i, nest = 0;
+
+	for (i = 1; i < id; i++) nest += NestIs(g_levelType[i]);
+	return (nest < MAXNEST) ? NESTFIRSTID + nest * NBNEST : -1;
+}
+
+// Something comes out of a nest, at the same moment on every computer (see CDecor::NestStep). All give it the same number,
+// so that they know which one is meant when somebody has shot it. Returns its place, or -1.
+
+int CDecor::ShareNest(int rank, int number, int type)
+{
+	int		i, id;
+
+	if (!ShareIsOn()) return MoveObjectFree();
+	if (!IsLevelId(g_id[rank])) return -1;
+	id = GetNestId(g_id[rank]);
+	if (id == -1) return -1;
+	id += number;
+	for (i = 0; i < NBEARLY && (g_early[i] != id || CoopGetStep() - g_earlyStep[i] > MAXEARLY); i++);
+	if (i < NBEARLY)
+	{
+		g_early[i] = 0;
+		return -1;
+	}
+	if (Find(id) != -1) return -1;
+	i = ShareFindPlace(TRUE);
+	if (i == -1) return -1;
+	g_id[i] = id;
+	g_type[i] = type;
+	g_born[i] = CoopGetStep() + 1;
+	return i;
+}
+
+// Somebody has destroyed a nest. The others hear of it a bit later. What has come out of it since then is not there for him.
+
+void CDecor::NestLost(int id, int step)
+{
+	int		i, first = GetNestId(id);
+
+	if (first == -1) return;
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (g_id[i] < first || g_id[i] >= first + NBNEST || g_born[i] < step) continue;
+		g_id[i] = ID_NONE;
+		g_type[i] = 0;
+		m_moveObject[i].type = 0;
+	}
+}
+
+void ShareForget(int rank)
+{
+	if (ShareIsOn()) g_id[rank] = ID_LOCAL;
+}
+
+int ShareGetSlime(int player)
+{
+	return (ShareIsOn() && player >= 0 && player <= MAXCOOP) ? g_slime[player] : 0;
 }
 
 // Looks for what has appeared or disappeared.
@@ -2098,8 +2201,10 @@ void CDecor::ShareScan()
 			while (Find(id) != -1);
 			g_id[i] = id;
 		}
-		Act(SHARE_START, id, type, m_moveObject[i].posStart.x, m_moveObject[i].posStart.y, m_moveObject[i].stepAdvance, m_moveObject[i].posEnd.x, m_moveObject[i].posEnd.y);
+		Act(SHARE_START, id, type, m_moveObject[i].posStart.x, m_moveObject[i].posStart.y, m_moveObject[i].stepAdvance + SLIMEVALUE * SlimeGet(&m_moveObject[i]), m_moveObject[i].posEnd.x, m_moveObject[i].posEnd.y);
 	}
+	if (g_nestGone != 0) NestLost(g_nestGone, CoopGetStep() + 1);
+	g_nestGone = 0;
 }
 
 // Some levels are almost full of objects. What another player only does for the eye must not take the last
@@ -2184,7 +2289,8 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		m_moveObject[i].posCurrent = pos;
 		m_moveObject[i].posStart = pos;
 		m_moveObject[i].posEnd = POINT(pAction->endX, pAction->endY);
-		m_moveObject[i].stepAdvance = max(pAction->value, 1);
+		m_moveObject[i].stepAdvance = max(SlimeHas(pAction->type) ? pAction->value % SLIMEVALUE : pAction->value, 1);
+		SlimeSet(&m_moveObject[i], pAction->value / SLIMEVALUE);
 		m_moveObject[i].step = STEP_STOPSTART;
 		g_type[i] = pAction->type;
 		g_id[i] = (id >= g_firstId) ? id : ID_LOCAL;
@@ -2226,6 +2332,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		g_id[i] = ID_NONE;
 		m_moveObject[i].type = 0;
 		if (g_type[i] == TYPE_CAISSE) UpdateCaisse();
+		if (NestIs(g_type[i])) NestLost(id, pAction->step);
 		break;
 
 	case SHARE_BLOCK:
@@ -2235,7 +2342,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 	case SHARE_SWITCH:
 		i = AddSwitch(pAction->step, pAction->player, pos.x, pos.y, pAction->value);
 		if (i == -1) break;
-		for (; i < g_nbSwitch; i++) ActiveSwitch(g_switch[i].bState, POINT(g_switch[i].x, g_switch[i].y));
+		for (; i < g_nbSwitch; i++) ActiveSwitch(g_switch[i].bState, POINT(g_switch[i].x, g_switch[i].y), CoopGetStep() - (g_switch[i].stamp - 1) / MAXCOOP);
 		break;
 
 	case SHARE_OPEN:
@@ -2339,6 +2446,10 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		GiftAsk(pAction->value);
 		break;
 
+	case SHARE_SLIME:
+		g_slime[pAction->player] = pAction->value;
+		break;
+
 	case SHARE_GRAB:
 		if (pGrab->nb == 0 || pGrab->serial != pAction->value)
 		{
@@ -2400,7 +2511,7 @@ void CDecor::ShareShow()
 		CoopGetCrate(i, pGrab->serial, &pGrab->offset);
 		for (j = 0, way = 0; j < pGrab->nb; j++)
 		{
-			move = ShareMoveCrate(pGrab->id[j], min(max(pGrab->x[j] + pGrab->offset, 0), (MAXCELX - 1) * DIMOBJX));
+			move = ShareMoveCrate(pGrab->id[j], min(max(PlaceOfCrate(pGrab->x[j], pGrab->offset), 0), (g_celX - 1) * DIMOBJX));
 			if (abs(move) > abs(way)) way = move;
 		}
 		if (way == 0) continue;
@@ -2511,6 +2622,11 @@ void CDecor::ShareStepEnd()
 	ShareLeave();
 	GoalStepEnd();
 	ShareLeaveIdle();
+	if (m_slimeOn != g_slimeTold)
+	{
+		g_slimeTold = m_slimeOn;
+		Act(SHARE_SLIME, 0, 0, 0, 0, m_slimeOn);
+	}
 
 	// Has a teleporter brought him here?
 	bFar = (abs(m_blupiPos.x - g_blupi.x) > DIMOBJX || abs(m_blupiPos.y - g_blupi.y) > DIMOBJY);
@@ -2573,40 +2689,41 @@ BOOL ShareCheck(CoopAction* pAction)
 		if (!IsSent(pAction->type)) return FALSE;
 		// These only end when they have arrived.
 		if ((pAction->type == TYPE_BALLE || pAction->type == TYPE_BLUP) && pAction->x == pAction->endX && pAction->y == pAction->endY) return FALSE;
-		if (pAction->value > MAXADVANCE) return FALSE;
-		if (pAction->x < -2 * DIMOBJX || pAction->x >= MAXCELX * DIMOBJX || pAction->y < -2 * DIMOBJY || pAction->y >= MAXCELY * DIMOBJY) return FALSE;
-		if (pAction->endX < -2 * DIMOBJX || pAction->endX >= MAXCELX * DIMOBJX || pAction->endY < -2 * DIMOBJY || pAction->endY >= MAXCELY * DIMOBJY) return FALSE;
+		if (pAction->value > MAXADVANCE && !SlimeHas(pAction->type)) return FALSE;
+		if (pAction->value < 0 || (SlimeHas(pAction->type) && pAction->value / SLIMEVALUE >= NBSLIME)) return FALSE;
+		if (pAction->x < -2 * DIMOBJX || pAction->x >= g_placeDim.x * DIMOBJX || pAction->y < -2 * DIMOBJY || pAction->y >= g_placeDim.y * DIMOBJY) return FALSE;
+		if (pAction->endX < -2 * DIMOBJX || pAction->endX >= g_placeDim.x * DIMOBJX || pAction->endY < -2 * DIMOBJY || pAction->endY >= g_placeDim.y * DIMOBJY) return FALSE;
 		if (id == 0) return !IsVehicle(pAction->type);
 		return id >= g_firstId && GetMaker(id) == pAction->player;
 
 	case SHARE_REMOVE:
-		return IsLevelId(id) || (id >= g_firstId && GetMaker(id) < MAXCOOP);
+		return IsLevelId(id) || IsNestId(id) || (id >= g_firstId && GetMaker(id) < MAXCOOP);
 
 	case SHARE_BLOCK:
 		if (pAction->type < -1 || pAction->type >= MAXQUART) return FALSE;
 	case SHARE_SWITCH:
 	case SHARE_OPEN:
-		return pAction->x >= 0 && pAction->x < MAXCELX && pAction->y >= 0 && pAction->y < MAXCELY;
+		return pAction->x >= 0 && pAction->x < g_placeDim.x && pAction->y >= 0 && pAction->y < g_placeDim.y;
 
 	case SHARE_KEY:
 		return pAction->value >= 0 && pAction->value < 3 && pAction->x > 0 && pAction->x <= MAXMOVEOBJECT;
 
 	case SHARE_SOUND:
-		return pAction->value >= 0 && pAction->value <= SOUND_EMOTE && pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * MAXCELX * DIMOBJX && abs(pAction->y) < 4 * MAXCELY * DIMOBJY;
+		return pAction->value >= 0 && pAction->value <= SOUND_EMOTE && pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * g_placeDim.x * DIMOBJX && abs(pAction->y) < 4 * g_placeDim.y * DIMOBJY;
 
 	case SHARE_WIN:
-		return pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+		return pAction->x >= 0 && pAction->x < g_placeDim.x * DIMOBJX && pAction->y >= 0 && pAction->y < g_placeDim.y * DIMOBJY;
 
 	case SHARE_DOOR:
 		if (pAction->value == -1) return TRUE;
 	case SHARE_LEAVE:
-		if (pAction->x < -30 || pAction->x >= MAXCELX * DIMOBJX - 30 || pAction->y < -30 || pAction->y >= MAXCELY * DIMOBJY - 30) return FALSE; // see IsWorld
+		if (pAction->x < -30 || pAction->x >= g_placeDim.x * DIMOBJX - 30 || pAction->y < -30 || pAction->y >= g_placeDim.y * DIMOBJY - 30) return FALSE; // see IsWorld
 		if (pAction->kind == SHARE_LEAVE && (pAction->player != 0 || id < 0 || id >= MAXCOOP)) return FALSE;
 		return pAction->value > 0 && pAction->value <= MAXDOOR;
 
 	case SHARE_GOAL:
 	case SHARE_ALLGOAL:
-		if (CoopIsBattle() || pAction->x < 0 || pAction->x >= MAXCELX * DIMOBJX || pAction->y < 0 || pAction->y >= MAXCELY * DIMOBJY) return FALSE;
+		if (CoopIsBattle() || pAction->x < 0 || pAction->x >= g_placeDim.x * DIMOBJX || pAction->y < 0 || pAction->y >= g_placeDim.y * DIMOBJY) return FALSE;
 		if (pAction->kind == SHARE_ALLGOAL) return pAction->player == 0 && id >= 0 && id < MAXCOOP;
 		return pAction->value == FALSE || pAction->value == TRUE;
 
@@ -2623,8 +2740,8 @@ BOOL ShareCheck(CoopAction* pAction)
 		return !CoopIsBattle() && pAction->value >= 0 && pAction->value < NBSIZE;
 
 	case SHARE_BRING:
-		if (pAction->endX < 0 || pAction->endX >= MAXCELX * DIMOBJX || pAction->endY < 0 || pAction->endY >= MAXCELY * DIMOBJY) return FALSE;
-		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+		if (pAction->endX < 0 || pAction->endX >= g_placeDim.x * DIMOBJX || pAction->endY < 0 || pAction->endY >= g_placeDim.y * DIMOBJY) return FALSE;
+		return !CoopIsBattle() && pAction->x >= 0 && pAction->x < g_placeDim.x * DIMOBJX && pAction->y >= 0 && pAction->y < g_placeDim.y * DIMOBJY;
 
 	case SHARE_GIVEN:
 		return !CoopIsBattle() && pAction->player == 0 && pAction->value >= 0 && pAction->value < (1 << GIVENOLD) && pAction->x >= 0 && pAction->x < (1 << (GIVENMORE - GIVENOLD)) && pAction->y >= 0 && pAction->y <= (GIVENALL >> GIVENMORE);
@@ -2632,14 +2749,17 @@ BOOL ShareCheck(CoopAction* pAction)
 	case SHARE_GIFT:
 		return !CoopIsBattle() && pAction->player == 0 && CheatIsGift(pAction->value);
 
+	case SHARE_SLIME:
+		return pAction->value >= 0 && pAction->value < NBSLIME;
+
 	case SHARE_GRAB:
 	case SHARE_PLACE:
-		return IsLevelId(id) && pAction->x >= ((pAction->kind == SHARE_PLACE) ? -1 : 0) && pAction->x <= (MAXCELX - 1) * DIMOBJX && pAction->value > 0 && pAction->value <= 255;
+		return IsLevelId(id) && pAction->x >= ((pAction->kind == SHARE_PLACE) ? -1 : 0) && pAction->x <= (g_placeDim.x - 1) * DIMOBJX && pAction->value > 0 && pAction->value <= 255;
 
 	case SHARE_WAKE:
 	case SHARE_GO:
 	case SHARE_SLEEP:
-		return IsLevelId(id) && pAction->x >= 0 && pAction->x < MAXCELX * DIMOBJX && pAction->y >= 0 && pAction->y < MAXCELY * DIMOBJY;
+		return IsLevelId(id) && pAction->x >= 0 && pAction->x < g_placeDim.x * DIMOBJX && pAction->y >= 0 && pAction->y < g_placeDim.y * DIMOBJY;
 	}
 	return FALSE;
 }
@@ -2758,8 +2878,8 @@ int ShareLeft(int player, CoopAction* pList, int max)
 		{
 			offset = 0;
 			CoopGetCrate(player, g_holderSerial[i], &offset, TRUE);
-			offset += g_holderX[i];
-			g_truth[i] = (offset < 0) ? 0 : (offset > (MAXCELX - 1) * DIMOBJX) ? (MAXCELX - 1) * DIMOBJX : offset;
+			offset = PlaceOfCrate(g_holderX[i], offset);
+			g_truth[i] = (offset < 0) ? 0 : (offset > (g_celX - 1) * DIMOBJX) ? (g_celX - 1) * DIMOBJX : offset;
 			pList[nb].kind = SHARE_PLACE;
 			pList[nb].x = g_truth[i];
 			pList[nb].value = g_holderSerial[i];

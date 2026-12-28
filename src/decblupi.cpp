@@ -3,6 +3,7 @@
 
 #include "misc.h"
 #include "decor.h"
+#include "deccustom.h"
 #include "cheats.h"
 #include "game.h"
 #include "settings.h"
@@ -841,6 +842,7 @@ void CDecor::BlupiStep()
 	case ACTION_HELICOGLU:
 		if (m_blupiPhase == 8)
 		{
+			SlimeUse slime(SlimeGetShot()); // not in the original
 			if (g_bStepBegin)
 			{
 				posGlu.x = m_blupiPos.x;
@@ -2046,6 +2048,7 @@ void CDecor::BlupiStep()
 					num4 = 5;
 					m_blupiVitesse.x -= 12;
 				}
+				SlimeUse slime(SlimeGetShot()); // not in the original
 				if (ObjectStart(tinyPoint, TYPE_BALLE, num4, TRUE)) // original: 0x40d5d7
 				{
 					m_blupiAction = 53;
@@ -2355,7 +2358,7 @@ void CDecor::BlupiStep()
 			}
 			else if (g_bStepBegin && !m_blupiShield && !m_bSuperBlupi && !GoalIsAir()) // original: 0x40dc50 (without GoalIsAir)
 			{
-				m_blupiLevel--;
+				AirUse(); // original: m_blupiLevel--
 			}
 			if (m_blupiLevel == 25)
 			{
@@ -3338,6 +3341,7 @@ void CDecor::BlupiStep()
 		{
 			BlupiDead(ACTION_GLU, -1);
 			RecordDied(STAT_DIEDSLIME);
+			m_slimeOn = 0; // not in the original
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
 			ObjectStart(m_blupiPos, TYPE_TENTACULE, 0, TRUE);
@@ -3347,11 +3351,12 @@ void CDecor::BlupiStep()
 		{
 			BlupiDead(ACTION_GLU, -1);
 			RecordDied(STAT_DIEDSLIME);
+			m_slimeOn = 0; // not in the original
 			m_blupiRestart = TRUE;
 			m_blupiAir = TRUE;
 			PlaySound(SOUND_GLU, m_blupiPos);
 		}
-		if (IsScie(m_blupiPos) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
+		if ((IsScie(m_blupiPos) || SawIsHere(m_blupiPos)) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_CLEAR4, -1);
 			RecordDied(STAT_DIEDSAW);
@@ -3479,6 +3484,7 @@ void CDecor::BlupiStep()
 			m_blupiFocus &&
 			m_blupiPosHelico.x == -1)
 		{
+			m_slimeRide = SlimeGet(&m_moveObject[num]); // not in the original
 			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
@@ -3555,6 +3561,7 @@ void CDecor::BlupiStep()
 			m_blupiPosHelico.x == -1)
 		{
 			
+			m_slimeRide = SlimeGet(&m_moveObject[num]); // not in the original
 			if (!ShareIsEndless(num)) ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			m_scrollAdd.x = 0;
 			m_scrollAdd.y = 0;
@@ -3572,6 +3579,7 @@ void CDecor::BlupiStep()
 		}
 		if (m_moveObject[num].type == TYPE_BULLET && m_blupiFocus && m_blupiBullet < 10)
 		{
+			m_slimeGun = SlimeGet(&m_moveObject[num]); // not in the original
 			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
 			tinyPoint.y = m_moveObject[num].posCurrent.y - m_posDecor.y;
@@ -3611,6 +3619,8 @@ void CDecor::BlupiStep()
 			}
 		}
 		if ((m_moveObject[num].type == TYPE_BOMBEUP ||
+			m_moveObject[num].type == TYPE_BOMBELEFT || // not in the original, like the next one
+			m_moveObject[num].type == TYPE_BOMBERIGHT ||
 			m_moveObject[num].type == TYPE_BOMBEMOVE ||
 			m_moveObject[num].type == TYPE_BOMBEFOLLOW1 ||
 			m_moveObject[num].type == TYPE_BOMBEFOLLOW2) &&
@@ -3633,6 +3643,8 @@ void CDecor::BlupiStep()
 		}
 		else if ((m_moveObject[num].type == TYPE_BOMBEDOWN ||
 			m_moveObject[num].type == TYPE_BOMBEUP ||
+			m_moveObject[num].type == TYPE_BOMBELEFT || // not in the original, like the next one
+			m_moveObject[num].type == TYPE_BOMBERIGHT ||
 			m_moveObject[num].type == TYPE_BOMBEFOLLOW1 ||
 			m_moveObject[num].type == TYPE_BOMBEFOLLOW2 ||
 			m_moveObject[num].type == TYPE_BOMBEMOVE ||
@@ -3733,6 +3745,7 @@ void CDecor::BlupiStep()
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = (m_blupiPos.y + DIMOBJY - 10) / DIMOBJY * DIMOBJY + 4;
 			ObjectStart(tinyPoint, TYPE_TENTACULE, 0, TRUE);
+			m_slimeOn = 0; // not in the original
 			m_blupiAction = ACTION_GLU;
 			RecordDied((m_moveObject[num].type == TYPE_CREATURE) ? STAT_DIEDCREATURE : STAT_DIEDSHOT);
 			m_blupiPhase = 0;
@@ -3785,7 +3798,9 @@ void CDecor::BlupiStep()
 		{
 			
 			tinyPoint = m_moveObject[num].posCurrent;
-			ShareHit(num); // not in the original: the shot of another player in a battle
+			m_slimeOn = SlimeGet(&m_moveObject[num]); // not in the original, like the next ones
+			SlimeUse slime(m_slimeOn);
+			ShareHit(num); // the shot of another player in a battle
 			ObjectDelete(tinyPoint, m_moveObject[num].type);
 			m_blupiAction = ACTION_GLU;
 			RecordDied((m_moveObject[num].type == TYPE_CREATURE) ? STAT_DIEDCREATURE : STAT_DIEDSHOT);
@@ -4448,7 +4463,7 @@ void CDecor::BlupiStep()
 	}
 	else
 	{
-		num3 = DIMOBJY * MAXCELY;
+		num3 = DIMOBJY * g_celY;
 	}
 	if (g_bStepEnd && m_blupiPos.y >= num3 + 1 && m_blupiPos.y <= num3 + 40)
 	{
@@ -4680,7 +4695,7 @@ POINT CDecor::GetPosDecor(POINT pos)
 	{
 		result.x = pos.x - LXIMAGE / 2;
 		if (result.x < 0) result.x = 0;
-		if (result.x > MAXCELX * DIMOBJX - LXIMAGE) result.x = MAXCELX * DIMOBJX - LXIMAGE;
+		if (result.x > g_celX * DIMOBJX - LXIMAGE) result.x = g_celX * DIMOBJX - LXIMAGE;
 	}
 	else result.x = 0;
 
@@ -4688,7 +4703,7 @@ POINT CDecor::GetPosDecor(POINT pos)
 	{
 		result.y = pos.y - LYIMAGE / 2;
 		if (result.y < 0) result.y = 0;
-		if (result.y > MAXCELY * DIMOBJY - LYIMAGE) result.y = MAXCELY * DIMOBJY - LYIMAGE;
+		if (result.y > g_celY * DIMOBJY - LYIMAGE) result.y = g_celY * DIMOBJY - LYIMAGE;
 	}
 	else result.y = 0;
 
@@ -4736,7 +4751,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 	}
 	else
 	{
-		num = 6400;
+		num = g_celX * DIMOBJX; // original: 6400, like below
 	}
 	if (rect.right > num)
 	{
@@ -4755,7 +4770,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 		}
 		else
 		{
-			num = 6400;
+			num = g_celY * DIMOBJY;
 		}
 		if (rect.bottom > num)
 		{
@@ -4774,7 +4789,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 		{
 			int num6 = j / 4;
 			int num7 = i / 4;
-			if (num6 >= 0 && num6 < 100 && num7 >= 0 && num7 < 100)
+			if (num6 >= 0 && num6 < g_celX && num7 >= 0 && num7 < g_celY)
 			{
 				int icon = m_decor[num6][num7].icon;
 				if (icon >= 0 && icon < MAXQUART && (!m_blupiHelico || icon != 214) && (!m_blupiOver || icon != 214) && (icon != 324 || m_time / 4 % 20 < 18))

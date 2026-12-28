@@ -16,7 +16,8 @@
 // Not in the original: a player comes into a level that is already running. See coop.h.
 
 #define JOINVERSION		1			// of what JoinState writes
-#define MAXSTATE		780000		// it has to fit into a message (LINK_MAXSURE)
+#define MAXSTATE		(IsBig() ? 2900000 : 780000)	// it has to fit into a message (LINK_MAXSURE)
+#define SAMECELL		-2			// in a large level: this block is like at the beginning
 #define JOINNEARX		LXIMAGE		// all players are near each other if they fit into this
 #define JOINNEARY		LYIMAGE
 #define JOINAWAY		320			// this far from his last safe place, a player perhaps isn't there any more
@@ -105,7 +106,7 @@ void CState::List(int* pList, int nb, int min, int max)
 void CDecor::JoinObjects(CState* pState)
 {
 	MoveObject*	pObject;
-	int			i, nb = 0, rank = -1;
+	int			i, nb = 0, rank = -1, icon;
 
 	for (i = 0; i < g_nbPlace && !pState->IsLoad(); i++) nb += (m_moveObject[i].type != 0);
 	if (pState->IsLoad()) ZeroMemory(m_moveObject, sizeof(m_moveObject));
@@ -122,17 +123,24 @@ void CDecor::JoinObjects(CState* pState)
 		pState->Num(pObject->timeStopStart, 0, SHRT_MAX);
 		pState->Num(pObject->timeStopEnd, 0, SHRT_MAX);
 		// A smoke or the like can be a bit outside.
-		pState->Num(pObject->posStart.x, -10 * DIMOBJX, (MAXCELX + 10) * DIMOBJX);
-		pState->Num(pObject->posStart.y, -10 * DIMOBJY, (MAXCELY + 10) * DIMOBJY);
-		pState->Num(pObject->posEnd.x, -10 * DIMOBJX, (MAXCELX + 10) * DIMOBJX);
-		pState->Num(pObject->posEnd.y, -10 * DIMOBJY, (MAXCELY + 10) * DIMOBJY);
-		pState->Num(pObject->posCurrent.x, -10 * DIMOBJX, (MAXCELX + 10) * DIMOBJX);
-		pState->Num(pObject->posCurrent.y, -10 * DIMOBJY, (MAXCELY + 10) * DIMOBJY);
+		pState->Num(pObject->posStart.x, -10 * DIMOBJX, (g_celX + 10) * DIMOBJX);
+		pState->Num(pObject->posStart.y, -10 * DIMOBJY, (g_celY + 10) * DIMOBJY);
+		pState->Num(pObject->posEnd.x, -10 * DIMOBJX, (g_celX + 10) * DIMOBJX);
+		pState->Num(pObject->posEnd.y, -10 * DIMOBJY, (g_celY + 10) * DIMOBJY);
+		pState->Num(pObject->posCurrent.x, -10 * DIMOBJX, (g_celX + 10) * DIMOBJX);
+		pState->Num(pObject->posCurrent.y, -10 * DIMOBJY, (g_celY + 10) * DIMOBJY);
 		pState->Num(pObject->step, 0, STEP_RECEDE);
 		pState->Num(pObject->time, -1, SHRT_MAX); // -1: a door that has just been opened
 		pState->Num(pObject->phase, 0, SHRT_MAX);
 		pState->Num(pObject->channel, 0, CHMAX);
-		pState->Num(pObject->icon, -1, SHRT_MAX);
+		// Older versions don't know the depth, but they can't play such a level.
+		icon = (pObject->icon == -1) ? -1 : pObject->icon | (ObjectGetDepth(pObject) << ICONBITS);
+		pState->Num(icon, -1, SHRT_MAX);
+		if (pState->IsLoad())
+		{
+			pObject->icon  = (icon == -1) ? -1 : icon & ((1 << ICONBITS) - 1);
+			pObject->depth = (icon == -1) ? 0 : icon >> ICONBITS;
+		}
 
 		// Behind its end, it would never stop.
 		if (pObject->step == STEP_ADVANCE && pObject->stepAdvance > 0) pObject->time = min(pObject->time, pObject->stepAdvance);
@@ -161,8 +169,12 @@ void CDecor::JoinObjects(CState* pState)
 
 void CDecor::JoinState(CState* pState)
 {
-	static int	list[max(MAXCELX * MAXCELY, sizeof(m_balleTraj))];
-	int			i, version = JOINVERSION, time = PictureTime();
+	static int	list[MAXCELX * MAXCELY];
+	BOOL		bOriginal;
+	int			size;
+	const DescFile*	pLevel = (const DescFile*)CoopGetLevel(&size, &bOriginal);
+	const Cellule*	pCell = (const Cellule*)(pLevel + 1);	// see SAMECELL
+	int			i, version = JOINVERSION, time = PictureTime(), nbTraj = TRAJBYTEX * g_celY;
 
 	pState->Num(version, 0, 255);
 	if (version != JOINVERSION) pState->Fail();
@@ -173,21 +185,23 @@ void CDecor::JoinState(CState* pState)
 	pState->Num(m_bCheatDoors, FALSE, TRUE);
 	for (i = 0; i < MAXTEAM; i++)
 	{
-		pState->Num(m_blupiStartPos[i].x, -DIMOBJX, MAXCELX * DIMOBJX - 1);
-		pState->Num(m_blupiStartPos[i].y, -DIMOBJY, MAXCELY * DIMOBJY - 1);
+		pState->Num(m_blupiStartPos[i].x, -DIMOBJX, g_celX * DIMOBJX - 1);
+		pState->Num(m_blupiStartPos[i].y, -DIMOBJY, g_celY * DIMOBJY - 1);
 		pState->Num(m_blupiStartDir[i], 0, 0xFF);
 	}
 
-	for (i = 0; i < MAXCELX * MAXCELY; i++) list[i] = m_decor[i / MAXCELY][i % MAXCELY].icon;
-	pState->List(list, MAXCELX * MAXCELY, -1, MAXQUART - 1);
-	for (i = 0; i < MAXCELX * MAXCELY && pState->IsLoad(); i++) m_decor[i / MAXCELY][i % MAXCELY].icon = (short)list[i];
+	if (IsBig() && (pLevel == NULL || LevelGetNbCell(pLevel) != m_decor.GetNb())) pState->Fail();
+	if (!pState->IsOK()) return;
+	for (i = 0; i < m_decor.GetNb(); i++) list[i] = (IsBig() && m_decor.cell[i].icon == pCell[i].icon) ? SAMECELL : m_decor.cell[i].icon;
+	pState->List(list, m_decor.GetNb(), IsBig() ? SAMECELL : -1, MAXQUART - 1);
+	for (i = 0; i < m_decor.GetNb() && pState->IsLoad(); i++) m_decor.cell[i].icon = (list[i] == SAMECELL) ? pCell[i].icon : (short)list[i];
 
-	for (i = 0; i < sizeof(m_balleTraj); i++) list[i] = m_balleTraj[i];
-	pState->List(list, sizeof(m_balleTraj), 0, 0xFF);
-	for (i = 0; i < sizeof(m_balleTraj) && pState->IsLoad(); i++) m_balleTraj[i] = (byte)list[i];
-	for (i = 0; i < sizeof(m_moveTraj); i++) list[i] = m_moveTraj[i];
-	pState->List(list, sizeof(m_moveTraj), 0, 0xFF);
-	for (i = 0; i < sizeof(m_moveTraj) && pState->IsLoad(); i++) m_moveTraj[i] = (byte)list[i];
+	for (i = 0; i < nbTraj; i++) list[i] = m_balleTraj[i];
+	pState->List(list, nbTraj, 0, 0xFF);
+	for (i = 0; i < nbTraj && pState->IsLoad(); i++) m_balleTraj[i] = (byte)list[i];
+	for (i = 0; i < nbTraj; i++) list[i] = m_moveTraj[i];
+	pState->List(list, nbTraj, 0, 0xFF);
+	for (i = 0; i < nbTraj && pState->IsLoad(); i++) m_moveTraj[i] = (byte)list[i];
 
 	JoinObjects(pState);
 	ShareState(pState);
@@ -274,7 +288,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	RECT	rect = BlupiRect(pos);
 	POINT	cel;
 
-	if (pos.x < 0 || pos.y < 0 || pos.x > MAXCELX * DIMOBJX - DIMBLUPIX || pos.y > MAXCELY * DIMOBJY - DIMBLUPIY || DecorDetect(rect)) return FALSE;
+	if (pos.x < 0 || pos.y < 0 || pos.x > g_celX * DIMOBJX - DIMBLUPIX || pos.y > g_celY * DIMOBJY - DIMBLUPIY || DecorDetect(rect)) return FALSE;
 	if (m_mission == 10 && !m_bPrivate && ((m_nbTresor == 0 && pos.x > 212) || (m_nbTresor == 1 && pos.x > 788))) return FALSE; // see DrawInfo
 	if (safe == 0) return TRUE;
 
@@ -595,8 +609,9 @@ void CDecor::JoinStep()
 
 BYTE* CDecor::JoinSave(int player, int* pSize)
 {
-	BYTE*	pData = (BYTE*)malloc(MAXSTATE);
-	CState	state(pData, MAXSTATE, FALSE);
+	int		max = MAXSTATE;
+	BYTE*	pData = (BYTE*)malloc(max);
+	CState	state(pData, max, FALSE);
 	POINT	place[MAXPLACE];
 	BOOL	bValid[MAXPLACE];
 	int		i, nb = JoinPlaces(place, bValid);
@@ -605,8 +620,8 @@ BYTE* CDecor::JoinSave(int player, int* pSize)
 	for (i = 0; i < nb; i++)
 	{
 		state.Num(bValid[i], FALSE, TRUE);
-		state.Num(place[i].x, 0, MAXCELX * DIMOBJX - 1);
-		state.Num(place[i].y, 0, MAXCELY * DIMOBJY - 1);
+		state.Num(place[i].x, 0, g_celX * DIMOBJX - 1);
+		state.Num(place[i].y, 0, g_celY * DIMOBJY - 1);
 	}
 	JoinState(&state);
 	*pSize = state.GetSize();
@@ -651,8 +666,8 @@ BOOL CDecor::JoinLoad(const BYTE* pData, int size)
 	for (i = 0; i < nb; i++)
 	{
 		state.Num(bValid[i], FALSE, TRUE);
-		state.Num(place[i].x, 0, MAXCELX * DIMOBJX - 1);
-		state.Num(place[i].y, 0, MAXCELY * DIMOBJY - 1);
+		state.Num(place[i].x, 0, g_celX * DIMOBJX - 1);
+		state.Num(place[i].y, 0, g_celY * DIMOBJY - 1);
 	}
 	JoinState(&state);
 	if (!state.IsOK() || state.GetSize() != size) return FALSE;

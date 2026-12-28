@@ -6,7 +6,8 @@
 // Not in the original: the choices of the settings screens. They are kept in data\settings.def as
 // soon as they are changed, and are the same for all players.
 
-#define OWNBATTLE	1000	// for SET_BATTLE: + 100 * the number of the save + the number of the level
+#define OWNBATTLE	100000	// for SET_BATTLE: + OWNSAVE * the number of the save + the number of the level
+#define OWNSAVE		1000	// (up to version 1.41: 1000 + 100 * the number of the save + the number of the level)
 
 enum
 {
@@ -40,6 +41,9 @@ enum
 	SET_RECORD,			// 0 -> the games are not recorded, see record.h
 	SET_COOPKEEP,		// 0 -> the others can't keep the levels that he has made and plays with them, see CoopMayKeep
 	SET_RACE,			// 1 -> the best run of a level goes along, see ghost.h
+	SET_BUILDFREE,		// how the editor places items, see buildfree.cpp
+	SET_BUILDGRID,
+	SET_BUILDSTACK,
 	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
 	SET_PAD = SET_KEY + 11,
 	SET_PADLAST = SET_PAD + 9,
@@ -50,6 +54,7 @@ enum
 
 extern void		ReadSettings();
 extern int		GetSetting(int setting);
+extern int		GetBattle();
 extern void	SetSetting(int setting, int value);
 extern void	RefreshSettings(int first, int last);
 

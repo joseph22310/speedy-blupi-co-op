@@ -3,10 +3,12 @@
 
 #include "def.h"
 #include "decor.h"
+#include "custom.h"
 #include "game.h"
 #include "resource.h"
 #include "misc.h"
 #include "joint.h"
+#include <limits.h>
 
 /////////////////////////////////////////////////////////////////////////////
 // Not in the original: more objects than OLDOBJECT
@@ -17,7 +19,7 @@
 // For several players, this number must be the same on all computers. So only the file decides it.
 
 #define MOREFREE		50		// with less free places, a level becomes a larger one when the editor writes it
-#define LEVELSIZE		(sizeof(DescFile) + 2 * MAXCELX * MAXCELY * sizeof(Cellule) + OLDOBJECT * sizeof(MoveObject))
+#define LEVELSIZE(p)	((int)(sizeof(DescFile) + 2 * LevelGetNbCell(p) * sizeof(Cellule) + OLDOBJECT * sizeof(MoveObject)))
 
 int		g_nbPlace = OLDOBJECT;
 
@@ -75,22 +77,23 @@ void CDecor::PlayPlaces()
 
 int LevelGetSize(const void* pLevel, int size)
 {
-	const MoreObjects*	pMore = (const MoreObjects*)((const BYTE*)pLevel + LEVELSIZE);
+	int					usual = (size == 0 || size >= (int)sizeof(DescFile)) ? LEVELSIZE(pLevel) : INT_MAX;
+	const MoreObjects*	pMore = (const MoreObjects*)((const BYTE*)pLevel + usual);
 
-	if (size < (int)(LEVELSIZE + sizeof(MoreObjects))) return LEVELSIZE;
-	if (pMore->magic != MORE_MAGIC || pMore->nb < 0 || pMore->nb > MAXMOVEOBJECT - OLDOBJECT) return LEVELSIZE;
-	if (size < (int)(LEVELSIZE + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject))) return LEVELSIZE;
-	return LEVELSIZE + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject);
+	if (size < (int)sizeof(MoreObjects) || size - (int)sizeof(MoreObjects) < usual) return usual;
+	if (pMore->magic != MORE_MAGIC || pMore->nb < 0 || pMore->nb > MAXMOVEOBJECT - OLDOBJECT) return usual;
+	if (size < (int)(usual + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject))) return usual;
+	return usual + sizeof(MoreObjects) + pMore->nb * sizeof(MoveObject);
 }
 
 BOOL LevelIsLarge(const void* pLevel, int size)
 {
-	return LevelGetSize(pLevel, size) > (int)LEVELSIZE;
+	return LevelGetSize(pLevel, size) > LEVELSIZE(pLevel);
 }
 
 int LevelGetNbObject(const void* pLevel, int size)
 {
-	return OLDOBJECT + (LevelIsLarge(pLevel, size) ? ((const MoreObjects*)((const BYTE*)pLevel + LEVELSIZE))->nb : 0);
+	return OLDOBJECT + (LevelIsLarge(pLevel, size) ? ((const MoreObjects*)((const BYTE*)pLevel + LEVELSIZE(pLevel)))->nb : 0);
 }
 
 int LevelGetPlaces(const void* pLevel, int size)
@@ -100,10 +103,70 @@ int LevelGetPlaces(const void* pLevel, int size)
 
 MoveObject* LevelGetObject(void* pLevel, int number)
 {
-	return (MoveObject*)((BYTE*)pLevel + LEVELSIZE + ((number < OLDOBJECT) ? 0 : sizeof(MoreObjects))) + number - OLDOBJECT;
+	return (MoveObject*)((BYTE*)pLevel + LEVELSIZE(pLevel) + ((number < OLDOBJECT) ? 0 : sizeof(MoreObjects))) + number - OLDOBJECT;
 }
 
 /////////////////////////////////////////////////////////////////////////////
+
+// The level gets another size, and keeps what is in it. What would be outside is lost: see GetNeed. dim: 0 is as large as the
+// screen, like in m_dimDecor.
+
+void CDecor::Resize(POINT dim)
+{
+	static Grid<Cellule>	decor, bigDecor;
+	int		x, y;
+
+	if (dim.x == m_dimDecor.x && dim.y == m_dimDecor.y) return;
+	decor.Copy(m_decor);
+	bigDecor.Copy(m_bigDecor);
+	m_dimDecor = dim;
+	SetCells(POINT((dim.x == 0) ? g_celX : dim.x, (dim.y == 0) ? g_celY : dim.y));
+	memset(m_decor.cell, -1, m_decor.GetSize());
+	memset(m_bigDecor.cell, -1, m_bigDecor.GetSize());
+	for (x = 0; x < min(g_celX, decor.dimX); x++)
+	{
+		for (y = 0; y < min(g_celY, decor.dimY); y++)
+		{
+			m_decor[x][y] = decor[x][y];
+			m_bigDecor[x][y] = bigDecor[x][y];
+		}
+	}
+	m_posDecor.x = min(m_posDecor.x, max(g_celX * DIMOBJX - LXIMAGE, 0));
+	m_posDecor.y = min(m_posDecor.y, max(g_celY * DIMOBJY - LYIMAGE, 0));
+	if (dim.x == 0) m_posDecor.x = 0;
+	if (dim.y == 0) m_posDecor.y = 0;
+}
+
+// The smallest size where everything still has its place.
+
+POINT CDecor::GetNeed()
+{
+	POINT	need = POINT(OLDCELX, OLDCELY);
+	int		x, y, i;
+
+	for (x = 0; x < g_celX; x++)
+	{
+		for (y = 0; y < g_celY; y++)
+		{
+			if (m_decor[x][y].icon == -1 && m_bigDecor[x][y].icon == -1) continue;
+			need.x = max(need.x, x + 1);
+			need.y = max(need.y, y + 1);
+		}
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type == 0) continue;
+		need.x = max(need.x, max(m_moveObject[i].posStart.x, m_moveObject[i].posEnd.x) / DIMOBJX + 1);
+		need.y = max(need.y, max(m_moveObject[i].posStart.y, m_moveObject[i].posEnd.y) / DIMOBJY + 1);
+	}
+	for (i = 0; i < NBTEAM; i++)
+	{
+		if (i >= MAXTEAM && !((m_startTeams | m_startCoop) & 1 << i)) continue;
+		need.x = max(need.x, m_blupiStartPos[i].x / DIMOBJX + 1);
+		need.y = max(need.y, m_blupiStartPos[i].y / DIMOBJY + 1);
+	}
+	return need;
+}
 
 void CDecor::GetMissionPath(char* str, int user, int mission, BOOL bUser)
 {
@@ -142,7 +205,7 @@ void CDecor::GetMissionReadPath(char* str, int user, int mission, BOOL bUser)
 void CDecor::ImportMission(char* filename)
 {
 	static DescFile		desc;
-	static Cellule		decor[MAXCELX][MAXCELY];
+	static Cellule		decor[OLDCELX][OLDCELY];	// a larger level always has FILE_GAME
 	static MoveObject	moveObject[OLDOBJECT];
 	BOOL	bFirst = FALSE, bSecond = FALSE;
 	int		x, y, i;
@@ -163,9 +226,9 @@ void CDecor::ImportMission(char* filename)
 			fseek(file, sizeof(decor), SEEK_CUR) == 0 && // m_bigDecor
 			fread(moveObject, sizeof(moveObject), 1, file) == 1)
 		{
-			for (x = 0; x < MAXCELX; x++)
+			for (x = 0; x < OLDCELX; x++)
 			{
-				for (y = 0; y < MAXCELY; y++)
+				for (y = 0; y < OLDCELY; y++)
 				{
 					int icon = decor[x][y].icon;
 
@@ -208,6 +271,7 @@ void CDecor::FillDesc(DescFile* pBuffer)
 	pBuffer->region = m_region;
 	pBuffer->reserve2[0] = FILE_GAME; // not in the original, see ImportMission
 	pBuffer->reserve2[1] = m_bBattleLevel ? FILE_BATTLE : 0;
+	LevelSetDim(pBuffer, POINT(g_celX, g_celY));
 	strcpy(pBuffer->name, m_missionTitle);
 
 	for (i = 0; i < MAXTEAM; i++)
@@ -223,54 +287,59 @@ void CDecor::FillDesc(DescFile* pBuffer)
 
 BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 {
-	char filename[FILENAME_MAX];
-	DescFile* pBuffer = NULL;
-	static MoveObject moveObject[MAXMOVEOBJECT];	// not in the original, see BattleWriteTeams
-	MoreObjects more = { MORE_MAGIC };
-	FILE* file;
-	int nb;
+	char	filename[FILENAME_MAX];
+	BYTE*	pLevel;
+	int		size;
+	BOOL	bOK;
 
 	GetMissionPath(filename, gamer, mission, bUser);
-	
-	file = fopen(filename, "wb");
-	if (file == NULL) goto error;
-	
-	pBuffer = (DescFile*)malloc(sizeof(DescFile));
-	if (pBuffer == NULL) goto error;
-	FillDesc(pBuffer); // the original does it here
+	pLevel = MakeLevel(&size);
+	if (pLevel == NULL) return FALSE;
+	bOK = LevelWriteFile(filename, pLevel, size); // original: one part after the other with fwrite
+	free(pLevel);
+	return bOK;
+}
 
-	memcpy(moveObject, m_moveObject, sizeof(moveObject));
-	more.nb = ObjectsPack(moveObject);
-	BattleWriteTeams(pBuffer, moveObject);
+// Not in the original: the level as it is in a file. It must be freed with free.
 
-	nb = fwrite(pBuffer, sizeof(DescFile), 1, file);
-	if (nb < 1) goto error;
+BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int* pSize)
+{
+	MoreObjects	more = { MORE_MAGIC, nbMore };
+	int			cells = pDecor->GetSize();
+	BYTE*		pLevel;
+	BYTE*		p;
 
-	nb = fwrite(m_decor, sizeof(Cellule), MAXCELX * MAXCELY, file);
-	if (nb < MAXCELX * MAXCELY) goto error;
-
-	nb = fwrite(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file);
-	if (nb < MAXCELX * MAXCELY) goto error;
-
-	nb = fwrite(moveObject, sizeof(MoveObject), OLDOBJECT, file); // original: m_moveObject
-	if (nb < OLDOBJECT) goto error;
-
-	if (more.nb >= 0) // not in the original
+	*pSize = sizeof(DescFile) + 2 * cells + OLDOBJECT * sizeof(MoveObject);
+	if (nbMore >= 0) *pSize += sizeof(more) + nbMore * sizeof(MoveObject);
+	pLevel = p = (BYTE*)malloc(*pSize);
+	if (p == NULL) return NULL;
+	memcpy(p, pDesc, sizeof(DescFile));
+	LevelSetDim((DescFile*)p, POINT(pDecor->dimX, pDecor->dimY));
+	p += sizeof(DescFile);
+	memcpy(p, pDecor->cell, cells);
+	memcpy(p + cells, pBigDecor->cell, cells);
+	p += 2 * cells;
+	memcpy(p, pObject, OLDOBJECT * sizeof(MoveObject));
+	p += OLDOBJECT * sizeof(MoveObject);
+	if (nbMore >= 0)
 	{
-		nb = fwrite(&more, sizeof(more), 1, file);
-		if (nb < 1) goto error;
-		nb = fwrite(&moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file);
-		if (nb < more.nb) goto error;
+		memcpy(p, &more, sizeof(more));
+		memcpy(p + sizeof(more), &pObject[OLDOBJECT], nbMore * sizeof(MoveObject));
 	}
+	return pLevel;
+}
 
-	free(pBuffer);
-	fclose(file);
-	return TRUE;
+BYTE* CDecor::MakeLevel(int* pSize)
+{
+	static MoveObject	moveObject[MAXMOVEOBJECT];	// see BattleWriteTeams
+	DescFile	desc;
+	int			nbMore;
 
-error: 
-	if (pBuffer != NULL) free(pBuffer);
-	if (file != NULL) fclose(file);
-	return FALSE;
+	FillDesc(&desc);
+	memcpy(moveObject, m_moveObject, sizeof(moveObject));
+	nbMore = ObjectsPack(moveObject);
+	BattleWriteTeams(&desc, moveObject);
+	return LevelMake(&desc, &m_decor, &m_bigDecor, moveObject, nbMore, pSize);
 }
 
 // Not in the original: a level comes from a file, or from the host of a game for several players.
@@ -312,6 +381,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	char world[MAX_PATH];
 	const BYTE* pLevel = NULL;	// not in the original, see ReadPart
 	int rest = 0;
+	BYTE* pFile = NULL;
 	LevelTeams* pTeams;
 	BOOL bHost;
 	MoreObjects more;
@@ -336,8 +406,12 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	bFirstGame = bGame && GetWorldGame(mission) == GAME_FIRST;
 	bHost = (pLevel != NULL);
 	
-	file = (pLevel != NULL) ? NULL : fopen(filename, "rb");
-	if (file == NULL && pLevel == NULL) goto error;
+	file = NULL;
+	if (pLevel == NULL)
+	{
+		pLevel = pFile = LevelReadFile(filename, MAXLEVELFILE, &rest); // original: fopen, then fread for each part
+		if (pFile == NULL) goto error;
+	}
 	
 	pBuffer = (DescFile*)malloc(sizeof(DescFile));
 	if (pBuffer == NULL) goto error;
@@ -349,6 +423,10 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	minRev = pBuffer->minRev;
 	m_posDecor = pBuffer->posDecor;
 	m_dimDecor = pBuffer->dimDecor;
+	SetCells(LevelGetDim(pBuffer)); // not in the original, like the next lines
+	if (m_dimDecor.x > 0) m_dimDecor.x = g_celX;
+	if (m_dimDecor.y > 0) m_dimDecor.y = g_celY;
+	memset(m_bigDecor.cell, -1, m_bigDecor.GetSize());
 	m_music = pBuffer->music;
 	m_region = pBuffer->region;
 	if (bFirstGame) m_region += REGION_FIRST; // not in the original, see game.h
@@ -361,6 +439,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	{
 		m_blupiStartPos[i] = pBuffer->blupiPos[i];
 		m_blupiStartDir[i] = pBuffer->blupiDir[i];
+		m_blupiStartPos[i].x = min(max(m_blupiStartPos[i].x, 0), g_celX * DIMOBJX - 1); // not in the original: a damaged file
+		m_blupiStartPos[i].y = min(max(m_blupiStartPos[i].y, 0), g_celY * DIMOBJY - 1);
 	}
 
 	// not in the original: the start places of more teams. All players must have the same ones, so the host decides.
@@ -370,15 +450,15 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	if (pTeams != NULL) BattleReadTeams(pTeams);
 	if (pTeams != NULL && bHost && !pTeams->bUse) pTeams = NULL;
 
-	nb = ReadPart(m_decor, sizeof(Cellule), MAXCELX * MAXCELY, file, &pLevel, &rest);
-	if (nb < MAXCELX * MAXCELY) goto error;
+	nb = ReadPart(m_decor.cell, sizeof(Cellule), g_celX * g_celY, file, &pLevel, &rest);
+	if (nb < g_celX * g_celY) goto error;
 	
 #if !DREAM_IN_SB2
 	// not like the original: when there are pictures for them, the Dream blocks are only converted in
 	// the levels that come with the second game
-	for (int x = 0; x < MAXCELX && (!HasFirstGame() || (bGame && !bFirstGame)); x++)
+	for (int x = 0; x < g_celX && (!HasFirstGame() || (bGame && !bFirstGame)); x++)
 	{
-		for (int y = 0; y < MAXCELY; y++)
+		for (int y = 0; y < g_celY; y++)
 		{
 			if (m_decor[x][y].icon >= Object::Dream_1 &&
 				m_decor[x][y].icon <= Object::Dream_20)
@@ -391,8 +471,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 
 	if (majRev != 1 || minRev != 0)
 	{
-		nb = ReadPart(m_bigDecor, sizeof(Cellule), MAXCELX * MAXCELY, file, &pLevel, &rest);
-		if (nb < MAXCELX * MAXCELY) goto error;
+		nb = ReadPart(m_bigDecor.cell, sizeof(Cellule), g_celX * g_celY, file, &pLevel, &rest);
+		if (nb < g_celX * g_celY) goto error;
 	}
 
 	if (majRev == 1 && minRev <= 1)
@@ -430,13 +510,13 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	}
 
 	free(pBuffer);
-	if (file != NULL) fclose(file);
+	free(pFile);
 	OutputDebug("CDecor::Read awesome\n");
 	return TRUE;
 error:
 	OutputDebug("CDecor::Read error\n");
 	if (pBuffer != NULL) free(pBuffer);
-	if (file != NULL) fclose(file);
+	free(pFile);
 	InitDecor();
 	return FALSE;
 }
@@ -455,16 +535,56 @@ BOOL CDecor::DeleteMission(int user, int mission, BOOL bUser)
 
 #define MOREGAME		(sizeof(MoveObject) + 2 * sizeof(int))
 
+// A level that is larger than usual has its blocks behind all of this: BigGame, both tables of blocks, and where shots and
+// enemies have been. What is at their usual places doesn't count then. The length at the beginning is the one without it, but
+// less than 0: so an older version doesn't take this file for one of its own either.
+
+#define BIGGAME_MAGIC	0x47676942
+
+typedef struct
+{
+	DWORD	magic;
+	int		dimX, dimY;
+}
+BigGame;
+
 // How many are there? -1: this is no saved game.
 
 static int GetMoreGame(const DescGameFile* pBuffer)
 {
-	int		size = pBuffer->lg - (int)sizeof(DescGameFile);
+	int		size = abs(pBuffer->lg) - (int)sizeof(DescGameFile);
 
 	if (size == 0) return 0;
 	size -= sizeof(MoreObjects);
 	if (size <= 0 || size % MOREGAME != 0 || size / MOREGAME > MAXMOVEOBJECT - OLDOBJECT) return -1;
 	return size / MOREGAME;
+}
+
+BOOL CDecor::IsBig()
+{
+	return m_decor.GetNb() > OLDCELX * OLDCELY;
+}
+
+BOOL CDecor::WriteBigGame(FILE* file)
+{
+	BigGame	big = { BIGGAME_MAGIC, g_celX, g_celY };
+
+	if (!IsBig()) return TRUE;
+	return fwrite(&big, sizeof(big), 1, file) == 1 && fwrite(m_decor.cell, m_decor.GetSize(), 1, file) == 1 && fwrite(m_bigDecor.cell, m_bigDecor.GetSize(), 1, file) == 1 &&
+		fwrite(m_balleTraj, TRAJBYTEX * g_celY, 1, file) == 1 && fwrite(m_moveTraj, TRAJBYTEX * g_celY, 1, file) == 1;
+}
+
+// Nothing has changed yet if it returns FALSE because the file is no good one.
+
+BOOL CDecor::ReadBigGame(FILE* file)
+{
+	BigGame	big;
+
+	if (fread(&big, sizeof(big), 1, file) != 1 || big.magic != BIGGAME_MAGIC) return FALSE;
+	if (!LevelIsDim(POINT(big.dimX, big.dimY))) return FALSE;
+	SetCells(POINT(big.dimX, big.dimY));
+	return fread(m_decor.cell, m_decor.GetSize(), 1, file) == 1 && fread(m_bigDecor.cell, m_bigDecor.GetSize(), 1, file) == 1 &&
+		fread(m_balleTraj, TRAJBYTEX * g_celY, 1, file) == 1 && fread(m_moveTraj, TRAJBYTEX * g_celY, 1, file) == 1;
 }
 
 BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
@@ -487,11 +607,15 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 
 	memset(pBuffer, 0, sizeof(DescGameFile));
 	pBuffer->lg = sizeof(DescGameFile) + ((more.nb > 0) ? sizeof(more) + more.nb * MOREGAME : 0); // original: sizeof(DescGameFile)
+	if (IsBig()) pBuffer->lg = -pBuffer->lg;
 	pBuffer->majRev = 1;
 	pBuffer->minRev = 4;
-	pBuffer->reseve1[0] = (GetGame() == GAME_FIRST) ? GAME_FIRST : 0; // original: always 0
-	memcpy(pBuffer->decor, m_decor, sizeof(pBuffer->decor));
-	memcpy(pBuffer->bigDecor, m_bigDecor, sizeof(pBuffer->bigDecor));
+	pBuffer->reseve1[0] = (GetGame() == GAME_FIRST) ? GAME_FIRST : 0; // original: always 0, like the next ones
+	pBuffer->reseve1[1] = m_slimeGun;
+	pBuffer->reseve1[2] = m_slimeRide;
+	pBuffer->reseve1[3] = m_slimeOn;
+	memcpy(pBuffer->decor, m_decor.cell, sizeof(pBuffer->decor));
+	memcpy(pBuffer->bigDecor, m_bigDecor.cell, sizeof(pBuffer->bigDecor));
 	memcpy(pBuffer->balleTraj, m_balleTraj, sizeof(pBuffer->balleTraj));
 	memcpy(pBuffer->moveTraj, m_moveTraj, sizeof(pBuffer->moveTraj));
 	memcpy(pBuffer->moveObject, m_moveObject, sizeof(pBuffer->moveObject));
@@ -607,7 +731,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 		(more.nb == 0 || (fwrite(&more, sizeof(more), 1, file) == 1 && // not in the original
 			fwrite(&m_moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file) == more.nb &&
 			fwrite(&m_rankCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb &&
-			fwrite(&m_linkCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb)))
+			fwrite(&m_linkCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb)) && WriteBigGame(file))
 	{
 		free(pBuffer);
 		fclose(file);
@@ -676,25 +800,35 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 
 	majRev = pBuffer->majRev;
 	minRev = pBuffer->minRev;
-	memcpy(m_decor, pBuffer->decor, sizeof(m_decor));
-	memcpy(m_bigDecor, pBuffer->bigDecor, sizeof(m_bigDecor));
+	if (pBuffer->lg < 0) // not in the original
+	{
+		if (!ReadBigGame(file)) goto error;
+	}
+	else
+	{
+		SetCells(POINT(OLDCELX, OLDCELY));
+		memcpy(m_decor.cell, pBuffer->decor, sizeof(pBuffer->decor));
+		memcpy(m_bigDecor.cell, pBuffer->bigDecor, sizeof(pBuffer->bigDecor));
+	}
 
-	if (minRev < 3)
+	if (pBuffer->lg < 0); // it has been read just now
+	else if (minRev < 3)
 	{
 		FlushBalleTraj();
 	}
 	else
 	{
-		memcpy(m_balleTraj, pBuffer->balleTraj, sizeof(m_balleTraj));
+		memcpy(m_balleTraj, pBuffer->balleTraj, sizeof(pBuffer->balleTraj));
 	}
 
-	if (minRev < 4)
+	if (pBuffer->lg < 0);
+	else if (minRev < 4)
 	{
 		FlushMoveTraj();
 	}
 	else
 	{
-		memcpy(m_moveTraj, pBuffer->moveTraj, sizeof(m_moveTraj));
+		memcpy(m_moveTraj, pBuffer->moveTraj, sizeof(pBuffer->moveTraj));
 	}
 
 	SetPlaces(OLDOBJECT + nbMore);
@@ -751,6 +885,10 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	m_blupiRestart = pBuffer->blupiRestart;
 	m_blupiFront = pBuffer->blupiFront;
 	m_blupiBullet = pBuffer->blupiBullet;
+	CustomInit(); // not in the original, like the next ones
+	m_slimeGun = min(max(pBuffer->reseve1[1], 0), NBSLIME - 1);
+	m_slimeRide = min(max(pBuffer->reseve1[2], 0), NBSLIME - 1);
+	m_slimeOn = min(max(pBuffer->reseve1[3], 0), NBSLIME - 1);
 	m_blupiCle = pBuffer->blupiCle;
 	m_blupiPerso = pBuffer->blupiPerso;
 	m_blupiDynamite = pBuffer->blupiDynamite;

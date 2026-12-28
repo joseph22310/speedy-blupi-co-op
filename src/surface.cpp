@@ -494,6 +494,91 @@ void CSurface::FillPart(RECT rect, DWORD color, int part)
 	}
 }
 
+// Makes a picture smaller, with the average of all its pixels.
+
+void ReducePixels(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst)
+{
+	int		x, y, c, sx, sy, x1, x2, y1, y2, part;
+	int		sum[3], all;
+	DWORD	pixel;
+
+	for ( y=0 ; y<dimDst.y ; y++ )
+	{
+		y1 = y * dimSrc.y * 16 / dimDst.y;				// in 16ths of a pixel
+		y2 = max((y + 1) * dimSrc.y * 16 / dimDst.y, y1 + 1);
+		for ( x=0 ; x<dimDst.x ; x++ )
+		{
+			x1  = x * dimSrc.x * 16 / dimDst.x;
+			x2  = max((x + 1) * dimSrc.x * 16 / dimDst.x, x1 + 1);
+			all = sum[0] = sum[1] = sum[2] = 0;
+			for ( sy=y1/16 ; sy*16<y2 && sy<dimSrc.y ; sy++ )
+			{
+				for ( sx=x1/16 ; sx*16<x2 && sx<dimSrc.x ; sx++ )
+				{
+					pixel = pSrc[sy * dimSrc.x + sx];
+					part  = (min(sx*16 + 16, x2) - max(sx*16, x1)) * (min(sy*16 + 16, y2) - max(sy*16, y1));
+					all  += part;
+					for ( c=0 ; c<3 ; c++ )  sum[c] += ((pixel >> (c * 8)) & 0xFF) * part;
+				}
+			}
+			pixel = 0;
+			for ( c=0 ; c<3 && all>0 ; c++ )  pixel |= (DWORD)((sum[c] + all/2) / all) << (c * 8);
+			pDst[y * dimDst.x + x] = pixel;
+		}
+	}
+}
+
+// Draws it like this, or as it is. It can be partly outside.
+
+void CSurface::DrawPicture(const DWORD* pPixel, POINT dim, RECT dest)
+{
+	DWORD*	pSmall = NULL;
+	POINT	size = { dest.right - dest.left, dest.bottom - dest.top };
+	int		x, y;
+
+	if ( size.x <= 0 || size.y <= 0 )  return;
+	if ( size.x != dim.x || size.y != dim.y )
+	{
+		pSmall = (DWORD*)malloc(size.x * size.y * sizeof(DWORD));
+		if ( pSmall == NULL )  return;
+		ReducePixels(pPixel, dim, pSmall, size);
+		pPixel = pSmall;
+	}
+	for ( y=max(0, -dest.top) ; y<size.y && dest.top+y<m_dy ; y++ )
+	{
+		for ( x=max(0, -dest.left) ; x<size.x && dest.left+x<m_dx ; x++ )
+		{
+			GetRow(dest.top + y)[dest.left + x] = pPixel[y * size.x + x] & 0xFFFFFF;
+		}
+	}
+	free(pSmall);
+}
+
+// Fills this rectangle with the columns from left to right, which are in the same lines and become wider.
+
+void CSurface::Widen(RECT dest, int left, int right)
+{
+	DWORD*	pLine = (DWORD*)malloc((right - left + 1) * sizeof(DWORD));
+	DWORD	pixel;
+	int		x, y, c, s, part, dx = dest.right - dest.left;
+
+	for ( y=dest.top ; y<dest.bottom && pLine!=NULL && dx>1 ; y++ )
+	{
+		memcpy(pLine, GetRow(y) + left, (right - left) * sizeof(DWORD));
+		pLine[right - left] = pLine[right - left - 1];
+		for ( x=0 ; x<dx ; x++ )
+		{
+			s     = x * (right - left - 1) * 256 / (dx - 1);
+			part  = s % 256;
+			s    /= 256;
+			pixel = 0;
+			for ( c=0 ; c<24 ; c+=8 )  pixel |= ((((pLine[s] >> c) & 0xFF) * (256 - part) + ((pLine[s + 1] >> c) & 0xFF) * part) >> 8) << c;
+			GetRow(y)[dest.left + x] = pixel;
+		}
+	}
+	free(pLine);
+}
+
 // A line of a bubble: that of the rectangle with round corners, and that of the tip.
 
 typedef struct

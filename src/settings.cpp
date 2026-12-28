@@ -47,6 +47,9 @@ g_setting[SET_MAX] =
 	{ "Record=",		NOSETTING },
 	{ "CoopKeep=",		NOSETTING },
 	{ "Race=",			NOSETTING },
+	{ "BuildFree=",		NOSETTING },
+	{ "BuildGrid=",		NOSETTING },
+	{ "BuildStack=",	NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },
@@ -138,6 +141,16 @@ static void WriteSetting(int setting)
 int GetSetting(int setting)
 {
 	return g_setting[setting].value;
+}
+
+// The number for SET_BATTLE. Up to version 1.41, there was less room for the player's own levels.
+
+int GetBattle()
+{
+	int		battle = GetSetting(SET_BATTLE);
+
+	if (battle > 1000 && battle < OWNBATTLE) battle = OWNBATTLE + OWNSAVE * ((battle - 1000) / 100) + battle % 100;
+	return battle;
 }
 
 void SetSetting(int setting, int value)

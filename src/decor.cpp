@@ -10,6 +10,8 @@
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "coop.h"
+#include "deccustom.h"
 #include "joint.h"
 #include "build.h"
 #include "keys.h"
@@ -110,19 +112,37 @@ void CDecor::InitGamer()
 	FillMemory(m_doors, sizeof(m_doors), 1);
 }
 
+// Not in the original: how large the tables of the blocks are. What is in them is lost.
+
+int		g_celX = OLDCELX, g_celY = OLDCELY;
+
+void CDecor::SetCells(POINT dim)
+{
+	g_celX = min(max(dim.x, OLDCELX), MAXCELX);
+	g_celY = min(max(dim.y, OLDCELY), MAXCELY);
+	g_placeDim = POINT(g_celX, g_celY);
+	m_decor.SetDim(g_celX, g_celY);
+	m_bigDecor.SetDim(g_celX, g_celY);
+	memset(&m_decor[g_celX][0], -1, 2 * g_celY * sizeof(Cellule)); // the original sometimes looks to the right of the level
+	memset(&m_bigDecor[g_celX][0], -1, 2 * g_celY * sizeof(Cellule));
+	FlushBalleTraj();
+	FlushMoveTraj();
+}
+
 void CDecor::InitDecor()
 {
 	int i;
 	m_posDecor = POINT( 0, 0 );
-	m_dimDecor = POINT( 100, 100 );
+	m_dimDecor = POINT( OLDCELX, OLDCELY );
+	SetCells(m_dimDecor); // not in the original
 	m_music = 1;
 	m_region = 2;
 	m_missionTitle[0] = '\0';
 	m_decorAction = 0;
 	m_bBattleLevel = FALSE; // not in the original
-	for (int x = 0; x < MAXCELX; x++)
+	for (int x = 0; x < g_celX; x++)
 	{
-		for (int y = 0; y < MAXCELY; y++)
+		for (int y = 0; y < g_celY; y++)
 		{
 			m_decor[x][y].icon = -1;
 			m_bigDecor[x][y].icon = -1;
@@ -206,6 +226,7 @@ void CDecor::InitDecor()
 	m_blupiCle = 0;
 	m_blupiPerso = 0;
 	m_blupiDynamite = 0;
+	CustomInit(); // not in the original
 	m_nbTresor = 0;
 	m_totalTresor = 1;
 	m_goalPhase = 0;
@@ -329,6 +350,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 		}
 	}
 	m_goalPhase = 0;
+	CustomPrepare(); // not in the original
 	MoveObjectSort();
 	UpdateCaisse();
 	m_scrollPoint = m_blupiPos;
@@ -394,6 +416,7 @@ void CDecor::MoveStep()
 {
 	ShareStepBegin(); // not in the original, like all the others of share.h
 	MoveObjectStep();
+	if (g_bStepEnd) CustomStep();
 	ShareLate();
 	ShareScan();
 
@@ -416,6 +439,7 @@ void CDecor::MoveStep()
 			EmoteStep();
 			if (CheatIsOn(CHEAT_FREECAM)) m_keyPress = keys;
 		}
+		if (g_bStepEnd) TeamStep(); // not in the original
 		ShareScan();
 		g_bShareMine = FALSE;
 		ShareShift();
@@ -461,6 +485,14 @@ void CDecor::MoveStep()
 
 extern BOOL g_bBalloonEnd; // in decblupi.cpp
 
+// Copies everything up to m_decor, and what is in use of it. A step doesn't change m_bigDecor, which comes last.
+
+static void CopyDecor(void* pDest, const void* pSource, int cells)
+{
+	memcpy(pDest, pSource, cells);
+	((Grid<Cellule>*)((BYTE*)pDest + cells))->Copy(*(const Grid<Cellule>*)((const BYTE*)pSource + cells));
+}
+
 void CDecor::MoveStepDemo()
 {
 	static char		start[sizeof(CDecor)], whole[sizeof(CDecor)];
@@ -479,16 +511,16 @@ void CDecor::MoveStepDemo()
 		int to = g_stepTo;
 		BOOL bBalloonStart = g_bBalloonEnd;
 
-		memcpy(start, (void*)this, sizeof(CDecor));
+		CopyDecor(start, this, (BYTE*)&m_decor - (BYTE*)this);
 		random = ChanceGet();
 
 		StepSet(0, STEPONE);
 		MoveStep();
 
-		memcpy(whole, (void*)this, sizeof(CDecor));
+		CopyDecor(whole, this, (BYTE*)&m_decor - (BYTE*)this);
 		bBalloonEnd = g_bBalloonEnd;
 
-		memcpy((void*)this, start, sizeof(CDecor));
+		CopyDecor(this, start, (BYTE*)&m_decor - (BYTE*)this);
 		g_bBalloonEnd = bBalloonStart;
 		ChanceSet(random); // the same chance for the parts
 		StepSet(0, to);
@@ -501,7 +533,7 @@ void CDecor::MoveStepDemo()
 	if (g_bStepEnd)
 	{
 		int keyPress = m_keyPress;
-		memcpy((void*)this, whole, sizeof(CDecor));
+		CopyDecor(this, whole, (BYTE*)&m_decor - (BYTE*)this);
 		g_bBalloonEnd = bBalloonEnd;
 		m_keyPress = keyPress;
 	}
@@ -534,11 +566,11 @@ POINT CDecor::GetPosView(POINT pos)
 {
 	if (g_viewDim.x != LXIMAGE)
 	{
-		pos.x = ViewLimit(pos.x + LXIMAGE / 2 - g_viewDim.x / 2, m_dimDecor.x, MAXCELX * DIMOBJX, g_viewDim.x);
+		pos.x = ViewLimit(pos.x + LXIMAGE / 2 - g_viewDim.x / 2, m_dimDecor.x, g_celX * DIMOBJX, g_viewDim.x);
 	}
 	if (g_viewDim.y != LYIMAGE)
 	{
-		pos.y = ViewLimit(pos.y + LYIMAGE / 2 - g_viewDim.y / 2, m_dimDecor.y, MAXCELY * DIMOBJY, g_viewDim.y);
+		pos.y = ViewLimit(pos.y + LYIMAGE / 2 - g_viewDim.y / 2, m_dimDecor.y, g_celY * DIMOBJY, g_viewDim.y);
 	}
 	return pos;
 }
@@ -548,8 +580,8 @@ POINT CDecor::GetPosView(POINT pos)
 void CDecor::ScrollView(int x, int y)
 {
 	POINT pos = GetPosView();
-	int limitX = (m_dimDecor.x != 0) ? (MAXCELX * DIMOBJX - g_viewDim.x) : 0;
-	int limitY = (m_dimDecor.y > 0) ? (MAXCELY * DIMOBJY - g_viewDim.y) : 0;
+	int limitX = (m_dimDecor.x != 0) ? (g_celX * DIMOBJX - g_viewDim.x) : 0;
+	int limitY = (m_dimDecor.y > 0) ? (g_celY * DIMOBJY - g_viewDim.y) : 0;
 
 	pos.x += x;
 	pos.y += y;
@@ -561,11 +593,11 @@ void CDecor::ScrollView(int x, int y)
 	// Keeps the camera of the original screen around the same point.
 	if (x != 0 && g_viewDim.x != LXIMAGE)
 	{
-		pos.x = ViewLimit(pos.x + g_viewDim.x / 2 - LXIMAGE / 2, m_dimDecor.x, MAXCELX * DIMOBJX, LXIMAGE);
+		pos.x = ViewLimit(pos.x + g_viewDim.x / 2 - LXIMAGE / 2, m_dimDecor.x, g_celX * DIMOBJX, LXIMAGE);
 	}
 	if (y != 0 && g_viewDim.y != LYIMAGE)
 	{
-		pos.y = ViewLimit(pos.y + g_viewDim.y / 2 - LYIMAGE / 2, m_dimDecor.y, MAXCELY * DIMOBJY, LYIMAGE);
+		pos.y = ViewLimit(pos.y + g_viewDim.y / 2 - LYIMAGE / 2, m_dimDecor.y, g_celY * DIMOBJY, LYIMAGE);
 	}
 	if (x != 0) m_posDecor.x = pos.x;
 	if (y != 0) m_posDecor.y = pos.y;
@@ -728,7 +760,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = -posDecor.y % DIMOBJY + 2 - DIMOBJY;
 		for (j = posDecor.y / DIMOBJY - 1; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
-			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY)
 			{
 				int num2 = m_bigDecor[i][j].icon;
 				int channel = 9;
@@ -762,9 +794,13 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = -posDecor.y % DIMOBJY;
 		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
-			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
 			{
 				int num2 = m_decor[i][j].icon;
+				if (num2 >= ICON_TEAMSWITCH && num2 < MAXQUART) // not in the original
+				{
+					m_pPixmap->QuickIcon(CHOBJECT, TeamIsHeld(POINT(i, j)) ? num2 + ICON_TEAMHELD - ICON_TEAMSWITCH : num2, tinyPoint);
+				}
 				if (num2 == 384 || num2 == 385)
 				{
 					m_pPixmap->QuickIcon(CHOBJECT, num2, tinyPoint);
@@ -774,6 +810,7 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
+	CustomDrawBack(posDecor); // not in the original
 
 	if (m_phase == WM_PHASE_BUILD)
 	{
@@ -783,6 +820,7 @@ void CDecor::Build(RECT rect)
 			int channel = i > 0 ? CHBLUPI1 - 1 + i : CHBLUPI;
 			int icon = m_blupiStartDir[i] == DIR_RIGHT ? 0 : 4;
 			POINT startIconPos = m_blupiStartPos[i] - posDecor; // original: 0x404376
+			if (g_build.drag == DRAG_OBJECT && g_build.bMoved && i == g_build.start) continue; // not in the original
 			m_pPixmap->QuickIcon(channel, icon, startIconPos);
 			if (m_bBuildOfficialMissions || m_bBuildBattle) // original: only m_bBuildOfficialMissions
 				// original: 0x40439e, x = pos.x + 10 + (i * 8 - 12)
@@ -823,7 +861,7 @@ void CDecor::Build(RECT rect)
 				// original: 0x40452b, channel sent by the player (0xd498), recoloured for teams 1..3
 				int blupiChannel = pNet->channel;
 				if (blupiChannel == CHBLUPI) blupiChannel = GetBlupiChannel(team);
-				m_pPixmap->QuickIcon(blupiChannel, pNet->icon, blupiIconPos);
+				m_pPixmap->SlimeIcon(blupiChannel, pNet->icon, blupiIconPos, SlimeGetOn(i, blupiChannel, pNet->icon)); // original: QuickIcon
 				EmoteEffect(i, blupiIconPos); // not in the original
 				if (team < MAXTEAM) m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
 				else m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK + team, blupiIconPos + POINT(10, -20));
@@ -899,37 +937,43 @@ void CDecor::Build(RECT rect)
 				bDrawBlupi = FALSE;
 			}
 		}
-		if (bDrawBlupi) m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // original: 0x404771
+		if (bDrawBlupi) m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon)); // original: 0x404771, QuickIcon
 		EmoteEffect(-1, tinyPoint); // not in the original
 		SizeEnd();
 	}
 
-	for (i = g_nbPlace - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
+	int depth = 0; // not in the original: the ones behind the others come first, see buildfree.cpp
+	for (i = 0; i < g_nbPlace; i++) if (m_moveObject[i].type != 0) depth = max(depth, ObjectGetDepth(&m_moveObject[i]));
+	for (; depth >= 0; depth--)
 	{
-		if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48)
+		for (i = g_nbPlace - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
 		{
-			tinyPoint.x = m_moveObject[i].posCurrent.x - posDecor.x;
-			tinyPoint.y = m_moveObject[i].posCurrent.y - posDecor.y;
-			if (m_moveObject[i].type == TYPE_BULLDOZER || m_moveObject[i].type == TYPE_BLUPIHELICO || m_moveObject[i].type == TYPE_BLUPITANK)
+			if (ObjectGetDepth(&m_moveObject[i]) != depth || BuildDragHides(i)) continue; // not in the original
+			if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48 && !CustomIsBack(m_moveObject[i].type))
 			{
-				tinyPoint.x += 2;
-				tinyPoint.y += BLUPIOFFY;
-			}
-			if (m_moveObject[i].type == TYPE_CREATURE)
-			{
-				tinyPoint.y += BLUPIOFFY;
-			}
-			// get the winphone opacity stuff out of here
-			int channel = m_moveObject[i].channel;
-			// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
-			if (m_phase != WM_PHASE_BUILD && IsBombePerso(m_moveObject[i].type) && !m_bMulti) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
-			if (m_moveObject[i].type >= TYPE_BOMBEDUO1 && m_moveObject[i].type <= TYPE_BOMBEDUO4) BattleDrawBomb(i, tinyPoint);
-			else m_pPixmap->QuickIcon(channel, m_moveObject[i].icon, tinyPoint);
-			// original: 0x404876, nothing more is drawn here for TYPE_DRINK
-			// original: 0x404885, the marker is also drawn outside the play phase
-			if ((m_bDrawSecret || m_phase != WM_PHASE_PLAY) && m_moveObject[i].type == TYPE_CAISSE && m_moveObject[i].icon != 32 && m_moveObject[i].icon != 33 && m_moveObject[i].icon != 34)
-			{
-				m_pPixmap->QuickIcon(1, 214, tinyPoint);
+				tinyPoint.x = m_moveObject[i].posCurrent.x - posDecor.x;
+				tinyPoint.y = m_moveObject[i].posCurrent.y - posDecor.y;
+				if (m_moveObject[i].type == TYPE_BULLDOZER || m_moveObject[i].type == TYPE_BLUPIHELICO || m_moveObject[i].type == TYPE_BLUPITANK)
+				{
+					tinyPoint.x += 2;
+					tinyPoint.y += BLUPIOFFY;
+				}
+				if (m_moveObject[i].type == TYPE_CREATURE)
+				{
+					tinyPoint.y += BLUPIOFFY;
+				}
+				// get the winphone opacity stuff out of here
+				int channel = m_moveObject[i].channel;
+				// not in the original: his own bombs have the color of Blupi (in the editor, they are those of the teams)
+				if (m_phase != WM_PHASE_BUILD && IsBombePerso(m_moveObject[i].type) && !m_bMulti) channel = ShareIsForeign(i) ? GetBlupiChannel(ShareGetColor(i)) : GetChannelColor(channel);
+				if (m_moveObject[i].type >= TYPE_BOMBEDUO1 && m_moveObject[i].type <= TYPE_BOMBEDUO4) BattleDrawBomb(i, tinyPoint);
+				else CustomDraw(i, channel, tinyPoint); // original: QuickIcon
+				// original: 0x404876, nothing more is drawn here for TYPE_DRINK
+				// original: 0x404885, the marker is also drawn outside the play phase
+				if ((m_bDrawSecret || m_phase != WM_PHASE_PLAY) && m_moveObject[i].type == TYPE_CAISSE && m_moveObject[i].icon != 32 && m_moveObject[i].icon != 33 && m_moveObject[i].icon != 34 && m_moveObject[i].icon != ICON_HEAVY)
+				{
+					m_pPixmap->QuickIcon(1, 214, tinyPoint);
+				}
 			}
 		}
 	}
@@ -939,7 +983,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = 0 - posDecor.y % 64;
 		for (j = posDecor.y / 64; j < posDecor.y / 64 + g_viewDim.y / 64 + 2; j++)
 		{
-			if (i >= 0 && i < 100 && j >= 0 && j < 100 && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
 			{
 				int num2 = m_decor[i][j].icon;
 				pos.x = tinyPoint.x;
@@ -960,6 +1004,8 @@ void CDecor::Build(RECT rect)
 				{
 					pos.y -= 2;
 				}
+				if (WaterGetColor(num2) != -1) num2 = 91; // not in the original, like the next one: this water comes later too
+				if (num2 >= ICON_TEAMSWITCH && num2 < MAXQUART) num2 = 384;	// and these are already there
 				switch (num2)
 				{
 				default:
@@ -1019,6 +1065,7 @@ void CDecor::Build(RECT rect)
 		if ((m_moveObject[num3].type == TYPE_ASCENSEUR ||
 			m_moveObject[num3].type == TYPE_ASCENSEURs ||
 			m_moveObject[num3].type == TYPE_ASCENSEURsi) &&
+			!BuildDragHides(num3) && // not in the original
 			m_moveObject[num3].posCurrent.x >= posDecor.x - DIMOBJX &&
 			m_moveObject[num3].posCurrent.y >= posDecor.y - DIMOBJY &&
 			m_moveObject[num3].posCurrent.x <= posDecor.x + g_viewDim.x &&
@@ -1029,32 +1076,24 @@ void CDecor::Build(RECT rect)
 			m_pPixmap->QuickIcon(m_moveObject[num3].channel, m_moveObject[num3].icon, tinyPoint);
 		}
 		// original: 0x404afc, end (31) and start (30) markers of moving objects in the editor
-		if (m_phase == WM_PHASE_BUILD &&
-			(m_moveObject[num3].type == TYPE_ASCENSEUR ||
-			m_moveObject[num3].type == TYPE_ASCENSEURs ||
-			m_moveObject[num3].type == TYPE_ASCENSEURsi ||
-			m_moveObject[num3].type == TYPE_BOMBEMOVE ||
-			m_moveObject[num3].type == TYPE_BULLDOZER ||
-			m_moveObject[num3].type == TYPE_POISSON ||
-			m_moveObject[num3].type == TYPE_OISEAU ||
-			m_moveObject[num3].type == TYPE_GUEPE ||
-			m_moveObject[num3].type == TYPE_CREATURE ||
-			m_moveObject[num3].type == TYPE_BLUPIHELICO ||
-			m_moveObject[num3].type == TYPE_BLUPITANK))
+		// original: the types are here, now see IsMovingType. Now other ones can also have a way.
+		if (m_phase == WM_PHASE_BUILD && m_moveObject[num3].type != 0 && ObjectIsMoving(&m_moveObject[num3]))
 		{
-			if (m_moveObject[num3].posEnd.x >= posDecor.x - DIMOBJX &&
-				m_moveObject[num3].posEnd.y >= posDecor.y - DIMOBJY &&
-				m_moveObject[num3].posEnd.x <= posDecor.x + g_viewDim.x &&
-				m_moveObject[num3].posEnd.y <= posDecor.y + g_viewDim.y)
+			POINT start, end; // original: posStart and posEnd
+			BuildGetEnds(num3, &start, &end);
+			if (end.x >= posDecor.x - DIMOBJX &&
+				end.y >= posDecor.y - DIMOBJY &&
+				end.x <= posDecor.x + g_viewDim.x &&
+				end.y <= posDecor.y + g_viewDim.y)
 			{
-				m_pPixmap->QuickIcon(CHOBJECT, 31, m_moveObject[num3].posEnd - posDecor);
+				m_pPixmap->QuickIcon(CHOBJECT, 31, end - posDecor);
 			}
-			if (m_moveObject[num3].posStart.x >= posDecor.x - DIMOBJX &&
-				m_moveObject[num3].posStart.y >= posDecor.y - DIMOBJY &&
-				m_moveObject[num3].posStart.x <= posDecor.x + g_viewDim.x &&
-				m_moveObject[num3].posStart.y <= posDecor.y + g_viewDim.y)
+			if (start.x >= posDecor.x - DIMOBJX &&
+				start.y >= posDecor.y - DIMOBJY &&
+				start.x <= posDecor.x + g_viewDim.x &&
+				start.y <= posDecor.y + g_viewDim.y)
 			{
-				m_pPixmap->QuickIcon(CHOBJECT, 30, m_moveObject[num3].posStart - posDecor);
+				m_pPixmap->QuickIcon(CHOBJECT, 30, start - posDecor);
 			}
 		}
 	}
@@ -1064,7 +1103,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = 0 - posDecor.y % DIMOBJY;
 		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
-			if (i >= 0 && i < MAXCELX && j >= 0 && j < MAXCELY && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
 			{
 				int num2 = m_decor[i][j].icon;
 				pos = tinyPoint;
@@ -1111,6 +1150,10 @@ void CDecor::Build(RECT rect)
 				{
 					num2 = table_decor_temp[m_time / 4 % 20];
 					m_pPixmap->QuickIcon(1, num2, pos);
+				}
+				if (WaterGetColor(num2) != -1) // not in the original
+				{
+					m_pPixmap->QuickIcon(1, WaterGetPicture(num2, i * 13 + j * 7 + m_time / 3), pos);
 				}
 				if (num2 == 92)
 				{
@@ -1172,6 +1215,7 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
+	AirDraw(posDecor); // not in the original
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 &&
@@ -1185,7 +1229,7 @@ void CDecor::Build(RECT rect)
 			m_moveObject[i].type == TYPE_TENTACULE))
 		{
 			tinyPoint = m_moveObject[i].posCurrent - posDecor;
-			m_pPixmap->QuickIcon(m_moveObject[i].channel, m_moveObject[i].icon, tinyPoint);
+			CustomDraw(i, m_moveObject[i].channel, tinyPoint); // original: QuickIcon
 		}
 #ifdef _DEBUG // object index and type labels, debug builds only
 		if (m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y)
@@ -1202,7 +1246,7 @@ void CDecor::Build(RECT rect)
 	{
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
 		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);
-		m_pPixmap->QuickIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint);
+		m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon));
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
@@ -1229,7 +1273,8 @@ void CDecor::DrawInfo()
 	{
 		// HudBegin, HudPos: not in the original, they change nothing with the original view
 		m_pPixmap->HudBegin();
-		if (m_phase == WM_PHASE_PLAY) CoopDrawNames(); // not in the original, like the next ones
+		CustomDrawInfo(); // not in the original, like the next ones
+		if (m_phase == WM_PHASE_PLAY) CoopDrawNames();
 		if (m_phase == WM_PHASE_PLAY) WatchDraw();
 		FreeDraw();
 		if (m_phase == WM_PHASE_PLAY) EmoteDraw();
@@ -1250,7 +1295,7 @@ void CDecor::DrawInfo()
 		if (m_blupiBullet > 0) {
 			pos = HudPos(HasFirstRules() ? 420 : 398, 442);
 			for (int i = 0; i < m_blupiBullet; i++) {
-				m_pPixmap->QuickIcon(CHELEMENT, 176, pos);
+				m_pPixmap->SlimeIcon(CHELEMENT, 176, pos, SlimeGetShot()); // original: QuickIcon
 				pos.x += HasFirstRules() ? 6 : 4;
 			}
 		}
@@ -1327,10 +1372,14 @@ void CDecor::DrawInfo()
 	POINT iPos;
 	if (m_phase == WM_PHASE_BUILD)
 	{
+		m_pPixmap->HudBegin();
+		CustomDrawInfo(); // not in the original
+		m_pPixmap->HudEnd();
 		if (!BuildDraw() && m_posCelHili.x != -1) // original: without BuildDraw
 		{
 			pos.x = POSDRAWX + m_posCelHili.x * DIMOBJX - GetPosView().x;
 			pos.y = POSDRAWY + m_posCelHili.y * DIMOBJY - GetPosView().y;
+			if (BuildHasSnap()) pos = BuildSnap(g_build.mouse, BuildGetGrid()) - GetPosView(); // not in the original
 			icon = 0;
 			if (m_liftEnd != -1) icon = 31;
 
@@ -1429,7 +1478,7 @@ POINT CDecor::DecorNextAction()
 				}
 				else
 				{
-					num2 = DIMOBJX * MAXCELX - g_viewDim.x;
+					num2 = DIMOBJX * g_celX - g_viewDim.x;
 				}
 				if (posDecor.x < 0)
 				{
@@ -1445,7 +1494,7 @@ POINT CDecor::DecorNextAction()
 				}
 				else
 				{
-					num2 = DIMOBJY * MAXCELY - g_viewDim.y;
+					num2 = DIMOBJY * g_celY - g_viewDim.y;
 				}
 				if (posDecor.y < 0)
 				{
@@ -1691,6 +1740,11 @@ void CDecor::CheatAction(int cheat)
 			case TYPE_CREATURE:
 			case TYPE_BLUPIHELICO:
 			case TYPE_BLUPITANK:
+			case TYPE_BOMBELEFT: // not in the original, like the next ones
+			case TYPE_BOMBERIGHT:
+			case TYPE_SAWMOVE:
+			case TYPE_NESTBIRD:
+			case TYPE_NESTWASP:
 				m_decorAction = 1;
 				m_decorPhase = 0;
 				mob->type = TYPE_EXPLO1;
@@ -1718,6 +1772,7 @@ void CDecor::CheatAction(int cheat)
 		StopVehicleSound();
 		break;
 	case 7: // givecopter
+		m_slimeRide = 0; // not in the original
 		m_blupiAir = FALSE;
 		m_blupiHelico = TRUE;
 		m_blupiOver = FALSE;
@@ -1840,9 +1895,11 @@ void CDecor::CheatAction(int cheat)
 		PlaySound(SOUND_PERSOTAKE, m_blupiPos, FALSE);
 		break;
 	case 15: // birdlime
+		m_slimeGun = 0; // not in the original
 		m_blupiBullet = 10;
 		break;
 	case 16: // drivetank
+		m_slimeRide = 0; // not in the original
 		m_blupiAir = FALSE;
 		m_blupiHelico = FALSE;
 		m_blupiOver = FALSE;
@@ -1959,6 +2016,11 @@ int CDecor::GetCheatState(int cheat)
 			case TYPE_CREATURE:
 			case TYPE_BLUPIHELICO:
 			case TYPE_BLUPITANK:
+			case TYPE_BOMBELEFT:
+			case TYPE_BOMBERIGHT:
+			case TYPE_SAWMOVE:
+			case TYPE_NESTBIRD:
+			case TYPE_NESTWASP:
 				if (cheat == 2) return 0;
 				break;
 			case TYPE_TRESOR:
@@ -2316,7 +2378,7 @@ void CDecor::VoyageDrawView(int phase)
 	zoomEnd = bHudEnd ? 1 : GetHudZoom();
 	start.x = VoyagePos(start.x, end.x, phase, m_voyageTotal);
 	start.y = VoyagePos(start.y, end.y, phase, m_voyageTotal);
-	m_pPixmap->HudIconZoom(GetVoyageChannel(), GetVoyageIcon(), start, zoomStart + min(phase + (double)g_moveClock / STEPONE, m_voyageTotal) * (zoomEnd - zoomStart) / m_voyageTotal);
+	m_pPixmap->HudIconZoom(GetVoyageChannel(), GetVoyageIcon(), start, zoomStart + min(phase + (double)g_moveClock / STEPONE, m_voyageTotal) * (zoomEnd - zoomStart) / m_voyageTotal, (m_voyageIcon == 177) ? m_slimeGun : 0);
 }
 
 void CDecor::VoyageDraw()
@@ -2333,7 +2395,7 @@ void CDecor::VoyageDraw()
 		if (m_voyageIcon != 40 || m_voyageChannel != 10 || phase > 0)
 		{
 			if (IsHud()) VoyageDrawView(phase); // not in the original
-			else m_pPixmap->QuickIcon(GetVoyageChannel(), GetVoyageIcon(), pos);
+			else m_pPixmap->SlimeIcon(GetVoyageChannel(), GetVoyageIcon(), pos, (m_voyageIcon == 177) ? m_slimeGun : 0);
 		}
 	}
 }
@@ -2427,12 +2489,12 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	}
 	m_posDecor.x = m_scrollPoint.x - LXIMAGE / 2 + DIMBLUPIX - 1;
 	if (m_posDecor.x < 0) m_posDecor.x = 0;
-	int limit = ((m_dimDecor.x != 0) ? MAXCELX * DIMOBJX - LXIMAGE : 0) + 118; // original: 0x41abc0
+	int limit = ((m_dimDecor.x != 0) ? g_celX * DIMOBJX - LXIMAGE : 0) + 118; // original: 0x41abc0
 	if (m_posDecor.x > limit) m_posDecor.x = limit;
 
 	m_posDecor.y = m_scrollPoint.y - 200;
 	if (m_posDecor.y < 0) m_posDecor.y = 0;
-	limit = ((m_dimDecor.y != 0) ? MAXCELY * DIMOBJY - LYIMAGE : 0) + 80; // original: 0x41abc0
+	limit = ((m_dimDecor.y != 0) ? g_celY * DIMOBJY - LYIMAGE : 0) + 80; // original: 0x41abc0
 	if (m_posDecor.y > limit) m_posDecor.y = limit;
 
 	m_scrollPoint = m_posDecor;
@@ -2458,9 +2520,9 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 
 BOOL CDecor::SearchWorld(int world, POINT *cel, POINT *newBlupiPos)
 {
-	for (int x = 0; x < MAXCELX; x++)
+	for (int x = 0; x < g_celX; x++)
 	{
-		for (int y = 0; y < MAXCELY; y++)
+		for (int y = 0; y < g_celY; y++)
 		{
 			int icon = m_decor[x][y].icon;
 			if (icon >= Object::Level_1 && icon <= Object::Level_8)
@@ -2483,7 +2545,7 @@ BOOL CDecor::SearchWorld(int world, POINT *cel, POINT *newBlupiPos)
 						newBlupiPos->y = y * DIMOBJY + 6;
 						return TRUE;
 					}
-					if (x < MAXCELX - 1 && m_decor[x + 1][y].icon == Object::DoorLevel)
+					if (x < g_celX - 1 && m_decor[x + 1][y].icon == Object::DoorLevel)
 					{
 						cel->x = x + 1;
 						cel->y = y;
@@ -2491,7 +2553,7 @@ BOOL CDecor::SearchWorld(int world, POINT *cel, POINT *newBlupiPos)
 						newBlupiPos->y = y * DIMOBJY + 6;
 						return TRUE;
 					}
-					if (x < MAXCELX - 2 && m_decor[x + 2][y].icon == Object::DoorLevel)
+					if (x < g_celX - 2 && m_decor[x + 2][y].icon == Object::DoorLevel)
 					{
 						cel->x = x + 2;
 						cel->y = y;
@@ -2508,9 +2570,9 @@ BOOL CDecor::SearchWorld(int world, POINT *cel, POINT *newBlupiPos)
 
 BOOL CDecor::SearchDoor(int n, POINT *cel)
 {
-	for (int y = MAXCELY - 1; y >= 0; y--)
+	for (int y = g_celY - 1; y >= 0; y--)
 	{
-		for (int x = MAXCELX - 1; x >= 0; x--)
+		for (int x = g_celX - 1; x >= 0; x--)
 		{
 			if (m_decor[x][y].icon == 183)
 			{
@@ -2580,9 +2642,9 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 				}
 			}
 			// original: 0x41c740, all 100 x 100 cells; the flags of the worlds are m_doors[181..194]
-			for (int x = 0; x < MAXCELX; x++)
+			for (int x = 0; x < g_celX; x++)
 			{
-				for (int y = 0; y < MAXCELY; y++)
+				for (int y = 0; y < g_celY; y++)
 				{
 					int icon = m_decor[x][y].icon;
 					if (icon >= Object::World_1 && icon <= Object::World_8 && (!m_doors[180 + icon - Object::World_1 + 1] || m_bCheatDoors))
@@ -2628,9 +2690,9 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 
 void CDecor::OpenDoorsTresor()
 {
-	for (int x = 0; x < MAXCELX; x++)
+	for (int x = 0; x < g_celX; x++)
 	{
-		for (int y = 0; y < MAXCELY; y++)
+		for (int y = 0; y < g_celY; y++)
 		{
 			int icon = m_decor[x][y].icon;
 #ifdef LEGACY_CODE
@@ -2719,9 +2781,9 @@ void CDecor::DoorsLost()
 /*
 BOOL CDecor::SearchGold(int n, POINT cel)
 {
-	for (int y = MAXCELY - 1; y >= 0; y--)
+	for (int y = g_celY - 1; y >= 0; y--)
 	{
-		for (int x = MAXCELX - 1; x >= 0; x--)
+		for (int x = g_celX - 1; x >= 0; x--)
 		{
 			if (m_decor[x][y].icon == 183)
 			{

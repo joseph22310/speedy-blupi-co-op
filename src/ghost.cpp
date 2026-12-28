@@ -37,7 +37,7 @@
 
 typedef struct
 {
-	short	x, y;
+	Place16	x, y;
 	short	icon;			// -1: he can't be seen
 	BYTE	channel;
 	BYTE	flags;
@@ -268,10 +268,10 @@ static void ReadBest(BOOL bPlaces)
 /////////////////////////////////////////////////////////////////////////////
 // A level runs
 
-void CDecor::GhostGetPlace(short* pX, short* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront)
+void CDecor::GhostGetPlace(Place16* pX, Place16* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront)
 {
-	*pX = (short)m_blupiPos.x;
-	*pY = (short)m_blupiPos.y;
+	*pX = m_blupiPos.x;
+	*pY = m_blupiPos.y;
 	*pIcon = (short)m_blupiIcon;
 	*pChannel = (BYTE)m_blupiChannel;
 	*pbFront = BlupiIsFront();

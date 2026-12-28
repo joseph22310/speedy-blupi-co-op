@@ -137,6 +137,7 @@ public:
 	void	FlushInput();
 
 	void	NetStep();			// not in the original, like the next ones
+	void	LevelsStep();
 	void	BattleEnd();
 	BOOL	IsLevelRunning();
 	BOOL	IsTalking();
@@ -165,6 +166,7 @@ public:
 	// not in the original
 	void	SetupJoysticks();
 	void	ReplayStep();
+	BOOL	BuildIsSnap();			// not in the original, see evbuild.cpp
 
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);
@@ -185,6 +187,8 @@ protected:
 	int		BuildGetItem();
 	int		BuildFindMenu(int menu, int index);
 	void	BuildInit();			// evbuild.cpp
+	void	BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix);
+	void	BuildDelete(POINT pos, BOOL bMix);
 	void	BuildLeave();
 	void	BuildFlush();
 	void	BuildSetMouse(POINT pos);
@@ -227,6 +231,18 @@ protected:
 	void	BuildDrawPieces(POINT origin);
 	void	BuildDrawHelp(POINT origin);
 	void	BuildDrawPanel();
+	BOOL	BuildHasCustom();
+	void	BoxPlace();				// buildcustom.cpp
+	void	BoxUpdate(BOOL bNow);
+	void	BoxSet(int row, int value, const char* pText);
+	void	BoxStep(int row, int way);
+	BOOL	BoxHasMouse(POINT pos);
+	BOOL	BoxPress(POINT pos, int key);
+	BOOL	BoxWheel(int turn);
+	BOOL	BoxKeyNumber(WPARAM key);
+	BOOL	BoxKey(WPARAM key, LPARAM lParam);
+	BOOL	BoxChar(WPARAM letter);
+	void	BoxDraw();
 
 	BOOL	PlayDown(POINT pos, int fwKeys);
 	BOOL	PlayMove(POINT pos, int fwKeys);
@@ -399,6 +415,35 @@ protected:
 	void	CoopTakeSave();
 	BOOL	CoopGo(int mission, BOOL bRefill);
 	void	TalkClear();
+	BOOL	LevelsAreMine();	// the page of all own levels, see evlevels.cpp
+	void	LevelsInit();
+	void	LevelsPage(int step);
+	void	LevelsButton(int message);
+	void	LevelsOpen(int number);
+	BOOL	LevelsIsOn(POINT pos);
+	BOOL	LevelsClick(POINT pos);
+	BOOL	LevelsKey(WPARAM wParam);
+	void	LevelsDraw();
+	void	LevelsDrawLarge();
+	BOOL	ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, BOOL* pbTitle);	// many levels at once, see evimport.cpp
+	void	ImportAll();
+	void	ImportInit();
+	void	ImportShow();
+	void	ImportChoose(int choice);
+	void	ImportPage(int step);
+	void	ImportButton(int message);
+	BOOL	ImportKey(WPARAM wParam);
+	BOOL	SizeIsPage(); // evsize.cpp
+	int		SizeGetRow(POINT pos);
+	void	SizeSet(int row, int value);
+	void	SizeReady();
+	void	SizeReset();
+	void	SizeStep(int row, int way, int step);
+	BOOL	SizePress(POINT pos);
+	BOOL	SizeWheel(int turn);
+	BOOL	SizeKey(WPARAM key);
+	void	SizeDraw();
+	void	ImportDraw();
 	void	BestInit();			// the best times, see evbest.cpp
 	void	BestPage(int step);
 	void	BestButton(int message);
@@ -531,7 +576,7 @@ protected:
 	BOOL m_96b4;
 	byte m_96b8[344];
 	int m_menuIndex;
-	int m_menuDecor[11];
+	int m_menuDecor[12]; // original: 11
 	byte m_9840[32];
 	POINT m_oldMousePos;
 	BOOL m_bMousePress;

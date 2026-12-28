@@ -20,7 +20,7 @@
 #define LINK_PORT		47620		// the UDP port of the host
 #define LINK_VERSION	8			// must be the same for all players: it changes with the messages of the game
 #define LINK_MAXPEER	8			// players in a game, with the host
-#define LINK_MAXSURE	800000		// longest message that is sure. The versions up to 1.41 only take 200000
+#define LINK_MAXSURE	3000000		// longest message that is sure. The versions up to 1.41 only take 200000
 #define LINK_MAXFAST	1100		// longest message that is fast
 #define LINK_MAXINFO	200			// longest description of a game
 #define LINK_MAXFOUND	32			// games in the list of a search
@@ -103,6 +103,7 @@ public:
 	int		GetSelf();						// number of this computer, 0 for the host, -1 while it's not connected
 	BOOL	IsPeer(int peer);				// is there a direct connection to this one?
 	int		GetPing(int peer);				// there and back, in milliseconds (a mean value), -1 if not known yet
+	int		GetBacklog(int peer);			// bytes of sure messages that he hasn't got yet
 	BOOL	GetTraffic(int peer, LinkTraffic* pTraffic);	// peer -1: of all together
 
 	// peer -1: to all that are connected. For everybody but the host, 0 is the only one.

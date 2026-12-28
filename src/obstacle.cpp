@@ -584,5 +584,38 @@ short table_decor_quart[] =
 	Q_PILLAR,
 	Q_PILLAR,
 	Q_PILLAR,
-	Q_PILLAR
+	Q_PILLAR, // 440, the last one of the original
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_EMPTY, // 448: colored water, see custom.h
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY, // 456: teleporters
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_PILLAR, // 464: team doors
+	Q_PILLAR,
+	Q_PILLAR,
+	Q_PILLAR,
+	Q_EMPTY, // 468: team switches
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY
 };

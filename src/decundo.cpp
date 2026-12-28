@@ -14,8 +14,7 @@
 // Not in the original: undo and redo in the editor.
 //
 // One step is all that has changed between pressing a button of the mouse and releasing it. A lift needs two clicks,
-// for its start and its end: this is one step too. Before each step, the whole level is kept, but not its free places for
-// objects: so it is not big. The name
+// for its start and its end: this is one step too. Before each step, the whole level is kept, but packed (KeptState). The name
 // of the level, its music, its background and its size are not a part of it, because they are not changed here.
 //
 // The steps stay when the player tries the level out, or looks at its page. If it isn't the same level any more when he
@@ -24,11 +23,29 @@
 // If several players build the level together, each one only undoes his own changes: these are kept in joint.cpp.
 
 #define MAXUNDO		100
+#define MAXROOM		128000000	// all steps together don't need more than this: with a very large level, there can be fewer of them
 #define UNDOMENU	60		// width of the menu at the left, which hides the level
+
+typedef struct					// a level. Behind it, there are its objects, then its cells as CellRun
+{
+	POINT		dim;
+	int			startOffset;		// what a BuildState has between its cells and its objects
+	int			nbPlace;
+	int			nbRun;
+	int			size;				// all of it
+}
+KeptState;
+
+typedef struct					// so many cells with the same picture, one after the other
+{
+	WORD		nb;
+	short		icon;
+}
+CellRun;
 
 typedef struct
 {
-	BuildState*	pState[MAXUNDO];	// the next one is the last
+	KeptState*	pState[MAXUNDO];	// the next one is the last
 	int			nb;
 }
 BuildList;
@@ -38,21 +55,88 @@ static BuildList	g_redo = { 0 };
 static BuildState	g_before;			// before this click, or this movement of the mouse
 static BuildState	g_now;
 static BuildState	g_left;				// when the player has left the editor
+static BuildState	g_top;				// what is in g_pTop, see GetTop
+static const KeptState*	g_pTop = NULL;
+static int			g_room = 0;			// so many bytes are kept
 static int			g_level = -1;		// in which level this was
 static BOOL			g_bStroke = FALSE;	// is this step already in the list?
 static BOOL			g_bLift = FALSE;	// before this click, did a lift still need its end?
 
-int BuildGetSize(const BuildState* pState)
-{
-	return offsetof(BuildState, moveObject)+pState->nbPlace*sizeof(MoveObject);
-}
+#define STARTSIZE	(offsetof(BuildState, moveObject)-offsetof(BuildState, blupiStartPos))
 
 void BuildCopyState(BuildState* pDest, const BuildState* pSource)
 {
-	int		nb = pDest->nbPlace;
+	int		nb = min(max(pDest->nbPlace, 0), MAXMOVEOBJECT);
 
-	memcpy(pDest, pSource, BuildGetSize(pSource));
+	pDest->decor.Copy(pSource->decor);
+	pDest->bigDecor.Copy(pSource->bigDecor);
+	memcpy(pDest->blupiStartPos, pSource->blupiStartPos, STARTSIZE+pSource->nbPlace*sizeof(MoveObject));
 	if ( nb > pDest->nbPlace )  ZeroMemory(&pDest->moveObject[pDest->nbPlace], (nb-pDest->nbPlace)*sizeof(MoveObject));
+}
+
+static int PackCells(const Grid<Cellule>* pCells, CellRun* pRun)
+{
+	const Cellule*	p = pCells->cell;
+	const Cellule*	pEnd = p+pCells->GetNb();
+	int				i, nb = 0;
+
+	while ( p < pEnd )
+	{
+		for ( i=1 ; i<0xFFFF && p+i<pEnd && p[i].icon==p->icon ; i++ );
+		if ( pRun != NULL )
+		{
+			pRun[nb].nb   = i;
+			pRun[nb].icon = p->icon;
+		}
+		p += i;
+		nb ++;
+	}
+	return nb;
+}
+
+static KeptState* Keep(const BuildState* pState)
+{
+	KeptState	kept;
+	KeptState*	pKept;
+	BYTE*		p;
+	int			nb = PackCells(&pState->decor, NULL);
+
+	kept.dim         = POINT(pState->decor.dimX, pState->decor.dimY);
+	kept.startOffset = sizeof(KeptState);
+	kept.nbPlace     = pState->nbPlace;
+	kept.nbRun       = nb+PackCells(&pState->bigDecor, NULL);
+	kept.size        = sizeof(KeptState)+STARTSIZE+kept.nbPlace*sizeof(MoveObject)+kept.nbRun*sizeof(CellRun);
+	pKept = (KeptState*)malloc(kept.size);
+	if ( pKept == NULL )  return NULL;
+	*pKept = kept;
+	p = (BYTE*)pKept+kept.startOffset;
+	memcpy(p, pState->blupiStartPos, STARTSIZE+kept.nbPlace*sizeof(MoveObject));
+	p += STARTSIZE+kept.nbPlace*sizeof(MoveObject);
+	PackCells(&pState->decor, (CellRun*)p);
+	PackCells(&pState->bigDecor, (CellRun*)p+nb);
+	return pKept;
+}
+
+static void Unkeep(const KeptState* pKept, BuildState* pState)
+{
+	const BYTE*		p = (const BYTE*)pKept+pKept->startOffset;
+	const CellRun*	pRun = (const CellRun*)(p+STARTSIZE+pKept->nbPlace*sizeof(MoveObject));
+	Grid<Cellule>*	pCells = &pState->decor;
+	int				i, j, n = 0, nb = min(max(pState->nbPlace, 0), MAXMOVEOBJECT);
+
+	pState->decor.SetDim(pKept->dim.x, pKept->dim.y);
+	pState->bigDecor.SetDim(pKept->dim.x, pKept->dim.y);
+	memcpy(pState->blupiStartPos, p, STARTSIZE+pKept->nbPlace*sizeof(MoveObject));
+	if ( nb > pState->nbPlace )  ZeroMemory(&pState->moveObject[pState->nbPlace], (nb-pState->nbPlace)*sizeof(MoveObject));
+	for ( i=0 ; i<pKept->nbRun ; i++, pRun++ )
+	{
+		if ( n == pCells->GetNb() )
+		{
+			pCells = &pState->bigDecor;
+			n = 0;
+		}
+		for ( j=0 ; j<pRun->nb ; j++ )  pCells->cell[n++].icon = pRun->icon;
+	}
 }
 
 static const MoveObject* GetKept(const BuildState* pState, int rank)
@@ -62,23 +146,48 @@ static const MoveObject* GetKept(const BuildState* pState, int rank)
 	return (rank < pState->nbPlace) ? &pState->moveObject[rank] : &none;
 }
 
+static void Pop(BuildList* pList)
+{
+	KeptState*	pKept = pList->pState[--pList->nb];
+
+	if ( g_pTop == pKept )  g_pTop = NULL;
+	g_room -= pKept->size;
+	free(pKept);
+}
+
 static void Empty(BuildList* pList)
 {
-	while ( pList->nb > 0 )  free(pList->pState[--pList->nb]);
+	while ( pList->nb > 0 )  Pop(pList);
+}
+
+static void DropFirst(BuildList* pList)
+{
+	KeptState*	pKept = pList->pState[0];
+
+	memmove(&pList->pState[0], &pList->pState[1], (pList->nb-1)*sizeof(pList->pState[0]));
+	pList->pState[pList->nb-1] = pKept;
+	Pop(pList);
 }
 
 static void Push(BuildList* pList, const BuildState* pState)
 {
-	BuildState*	pNew = (BuildState*)malloc(BuildGetSize(pState));
+	KeptState*	pNew = Keep(pState);
 
 	if ( pNew == NULL )  return;
-	memcpy(pNew, pState, BuildGetSize(pState));
-	if ( pList->nb == MAXUNDO )
-	{
-		free(pList->pState[0]);
-		memmove(&pList->pState[0], &pList->pState[1], --pList->nb * sizeof(pList->pState[0]));
-	}
+	while ( pList->nb > 0 && (pList->nb == MAXUNDO || g_room+pNew->size > MAXROOM) )  DropFirst(pList);
+	g_room += pNew->size;
 	pList->pState[pList->nb++] = pNew;
+}
+
+// The last one of a list. It is asked for again and again while the mouse moves.
+
+static const BuildState* GetTop(const BuildList* pList)
+{
+	const KeptState*	pKept = pList->pState[pList->nb-1];
+
+	if ( g_pTop != pKept )  Unkeep(pKept, &g_top);
+	g_pTop = pKept;
+	return &g_top;
 }
 
 // Is it the same block? Dripping water has two numbers, and the game changes them all the time (CDecor::Build).
@@ -108,6 +217,7 @@ BOOL BuildIsSameObject(const MoveObject* pA, const MoveObject* pB)
 	if ( pA->type == 0 )  return TRUE;
 	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
 	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
+	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) )  return FALSE;
 	return pA->stepAdvance == pB->stepAdvance && pA->stepRecede == pB->stepRecede &&
 		pA->timeStopStart == pB->timeStopStart && pA->timeStopEnd == pB->timeStopEnd &&
 		pA->posStart.x == pB->posStart.x && pA->posStart.y == pB->posStart.y &&
@@ -147,10 +257,11 @@ static BOOL IsSameState(const BuildState* pA, const BuildState* pB)
 {
 	int		i;
 
-	if ( memcmp(pA->bigDecor, pB->bigDecor, sizeof(pA->bigDecor)) != 0 )  return FALSE;
-	for ( i=0 ; i<MAXCELX*MAXCELY ; i++ )
+	if ( !pA->decor.IsSameDim(pB->decor) )  return FALSE;
+	if ( memcmp(pA->bigDecor.cell, pB->bigDecor.cell, pA->bigDecor.GetSize()) != 0 )  return FALSE;
+	for ( i=0 ; i<pA->decor.GetNb() ; i++ )
 	{
-		if ( !BuildIsSameCell(&pA->decor[0][0]+i, &pB->decor[0][0]+i) )  return FALSE;
+		if ( !BuildIsSameCell(&pA->decor.cell[i], &pB->decor.cell[i]) )  return FALSE;
 	}
 	if ( pA->startTeams != pB->startTeams || pA->startCoop != pB->startCoop )  return FALSE;
 	for ( i=0 ; i<NBTEAM ; i++ )
@@ -174,14 +285,12 @@ static void AddPos(RECT* pArea, POINT pos)
 
 /////////////////////////////////////////////////////////////////////////////
 
-// pState must have all its places.
-
 void CDecor::UndoKeep(BuildState* pState)
 {
 	if ( pState->nbPlace > g_nbPlace )  ZeroMemory(&pState->moveObject[g_nbPlace], (pState->nbPlace-g_nbPlace)*sizeof(MoveObject));
 	pState->nbPlace = g_nbPlace;
-	memcpy(pState->decor, m_decor, sizeof(pState->decor));
-	memcpy(pState->bigDecor, m_bigDecor, sizeof(pState->bigDecor));
+	pState->decor.Copy(m_decor);
+	pState->bigDecor.Copy(m_bigDecor);
 	memcpy(pState->moveObject, m_moveObject, g_nbPlace*sizeof(MoveObject));
 	memcpy(pState->blupiStartPos, m_blupiStartPos, sizeof(pState->blupiStartPos));
 	memcpy(pState->blupiStartDir, m_blupiStartDir, sizeof(pState->blupiStartDir));
@@ -235,6 +344,7 @@ void CDecor::UndoBefore()
 
 void CDecor::UndoAfter(BOOL bDelete)
 {
+	if ( JointIsHere() && !JointIsLarge() )  CustomRemoveAll();
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click
@@ -249,9 +359,9 @@ void CDecor::UndoAfter(BOOL bDelete)
 	g_bStroke = TRUE;
 
 	// Is everything like it was before this step? Then there is nothing to undo.
-	if ( g_undo.nb > 0 && IsSameState(g_undo.pState[g_undo.nb-1], &g_now) )
+	if ( g_undo.nb > 0 && IsSameState(GetTop(&g_undo), &g_now) )
 	{
-		free(g_undo.pState[--g_undo.nb]);
+		Pop(&g_undo);
 		g_bStroke = FALSE;
 	}
 }
@@ -260,8 +370,8 @@ void CDecor::UndoAfter(BOOL bDelete)
 
 void CDecor::UndoCancel()
 {
-	memcpy(m_decor, g_before.decor, sizeof(m_decor));
-	memcpy(m_bigDecor, g_before.bigDecor, sizeof(m_bigDecor));
+	m_decor.Copy(g_before.decor);
+	m_bigDecor.Copy(g_before.bigDecor);
 	SetPlaces(g_before.nbPlace);
 	memcpy(m_moveObject, g_before.moveObject, g_nbPlace*sizeof(MoveObject));
 	memcpy(m_blupiStartPos, g_before.blupiStartPos, sizeof(m_blupiStartPos));
@@ -286,19 +396,20 @@ void CDecor::UndoTake(const BuildState* pLevel)
 	BOOL	bMove = FALSE;
 	int		i, j, x, y;
 
+	if ( !pLevel->decor.IsSameDim(m_decor) )  return;		// it can't change here
 	BuildCopyState(&level, pLevel);
 	ZeroMemory(bFound, sizeof(bFound));
 	SetPlaces(max(g_nbPlace, level.nbPlace));
-	for ( x=0 ; x<MAXCELX ; x++ )
+	for ( x=0 ; x<g_celX ; x++ )
 	{
-		for ( y=0 ; y<MAXCELY ; y++ )
+		for ( y=0 ; y<g_celY ; y++ )
 		{
 			// Without the first game, there are no pictures for these blocks: see CDecor::Read.
 			if ( !HasFirstGame() && level.decor[x][y].icon >= Object::Dream_1 && level.decor[x][y].icon <= Object::Dream_20 )  level.decor[x][y].icon = Object::KidsSquare_1;
 			if ( !BuildIsSameCell(&m_decor[x][y], &level.decor[x][y]) )  m_decor[x][y] = level.decor[x][y];
 		}
 	}
-	memcpy(m_bigDecor, level.bigDecor, sizeof(m_bigDecor));
+	m_bigDecor.Copy(level.bigDecor);
 
 	for ( i=0 ; i<level.nbPlace && !HasFirstGame() ; i++ )
 	{
@@ -342,7 +453,7 @@ void CDecor::UndoTake(const BuildState* pLevel)
 BOOL CDecor::Undo(BOOL bRedo)
 {
 	BuildList*	pFrom = bRedo ? &g_redo : &g_undo;
-	BuildState*	pState;
+	const BuildState*	pState;
 	RECT		area;
 	int			i, x, y;
 	BOOL		bMove = FALSE;
@@ -359,18 +470,23 @@ BOOL CDecor::Undo(BOOL bRedo)
 	if ( pFrom->nb == 0 )  return FALSE;
 	UndoKeep(&g_now);
 	Push(bRedo ? &g_undo : &g_redo, &g_now);
-	pState = pFrom->pState[--pFrom->nb];
+	pState = GetTop(pFrom);
+	if ( !pState->decor.IsSameDim(m_decor) )
+	{
+		UndoForget();
+		return FALSE;
+	}
 
 	SetRectEmpty(&area);
-	for ( x=0 ; x<MAXCELX ; x++ )
+	for ( x=0 ; x<g_celX ; x++ )
 	{
-		for ( y=0 ; y<MAXCELY ; y++ )
+		for ( y=0 ; y<g_celY ; y++ )
 		{
 			if ( !BuildIsSameCell(&m_decor[x][y], &pState->decor[x][y]) || m_bigDecor[x][y].icon != pState->bigDecor[x][y].icon )  AddCell(&area, x, y);
 		}
 	}
-	memcpy(m_decor, pState->decor, sizeof(m_decor));
-	memcpy(m_bigDecor, pState->bigDecor, sizeof(m_bigDecor));
+	m_decor.Copy(pState->decor);
+	m_bigDecor.Copy(pState->bigDecor);
 
 	// What is still the same goes on moving from where it is.
 	SetPlaces(max(g_nbPlace, pState->nbPlace));
@@ -400,7 +516,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	memcpy(m_blupiStartDir, pState->blupiStartDir, sizeof(m_blupiStartDir));
 	m_startTeams = pState->startTeams;
 	m_startCoop  = pState->startCoop;
-	free(pState);
+	Pop(pFrom);
 
 	m_liftEnd = -1;
 	g_bStroke = FALSE;

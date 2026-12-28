@@ -8,6 +8,7 @@
 #include "dectables.h"
 #include "game.h"
 #include "coop.h"
+#include "deccustom.h"
 #include "watch.h"
 
 BOOL CDecor::BlitzActif(POINT cel)
@@ -126,7 +127,7 @@ int CDecor::IsWorld(POINT pos)
 {
 	pos.x += 30;
 	pos.y += 30;
-	if (pos.x < 0 || pos.x >= DIMOBJX * MAXCELX || pos.y < 0 || pos.y >= DIMOBJY * MAXCELY)
+	if (pos.x < 0 || pos.x >= DIMOBJX * g_celX || pos.y < 0 || pos.y >= DIMOBJY * g_celY)
 	{
 		return -1;
 	}
@@ -166,26 +167,23 @@ int GetSign(int icon)
 	return -1;
 }
 
-void CDecor::ActiveSwitch(BOOL bState, POINT cel)
+// Not in the original: late, for one that another player has used so many steps ago, and the timed switches.
+
+void CDecor::ActiveSwitch(BOOL bState, POINT cel, int late)
 {
+	int timed = TimedFindCel(cel);
 	POINT pos;
 	pos.x = cel.x * DIMOBJX;
 	pos.y = cel.y * DIMOBJY;
 	BOOL bMine = g_bShareMine;
 	ShareSwitch(cel.x, cel.y, bState); // not in the original
 	g_bShareMine = FALSE;
-	ModifDecor(pos, bState ? 384 : 385);
-	PlaySound(bState ? 77 : 76, pos);
-	cel.x -= 20;
-	for (int i = 0; i < 41; i++)
+	if (timed == -1) ModifDecor(pos, bState ? 384 : 385);
+	else bState = FALSE;
+	if (timed == -1 || TimedPress(timed, &late))
 	{
-		if (cel.x >= 0 && cel.x < 100 && m_decor[cel.x][cel.y].icon == (bState ? 379 : 378))
-		{
-			pos.x = cel.x * DIMOBJX;
-			pos.y = cel.y * DIMOBJY;
-			ModifDecor(pos, bState ? 378 : 379);
-		}
-		cel.x++;
+		PlaySound(bState ? 77 : 76, pos);
+		SwitchRow(bState, cel, late); // original: the loop is here
 	}
 	g_bShareMine = bMine;
 }
@@ -199,7 +197,7 @@ int CDecor::GetTypeBarre(POINT pos)
 	{
 		return 0;
 	}
-	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400)
+	if (pos.x < 0 || pos.x >= g_celX * DIMOBJX || pos.y < 0 || pos.y >= g_celY * DIMOBJY)
 	{
 		return 0;
 	}
@@ -208,7 +206,7 @@ int CDecor::GetTypeBarre(POINT pos)
 	{
 		return 0;
 	}
-	if (pos.y >= 6336)
+	if (pos.y >= (g_celY - 1) * DIMOBJY)
 	{
 		return 1;
 	}
@@ -230,7 +228,7 @@ int CDecor::GetTypeBarre(POINT pos)
 BOOL CDecor::IsLave(POINT pos)
 {
 	pos.x += DIMBLUPIX / 2;
-	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400) return FALSE;
+	if (pos.x < 0 || pos.x >= g_celX * DIMOBJX || pos.y < 0 || pos.y >= g_celY * DIMOBJY) return FALSE;
 	int icon = m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
 	return icon == 68 || icon == CEL_LAVAFIRST;
 }
@@ -239,7 +237,7 @@ BOOL CDecor::IsPiege(POINT pos)
 {
 	pos.x += DIMBLUPIX / 2;
 	pos.y += DIMBLUPIY;
-	return pos.x % 64 >= 15 && pos.x % 64 <= 49 && pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 373;
+	return pos.x % 64 >= 15 && pos.x % 64 <= 49 && pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 373;
 }
 
 BOOL CDecor::IsGoutte(POINT pos, BOOL bAlways)
@@ -249,7 +247,7 @@ BOOL CDecor::IsGoutte(POINT pos, BOOL bAlways)
 	{
 		return FALSE;
 	}
-	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400)
+	if (pos.x < 0 || pos.x >= g_celX * DIMOBJX || pos.y < 0 || pos.y >= g_celY * DIMOBJY)
 	{
 		return FALSE;
 	}
@@ -264,18 +262,24 @@ BOOL CDecor::IsGoutte(POINT pos, BOOL bAlways)
 BOOL CDecor::IsScie(POINT pos)
 {
 	pos.x += DIMBLUPIX / 2;
-	return pos.x % 64 >= 4 && pos.x % 64 <= 60 && pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 378;
+	return pos.x % 64 >= 4 && pos.x % 64 <= 60 && pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 378;
 }
 
 BOOL CDecor::IsSwitch(POINT pos, POINT *outCelSwitch)
 {
 	// original: 0x414580
+	int timed = TimedFind(pos); // not in the original
+	if (timed != -1)
+	{
+		*outCelSwitch = ObjectGetCel(m_moveObject[timed].posStart);
+		return TRUE;
+	}
 	if (pos.x % DIMOBJX > 6)
 	{
 		return FALSE;
 	}
 	pos.x += DIMBLUPIX / 2;
-	if (pos.x < 0 || pos.x >= DIMOBJX * MAXCELX || pos.y < 0 || pos.y >= DIMOBJY * MAXCELY)
+	if (pos.x < 0 || pos.x >= DIMOBJX * g_celX || pos.y < 0 || pos.y >= DIMOBJY * g_celY)
 	{
 		return FALSE;
 	}
@@ -291,13 +295,13 @@ BOOL CDecor::IsEcraseur(POINT pos)
 		return FALSE;
 	}
 	pos.x += 30;
-	return pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 317;
+	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 317;
 }
 
 BOOL CDecor::IsBlitz(POINT pos, BOOL bAlways)
 {
 	pos.x += 30;
-	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400)
+	if (pos.x < 0 || pos.x >= g_celX * DIMOBJX || pos.y < 0 || pos.y >= g_celY * DIMOBJY)
 	{
 		return FALSE;
 	}
@@ -311,28 +315,28 @@ BOOL CDecor::IsRessort(POINT pos)
 {
 	pos.x += 30;
 	pos.y += 60;
-	return pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 211;
+	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 211;
 }
 
 BOOL CDecor::IsTemp(POINT pos)
 {
 	pos.x += 30;
 	pos.y += 60;
-	return pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 324;
+	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 324;
 }
 
 BOOL CDecor::IsBridge(POINT pos, POINT *outCelBridge)
 {
 	pos.x += 30;
 	pos.y += 60;
-	if (pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
+	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
 		outCelBridge->y = pos.y / DIMOBJY;
 		return TRUE;
 	}
 	pos.y -= 60;
-	if (pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
+	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
 		outCelBridge->y = pos.y / DIMOBJY;
@@ -356,7 +360,7 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 	pos.x += 30;
 	for (int i = 0; i < 2; i++)
 	{
-		if (pos.x >= 0 && pos.x < DIMOBJX * MAXCELX && pos.y >= 0 && pos.y < DIMOBJY * MAXCELY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= 334 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon <= 336)
+		if (pos.x >= 0 && pos.x < DIMOBJX * g_celX && pos.y >= 0 && pos.y < DIMOBJY * g_celY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= 334 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon <= 336)
 		{
 			outCelPorte->x = pos.x / DIMOBJX;
 			outCelPorte->y = pos.y / DIMOBJY;
@@ -367,6 +371,17 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 	return -1;
 }
 
+// Not in the original: one without an exit does nothing.
+
+BOOL CDecor::EnterHasExit(int icon)
+{
+	for (int i = 0; i < g_celX * g_celY; i++)
+	{
+		if (m_decor[i / g_celY][i % g_celY].icon == icon + ICON_EXIT - ICON_ENTER) return TRUE;
+	}
+	return FALSE;
+}
+
 int CDecor::IsTeleporte(POINT pos)
 {
 	if (pos.x % DIMOBJX > 6)
@@ -375,11 +390,15 @@ int CDecor::IsTeleporte(POINT pos)
 	}
 	pos.x += 30;
 	pos.y -= 60;
-	if (pos.x < 0 || pos.x >= DIMOBJX * MAXCELX || pos.y < 0 || pos.y >= DIMOBJY * MAXCELY)
+	if (pos.x < 0 || pos.x >= DIMOBJX * g_celX || pos.y < 0 || pos.y >= DIMOBJY * g_celY)
 	{
 		return -1;
 	}
 	if (m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= 330 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon <= 333)
+	{
+		return m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
+	}
+	if (m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= ICON_ENTER && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon < ICON_EXIT && EnterHasExit(m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon)) // not in the original
 	{
 		return m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
 	}
@@ -393,9 +412,10 @@ BOOL CDecor::SearchTeleporte(POINT pos, POINT *newpos)
 	{
 		return FALSE;
 	}
-	for (int i = 0; i < 100; i++)
+	if (num >= ICON_ENTER) num += ICON_EXIT - ICON_ENTER; // not in the original: this one only goes to an exit
+	for (int i = 0; i < g_celX; i++)
 	{
-		for (int j = 0; j < 100; j++)
+		for (int j = 0; j < g_celY; j++)
 		{
 			if (num == m_decor[i][j].icon)
 			{
@@ -419,7 +439,7 @@ BOOL CDecor::IsSurfWater(POINT pos)
 	}
 	int icon = m_decor[(pos.x + 30) / DIMOBJX][pos.y / DIMOBJY].icon;
 	int icon2 = m_decor[(pos.x + 30) / DIMOBJX][(pos.y + BLUPISURF) / DIMOBJY].icon;
-	return icon != 92 && icon2 == 92;
+	return !WaterIsSurf(icon) && WaterIsSurf(icon2); // original: 92, like 91 and 92 in the next ones
 }
 
 BOOL CDecor::IsDeepWater(POINT pos)
@@ -429,13 +449,13 @@ BOOL CDecor::IsDeepWater(POINT pos)
 	cel.y = pos.y / DIMOBJY;
 	if (!IsValidCel(cel)) return FALSE;
 	int icon = m_decor[cel.x][cel.y].icon;
-	return icon == 91 || icon == 92;
+	return WaterIs(icon);
 }
 
 BOOL CDecor::IsOutWater(POINT pos)
 {
 	int icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][(pos.y + DIMBLUPIY / 2) / DIMOBJY].icon;
-	return icon != 91 && icon != 92 && IsPassIcon(icon);
+	return !WaterIs(icon) && IsPassIcon(icon);
 }
 
 BOOL CDecor::IsPassIcon(int icon)
@@ -484,7 +504,7 @@ BOOL CDecor::IsVentillo(POINT pos)
 	POINT tinyPoint;
 	pos.x += 30;
 	pos.y += 30;
-	if (pos.x < 0 || pos.x >= 6400 || pos.y < 0 || pos.y >= 6400)
+	if (pos.x < 0 || pos.x >= g_celX * DIMOBJX || pos.y < 0 || pos.y >= g_celY * DIMOBJY)
 	{
 		return FALSE;
 	}
@@ -547,7 +567,7 @@ BOOL CDecor::IsVentillo(POINT pos)
 			break;
 		}
 		ModifDecor(pos, -1);
-	} while (pos.x >= 0 && pos.x < 6400 && pos.y >= 0 && pos.y < 6400);
+	} while (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY);
 	return TRUE;
 }
 
@@ -559,8 +579,8 @@ void CDecor::ModifDecor(POINT pos, int icon, BOOL bMulti)
 
 BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 {
-	int num = (m_dimDecor.x != 0) ? 100 : 10;
-	int num2 = (m_dimDecor.y != 0) ? 100 : 8;
+	int num = (m_dimDecor.x != 0) ? g_celX : 10; // original: 100, like in the next line
+	int num2 = (m_dimDecor.y != 0) ? g_celY : 8;
 	if (x < 0 || x >= num || y < 0 || y >= num2)
 	{
 		return TRUE;
@@ -591,6 +611,8 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 			return FALSE;
 		default:
 			icon = m_decor[x][y].icon;
+			if (WaterGetColor(icon) != -1 && WaterIsSurf(icon)) return (dy != -1); // not in the original, like the next one
+			if (icon >= ICON_TEAMDOOR && icon < ICON_TEAMSWITCH) return (dy != 0);
 			switch (icon)
 			{
 			case -1:
@@ -977,7 +999,7 @@ void CDecor::AdaptBorder(POINT cel)
 	int icon = m_decor[cel.x][cel.y].icon;
 	if (icon != -1 && !IsPassIcon(icon))
 	{
-		MoveObjectDelete(cel);
+		BlockDelete(cel); // original: MoveObjectDelete
 	}
 	icon = m_decor[cel.x][cel.y].icon;
 	if (icon == 304)
@@ -985,7 +1007,7 @@ void CDecor::AdaptBorder(POINT cel)
 		for (int i = 0; i < 4; i++)
 		{
 			cel.y++;
-			if (cel.y >= 100)
+			if (cel.y >= g_celY)
 			{
 				break;
 			}
@@ -1002,7 +1024,7 @@ void CDecor::AdaptBorder(POINT cel)
 		for (int i = 0; i < 4; i++)
 		{
 			cel.y++;
-			if (cel.y >= 100)
+			if (cel.y >= g_celY)
 			{
 				return;
 			}

@@ -1,0 +1,963 @@
+// DecCustom.cpp
+//
+
+#include <windows.h>
+#include <limits.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "coop.h"
+#include "deccustom.h"
+#include "decor.h"
+#include "dectables.h"
+#include "misc.h"
+#include "record.h"
+#include "share.h"
+#include "step.h"
+#include "text.h"
+#include "view.h"
+#include "watch.h"
+
+// Not in the original: the rules of the items that only own levels have, see custom.h. Nothing in here does anything in
+// a level without them.
+
+#define ISCOLOR(icon, first)	((icon) >= (first) && (icon) < (first) + NBCUSTOMCOLOR)
+
+/////////////////////////////////////////////////////////////////////////////
+// Which levels have them?
+
+BOOL CustomIsBlock(int icon)
+{
+	return icon >= ICON_CUSTOM && icon < MAXQUART;
+}
+
+BOOL CustomIsObject(const MoveObject* pObject)
+{
+	if (pObject->type >= TYPE_CUSTOM && pObject->type <= TYPE_SIGNEND) return TRUE;
+	if (pObject->type == TYPE_CAISSE && pObject->icon == ICON_HEAVY) return TRUE;
+	return SlimeGet(pObject) != 0;
+}
+
+BOOL CDecor::CustomIsLevel()
+{
+	int		i;
+
+	for (i = 0; i < g_celX * g_celY; i++)
+	{
+		if (CustomIsBlock(m_decor[i / g_celY][i % g_celY].icon)) return TRUE;
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != 0 && (CustomIsObject(&m_moveObject[i]) || ObjectGetDepth(&m_moveObject[i]) != 0)) return TRUE;
+	}
+	return FALSE;
+}
+
+// The same for a level as it is in a file, see decio.cpp.
+
+#define NBFILECELL	(2 * LevelGetNbCell(pLevel))	// both kinds of blocks
+
+BOOL CustomIsFile(const void* pLevel, int size)
+{
+	const Cellule*	pCell = (const Cellule*)((const BYTE*)pLevel + sizeof(DescFile));
+	int				i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsBlock(pCell[i].icon)) return TRUE;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (LevelGetObject((void*)pLevel, i)->type == 0) continue;
+		if (CustomIsObject(LevelGetObject((void*)pLevel, i)) || ObjectGetDepth(LevelGetObject((void*)pLevel, i)) != 0) return TRUE;
+	}
+	return FALSE;
+}
+
+static void RemoveObject(MoveObject* pObject)
+{
+	pObject->depth = 0;
+	if (!CustomIsObject(pObject)) return;
+	if (SlimeGet(pObject) != 0) SlimeSet(pObject, 0);
+	else pObject->type = 0;
+}
+
+void CustomRemove(void* pLevel)
+{
+	Cellule*	pCell = (Cellule*)((BYTE*)pLevel + sizeof(DescFile));
+	int			i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsBlock(pCell[i].icon)) pCell[i].icon = -1;
+	}
+	for (i = 0; i < OLDOBJECT; i++) RemoveObject(LevelGetObject(pLevel, i));
+}
+
+// In the editor, together with a host who has an older version. There is no menu for them then, but a piece can have some.
+
+void CDecor::CustomRemoveAll()
+{
+	int		i;
+
+	for (i = 0; i < g_celX * g_celY; i++)
+	{
+		if (CustomIsBlock(m_decor[i / g_celY][i % g_celY].icon)) m_decor[i / g_celY][i % g_celY].icon = -1;
+	}
+	for (i = 0; i < g_nbPlace; i++) RemoveObject(&m_moveObject[i]);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// A level begins
+
+static int	g_slimeNow = 0;		// see SlimeUse
+
+void CDecor::CustomInit()
+{
+	m_slimeGun = m_slimeRide = m_slimeOn = 0;
+	m_teamAt = -1;
+	g_slimeNow = 0;
+}
+
+void CDecor::CustomPrepare()
+{
+	MoveObject*	pObject;
+	int			i;
+
+	CustomInit();
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		pObject = &m_moveObject[i];
+		if (pObject->type == TYPE_BOMBELEFT || pObject->type == TYPE_BOMBERIGHT) pObject->phase = Chance() % 23;
+		if (pObject->type == TYPE_SAWMOVE) pObject->icon = ICON_SAWMOVE;
+		if (pObject->type == TYPE_TIMED) pObject->icon = ICON_TIMED;
+	}
+}
+
+// These have a way, or another place where something goes to, but stay where they are.
+
+BOOL CustomIsStill(const MoveObject* pObject)
+{
+	return pObject->type == TYPE_NESTBIRD || pObject->type == TYPE_NESTWASP || (pObject->type == TYPE_SAWMOVE && pObject->icon == ICON_SAWSTILL);
+}
+
+BOOL CustomIsText(int type)
+{
+	return type >= TYPE_SIGNTEXT && type <= TYPE_SIGNEND;
+}
+
+void CustomCheck(MoveObject* pObject)
+{
+	SlimeSet(pObject, SlimeGet(pObject));
+	if (pObject->type == TYPE_TIMED || NestIs(pObject->type)) pObject->timeStopEnd = min(max(pObject->timeStopEnd, 1), TIMEDMAX);
+	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SHRT_MAX - 1); // see NestIsBird
+}
+
+// Blupi doesn't touch them. So they must not hide what is behind them, see CDecor::MoveObjectDetect.
+
+BOOL CustomIsBehind(int type)
+{
+	return type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Colored water, and air bubbles
+
+BOOL WaterIs(int icon)
+{
+	return WaterIsDeep(icon) || WaterIsSurf(icon);
+}
+
+#define AIRNEAR		40		// from Blupi to the middle of the bubbles
+
+// How many cells with water are above this one? It counts too.
+
+int CDecor::AirGetHeight(POINT cel)
+{
+	int		y;
+
+	if (!IsValidCel(cel)) return 0;
+	for (y = cel.y; y >= 0 && WaterIs(m_decor[cel.x][y].icon); y--);
+	return cel.y - y;
+}
+
+BOOL CDecor::AirIsHere(POINT pos)
+{
+	POINT	cel;
+	int		i, y = pos.y / DIMOBJY;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_AIR || abs(m_moveObject[i].posStart.x + DIMOBJX / 2 - pos.x) > AIRNEAR) continue;
+		cel = ObjectGetCel(m_moveObject[i].posStart);
+		if (y <= cel.y && y > cel.y - AirGetHeight(cel)) return TRUE;
+	}
+	return FALSE;
+}
+
+// The original takes 1 every 5 steps, in any water.
+
+void CDecor::AirUse()
+{
+	static const int	high[3] = { 10, 30, 50 };
+	POINT				pos = POINT(m_blupiPos.x + DIMBLUPIX / 2, m_blupiPos.y);
+	int					i, icon, use = 1, before = m_blupiLevel;
+
+	for (i = 0; i < 3; i++)
+	{
+		if (!IsValidCel(POINT(pos.x / DIMOBJX, (pos.y + high[i]) / DIMOBJY))) continue;
+		icon = m_decor[pos.x / DIMOBJX][(pos.y + high[i]) / DIMOBJY].icon;
+		if (!WaterIs(icon)) continue;
+		switch (WaterGetColor(icon))
+		{
+		case WATER_HALF:	use = 2; break;
+		case WATER_QUARTER:	use = 4; break;
+		case WATER_DOUBLE:	use = (GetRuleTime() % 10 == 0) ? 1 : 0; break;
+		case WATER_AIR:		use = -10; break;
+		}
+		if (AirIsHere(POINT(pos.x, pos.y + high[i]))) use -= 25;
+		break;
+	}
+	m_blupiLevel = min(max(before - use, 0), 100);
+	if (before > 25 && m_blupiLevel <= 25) m_jauges[JAUGE_AIR].SetType(1);
+	if (before <= 25 && m_blupiLevel > 25) m_jauges[JAUGE_AIR].SetType(2);
+}
+
+#define AIRSPEED	4		// in a step
+#define AIRGAP		23		// from one bubble to the next one
+
+// They are in front of the water.
+
+void CDecor::AirDraw(POINT posDecor)
+{
+	MoveObject*	pObject;
+	POINT		cel, pos;
+	double		time, up;
+	int			i, j, way, nb;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		pObject = &m_moveObject[i];
+		if (pObject->type != TYPE_AIR || pObject->posStart.x < posDecor.x - DIMOBJX || pObject->posStart.x > posDecor.x + g_viewDim.x || pObject->posStart.y < posDecor.y - DIMOBJY) continue;
+		cel = ObjectGetCel(pObject->posStart);
+		way = AirGetHeight(cel) * DIMOBJY - 24;
+		if (way <= 0) continue;
+		nb = way / AIRGAP + 1;
+		time = pObject->phase + (double)g_levelClock / STEPONE;
+		for (j = 0; j < nb; j++)
+		{
+			up = fmod(time * AIRSPEED + j * AIRGAP, nb * AIRGAP);
+			if (up > way) continue;
+			pos.x = pObject->posStart.x + (int)(sin(up / 19 + j * 2 + cel.x) * 9) + j * 37 % 17 - 8 - posDecor.x;
+			pos.y = pObject->posStart.y + DIMOBJY / 2 - 14 - (int)up - posDecor.y;
+			if (pos.y < -DIMOBJY || pos.y > g_viewDim.y) continue;
+			m_pPixmap->QuickIcon(CHOBJECT, table_blup[(j * 7 + (int)(up / 12)) % 20], pos);
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Slime with another color. It is told to a new object by who makes it (SlimeUse). For a shot and what comes from it, the
+// color is in stepRecede, because it never comes back. What makes shots has it in timeStopEnd, together with the
+// time that it stops at the end of its way.
+
+#define SLIMESHOT	100
+#define SLIMESTOP	1000
+
+SlimeUse::SlimeUse(int slime)
+{
+	m_before = g_slimeNow;
+	g_slimeNow = slime;
+}
+
+SlimeUse::~SlimeUse()
+{
+	g_slimeNow = m_before;
+}
+
+static BOOL IsShot(int type)
+{
+	return type == TYPE_BALLE || type == TYPE_GLU || type == TYPE_SPLOUTCH1 || type == TYPE_SPLOUTCH2 || type == TYPE_SPLOUTCH3;
+}
+
+static BOOL IsGun(int type)
+{
+	return type == TYPE_HELICO || type == TYPE_TANK || type == TYPE_BULLET;
+}
+
+static BOOL IsShooter(int type)
+{
+	return type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK;
+}
+
+BOOL SlimeHas(int type)
+{
+	return IsShot(type) || IsGun(type) || IsShooter(type);
+}
+
+int SlimeGet(const MoveObject* pObject)
+{
+	int		slime = 0;
+
+	if (IsShot(pObject->type)) slime = pObject->stepRecede - SLIMESHOT;
+	else if (IsGun(pObject->type) || IsShooter(pObject->type)) slime = pObject->timeStopEnd / SLIMESTOP;
+	return (slime > 0 && slime < NBSLIME) ? slime : 0;
+}
+
+void SlimeSet(MoveObject* pObject, int slime)
+{
+	if (slime < 0 || slime >= NBSLIME) slime = 0;
+	if (IsShot(pObject->type)) pObject->stepRecede = (slime == 0) ? 1 : SLIMESHOT + slime;
+	else if (IsGun(pObject->type) || IsShooter(pObject->type)) pObject->timeStopEnd = pObject->timeStopEnd % SLIMESTOP + slime * SLIMESTOP;
+}
+
+void SlimeStart(MoveObject* pObject)
+{
+	if (g_slimeNow != 0) SlimeSet(pObject, g_slimeNow);
+}
+
+static BOOL ObjectHasColor(int type)
+{
+	return IsGun(type) || IsShooter(type);
+}
+
+int SlimeGetStop(const MoveObject* pObject)
+{
+	return ObjectHasColor(pObject->type) ? pObject->timeStopEnd % SLIMESTOP : pObject->timeStopEnd;
+}
+
+void SlimeSetStop(MoveObject* pObject, int stop)
+{
+	pObject->timeStopEnd = ObjectHasColor(pObject->type) ? min(stop, SLIMESTOP - 1) + SlimeGet(pObject) * SLIMESTOP : stop;
+}
+
+// The color of the next shot: that of the vehicle, or of the last supply.
+
+int CDecor::SlimeGetShot()
+{
+	return (m_slimeRide != 0) ? m_slimeRide : m_slimeGun;
+}
+
+// What covers Blupi after a hit? It is only in some of his pictures.
+
+int CDecor::SlimeGetOn(int player, int channel, int icon)
+{
+	if (channel != CHELEMENT || icon < 168 || icon > 175) return 0;
+	return (player == -1) ? m_slimeOn : ShareGetSlime(player);	// decshare.cpp
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Team switches and team doors
+//
+// The doors of a color open when somebody stands at each switch of this color, or, if there are more switches than
+// players, when all of them do. They stay open. Who is alone can open them with one switch. In a battle, only the
+// players of the same team count.
+
+int CDecor::TeamGetSwitch(POINT pos, POINT* pCel)
+{
+	POINT	cel = POINT((pos.x + DIMBLUPIX / 2) / DIMOBJX, (pos.y + DIMBLUPIY / 2) / DIMOBJY);
+
+	if (pos.x < 0 || pos.y < 0 || !IsValidCel(cel) || !ISCOLOR(m_decor[cel.x][cel.y].icon, ICON_TEAMSWITCH)) return -1;
+	*pCel = cel;
+	return m_decor[cel.x][cel.y].icon - ICON_TEAMSWITCH;
+}
+
+// Where this player is, if he counts. player -1: the one of this computer.
+
+BOOL CDecor::TeamGetPlayer(int player, POINT* pPos)
+{
+	CoopSample	sample;
+
+	if (m_phase == WM_PHASE_BUILD) return FALSE;
+	if (player == -1)
+	{
+		*pPos = m_blupiPos;
+		return !CoopIsWatching() && !CoopIsReplay() && !IsDeadAction(m_blupiAction);
+	}
+	if (!CoopIsPlaying() || player == CoopGetSelf() || !CoopIsFighting(player)) return FALSE;
+	if (m_bMulti && !CoopIsWatching() && !CoopIsReplay() && CoopGetTeam(player) != CoopGetTeam(CoopGetSelf())) return FALSE;
+	if (!CoopGetBlupiPos(player, pPos, &sample)) *pPos = POINT(-1, -1);
+	return TRUE;
+}
+
+// How many switches of this color are held, and how many it has to be?
+
+int CDecor::TeamCount(int color, int* pNeed)
+{
+	POINT	pos, cel, held[MAXCOOP + 1];
+	int		i, j, nb = 0, players = 0, all = 0;
+
+	for (i = -1; i < MAXCOOP; i++)
+	{
+		if (!TeamGetPlayer(i, &pos)) continue;
+		players++;
+		if (TeamGetSwitch(pos, &cel) != color) continue;
+		for (j = 0; j < nb && (held[j].x != cel.x || held[j].y != cel.y); j++);
+		if (j == nb) held[nb++] = cel;
+	}
+	for (i = 0; i < g_celX * g_celY; i++)
+	{
+		if (m_decor[i / g_celY][i % g_celY].icon == ICON_TEAMSWITCH + color) all++;
+	}
+	*pNeed = max(min(all, players), 1);
+	return nb;
+}
+
+BOOL CDecor::TeamIsHeld(POINT cel)
+{
+	POINT	pos, at;
+	int		i;
+
+	for (i = -1; i < MAXCOOP; i++)
+	{
+		if (TeamGetPlayer(i, &pos) && TeamGetSwitch(pos, &at) != -1 && at.x == cel.x && at.y == cel.y) return TRUE;
+	}
+	return FALSE;
+}
+
+// At the end of a step. The one who stands at a switch opens the doors and tells it to the others.
+
+void CDecor::TeamStep()
+{
+	POINT	pos, cel;
+	int		i, color, need, at = -1;
+
+	color = TeamGetPlayer(-1, &pos) ? TeamGetSwitch(pos, &cel) : -1;
+	if (color != -1) at = cel.x * g_celY + cel.y;
+	if (at != m_teamAt && at != -1) PlaySound(SOUND_SWITCHON, POINT(cel.x * DIMOBJX, cel.y * DIMOBJY));
+	m_teamAt = at;
+	if (color == -1 || TeamCount(color, &need) < need) return;
+	for (i = 0; i < g_celX * g_celY; i++)
+	{
+		if (m_decor[i / g_celY][i % g_celY].icon == ICON_TEAMDOOR + color) OpenDoor(POINT(i / g_celY, i % g_celY));
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Timed switches and moving saws
+//
+// A timed switch stops the saws in its row, like the usual one. After some seconds (timeStopEnd), they go on by
+// themselves. As long as they stand still, its step is STEP_STOPEND, and time is what is left.
+
+// Does Blupi stand at one? It can be between two cells. The original only asks where he is in the cell of the switch, see
+// CDecor::IsSwitch.
+
+int CDecor::TimedFind(POINT pos)
+{
+	POINT	place;
+	int		i;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_TIMED) continue;
+		place = m_moveObject[i].posStart;
+		if (pos.x >= place.x && pos.x <= place.x + 6 && pos.y >= place.y && pos.y < place.y + DIMOBJY) return i;
+	}
+	return -1;
+}
+
+int CDecor::TimedFindCel(POINT cel)
+{
+	POINT	at;
+	int		i;
+
+	if (!IsValidCel(cel) || m_decor[cel.x][cel.y].icon == 384 || m_decor[cel.x][cel.y].icon == 385) return -1; // a usual one
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		at = ObjectGetCel(m_moveObject[i].posStart);
+		if (m_moveObject[i].type == TYPE_TIMED && at.x == cel.x && at.y == cel.y) return i;
+	}
+	return -1;
+}
+
+// late: so many steps ago, another player has done it. Returns FALSE if this doesn't change anything any more.
+// phase is how long it has not been used.
+
+BOOL CDecor::TimedPress(int rank, int* pLate)
+{
+	MoveObject*	pObject = &m_moveObject[rank];
+	int			time = min(max(pObject->timeStopEnd, 1), TIMEDMAX) * 20 - max(*pLate, 0);
+
+	if (time <= 0) return FALSE;
+	pObject->time = (pObject->step == STEP_STOPEND) ? max(pObject->time, time) : time;
+	*pLate = min(*pLate, pObject->phase);
+	pObject->step = STEP_STOPEND;
+	pObject->icon = ICON_TIMED + 1;
+	return TRUE;
+}
+
+void CDecor::TimedStep(int rank)
+{
+	MoveObject*	pObject = &m_moveObject[rank];
+
+	if (pObject->step != STEP_STOPEND || --pObject->time > 0) return;
+	pObject->step = STEP_STOPSTART;
+	pObject->time = 0;
+	pObject->phase = 0;
+	pObject->icon = ICON_TIMED;
+	PlaySound(SOUND_SWITCHON, pObject->posStart);
+	SwitchRow(TRUE, ObjectGetCel(pObject->posStart), 0, TRUE);
+}
+
+#define SWITCHFAR	20		// cells
+
+// Does another timed switch still stop the saw in this cell?
+
+BOOL CDecor::TimedIsOff(int x, int y)
+{
+	POINT	cel;
+	int		i;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_TIMED || m_moveObject[i].step != STEP_STOPEND) continue;
+		cel = ObjectGetCel(m_moveObject[i].posStart);
+		if (cel.y == y && abs(cel.x - x) <= SWITCHFAR) return TRUE;
+	}
+	return FALSE;
+}
+
+// The saws in the row of a switch. In the original, this is a part of ActiveSwitch.
+
+void CDecor::SwitchRow(BOOL bState, POINT cel, int late, BOOL bTimed)
+{
+	int		i, x;
+
+	for (x = max(cel.x - SWITCHFAR, 0); x <= cel.x + SWITCHFAR && x < g_celX; x++)
+	{
+		if (m_decor[x][cel.y].icon != (bState ? 379 : 378) || (bTimed && TimedIsOff(x, cel.y))) continue;
+		ModifDecor(POINT(x * DIMOBJX, cel.y * DIMOBJY), bState ? 378 : 379);
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_SAWMOVE || ObjectGetCel(m_moveObject[i].posStart).y != cel.y) continue;
+		x = ObjectGetCel(m_moveObject[i].posStart).x;
+		if (abs(x - cel.x) > SWITCHFAR || (bTimed && TimedIsOff(x, cel.y))) continue;
+		SawSwitch(i, bState, late);
+	}
+}
+
+// One step on its way. posCurrent follows from step and time.
+
+static void SawNext(int* pStep, int* pTime, const MoveObject* pObject)
+{
+	int		most;
+
+	switch (*pStep)
+	{
+	case STEP_STOPSTART:	most = pObject->timeStopStart; break;
+	case STEP_ADVANCE:		most = pObject->stepAdvance; break;
+	case STEP_STOPEND:		most = pObject->timeStopEnd; break;
+	default:				most = pObject->stepRecede; break;
+	}
+	if ((*pTime)++ < most) return;
+	*pTime = 0;
+	*pStep = (*pStep == STEP_RECEDE) ? STEP_STOPSTART : *pStep + 1;
+}
+
+// It stops or goes on. If this has already happened some steps ago, it is where it is for the one who has done it.
+
+void CDecor::SawSwitch(int rank, BOOL bOn, int late)
+{
+	MoveObject*	pObject = &m_moveObject[rank];
+	int			step = pObject->step, time = pObject->time, i, cycle;
+	POINT		start = pObject->posStart, end = pObject->posEnd;
+
+	if ((pObject->icon != ICON_SAWSTILL) == bOn) return;
+	pObject->icon = bOn ? ICON_SAWMOVE : ICON_SAWSTILL;
+	if (late <= 0 || step < STEP_STOPSTART || step > STEP_RECEDE || (start.x == end.x && start.y == end.y)) return;
+
+	cycle = max(pObject->timeStopStart, 0) + max(pObject->stepAdvance, 0) + max(pObject->timeStopEnd, 0) + max(pObject->stepRecede, 0) + 4;
+	late %= cycle;
+	for (i = bOn ? late : cycle - late; i > 0; i--) SawNext(&step, &time, pObject);
+	pObject->step = step;
+	pObject->time = time;
+	pObject->posCurrent = start;
+	if (step == STEP_STOPEND) pObject->posCurrent = end;
+	if (step == STEP_ADVANCE && pObject->stepAdvance > 0)
+	{
+		pObject->posCurrent.x = start.x + (end.x - start.x) * time / pObject->stepAdvance;
+		pObject->posCurrent.y = start.y + (end.y - start.y) * time / pObject->stepAdvance;
+	}
+	if (step == STEP_RECEDE && pObject->stepRecede > 0)
+	{
+		pObject->posCurrent.x = end.x + (start.x - end.x) * time / pObject->stepRecede;
+		pObject->posCurrent.y = end.y + (start.y - end.y) * time / pObject->stepRecede;
+	}
+}
+
+#define SAWRADIUS	26
+
+BOOL CDecor::SawIsHere(POINT pos)
+{
+	RECT	rect = RECT(pos.x + 18, pos.y + 14, pos.x + DIMBLUPIX - 18, pos.y + DIMBLUPIY - 2);
+	int		i, x, y;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_SAWMOVE || m_moveObject[i].icon == ICON_SAWSTILL) continue;
+		x = m_moveObject[i].posCurrent.x + DIMOBJX / 2;
+		y = m_moveObject[i].posCurrent.y + DIMOBJY / 2;
+		x -= min(max(x, rect.left), rect.right);
+		y -= min(max(y, rect.top), rect.bottom);
+		if (x * x + y * y < SAWRADIUS * SAWRADIUS) return TRUE;
+	}
+	return FALSE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Bombs at a wall
+
+#define WALLBOMBWIDTH	36		// more than the picture: the wall stops Blupi before his middle comes near
+
+RECT WallBombGetRect(const MoveObject* pObject)
+{
+	int		x = pObject->posCurrent.x + ((pObject->type == TYPE_BOMBERIGHT) ? DIMOBJX - WALLBOMBWIDTH : 0);
+
+	return RECT(x, pObject->posCurrent.y + 16, x + WALLBOMBWIDTH, pObject->posCurrent.y + 44);
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Nests
+//
+// All that comes out of a nest is a usual bird or wasp, but it goes its way only once. The way is that of the nest, and
+// also how long it takes. Such a bird is known by its timeStopStart. With several players, each one has a number that
+// only depends on the nest and on how many have been before it (ShareGetNest), so that all know which one is meant when
+// somebody has shot it.
+
+#define NESTMARK	SHRT_MAX
+#define NESTFIRST	20		// steps until the first one comes
+
+BOOL NestIs(int type)
+{
+	return type == TYPE_NESTBIRD || type == TYPE_NESTWASP;
+}
+
+BOOL NestIsBird(const MoveObject* pObject)
+{
+	return (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) && pObject->timeStopStart == NESTMARK;
+}
+
+static int NestGetStop(int type)
+{
+	return (type == TYPE_NESTBIRD) ? 8 : 4;		// see CDecor::PlaceDecor6
+}
+
+// So many steps from one to the next. There are never more than NBNEST / 2 of the same nest.
+
+static int NestGetPeriod(const MoveObject* pNest)
+{
+	int		life = pNest->stepAdvance + pNest->stepRecede + NestGetStop(pNest->type) + 4;
+
+	return max(min(max(pNest->timeStopEnd, 1), TIMEDMAX) * 20, life / (NBNEST / 2) + 1);
+}
+
+void CDecor::NestStep(int rank)
+{
+	MoveObject*	pNest = &m_moveObject[rank];
+	MoveObject*	pObject;
+	int			i, period = NestGetPeriod(pNest), number = (pNest->phase - NESTFIRST) / period;
+
+	if (pNest->phase < NESTFIRST || (pNest->phase - NESTFIRST) % period != 0) return;
+	if (number > 0 && number % NBNEST == 0 && pNest->phase > SHRT_MAX / 2)
+	{
+		pNest->phase = NESTFIRST;	// the numbers begin again before the phase does
+		number = 0;
+	}
+	if (m_phase == WM_PHASE_BUILD || (pNest->posStart.x == pNest->posEnd.x && pNest->posStart.y == pNest->posEnd.y)) return;
+
+	i = ShareNest(rank, number % NBNEST, (pNest->type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE);
+	if (i == -1) return;
+	pObject = &m_moveObject[i];
+	pObject->type          = (pNest->type == TYPE_NESTBIRD) ? TYPE_OISEAU : TYPE_GUEPE;
+	pObject->stepAdvance   = max(pNest->stepAdvance, 1);
+	pObject->stepRecede    = max(pNest->stepRecede, 1);
+	pObject->timeStopStart = NESTMARK;
+	pObject->timeStopEnd   = NestGetStop(pNest->type);
+	pObject->posStart      = pNest->posStart;
+	pObject->posEnd        = pNest->posEnd;
+	pObject->posCurrent    = pNest->posStart;
+	pObject->step          = STEP_ADVANCE;
+	pObject->channel       = CHELEMENT;
+	pObject->icon          = (pNest->type == TYPE_NESTBIRD) ? 0x5A : 0xC3;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// After all objects have moved, at the end of a step
+
+void CDecor::CustomStep()
+{
+	int		i, nb = g_nbPlace;
+
+	for (i = 0; i < nb; i++)
+	{
+		if (m_moveObject[i].type == TYPE_TIMED) TimedStep(i);
+		if (NestIsBird(&m_moveObject[i]) && m_moveObject[i].step == STEP_STOPSTART)
+		{
+			ShareForget(i);
+			m_moveObject[i].type = 0;	// it is in its nest again
+		}
+	}
+	for (i = 0; i < nb; i++)
+	{
+		if (NestIs(m_moveObject[i].type)) NestStep(i);
+	}
+}
+
+void CDecor::CustomStepIcon(int i)
+{
+	MoveObject*	pObject = &m_moveObject[i];
+
+	switch (pObject->type)
+	{
+	case TYPE_BOMBELEFT:	pObject->icon = ICON_WALLBOMB + pObject->phase / 2 % 9; break;
+	case TYPE_BOMBERIGHT:	pObject->icon = ICON_WALLBOMB + 9 + pObject->phase / 2 % 9; break;
+	case TYPE_SAWMOVE:		if (pObject->icon != ICON_SAWSTILL) pObject->icon = ICON_SAWMOVE + pObject->phase % 6; break;
+	case TYPE_TIMED:		pObject->icon = ICON_TIMED + (pObject->step == STEP_STOPEND); break;
+	case TYPE_AIR:			pObject->icon = ICON_AIR; break;
+	case TYPE_NESTBIRD:		pObject->icon = ICON_NESTBIRD; break;
+	case TYPE_NESTWASP:		pObject->icon = ICON_NESTWASP; break;
+	default:				pObject->icon = ICON_SIGN; break;
+	}
+	pObject->channel = CHOBJECT;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Signs
+//
+// The text is in some more objects at the same place, one after the other: SIGNPART letters in each of them, with 8 bits
+// each. So a text goes with its sign wherever the editor or the network takes it.
+
+#define SIGNBITS	14		// in each of four numbers
+
+static BOOL IsAt(const MoveObject* pObject, POINT place)
+{
+	return pObject->posStart.x == place.x && pObject->posStart.y == place.y;
+}
+
+// place: posStart of the sign
+
+void CDecor::SignGetText(POINT place, char* pText)
+{
+	MoveObject*	pObject;
+	LONGLONG	bits;
+	int			i, j, part;
+
+	ZeroMemory(pText, SIGNTEXT + 1);
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		pObject = &m_moveObject[i];
+		if (!CustomIsText(pObject->type) || !IsAt(pObject, place)) continue;
+		part = pObject->type - TYPE_SIGNTEXT;
+		bits = (pObject->stepAdvance - 1) & ((1 << SIGNBITS) - 1);
+		bits |= (LONGLONG)((pObject->stepRecede - 1) & ((1 << SIGNBITS) - 1)) << SIGNBITS;
+		bits |= (LONGLONG)(pObject->timeStopStart & ((1 << SIGNBITS) - 1)) << (2 * SIGNBITS);
+		bits |= (LONGLONG)(pObject->timeStopEnd & ((1 << SIGNBITS) - 1)) << (3 * SIGNBITS);
+		for (j = 0; j < SIGNPART; j++) pText[part * SIGNPART + j] = (char)((bits >> (8 * j)) & 0xff);
+	}
+	for (i = 0; i < SIGNTEXT && pText[i] != 0; i++)
+	{
+		if ((BYTE)pText[i] < ' ') pText[i] = ' ';
+	}
+	ZeroMemory(pText + i, SIGNTEXT + 1 - i);
+}
+
+// In the editor. Returns FALSE if there is no more room for it.
+
+BOOL CDecor::SignSetText(POINT place, const char* pText)
+{
+	MoveObject*	pObject;
+	LONGLONG	bits;
+	int			i, j, part, nb = min((int)strlen(pText), SIGNTEXT);
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (CustomIsText(m_moveObject[i].type) && IsAt(&m_moveObject[i], place)) m_moveObject[i].type = 0;
+	}
+	for (part = 0; part * SIGNPART < nb; part++)
+	{
+		i = MoveObjectFree();
+		if (i == -1) return FALSE;
+		for (j = 0, bits = 0; j < SIGNPART && part * SIGNPART + j < nb; j++) bits |= (LONGLONG)(BYTE)pText[part * SIGNPART + j] << (8 * j);
+		pObject = &m_moveObject[i];
+		pObject->type          = TYPE_SIGNTEXT + part;
+		pObject->stepAdvance   = (short)(bits & ((1 << SIGNBITS) - 1)) + 1;
+		pObject->stepRecede    = (short)((bits >> SIGNBITS) & ((1 << SIGNBITS) - 1)) + 1;
+		pObject->timeStopStart = (short)((bits >> (2 * SIGNBITS)) & ((1 << SIGNBITS) - 1));
+		pObject->timeStopEnd   = (short)((bits >> (3 * SIGNBITS)) & ((1 << SIGNBITS) - 1));
+		pObject->posStart = pObject->posEnd = pObject->posCurrent = place;
+		pObject->step    = STEP_STOPSTART;
+		pObject->channel = CHOBJECT;
+		pObject->icon    = ICON_SIGN;
+	}
+	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// The pictures
+
+void CDecor::CustomDraw(int i, int channel, POINT pos)
+{
+	MoveObject*	pObject = &m_moveObject[i];
+
+	if (CustomIsText(pObject->type)) return;
+	if (pObject->type == TYPE_SAWMOVE && pObject->icon == ICON_SAWSTILL)
+	{
+		m_pPixmap->QuickIcon(CHOBJECT, ICON_SAWMOVE, pos);
+		return;
+	}
+	if (IsShooter(pObject->type) || pObject->type == TYPE_HELICO || pObject->type == TYPE_TANK) // they are not made of slime
+	{
+		m_pPixmap->QuickIcon(channel, pObject->icon, pos);
+		if (m_phase == WM_PHASE_BUILD && SlimeGet(pObject) != 0) m_pPixmap->SlimeIcon(CHELEMENT, 176, POINT(pos.x, pos.y - 22), SlimeGet(pObject));
+		return;
+	}
+	m_pPixmap->SlimeIcon(channel, pObject->icon, pos, SlimeGet(pObject));
+}
+
+// Blupi stands in front of these, as he does at a switch.
+
+BOOL CustomIsBack(int type)
+{
+	return type == TYPE_TIMED || type == TYPE_SIGN || NestIs(type);
+}
+
+void CDecor::CustomDrawBack(POINT posDecor)
+{
+	POINT	pos;
+	int		i;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (!CustomIsBack(m_moveObject[i].type) || BuildDragHides(i)) continue;
+		pos = m_moveObject[i].posCurrent - posDecor;
+		if (pos.x < -DIMOBJX || pos.y < -DIMOBJY || pos.x > g_viewDim.x || pos.y > g_viewDim.y) continue;
+		CustomDraw(i, m_moveObject[i].channel, pos);
+	}
+}
+
+// A text of one line, in the middle above this place in the picture of the level.
+
+static void DrawSmall(CPixmap* pPixmap, POINT pos, char* pText)
+{
+	pos = ViewToHud(pos);
+	pos.x -= GetTextWidth(pText, FONTLITTLE) / 2;
+	pos.y -= DIMLITTLEY;
+	DrawText(pPixmap, pos, pText, FONTLITTLE);
+}
+
+// How long, how many. In the editor, how it is set.
+
+void CDecor::CustomDrawInfo()
+{
+	MoveObject*	pObject;
+	POINT		view = GetPosView(), cel, pos;
+	int			i, nb, need;
+	char		text[20];
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		pObject = &m_moveObject[i];
+		if (pObject->type != TYPE_TIMED && !NestIs(pObject->type)) continue;
+		pos = POINT(pObject->posStart.x + DIMOBJX / 2 - view.x, pObject->posStart.y - view.y);
+		if (pos.x < 0 || pos.x > g_viewDim.x || pos.y < -DIMOBJY || pos.y > g_viewDim.y) continue;
+		if (m_phase == WM_PHASE_BUILD) sprintf(text, "%d s", pObject->timeStopEnd);
+		else if (pObject->type == TYPE_TIMED && pObject->step == STEP_STOPEND) sprintf(text, "%d", (pObject->time + 19) / 20);
+		else continue;
+		DrawSmall(m_pPixmap, pos, text);
+	}
+	if (m_phase == WM_PHASE_BUILD) return;
+
+	for (cel.x = max(view.x / DIMOBJX, 0); cel.x <= (view.x + g_viewDim.x) / DIMOBJX && cel.x < g_celX; cel.x++)
+	{
+		for (cel.y = max(view.y / DIMOBJY, 0); cel.y <= (view.y + g_viewDim.y) / DIMOBJY && cel.y < g_celY; cel.y++)
+		{
+			if (!ISCOLOR(m_decor[cel.x][cel.y].icon, ICON_TEAMSWITCH) || !TeamIsHeld(cel)) continue;
+			nb = TeamCount(m_decor[cel.x][cel.y].icon - ICON_TEAMSWITCH, &need);
+			if (need < 2) continue;
+			sprintf(text, "%d/%d", min(nb, need), need);
+			DrawSmall(m_pPixmap, POINT(cel.x * DIMOBJX + DIMOBJX / 2 - view.x, cel.y * DIMOBJY - view.y), text);
+		}
+	}
+	SignDraw();
+}
+
+#define SIGNNEAR	56		// from the middle of Blupi to that of the sign
+#define SIGNFADE	150		// ms
+#define SIGNWIDTH	168		// of a line
+#define SIGNX		7		// from the edge to the text
+#define SIGNY		4
+#define SIGNTIP		7
+
+// The text of a sign, in a bubble.
+
+void CDecor::SignDrawText(POINT place, int part)
+{
+	char		text[SIGNTEXT + 1], line[SIGNTEXT + 1][100];
+	const char*	pText = text;
+	POINT		view = GetPosView(), dimHud = GetHudDim(), dim = { 0, 0 }, tip, pos;
+	RECT		rect;
+	int			i, nb = 0;
+
+	SignGetText(place, text);
+	while (*pText == ' ') pText++;
+	while (*pText != 0 && nb < SIGNTEXT)
+	{
+		pText = GetTextLine(pText, line[nb], SIGNWIDTH, FONTLITTLE);
+		i = GetTextWidth(line[nb++], FONTLITTLE);
+		dim.x = max(dim.x, i);
+	}
+	if (nb == 0 || part <= 0) return;
+	if (!IsHud()) dimHud = POINT(LXIMAGE, LYIMAGE);
+	dim.x += 2 * SIGNX;
+	dim.y = nb * DIMLITTLEY + 2 * SIGNY;
+
+	tip = ViewToHud(POINT(place.x + DIMOBJX / 2 - view.x, place.y + 4 - view.y));
+	pos.y = tip.y - SIGNTIP - dim.y;
+	if (pos.y < 2)
+	{
+		tip = ViewToHud(POINT(place.x + DIMOBJX / 2 - view.x, place.y + DIMOBJY - view.y));
+		pos.y = tip.y + SIGNTIP;
+	}
+	tip.x = max(6, min(tip.x, dimHud.x - 7));
+	pos.x = max(2, min(tip.x - dim.x / 2, dimHud.x - dim.x - 2));
+	rect = RECT(pos.x, pos.y, pos.x + dim.x, pos.y + dim.y);
+	m_pPixmap->DrawBubble(rect, tip, RGB(176, 128, 56), part);
+	m_pPixmap->SetInk(part, RGB(24, 20, 16));
+	for (i = 0; i < nb; i++)
+	{
+		DrawText(m_pPixmap, POINT((rect.left + rect.right - GetTextWidth(line[i], FONTLITTLE) + 1) / 2, rect.top + SIGNY + i * DIMLITTLEY), line[i], FONTLITTLE);
+	}
+	m_pPixmap->SetInk(256);
+}
+
+// The nearest one is read by whoever stands at it.
+
+void CDecor::SignDraw()
+{
+	static POINT	shown = { -1, -1 };
+	static double	part = 0;
+	static DWORD	last = 0;
+	DWORD			now = GetTickCount();
+	POINT			pos = (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlace() : m_blupiPos, place = { -1, -1 };
+	double			move = min((int)(now - last), SIGNFADE) / (double)SIGNFADE;
+	int				i, dx, dy, best = SIGNNEAR * SIGNNEAR + 1;
+
+	last = now;
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_SIGN) continue;
+		dx = m_moveObject[i].posStart.x + DIMOBJX / 2 - pos.x - DIMBLUPIX / 2;
+		dy = m_moveObject[i].posStart.y + DIMOBJY / 2 - pos.y - DIMBLUPIY / 2;
+		if (dx * dx + dy * dy >= best) continue;
+		best = dx * dx + dy * dy;
+		place = m_moveObject[i].posStart;
+	}
+	if (place.x == shown.x && place.y == shown.y) part = min(part + move, 1.0);
+	else
+	{
+		part -= move;
+		if (part <= 0) shown = place, part = 0;
+	}
+	if (shown.x != -1) SignDrawText(shown, (int)(part * 256));
+}

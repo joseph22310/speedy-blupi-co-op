@@ -14,7 +14,7 @@
 
 #define REPLAYTYPE		"DEMO"			// of the resources: their names are the numbers of the levels
 #define REPLAYMAGIC		0x31504C52		// "RLP1"
-#define MAXLEVELFILE	150000
+#define MAXDEMOLEVEL	150000
 
 #pragma pack(push, 1)
 
@@ -204,7 +204,7 @@ static BOOL UnpackBegin(const BYTE* pData, int size)
 // one beside it in the row before.
 
 #define CELLSIZE		4
-#define CELLROW			(MAXCELY * CELLSIZE)
+#define CELLROW			(OLDCELY * CELLSIZE)
 #define CONTEXTCELL		0x1D00		// behind those of the places
 
 enum { CELL_NEW, CELL_SAME, CELL_ROW };
@@ -590,8 +590,8 @@ static BOOL ReadLevelFile(int mission)
 	GetWorldPath(path, mission);
 	file = fopen(path, "rb");
 	if (file == NULL) return FALSE;
-	g_pReplayLevel = (BYTE*)malloc(MAXLEVELFILE);
-	g_replayLevelSize = (g_pReplayLevel != NULL) ? fread(g_pReplayLevel, 1, MAXLEVELFILE, file) : 0;
+	g_pReplayLevel = (BYTE*)malloc(MAXDEMOLEVEL);
+	g_replayLevelSize = (g_pReplayLevel != NULL) ? fread(g_pReplayLevel, 1, MAXDEMOLEVEL, file) : 0;
 	fclose(file);
 	return g_replayLevelSize > 0;
 }

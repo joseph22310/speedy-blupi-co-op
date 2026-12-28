@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "custom.h"
 #include "build.h"
 #include "coop.h"
 #include "colors.h"
@@ -80,6 +81,7 @@ void CDecor::BattleDrawBomb(int rank, POINT pos)
 LevelTeams* GetLevelTeams(DescFile* pDesc)
 {
 	LevelTeams*	pTeams = (LevelTeams*)pDesc->reserve3;
+	POINT		dim = LevelGetDim(pDesc);
 	int			i;
 
 	static_assert(sizeof(LevelTeams) <= sizeof(pDesc->reserve3), "LevelTeams");
@@ -88,8 +90,8 @@ LevelTeams* GetLevelTeams(DescFile* pDesc)
 	pTeams->coop &= (1<<NBTEAM)-2;
 	for ( i=0 ; i<NBTEAM-MAXTEAM ; i++ )
 	{
-		pTeams->blupiPos[i].x = min(max(pTeams->blupiPos[i].x, 0), MAXCELX*DIMOBJX-1);
-		pTeams->blupiPos[i].y = min(max(pTeams->blupiPos[i].y, 0), MAXCELY*DIMOBJY-1);
+		pTeams->blupiPos[i].x = min(max(pTeams->blupiPos[i].x, 0), dim.x*DIMOBJX-1);
+		pTeams->blupiPos[i].y = min(max(pTeams->blupiPos[i].y, 0), dim.y*DIMOBJY-1);
 		if ( pTeams->blupiDir[i] != DIR_LEFT )  pTeams->blupiDir[i] = DIR_RIGHT;
 	}
 	return pTeams;
@@ -106,6 +108,8 @@ void CDecor::BattleReadTeams(const LevelTeams* pTeams)
 		if ( !((m_startTeams|m_startCoop) & 1<<i) )  continue;
 		m_blupiStartPos[i] = pTeams->blupiPos[i-MAXTEAM];
 		m_blupiStartDir[i] = pTeams->blupiDir[i-MAXTEAM];
+		m_blupiStartPos[i].x = min(max(m_blupiStartPos[i].x, 0), g_celX*DIMOBJX-1);	// a damaged file, like in Read
+		m_blupiStartPos[i].y = min(max(m_blupiStartPos[i].y, 0), g_celY*DIMOBJY-1);
 	}
 }
 
@@ -254,9 +258,9 @@ BOOL CDecor::IsUntouched(BOOL bBattle)
 	int		x, y, i, nb = 0;
 	BOOL	bGround;
 
-	for ( x=0 ; x<MAXCELX ; x++ )
+	for ( x=0 ; x<g_celX ; x++ )
 	{
-		for ( y=0 ; y<MAXCELY ; y++ )
+		for ( y=0 ; y<g_celY ; y++ )
 		{
 			if ( m_bigDecor[x][y].icon != -1 )  return FALSE;
 			bGround = bBattle ? (y == ARENAY && x >= ARENALEFT && x <= ARENARIGHT) : (y == 4 && x >= 3 && x <= 5);
@@ -322,11 +326,13 @@ void CDecor::SetBattleLevel(BOOL bBattle)
 
 void CDecor::DeleteStart(POINT cel)
 {
+	POINT	at;
 	int		i;
 
 	for ( i=1 ; i<NBTEAM ; i++ )
 	{
-		if ( m_blupiStartPos[i].x/DIMOBJX != cel.x || m_blupiStartPos[i].y/DIMOBJY != cel.y )  continue;
+		at = ObjectGetCel(m_blupiStartPos[i]);
+		if ( at.x != cel.x || at.y != cel.y )  continue;
 		m_startTeams &= ~(1<<i);
 		m_startCoop  &= ~(1<<i);
 	}
@@ -429,6 +435,7 @@ void CDecor::DrawStarts(POINT posDecor)
 		{
 			if ( m_blupiStartPos[j].x == m_blupiStartPos[i].x && m_blupiStartPos[j].y == m_blupiStartPos[i].y )  up = 16;
 		}
+		if ( g_build.drag == DRAG_OBJECT && g_build.bMoved && i == g_build.start )  continue;	// it is at the mouse
 		pos = m_blupiStartPos[i]-posDecor;
 		m_pPixmap->QuickIcon(GetBlupiChannel(i), (m_blupiStartDir[i] == DIR_RIGHT) ? 0 : 4, pos);
 		if ( !m_bBuildOfficialMissions && !m_bBuildBattle )  continue;	// like the original for the first colors
@@ -533,10 +540,10 @@ BOOL CDecor::BattleIsSolid(int left, int top, int right, int bottom)
 {
 	int		x, y, icon;
 
-	if ( left < 0 || top < 0 || right > ((m_dimDecor.x == 0) ? LXIMAGE : MAXCELX*DIMOBJX) )  return TRUE;
-	for ( y=top/DIMFINE ; y<=(bottom-1)/DIMFINE && y<MAXCELY*4 ; y++ )
+	if ( left < 0 || top < 0 || right > ((m_dimDecor.x == 0) ? LXIMAGE : g_celX*DIMOBJX) )  return TRUE;
+	for ( y=top/DIMFINE ; y<=(bottom-1)/DIMFINE && y<g_celY*4 ; y++ )
 	{
-		for ( x=left/DIMFINE ; x<=(right-1)/DIMFINE && x<MAXCELX*4 ; x++ )
+		for ( x=left/DIMFINE ; x<=(right-1)/DIMFINE && x<g_celX*4 ; x++ )
 		{
 			icon = m_decor[x/4][y/4].icon;
 			if ( icon >= 0 && icon < MAXQUART && table_decor_quart[icon*16+y%4*4+x%4] != 0 )  return TRUE;
@@ -551,6 +558,7 @@ static BOOL IsBadIcon(int icon)
 {
 	if ( icon >= 110 && icon <= 137 )  return TRUE;		// fans
 	if ( icon >= 330 && icon <= 336 )  return TRUE;		// teleporters, doors
+	if ( icon >= ICON_CUSTOM && icon < ICON_TEAMSWITCH )  return TRUE;	// water, teleporters, doors
 	switch ( icon )
 	{
 		case 68: case CEL_LAVAFIRST:					// lava
@@ -573,13 +581,13 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 	int			x, y, i, type, edge, value, risk = 0;
 
 	if ( BattleIsSolid(pos.x+12, pos.y+11, pos.x+DIMBLUPIX-12, pos.y+DIMBLUPIY-2) )  return RISK_NEVER;
-	if ( pos.y+DIMBLUPIY >= ((m_dimDecor.y == 0) ? LYIMAGE : MAXCELY*DIMOBJY) )  return RISK_NEVER;
+	if ( pos.y+DIMBLUPIY >= ((m_dimDecor.y == 0) ? LYIMAGE : g_celY*DIMOBJY) )  return RISK_NEVER;
 
 	bottom = pos.y+DIMBLUPIY-3;
 	if ( BattleIsSolid(pos.x+12, pos.y+DIMBLUPIY-2, pos.x+DIMBLUPIX-12, pos.y+DIMBLUPIY) )  bottom += 3;	// with the ground
-	for ( x=(pos.x+12)/DIMOBJX ; x<=(pos.x+DIMBLUPIX-13)/DIMOBJX && x<MAXCELX ; x++ )
+	for ( x=(pos.x+12)/DIMOBJX ; x<=(pos.x+DIMBLUPIX-13)/DIMOBJX && x<g_celX ; x++ )
 	{
-		for ( y=(pos.y+11)/DIMOBJY ; y<=bottom/DIMOBJY && y<MAXCELY ; y++ )
+		for ( y=(pos.y+11)/DIMOBJY ; y<=bottom/DIMOBJY && y<g_celY ; y++ )
 		{
 			if ( IsBadIcon(m_decor[x][y].icon) )  return RISK_NEVER;
 			if ( m_decor[x][y].icon == 384 || m_decor[x][y].icon == 385 )  risk = (risk == RISK_PASS) ? risk : max(risk, RISK_SWITCH);
@@ -595,6 +603,7 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 		edge  = 20;
 		value = RISK_PASS;
 		if ( IsBombePerso(type) )  value = (type == bomb) ? RISK_BOMB : RISK_NEVER;
+		if ( type == TYPE_AIR || (type >= TYPE_SIGN && type <= TYPE_SIGNEND) )  continue;
 		switch ( type )
 		{
 			case 0:					// in a battle, PlayPrepare takes the others away
@@ -608,11 +617,16 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 
 			case TYPE_BOMBEDOWN:
 			case TYPE_BOMBEUP:
+			case TYPE_BOMBELEFT:
+			case TYPE_BOMBERIGHT:
 				value = RISK_NEVER;
 				edge  = 40;
 				break;
 
 			case TYPE_BOMBEMOVE:
+			case TYPE_SAWMOVE:
+			case TYPE_NESTBIRD:
+			case TYPE_NESTWASP:
 			case TYPE_BULLDOZER:
 			case TYPE_POISSON:
 			case TYPE_OISEAU:

@@ -153,8 +153,9 @@ enum // COOPEVENT_JOINT
 #define COOP_BATTLE	200		// the levels of the battles are 201..212
 #define NBBATTLE	12
 #define NBBATTLE_FIRST	10	// the first game has only 201..210: its files are world101..110, see GetWorldPath
-#define COOP_CUSTOM	300		// the levels that the host has made himself are 301..320
-#define NBCUSTOM	20
+#define COOP_CUSTOM	300		// the levels that the host has made himself are 301..800
+#define NBCUSTOM	500		// so many can be in a save: the names of their files have three digits
+#define OLDCUSTOM	20		// original, and up to version 1.41
 
 typedef struct
 {
@@ -184,17 +185,46 @@ CoopResult;
 
 #pragma pack(push, 1)
 
+// A place in a level, in pixels, with only two bytes. A large level goes further than a short: but nobody is that far to the left
+// of it or above it, so these numbers stand for the places from 32768 on. FARLEFT is the last one that is really there. With a
+// level of the usual size (g_placeDim), it is a usual short.
+
+#define FARLEFT		-1000
+#define FARRIGHT	(0x10000+FARLEFT-1)
+
+extern POINT	g_placeDim;		// the size of the level, in cells
+
+inline BOOL PlaceIsFar()		{ return g_placeDim.x > OLDCELX || g_placeDim.y > OLDCELY; }
+
+struct Place16
+{
+	short	value;
+
+	operator int() const			{ return (value < FARLEFT && PlaceIsFar()) ? value+0x10000 : value; }
+	void operator=(int newValue)	{ value = (short)(PlaceIsFar() ? min(max(newValue, FARLEFT), FARRIGHT) : newValue); }
+	void operator+=(int more)		{ value = (short)(value+more); }
+};
+
+// The same for how far a crate is from where it was (x): there is only one possible place.
+
+inline int PlaceOfCrate(int x, int offset)
+{
+	if ( PlaceIsFar() && x+offset < FARLEFT )   return x+offset+0x10000;
+	if ( PlaceIsFar() && x+offset > FARRIGHT )  return x+offset-0x10000;
+	return x+offset;
+}
+
 typedef struct				// a Blupi at the end of a step, as it is sent
 {
 	int		time;			// number of the step
-	short	x, y;
+	Place16	x, y;
 	short	icon;			// -1: he can't be seen
 	BYTE	channel;
 	BYTE	sec;			// SEC_SHIELD...
 	BYTE	flags;
 	short	lift;			// the object that carries him (ShareGetId), or a crate that touches him, or -1
 	short	liftX, liftY;	// his place on it
-	short	validX, validY;	// the last place where he was safe
+	Place16	validX, validY;	// the last place where he was safe
 	BYTE	crate;			// the crates that he pushes (SHARE_GRAB), or 0
 	short	crateX;			// how far they are from where he has taken them
 	BYTE	lives;			// how many he has left
@@ -212,8 +242,8 @@ typedef struct				// what a player has done in the level, see share.h
 	BYTE	kind;
 	short	id;
 	short	type;
-	short	x, y;
-	short	endX, endY;
+	Place16	x, y;
+	Place16	endX, endY;
 	short	value;
 }
 CoopAction;
@@ -308,6 +338,7 @@ extern BOOL		CoopIsLost();			// does this level begin because nobody had a life 
 extern int		CoopGetPlayerLives(int player);	// how many he has left, -1 if it's not known
 
 extern void		CoopSetPreview(int mission, const void* pLevel, int size);	// host: a level that the others don't have
+extern BOOL		CoopIsSending();	// host: somebody hasn't got the last ones yet
 extern const void*	CoopGetPreview(int mission, int* pSize);	// NULL if it hasn't arrived
 
 extern BOOL		CoopIsHub();			// do they go from level to level, beginning at the hub?
