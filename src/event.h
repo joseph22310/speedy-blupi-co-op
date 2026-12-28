@@ -366,6 +366,7 @@ protected:
 	BOOL	CustomCheck();
 	void	CustomStep();
 	BOOL	HasFirstItems();		// evjoint.cpp
+	BOOL	HasFirstShield();
 	void	JointTell(BOOL bLobby, int text, const char* pName = "");
 	void	JointLobby();
 	void	JointButton();

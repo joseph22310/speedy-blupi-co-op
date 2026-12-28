@@ -1040,7 +1040,7 @@ protected:
 	BOOL        m_blupiVent;
 	BOOL        m_blupiSuspend;
 	BOOL        m_blupiJumpAie;
-	BOOL        m_blupiShield;
+	BOOL        m_blupiShield;				// or SHIELD_FIRST
 	BOOL        m_blupiPower;
 	BOOL        m_blupiCloud;
 	BOOL        m_blupiHide;

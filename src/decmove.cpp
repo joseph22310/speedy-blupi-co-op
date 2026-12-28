@@ -924,7 +924,9 @@ void CDecor::MoveObjectStepIcon(int i)
 	}
 	if (m_moveObject[i].type == TYPE_SHIELD)
 	{
-		m_moveObject[i].icon = HasFirstLook() ? table_first_shield[m_moveObject[i].phase / 2 % 14] : table_shield[m_moveObject[i].phase / 2 % 16];
+		BOOL bFirst = ShieldIsFirst(&m_moveObject[i]); // not in the original, see ICON_SHIELDFIRST
+		m_moveObject[i].icon = (bFirst || HasFirstLook()) ? table_first_shield[m_moveObject[i].phase / 2 % 14] : table_shield[m_moveObject[i].phase / 2 % 16];
+		if (bFirst) m_moveObject[i].icon += ICON_SHIELDFIRST - 144;
 		m_moveObject[i].channel = CHELEMENT;
 	}
 	if (m_moveObject[i].type == TYPE_POWER)

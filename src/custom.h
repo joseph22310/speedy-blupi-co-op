@@ -72,6 +72,15 @@ enum // ICON_ONEWAY
 	NBONEWAY
 };
 
+// The shield of the first game next to that of the second one. It is a usual TYPE_SHIELD, with the same rules, that only looks
+// like in the first game, and so does the light around Blupi who has it. It is known by its pictures: these numbers come after
+// all others of CHELEMENT. In a level with a background of the first game, both look the same.
+
+#define ICON_SHIELDFIRST	289		// 8, like the usual ones from 144 on
+#define ICON_SHIELDFIRSTEND	297
+#define SHIELD_FIRST		2		// CDecor::m_blupiShield, TRUE: the usual one
+#define ITEM_SHIELDFIRST	9		// for CDecor::PlaceDecor7
+
 // The menu of the editor, in this order.
 
 typedef enum

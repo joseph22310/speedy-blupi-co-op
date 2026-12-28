@@ -462,7 +462,7 @@ BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
 	*pChannel = GetExistingChannel(*pChannel);
 	pOffset->x = pOffset->y = 0;
 	if ( *pChannel < 0 || *pChannel >= MAXIMAGE || rank < 0 || m_pSurface[*pChannel] == NULL )  return FALSE;
-	if ( FirstGameIcon(pChannel, rank, pRect, pOffset) )  return TRUE;
+	if ( FirstGameIcon(pChannel, &rank, pRect, pOffset) )  return TRUE;
 
 	if ( *pChannel == CHOBJECT )            pTable = table_icon_object;
 	else if ( *pChannel == CHELEMENT )      pTable = table_icon_element;
@@ -754,6 +754,12 @@ static BOOL FirstGameButton(int* pRank)
 		*pRank = IC_BT_LAVA+6;
 		return TRUE;
 	}
+	if ( *pRank == IC_BT_SHIELDFIRST+6 )
+	{
+		*pRank = IC_BT_SHIELD+6;
+		return TRUE;
+	}
+	if ( *pRank == IC_BT_SHIELDSECOND+6 )  *pRank = IC_BT_SHIELD+6;
 	if ( GetLook() != GAME_FIRST )  return FALSE;
 
 	switch ( *pRank-6 )
@@ -772,16 +778,20 @@ static BOOL FirstGameButton(int* pRank)
 	return *pRank < IC_BT_CAVE+6;
 }
 
-// Finds an icon in the pictures of the first game. Returns FALSE when it is the one of the second.
+// Finds an icon in the pictures of the first game. Returns FALSE when it is the one of the second. Then rank can be another one:
+// the usual shield, if the pictures of the first game are not there.
 
-BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
+BOOL CPixmap::FirstGameIcon(int* pChannel, int* pRank, RECT* pRect, POINT* pPos)
 {
 	int*	pTable = NULL;
-	int		channel, first;
+	int		channel, first, rank = *pRank;
+	BOOL	bSecond;
 
 	if ( *pChannel == CHBUTTON )
 	{
-		if ( m_pSurface[CHBUTTONFIRST] == NULL || !FirstGameButton(&rank) )  return FALSE;
+		bSecond = (rank == IC_BT_SHIELDSECOND+6 && !g_bFirstLook);
+		if ( rank == IC_BT_SHIELDFIRST+6 || rank == IC_BT_SHIELDSECOND+6 )  *pRank = IC_BT_SHIELD+6;
+		if ( bSecond || m_pSurface[CHBUTTONFIRST] == NULL || !FirstGameButton(&rank) )  return FALSE;
 		pRect->left   = rank % 6 * DIMBUTTONX;
 		pRect->top    = rank / 6 * DIMBUTTONY;
 		pRect->right  = pRect->left + DIMBUTTONX;
@@ -814,6 +824,11 @@ BOOL CPixmap::FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos)
 	{
 		channel = CHELEMENTFIRST;
 		if ( rank >= 144 && rank <= 151 && g_bFirstLook )  pTable = table_first_shield, first = 144;
+		if ( rank >= ICON_SHIELDFIRST && rank < ICON_SHIELDFIRSTEND )
+		{
+			pTable = table_first_shield, first = ICON_SHIELDFIRST;
+			*pRank = rank-ICON_SHIELDFIRST+144;
+		}
 	}
 	if ( pTable == NULL || m_pSurface[channel] == NULL )  return FALSE;
 
@@ -854,7 +869,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	channel = GetExistingChannel(channel);
 	if (rank < 0 || m_pSurface[channel] == NULL) return;
 
-	if (FirstGameIcon(&channel, rank, &rect, &pos))
+	if (FirstGameIcon(&channel, &rank, &rect, &pos))
 	{
 		// not in the original
 	}
@@ -1777,7 +1792,7 @@ BOOL CPixmap::DrawIcon(int chDst, int channel, int rank, POINT pos,
 	COLORREF	oldColor1, oldColor2;
 
 	channel = GetExistingChannel(channel);
-	if (FirstGameIcon(&channel, rank, &rect, &pos))
+	if (FirstGameIcon(&channel, &rank, &rect, &pos))
 	{
 		// not in the original
 	}

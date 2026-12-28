@@ -204,6 +204,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_SHIELDFIRST                  5481
 #define TX_ITEMEXIT                     5480
 #define TX_ITEMENTER                    5479
 #define TX_ITEMPALACE                   5478

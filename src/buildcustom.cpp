@@ -541,6 +541,7 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 #define BOXGAP		5			// above the item
 #define BOXTIMEGAP	19			// above the seconds of a switch or a nest (CustomDrawInfo)
 #define BOXNEAR		6			// the mouse can be so far from it
+#define BOXREST		250			// ms: when it stops for so long on its way to the box, it doesn't go there
 #define CHIPWAIT	500			// the button for the color: nearly everything has it
 #define CHIPABOVE	26			// in a smaller cell it is above it
 #define COLORNEAR	24			// BOXNEAR for the colors
@@ -612,11 +613,36 @@ static BOOL HasPictures(CDecor* pDecor)
 }
 
 static int	g_nbSwatch;			// of the box that is open
+static int	g_nbTile;			// with the button for the color, if it is next to them
 static int	g_swatchDim;
 
 static int GetRowTop(int row)
 {
 	return g_box.rect.top+BOXEDGE-2+BOXHEAD+row*ROWDIM;
+}
+
+static RECT GetSwatch(int i)
+{
+	int		step = g_swatchDim+SWATCHSTEP-SWATCHDIM;
+	int		x = (g_box.rect.left+g_box.rect.right-g_nbTile*step)/2+(SWATCHSTEP-SWATCHDIM)/2+i*step, y = g_box.rect.bottom-BOXEDGE-g_swatchDim;
+
+	return RECT(x, y, x+g_swatchDim, y+g_swatchDim);
+}
+
+// Is this place on the way from the item to its box? These are all places where the one goes when it becomes the other. Without
+// it, the mouse would come to the next item first, and that one has a box of its own.
+
+static BOOL IsOnWay(RECT from, RECT to, POINT pos)
+{
+	RECT	rect;
+	int		i;
+
+	for ( i=0 ; i<=64 ; i++ )
+	{
+		rect = RECT(from.left+(to.left-from.left)*i/64, from.top+(to.top-from.top)*i/64, from.right+(to.right-from.right)*i/64, from.bottom+(to.bottom-from.bottom)*i/64);
+		if ( BoxIsInside(rect, pos) )  return TRUE;
+	}
+	return FALSE;
 }
 
 // The button for the color is in the upper right corner of its cell.
@@ -670,8 +696,9 @@ void CEvent::BoxPlace()
 	g_nbSwatch  = g_box.bSlime ? NBSLIME : 0;
 	if ( GetKind(m_pDecor) != NULL )  g_nbSwatch = GetKind(m_pDecor)->nb;
 	if ( g_box.item.kind == BOX_OBJECT && IsKeyMore(g_box.item.type) )  g_nbSwatch = NBKEYMORE;
+	g_nbTile = g_nbSwatch+((HasPictures(m_pDecor) && g_box.bPaint) ? 1 : 0);
 	dim = POINT((g_box.nbRow > 1) ? ROWWIDTH : TIMEWIDTH, BOXHEAD+BUTTONDIM);
-	if ( g_nbSwatch > 0 && !g_box.bSlime )  dim = POINT(max(g_nbSwatch*(g_swatchDim+4), 170), BOXHEAD+g_swatchDim+2);
+	if ( g_nbSwatch > 0 && !g_box.bSlime )  dim = POINT(max(g_nbTile*(g_swatchDim+4), 170), BOXHEAD+g_swatchDim+2);
 	else if ( g_box.item.kind == BOX_OBJECT )
 	{
 		dim.y = BOXHEAD+g_box.nbRow*ROWDIM-((g_box.nbRow > 0) ? ROWDIM-BUTTONDIM : 0);
@@ -710,6 +737,8 @@ void CEvent::BoxPlace()
 	}
 	g_box.rect.right  = g_box.rect.left+dim.x;
 	g_box.rect.bottom = g_box.rect.top+dim.y;
+	g_box.chip = RECT(g_box.rect.right-BOXEDGE-CHIPSMALL+4, g_box.rect.top+5, g_box.rect.right-BOXEDGE+4, g_box.rect.top+5+CHIPSMALL);
+	if ( g_nbTile > g_nbSwatch )  g_box.chip = GetSwatch(g_nbSwatch);
 	g_box.mouse = g_box.rect;
 	if ( g_box.view == VIEW_COLOR )		// the mouse is still on the item then
 	{
@@ -752,12 +781,14 @@ static void SelectRow(int row)
 void CEvent::BoxUpdate(BOOL bNow)
 {
 	static POINT	last = { -1, -1 };
-	POINT	view = m_pDecor->GetPosView(), pos = BuildGetMouse(), mouse = ViewToHud(pos), place = view+pos, anchor;
+	static DWORD	moved = 0;
+	POINT	view = m_pDecor->GetPosView(), pos = BuildGetMouse(), mouse = ViewToHud(pos), place = view+pos, anchor, start, end;
 	BOOL	bPaint = BuildHasPaint(), bSlime = (m_menuIndex == MENUCUSTOM && BuildGetItem() == CUSTOM_SLIME), bMoved = (last.x != pos.x || last.y != pos.y);
 	BoxItem	item;
 	int		row[MAXROW], wait;
 
 	last = pos;
+	if ( bMoved )  moved = GetTickCount();
 	if ( !m_bMousePress )  g_box.bPress = FALSE;
 	if ( m_phase != WM_PHASE_BUILD || g_build.panel != PANEL_NONE || g_build.tool != TOOL_ITEM || g_build.drag != DRAG_NONE ||
 		 m_pDecor->BuildIsLift() || (m_bMousePress && !g_box.bPress) )
@@ -778,6 +809,9 @@ void CEvent::BoxUpdate(BOOL bNow)
 			}
 			if ( BoxIsInside(RECT(g_box.anchor.x, g_box.anchor.y, g_box.anchor.x+DIMOBJX, g_box.anchor.y+DIMOBJY), place) )  return;
 			if ( (g_box.item.kind == BOX_TEXT || g_box.view == VIEW_COLOR) && g_box.bTyping )  return;
+			start = ViewToHud(POINT(g_box.anchor.x-view.x, g_box.anchor.y-view.y));
+			end   = ViewToHud(POINT(g_box.anchor.x+DIMOBJX-view.x, g_box.anchor.y+DIMOBJY-view.y));
+			if ( (int)(GetTickCount()-moved) < BOXREST && IsOnWay(RECT(start.x, start.y, end.x, end.y), g_box.rect, mouse) )  return;
 		}
 		BoxClose();
 	}
@@ -850,14 +884,6 @@ static RECT GetTimeButton(int row, int way)
 	int		x = (way > 0) ? g_box.rect.right-BOXEDGE-BUTTONDIM : g_box.rect.left+BOXEDGE+((g_box.nbRow > 1) ? ROWLABEL : 0), y = GetRowTop(row);
 
 	return RECT(x, y, x+BUTTONDIM, y+BUTTONDIM);
-}
-
-static RECT GetSwatch(int i)
-{
-	int		step = g_swatchDim+SWATCHSTEP-SWATCHDIM;
-	int		x = (g_box.rect.left+g_box.rect.right-g_nbSwatch*step)/2+(SWATCHSTEP-SWATCHDIM)/2+i*step, y = g_box.rect.bottom-BOXEDGE-g_swatchDim;
-
-	return RECT(x, y, x+g_swatchDim, y+g_swatchDim);
 }
 
 static int GetSwatchAt(POINT pos)

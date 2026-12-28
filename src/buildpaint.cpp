@@ -522,9 +522,7 @@ void CEvent::ColorDraw(POINT mouse, BOOL bCursor)
 
 RECT ChipGetRect()
 {
-	int		x = g_box.rect.right-BOXEDGE-CHIPSMALL+4, y = g_box.rect.top+5;
-
-	return (g_box.view == VIEW_CHIP) ? g_box.rect : RECT(x, y, x+CHIPSMALL, y+CHIPSMALL);
+	return (g_box.view == VIEW_CHIP) ? g_box.rect : g_box.chip;
 }
 
 void ChipDraw(CPixmap* pPixmap, POINT mouse)

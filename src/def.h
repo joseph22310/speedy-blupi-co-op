@@ -260,7 +260,8 @@ enum {
 	SEC_SHIELD = 1,
 	SEC_POWER,
 	SEC_CLOUD,
-	SEC_HIDE
+	SEC_HIDE,
+	SEC_SHIELDFIRST		// not in the original, see SHIELD_FIRST
 };
 
 // Types :
@@ -927,6 +928,8 @@ enum {
 	IC_BT_OPEN, // UI: opens a folder
 	IC_BT_FILES, // UI: picks files
 	IC_BT_DISCORD, // UI: the Discord server
+	IC_BT_SHIELDFIRST, // Item: Shield of the first game. Like the next one, it has no picture of its own, see CPixmap::FirstGameIcon
+	IC_BT_SHIELDSECOND, // Item: the usual shield, next to it
 	IC_BT_MAX
 };
 

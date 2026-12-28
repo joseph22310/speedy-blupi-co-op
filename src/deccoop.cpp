@@ -6,6 +6,7 @@
 #include <math.h>
 #include "cheats.h"
 #include "colors.h"
+#include "custom.h"
 #include "coop.h"
 #include "keys.h"
 #include "decor.h"
@@ -181,7 +182,7 @@ void CDecor::CoopStep()
 	// invisible player must stay invisible.
 	if (m_blupiTimeShield > 25 || m_time % 4 < 2 || m_bMulti)
 	{
-		if (m_blupiShield)     sample.sec = SEC_SHIELD;
+		if (m_blupiShield)     sample.sec = (m_blupiShield & SHIELD_FIRST) ? SEC_SHIELDFIRST : SEC_SHIELD;
 		else if (m_blupiPower) sample.sec = SEC_POWER;
 		else if (m_blupiCloud) sample.sec = SEC_CLOUD;
 		else if (m_blupiHide)  sample.sec = SEC_HIDE;
@@ -416,9 +417,9 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		pos = EmotePos(i, pos);
 		SizeBegin(i, pos, sample.channel, sample.icon);
 
-		if (sample.sec == SEC_SHIELD && HasFirstLook())
+		if (sample.sec == SEC_SHIELDFIRST || (sample.sec == SEC_SHIELD && HasFirstLook()))
 		{
-			m_pPixmap->QuickIcon(CHELEMENT, table_first_shield_blupi[m_time / 2 % 4], POINT(pos.x, pos.y + 2));
+			m_pPixmap->QuickIcon(CHELEMENT, ICON_SHIELDFIRST - 144 + table_first_shield_blupi[m_time / 2 % 4], POINT(pos.x, pos.y + 2));
 		}
 		else if (sample.sec == SEC_SHIELD)
 		{

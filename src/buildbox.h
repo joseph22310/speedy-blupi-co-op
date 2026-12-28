@@ -9,7 +9,8 @@
 // Not in the original: the box that appears above an item in the editor. buildcustom.cpp has the box itself, with numbers, a
 // text, or some things to choose from. buildpaint.cpp has what is for colors.
 //
-// - VIEW_ITEM: what this item has to choose. In its corner there is a small button for the color
+// - VIEW_ITEM: what this item has to choose. In its corner there is a small button for the color. If there are pictures, it is a
+//   large one next to them
 // - VIEW_CHIP: there is nothing but the color. Then it is only this button, on the item itself
 // - VIEW_COLOR: the player has pressed it, and chooses the color
 
@@ -34,6 +35,7 @@ struct BoxState
 	POINT	anchor;			// above this place in the level
 	RECT	rect;			// in the layer of the counters
 	RECT	mouse;			// the mouse can be here: up to the item
+	RECT	chip;			// VIEW_ITEM: the button for the color
 	int		row[MAXROW];	// ROW_...
 	int		nbRow;
 	BOOL	bSlime;			// colors below them

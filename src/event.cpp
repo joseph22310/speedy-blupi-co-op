@@ -1725,9 +1725,9 @@ static Phase table[] =
 			},
 			{
 				WM_DECOR8,
-				0,{ 9, 7, 10, 75, 74, 89, 88, 93, 92, 87 },
+				0,{ 10, 7, 10, 75, IC_BT_SHIELDSECOND, IC_BT_SHIELDFIRST, 89, 88, 93, 92, 87 }, // original: 9, with 74, see g_iconObject
 				11, 279, // original: 305
-				{ 9, 1004, 1005, 1046, 1045, 1052, 1051, 1054, 1053, 2007 }
+				{ 10, 1004, 1005, 1046, 1045, TX_SHIELDFIRST, 1052, 1051, 1054, 1053, 2007 }
 			},
 			{
 				WM_DECOR9,
@@ -4077,10 +4077,34 @@ void CEvent::AdaptView()
 static int g_iconTrap[] = { 12, 8, 9, 107, 26, 42, 41, 131, 143, 132, 101, 120, 122 };
 static int g_tipTrap[] = { 12, 1006, 1007, 1063, 1018, 1028, 1027, 1077, 1083, 1078, 1064, 1069, 1071 };
 
+// The number of an item at this place of the menu, when an additional one with this number has the place first of it.
+
+static int GetWith(int menu, int first, int number)
+{
+	if (menu < first) return menu;
+	return (menu == first) ? number : menu - 1;
+}
+
 static int GetTrap(int menu, BOOL bFirst)
 {
-	if (!bFirst || menu < TRAPLAVA) return menu;
-	return (menu == TRAPLAVA) ? TRAPFIRST : menu - 1;
+	return bFirst ? GetWith(menu, TRAPLAVA, TRAPFIRST) : menu;
+}
+
+// The same for the shield of the first game. No level of the games gets it: it is one of the new items.
+
+#define PLACESHIELD	4
+
+static int g_iconObject[] = { 9, 7, 10, 75, 74, 89, 88, 93, 92, 87 };
+static int g_tipObject[] = { 9, 1004, 1005, 1046, 1045, 1052, 1051, 1054, 1053, 2007 };
+
+static int GetObjectItem(int menu, BOOL bFirst)
+{
+	return bFirst ? GetWith(menu, PLACESHIELD, ITEM_SHIELDFIRST) : menu;
+}
+
+BOOL CEvent::HasFirstShield()
+{
+	return HasFirstItems() && BuildHasPaint();
 }
 
 // Not in the original: the menu with the start places also has the other colors, next to the first ones. The items keep the
@@ -4118,6 +4142,7 @@ int CEvent::BuildGetItem()
 	int menu = GetMenu(WM_DECOR1 + m_menuIndex);
 
 	if (m_menuIndex == 5) return GetTrap(menu, HasFirstItems());
+	if (m_menuIndex == 7) return GetObjectItem(menu, HasFirstShield());
 	if (m_menuIndex == 10) return GetMenuBlupi();
 	return menu;
 }
@@ -4129,6 +4154,9 @@ int CEvent::BuildFindMenu(int menu, int index)
 
 	if (pButton == NULL || index < 0) return -1;
 	if (menu == MENUCUSTOM && index >= CUSTOM_ICE && !BuildHasPaint()) return -1;
+	if (menu == MENUCUSTOM && index == CUSTOM_SLIME && BuildHasPaint()) return -1; // the box for the colors does it, see buildpaint.cpp
+	if (menu == 7 && index == ITEM_SHIELDFIRST) place = HasFirstShield() ? PLACESHIELD : -1;
+	else if (menu == 7 && HasFirstShield() && index >= PLACESHIELD) place = index + 1;
 	if (menu == 5 && index == TRAPFIRST) place = HasFirstItems() ? TRAPLAVA : -1;
 	else if (menu == 5 && HasFirstItems() && index >= TRAPLAVA) place = index + 1;
 	if (menu == 10 && index >= DESIGN_BLUPI5) place = index + MAXTEAM + 1 - DESIGN_BLUPI5;
@@ -4168,6 +4196,11 @@ BOOL CEvent::CreateButtons()
 		{
 			iconMenu = g_iconTrap;
 			toolTips = g_tipTrap;
+		}
+		if (m_phase == WM_PHASE_BUILD && message == WM_DECOR8 && !HasFirstShield())
+		{
+			iconMenu = g_iconObject;
+			toolTips = g_tipObject;
 		}
 		nbMenu = iconMenu[0];
 		if (!m_bBuildOfficialMissions && m_phase == WM_PHASE_BUILD && message == WM_DECOR11)
@@ -7567,6 +7600,12 @@ BOOL CEvent::ChangePhase(UINT phase)
 		SetMenu(WM_DECOR9, m_menuDecor[8]);
 		SetMenu(WM_DECOR10, m_menuDecor[9]);
 		SetMenuBlupi(m_menuDecor[10]); // original: SetMenu(WM_DECOR11...
+		for (int i = 0; i < sizeof(m_menuDecor) / sizeof(m_menuDecor[0]); i++) // not in the original: the last level had more items
+		{
+			CButton* pButton = BuildGetButton(WM_DECOR1 + i);
+			if (pButton != NULL && GetMenu(WM_DECOR1 + i) >= max(pButton->GetNbMenu(), 1)) SetMenu(WM_DECOR1 + i, 0);
+		}
+		if (BuildFindMenu(MENUCUSTOM, GetMenu(WM_DECOR12)) == -1) SetMenu(WM_DECOR12, 0);
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
 		BuildEnter(); // not in the original, like the next ones
 		m_pDecor->UndoOpen(GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0)); // not in the original
@@ -7973,7 +8012,7 @@ void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
 		m_pDecor->PlaceDecor6(cel, GetMenu(WM_DECOR7), fwKeys, bMix);
 		break;
 	case 7:
-		m_pDecor->PlaceDecor7(cel, GetMenu(WM_DECOR8), fwKeys, bMix);
+		m_pDecor->PlaceDecor7(cel, GetObjectItem(GetMenu(WM_DECOR8), HasFirstShield()), fwKeys, bMix); // original: without GetObjectItem
 		break;
 	case 8:
 		m_pDecor->PlaceDecor8(cel, GetMenu(WM_DECOR9), fwKeys, bMix);

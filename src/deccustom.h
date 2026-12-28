@@ -37,6 +37,7 @@ NestBroken;
 extern BOOL		CustomIsBlock(int icon);
 extern BOOL		CustomIsObject(const MoveObject* pObject);
 extern BOOL		CustomIsNewBlock(int icon);					// version 1.5 doesn't know it yet
+extern BOOL		ShieldIsFirst(const MoveObject* pObject);	// see ICON_SHIELDFIRST
 extern BOOL		CustomIsNewObject(const MoveObject* pObject);
 extern BOOL		CustomIsNewFile(const void* pLevel, int size);	// or its colors, and the blocks that nobody touches
 extern BOOL		CustomIsFile(const void* pLevel, int size);	// a level as it is in a file: does it have them?

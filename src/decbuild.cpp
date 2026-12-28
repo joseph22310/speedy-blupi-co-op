@@ -249,10 +249,9 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 		SetItem(pItem, MENUCUSTOM, CUSTOM_HEAVY, -1, 0);
 		return TRUE;
 	}
-	if ( type == TYPE_BULLET && SlimeGet(pObject) != 0 )
+	if ( ShieldIsFirst(pObject) )
 	{
-		SetItem(pItem, MENUCUSTOM, CUSTOM_SLIME, -1, 0);
-		pItem->color = SlimeGet(pObject);
+		SetItem(pItem, 7, ITEM_SHIELDFIRST, -1, 0);
 		return TRUE;
 	}
 	if ( type == TYPE_CAISSE )
@@ -351,10 +350,9 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	g_buildChannel = pItem->channel;
 	g_buildBelt    = pItem->bBelt;
 	g_buildTime    = pItem->time;
-	if ( pItem->menu != MENUCUSTOM || pItem->index != CUSTOM_SLIME )  NextSetPaint(pItem->menu, pItem->index, pItem->paint);
+	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
-	if ( pItem->index == CUSTOM_SLIME )           g_buildSlime = pItem->color;
-	else if ( pItem->index == CUSTOM_KEY )        g_buildKeyMore = pItem->color;
+	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;
 	else if ( KindGet(pItem->index) != NULL )     *KindGet(pItem->index)->pLast = pItem->color;
 }
 

@@ -854,9 +854,9 @@ void CDecor::Build(RECT rect)
 			if (pNet->icon != -1 && (pNet->icon < 276 || pNet->icon > 284) && pNet->sec != SEC_HIDE)
 			{
 				POINT blupiIconPos = EmotePos(i, pNet->pos - posDecor); // original: 0x404448, without EmotePos
-				if (pNet->sec == SEC_SHIELD && HasFirstLook())
+				if (pNet->sec == SEC_SHIELDFIRST || (pNet->sec == SEC_SHIELD && HasFirstLook()))
 				{
-					m_pPixmap->QuickIcon(CHELEMENT, table_first_shield_blupi[m_time / 2 % 4], blupiIconPos + POINT(0, 2));
+					m_pPixmap->QuickIcon(CHELEMENT, ICON_SHIELDFIRST - 144 + table_first_shield_blupi[m_time / 2 % 4], blupiIconPos + POINT(0, 2));
 				}
 				else if (pNet->sec == SEC_SHIELD)
 				{
@@ -905,11 +905,11 @@ void CDecor::Build(RECT rect)
 		if (m_blupiShield)
 		{
 			m_blupiSec = SEC_SHIELD;
-			if (HasFirstLook())
+			if (HasFirstLook() || (m_blupiShield & SHIELD_FIRST))
 			{
 				if (m_blupiTimeShield > 25 || m_time % 4 < 2)
 				{
-					m_pPixmap->QuickIcon(CHELEMENT, table_first_shield_blupi[m_time / 2 % 4], POINT(tinyPoint.x, tinyPoint.y + 2));
+					m_pPixmap->QuickIcon(CHELEMENT, ICON_SHIELDFIRST - 144 + table_first_shield_blupi[m_time / 2 % 4], POINT(tinyPoint.x, tinyPoint.y + 2));
 				}
 			}
 			else if (m_blupiTimeShield > 25 || m_time % 4 < 2)

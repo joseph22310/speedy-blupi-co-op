@@ -35,8 +35,14 @@ BOOL CustomIsBlock(int icon)
 	return icon >= ICON_CUSTOM && icon < MAXQUART;
 }
 
+BOOL ShieldIsFirst(const MoveObject* pObject)
+{
+	return pObject->type == TYPE_SHIELD && pObject->icon >= ICON_SHIELDFIRST && pObject->icon < ICON_SHIELDFIRSTEND;
+}
+
 BOOL CustomIsObject(const MoveObject* pObject)
 {
+	if (ShieldIsFirst(pObject)) return TRUE;
 	if (pObject->type >= TYPE_CUSTOM && pObject->type <= TYPE_CLE6) return TRUE;
 	if (pObject->type == TYPE_CAISSE && pObject->icon == ICON_HEAVY) return TRUE;
 	return SlimeGet(pObject) != 0;
@@ -51,7 +57,7 @@ BOOL CustomIsNewBlock(int icon)
 
 BOOL CustomIsNewObject(const MoveObject* pObject)
 {
-	return (pObject->type >= TYPE_CLE4 && pObject->type <= TYPE_CLE6) || ObjectGetPaint(pObject) != 0;
+	return (pObject->type >= TYPE_CLE4 && pObject->type <= TYPE_CLE6) || ShieldIsFirst(pObject) || ObjectGetPaint(pObject) != 0;
 }
 
 BOOL CDecor::CustomIsLevel()
@@ -113,6 +119,7 @@ static void RemoveObject(MoveObject* pObject)
 	ObjectSetDepth(pObject, 0);
 	if (!CustomIsObject(pObject)) return;
 	if (SlimeGet(pObject) != 0) SlimeSet(pObject, 0);
+	else if (ShieldIsFirst(pObject)) pObject->icon -= ICON_SHIELDFIRST - 144; // the usual one
 	else pObject->type = 0;
 }
 
@@ -147,6 +154,7 @@ void CDecor::CustomRemoveAll(BOOL bNew)
 		if (!bNew) RemoveObject(&m_moveObject[i]);
 		else if (m_moveObject[i].type >= TYPE_CLE4 && m_moveObject[i].type <= TYPE_CLE6) m_moveObject[i].type = 0;
 		else ObjectSetPaint(&m_moveObject[i], 0);
+		if (ShieldIsFirst(&m_moveObject[i])) m_moveObject[i].icon -= ICON_SHIELDFIRST - 144;
 	}
 }
 

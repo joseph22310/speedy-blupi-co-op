@@ -4,6 +4,7 @@
 #include "def.h"
 #include "decor.h"
 #include "build.h"
+#include "custom.h"
 #include "misc.h"
 #include "dectables.h"
 #include "game.h"
@@ -781,6 +782,9 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 
 	if (!IsValidCel(cel)) return;
 
+	BOOL bShieldFirst = (index == ITEM_SHIELDFIRST); // not in the original
+	if (bShieldFirst) index = 3;
+
 	// Chest
 	if (index == 0)
 	{
@@ -866,7 +870,7 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->time = 0;
 		pMob->phase = 0;
 		pMob->channel = CHELEMENT;
-		pMob->icon = 0x90;
+		pMob->icon = bShieldFirst ? ICON_SHIELDFIRST : 0x90; // original: 0x90
 	}
 
 	// Invisibility potion

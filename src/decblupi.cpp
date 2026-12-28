@@ -3061,7 +3061,7 @@ void CDecor::BlupiStep()
 		num = MoveObjectFree();
 		if (num != -1)
 		{
-			m_moveObject[num].type = HasFirstRules() ? TYPE_MAGICTRACK : TYPE_SHIELDTRACK;
+			m_moveObject[num].type = (HasFirstRules() || (m_blupiShield & SHIELD_FIRST)) ? TYPE_MAGICTRACK : TYPE_SHIELDTRACK;
 			m_moveObject[num].phase = 0;
 			m_moveObject[num].posCurrent = m_blupiPos;
 			m_moveObject[num].posStart = m_moveObject[num].posCurrent;
@@ -3954,8 +3954,8 @@ void CDecor::BlupiStep()
 		if (m_moveObject[num].type == TYPE_SHIELD && !m_blupiShield && !m_blupiPower && m_blupiFocus)
 		{
 			PlaySound(SOUND_STARTSHIELD, m_moveObject[num].posCurrent);
+			m_blupiShield = ShieldIsFirst(&m_moveObject[num]) ? SHIELD_FIRST : TRUE; // original: TRUE, after the next line
 			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type); // original: 0x411a7d
-			m_blupiShield = TRUE;
 			m_blupiPower = FALSE;
 			m_blupiCloud = FALSE;
 			m_blupiHide = FALSE;

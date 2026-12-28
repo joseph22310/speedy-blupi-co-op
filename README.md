@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   their pictures and names. There are missions for battles, undo and redo, and it never writes over the game's own levels.
 - **[Any color](#colors):** give blocks, enemies and other things the color that you want.
 - **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
-  more keys with their doors, colored water and slime, bombs on walls, signs, moving saws, timed switches, team doors,
+  more keys with their doors, colored water, bombs on walls, signs, moving saws, timed switches, team doors,
   heavy crates, nests, one-way teleporters and air bubbles.
 - **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, and up to 500 levels in a
   save instead of 20, on a page with a small picture of each.
@@ -629,8 +629,8 @@ right. F1 or the button with the question mark shows all keys.
   bottom shows how many there are.
 - It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
-  the sixth button, and looks the same on every background. The usual lava looks like that of the game that the
-  background comes from. Your own levels can mix everything.
+  the sixth button, and its shield is next to the usual one in the eighth. Both look the same on every background. The
+  usual ones look like those of the game that the background comes from. Your own levels can mix everything.
 - You can undo the last 100 steps: Ctrl+Z or the button with the arrow to the left, and Ctrl+Y or the other
   arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
   If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
@@ -651,6 +651,7 @@ right. F1 or the button with the question mark shows all keys.
 Many blocks and things can have any color: slime, rocks, tech-blocks, bricks, trees, crates, bombs, birds, chests and
 many more. Point at one that you have placed, and a small button with four colors appears in its corner. Click on it, or
 press C, and choose a color: with the mouse, with the numbers for red, green and blue, or one that you have used before.
+For ice and one-way doors, the button is next to their pictures.
 
 <p align="center">
   <img src="screenshot-colors.png" width="60%" alt="The box for the color above a pink block of slime, next to slime, bombs and crates in other colors">
@@ -659,8 +660,10 @@ press C, and choose a color: with the mouse, with the numbers for red, green and
 The next ones that you place have the same color, until you choose another one or press "Original color". The middle mouse
 button takes an item together with its color.
 
+A tank, a helicopter and a glue supply keep their look, but the slime that comes out of them gets the color.
+
 Things that already have several colors, such as the Dream blocks, the balls and the houses, stay as they are. So do lava,
-the usual keys and their doors, whose colors have a meaning, and the vehicles.
+and the usual keys and their doors, whose colors have a meaning.
 
 #### New items
 
@@ -679,7 +682,6 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Bomb on a wall | It hangs on the wall at its left or right side. |
 | Moving saw | It goes back and forth like a lift. A switch in its row stops it. |
 | Bird nest, wasp nest | A bird or a wasp flies out every few seconds. When the nest is blown up, three come out at once, and then no more. |
-| Colored slime | Click on a tank, a helicopter or slime for another color of the slime. |
 | Timed switch | It stops the saws in its row for some seconds. |
 | Team switch, team door | The door opens when players stand at all switches of its color. |
 | One-way teleporter | From the entrance to the exit of the same color. There is no way back. |
@@ -688,7 +690,8 @@ the item lets you type a time or a text, or choose a color or a direction.
 
 #### Older versions
 
-Version 1.5 and older don't know ice, walk-through blocks, one-way doors, the three new keys and the colors.
+Version 1.5 and older don't know ice, walk-through blocks, one-way doors, the three new keys, the colors, and the first
+game's shield as an item of its own.
 When a level is [built together](#building-together), a player with version 1.5 goes back to the lobby as soon as somebody
 uses one of them.
 
