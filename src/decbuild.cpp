@@ -7,8 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <io.h>
+#include "paint.h"
 #include "def.h"
 #include "build.h"
+#include "buildbox.h"
 #include "colors.h"
 #include "deccustom.h"
 #include "dectables.h"
@@ -139,6 +141,9 @@ static const ItemFamily table_family[] =
 	{ ICON_EXIT, ICON_EXIT+3,					MENUCUSTOM, CUSTOM_EXIT, -1, 0 },
 	{ ICON_TEAMDOOR, ICON_TEAMDOOR+3,			MENUCUSTOM, CUSTOM_TEAMDOOR, -1, 0 },
 	{ ICON_TEAMSWITCH, ICON_TEAMSWITCH+3,		MENUCUSTOM, CUSTOM_TEAMSWITCH, -1, 0 },
+	{ ICON_ICE, ICON_ICE+NBICE-1,				MENUCUSTOM, CUSTOM_ICE, -1, 0 },
+	{ ICON_ONEWAY, ICON_ONEWAY+NBONEWAY-1,		MENUCUSTOM, CUSTOM_ONEWAY, -1, 0 },
+	{ ICON_KEYDOOR, ICON_KEYDOOR+NBKEYMORE-1,	MENUCUSTOM, CUSTOM_KEYDOOR, -1, 0 },
 };
 
 static const int table_objectitem[][3] =	// type, menu, index
@@ -154,6 +159,7 @@ static const int table_objectitem[][3] =	// type, menu, index
 	{ TYPE_BOMBELEFT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_BOMBERIGHT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_SAWMOVE, MENUCUSTOM, CUSTOM_SAW },
 	{ TYPE_TIMED, MENUCUSTOM, CUSTOM_TIMED }, { TYPE_AIR, MENUCUSTOM, CUSTOM_AIR }, { TYPE_NESTBIRD, MENUCUSTOM, CUSTOM_NESTBIRD },
 	{ TYPE_NESTWASP, MENUCUSTOM, CUSTOM_NESTWASP }, { TYPE_SIGN, MENUCUSTOM, CUSTOM_SIGN },
+	{ TYPE_CLE4, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE5, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE6, MENUCUSTOM, CUSTOM_KEY },
 };
 
 static int FindInTable(const int* pTable, int icon)
@@ -181,7 +187,7 @@ static void SetItem(BuildItem* pItem, int menu, int index, int slot, int variant
 	pItem->time    = TIMEDUSUAL;
 }
 
-static BOOL FindDecor(BOOL bBig, int icon, BuildItem* pItem)
+BOOL BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem)
 {
 	int		i, variant;
 
@@ -194,7 +200,7 @@ static BOOL FindDecor(BOOL bBig, int icon, BuildItem* pItem)
 	{
 		if ( icon < table_family[i].from || icon > table_family[i].to )  continue;
 		SetItem(pItem, table_family[i].menu, table_family[i].index, table_family[i].slot, table_family[i].variant);
-		if ( icon >= ICON_ENTER && icon < MAXQUART )  pItem->color = (icon-ICON_ENTER)%NBCUSTOMCOLOR;
+		if ( KindFind(icon) != NULL )  pItem->color = icon-KindFind(icon)->first;
 		return TRUE;
 	}
 	for ( i=0 ; i<sizeof(table_item)/sizeof(table_item[0]) ; i++ )
@@ -271,6 +277,7 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 		if ( table_objectitem[i][0] != type )  continue;
 		SetItem(pItem, table_objectitem[i][1], table_objectitem[i][2], -1, 0);
 		if ( type >= TYPE_CLE1 && type <= TYPE_CLE3 )  pItem->key = type;
+		if ( type >= TYPE_CLE4 && type <= TYPE_CLE6 )  pItem->color = type-TYPE_CLE4;
 		if ( type == TYPE_ASCENSEURsi )  pItem->bBelt = TRUE;
 		if ( type == TYPE_TIMED || NestIs(type) )  pItem->time = pObject->timeStopEnd;
 		if ( (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK) && pObject->channel >= CHBLUPI1 && pObject->channel <= CHBLUPI3 )  pItem->channel = pObject->channel;
@@ -308,10 +315,18 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 		return TRUE;
 	}
 	i = BuildFindAt(pos, &part);
-	if ( i != -1 && BuildFindObject(&m_moveObject[i], pItem) )  return TRUE;
+	if ( i != -1 && BuildFindObject(&m_moveObject[i], pItem) )
+	{
+		pItem->paint = SlimeHas(m_moveObject[i].type) ? SlimeGet(&m_moveObject[i]) : ObjectGetPaint(&m_moveObject[i]);
+		return TRUE;
+	}
 
 	icon = m_decor[cel.x][cel.y].icon;
-	if ( icon != -1 && FindDecor(FALSE, icon, pItem) )  return TRUE;
+	if ( icon != -1 && BuildFindBlock(FALSE, icon, pItem) )
+	{
+		pItem->paint = CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_GHOST;
+		return TRUE;
+	}
 
 	for ( i=0 ; i<4 ; i++ )
 	{
@@ -319,7 +334,9 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 		if ( !IsValidCel(at) )  continue;
 		icon = m_bigDecor[at.x][at.y].icon;
 		if ( icon == -1 || (icon == BIGMARINE && i != 0) )  continue;
-		if ( FindDecor(TRUE, icon, pItem) )  return TRUE;
+		if ( !BuildFindBlock(TRUE, icon, pItem) )  continue;
+		pItem->paint = CellGetPaint(&m_bigDecor[at.x][at.y]);
+		return TRUE;
 	}
 	return FALSE;
 }
@@ -334,9 +351,11 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	g_buildChannel = pItem->channel;
 	g_buildBelt    = pItem->bBelt;
 	g_buildTime    = pItem->time;
+	if ( pItem->menu != MENUCUSTOM || pItem->index != CUSTOM_SLIME )  NextSetPaint(pItem->menu, pItem->index, pItem->paint);
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
-	if ( pItem->index == CUSTOM_SLIME )  g_buildSlime = pItem->color;
-	else                                 g_buildColor = pItem->color;
+	if ( pItem->index == CUSTOM_SLIME )           g_buildSlime = pItem->color;
+	else if ( pItem->index == CUSTOM_KEY )        g_buildKeyMore = pItem->color;
+	else if ( KindGet(pItem->index) != NULL )     *KindGet(pItem->index)->pLast = pItem->color;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -495,8 +514,8 @@ void CDecor::BuildErase(RECT area, BOOL bEnds)
 	{
 		for ( y=max(area.top, 0) ; y<min(area.bottom, g_celY) ; y++ )
 		{
-			m_decor[x][y].icon = -1;
-			m_bigDecor[x][y].icon = -1;
+			CellClear(&m_decor[x][y], 1);
+			CellClear(&m_bigDecor[x][y], 1);
 			DeleteStart(POINT(x, y));
 		}
 	}
@@ -545,10 +564,10 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 			at = POINT(cel.x+x, cel.y+y);
 			if ( !IsValidCel(at) )  continue;
 			icon = pPiece->decor[x][y].icon;
-			if ( icon != -1 || bAll )  m_decor[at.x][at.y].icon = icon;
+			if ( icon != -1 || bAll )  m_decor[at.x][at.y] = pPiece->decor[x][y];
 			if ( icon != -1 && !IsPassIcon(icon) )  BlockDelete(at);
 			icon = pPiece->bigDecor[x][y].icon;
-			if ( icon != -1 || bAll )  m_bigDecor[at.x][at.y].icon = icon;
+			if ( icon != -1 || bAll )  m_bigDecor[at.x][at.y] = pPiece->bigDecor[x][y];
 		}
 	}
 
@@ -616,6 +635,7 @@ static const short table_swap[][2] =
 	{ 15, 17 }, { 16, 18 }, { 74, 75 }, { 154, 155 }, { 87, 89 }, { 88, 90 }, { 108, 109 },
 	{ 110, 114 }, { 111, 115 }, { 112, 116 }, { 113, 117 }, { 126, 129 }, { 127, 130 }, { 128, 131 },
 	{ 196, 197 }, { 266, 267 }, { 287, 288 }, { 291, 292 }, { 293, 294 }, { 295, 296 }, { 306, 308 },
+	{ ICON_ONEWAY+ONEWAY_RIGHT, ICON_ONEWAY+ONEWAY_LEFT },
 };
 
 #define ADAPTROWS		9		// of table_adapt_decor. In each one, the bit 4 of the place is for a neighbor at the right, 8 at the left
@@ -668,8 +688,9 @@ void PieceMirror(BuildPiece* pPiece)
 	{
 		for ( y=0 ; y<dim.y ; y++ )
 		{
+			pPiece->decor[dim.x-1-x][y]      = old.decor[x][y];
 			pPiece->decor[dim.x-1-x][y].icon = MirrorIcon(old.decor[x][y].icon);
-			pPiece->bigDecor[x][y].icon = -1;
+			CellClear(&pPiece->bigDecor[x][y], 1);
 		}
 	}
 	for ( x=0 ; x<dim.x ; x++ )
@@ -679,7 +700,7 @@ void PieceMirror(BuildPiece* pPiece)
 			if ( old.bigDecor[x][y].icon == -1 )  continue;
 			to = dim.x-2-x;			// it has two cells
 			if ( old.bigDecor[x][y].icon == BIGMARINE )  to = dim.x-1-x;
-			pPiece->bigDecor[max(to, 0)][y].icon = old.bigDecor[x][y].icon;
+			pPiece->bigDecor[max(to, 0)][y] = old.bigDecor[x][y];
 		}
 	}
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
@@ -768,6 +789,8 @@ BOOL PieceCheck(BuildPiece* pPiece)
 		{
 			if ( pPiece->decor[x][y].icon < -1 || pPiece->decor[x][y].icon >= MAXQUART )  pPiece->decor[x][y].icon = -1;
 			if ( pPiece->bigDecor[x][y].icon < -1 || pPiece->bigDecor[x][y].icon >= MAXQUART )  pPiece->bigDecor[x][y].icon = -1;
+			if ( pPiece->decor[x][y].icon == -1 )     CellClear(&pPiece->decor[x][y], 1);
+			if ( pPiece->bigDecor[x][y].icon == -1 )  CellClear(&pPiece->bigDecor[x][y], 1);
 		}
 	}
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
@@ -786,8 +809,58 @@ BOOL PieceCheck(BuildPiece* pPiece)
 	return TRUE;
 }
 
+// The colors come behind everything else (paint.h). Older versions don't look there.
+
+static void PieceReadPaint(FILE* file, BuildPiece* pPiece)
+{
+	Grid<Cellule>*	pCells = (Grid<Cellule>*)malloc(2*sizeof(Grid<Cellule>));
+	int		i, x, from = ftell(file), size;
+	BYTE*	pPaint;
+
+	if ( pCells == NULL )  return;
+	fseek(file, 0, SEEK_END);
+	size = min(ftell(file)-from, pPiece->dim.x*pPiece->dim.y*12+16);
+	fseek(file, from, SEEK_SET);
+	pPaint = (BYTE*)malloc(max(size, 1));
+	for ( i=0 ; i<2 ; i++ )
+	{
+		pCells[i].SetDim(pPiece->dim.x, pPiece->dim.y);
+		for ( x=0 ; x<pPiece->dim.x ; x++ )  memcpy(pCells[i][x], (i == 0) ? pPiece->decor[x] : pPiece->bigDecor[x], pPiece->dim.y*sizeof(Cellule));
+	}
+	if ( pPaint != NULL && size > 0 && fread(pPaint, size, 1, file) == 1 )  PaintRead(pPaint, size, pCells[0].cell, pCells[1].cell, pCells[0].GetNb());
+	for ( i=0 ; i<2 ; i++ )
+	{
+		for ( x=0 ; x<pPiece->dim.x ; x++ )  memcpy((i == 0) ? pPiece->decor[x] : pPiece->bigDecor[x], pCells[i][x], pPiece->dim.y*sizeof(Cellule));
+	}
+	free(pPaint);
+	free(pCells);
+}
+
+static BOOL PieceWritePaint(FILE* file, const BuildPiece* pPiece)
+{
+	Grid<Cellule>*	pCells = (Grid<Cellule>*)malloc(2*sizeof(Grid<Cellule>));
+	int		i, x, size;
+	BYTE*	pPaint;
+	BOOL	bOK = FALSE;
+
+	if ( pCells == NULL )  return FALSE;
+	for ( i=0 ; i<2 ; i++ )
+	{
+		pCells[i].SetDim(pPiece->dim.x, pPiece->dim.y);
+		for ( x=0 ; x<pPiece->dim.x ; x++ )  memcpy(pCells[i][x], (i == 0) ? pPiece->decor[x] : pPiece->bigDecor[x], pPiece->dim.y*sizeof(Cellule));
+	}
+	size   = PaintSize(pCells[0].cell, pCells[1].cell, pCells[0].GetNb());
+	pPaint = (BYTE*)malloc(size+1);
+	if ( pPaint != NULL && size > 0 )  PaintWrite(pPaint, pCells[0].cell, pCells[1].cell, pCells[0].GetNb());
+	if ( pPaint != NULL )  bOK = (size == 0 || fwrite(pPaint, size, 1, file) == 1);
+	free(pPaint);
+	free(pCells);
+	return bOK;
+}
+
 BOOL PieceRead(int number, BuildPiece* pPiece)
 {
+	static FileCell	column[MAXCELY];
 	PieceHeader	header;
 	char		path[MAX_PATH];
 	FILE*		file;
@@ -808,15 +881,20 @@ BOOL PieceRead(int number, BuildPiece* pPiece)
 	}
 	pPiece->dim = POINT(header.dimX, header.dimY);
 	pPiece->nbObject = header.nbObject;
-	for ( x=0 ; x<header.dimX && bOK ; x++ )  bOK = fread(pPiece->decor[x], sizeof(Cellule), header.dimY, file) == (size_t)header.dimY;
-	for ( x=0 ; x<header.dimX && bOK ; x++ )  bOK = fread(pPiece->bigDecor[x], sizeof(Cellule), header.dimY, file) == (size_t)header.dimY;
+	for ( x=0 ; x<2*header.dimX && bOK ; x++ )
+	{
+		bOK = fread(column, sizeof(FileCell), header.dimY, file) == (size_t)header.dimY;
+		if ( bOK )  CellRead((x < header.dimX) ? pPiece->decor[x] : pPiece->bigDecor[x-header.dimX], column, header.dimY);
+	}
 	if ( bOK )  bOK = fread(pPiece->object, sizeof(MoveObject), header.nbObject, file) == (size_t)header.nbObject;
+	if ( bOK )  PieceReadPaint(file, pPiece);
 	fclose(file);
 	return bOK && PieceCheck(pPiece);
 }
 
 BOOL PieceWrite(int number, const BuildPiece* pPiece)
 {
+	static FileCell	column[MAXCELY];
 	PieceHeader	header = { PIECEMAGIC, PIECEVERSION, (short)pPiece->dim.x, (short)pPiece->dim.y, (short)pPiece->nbObject };
 	char		path[MAX_PATH];
 	FILE*		file;
@@ -828,9 +906,13 @@ BOOL PieceWrite(int number, const BuildPiece* pPiece)
 	if ( file == NULL )  return FALSE;
 
 	bOK = fwrite(&header, sizeof(header), 1, file) == 1;
-	for ( x=0 ; x<pPiece->dim.x && bOK ; x++ )  bOK = fwrite(pPiece->decor[x], sizeof(Cellule), pPiece->dim.y, file) == (size_t)pPiece->dim.y;
-	for ( x=0 ; x<pPiece->dim.x && bOK ; x++ )  bOK = fwrite(pPiece->bigDecor[x], sizeof(Cellule), pPiece->dim.y, file) == (size_t)pPiece->dim.y;
+	for ( x=0 ; x<2*pPiece->dim.x && bOK ; x++ )
+	{
+		CellWrite(column, (x < pPiece->dim.x) ? pPiece->decor[x] : pPiece->bigDecor[x-pPiece->dim.x], pPiece->dim.y);
+		bOK = fwrite(column, sizeof(FileCell), pPiece->dim.y, file) == (size_t)pPiece->dim.y;
+	}
 	if ( bOK )  bOK = fwrite(pPiece->object, sizeof(MoveObject), pPiece->nbObject, file) == (size_t)pPiece->nbObject;
+	if ( bOK )  bOK = PieceWritePaint(file, pPiece);
 	if ( fclose(file) != 0 )  bOK = FALSE;
 	if ( !bOK )  remove(path);
 	return bOK;
@@ -985,7 +1067,8 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 {
 	RECT	clip = RECT(-DIMOBJX*2, -DIMOBJY*2, g_viewDim.x, g_viewDim.y);
 	POINT	pos;
-	int		i, x, y, icon, channel, pass;
+	int		i, x, y, icon, channel, pass, shape;
+	DWORD	paint;
 
 	for ( pass=0 ; pass<2 ; pass++ )
 	{
@@ -1007,8 +1090,10 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 					else                      channel = CHEXPLO;
 				}
 				else  icon = GetShownIcon(icon);
-				if ( bThumb )  m_pPixmap->ThumbIcon(channel, icon, pos);
-				else           m_pPixmap->QuickIcon(channel, icon, pos);
+				paint = CellGetPaint((pass == 0) ? &pPiece->bigDecor[x][y] : &pPiece->decor[x][y]);
+				shape = (pass == 1 && icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? PieceGetShape(pPiece, x, y) : 0;
+				if ( bThumb )  m_pPixmap->ThumbIcon(channel, icon, pos, paint, shape);
+				else           m_pPixmap->PaintIcon(channel, icon, pos, paint, shape);
 			}
 		}
 	}
@@ -1018,8 +1103,9 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 		{
 			if ( CustomIsText(pPiece->object[i].type) || ObjectGetDepth(&pPiece->object[i]) != pass )  continue;
 			pos = pPiece->object[i].posStart+origin;
-			if ( bThumb )  m_pPixmap->ThumbIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
-			else           m_pPixmap->QuickIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos);
+			paint = ObjectGetPaint(&pPiece->object[i]);
+			if ( bThumb )  m_pPixmap->ThumbIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos, paint);
+			else           m_pPixmap->PaintIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos, paint);
 		}
 	}
 	for ( i=NBTEAM-1 ; i>=0 ; i-- )

@@ -68,7 +68,7 @@ static const RECT	table_panel[] =
 	{ 0, 0, 0, 0 },
 	{ 100, 28, 540, 458 },		// map
 	{ 60, 28, 540, 458 },		// pieces
-	{ 60, 28, 636, 353 },		// help
+	{ 60, 28, 636, 401 },		// help
 };
 
 #define MAPLEFT			120
@@ -201,6 +201,13 @@ BOOL CEvent::BuildHasCustom()
 	return !m_bBuildOfficialMissions && (!JointIsHere() || JointIsLarge());
 }
 
+// The same for what is newer than version 1.5: ice, one-way doors, three keys with their doors, colors, and blocks that nobody touches.
+
+BOOL CEvent::BuildHasPaint()
+{
+	return BuildHasCustom() && (!JointIsHere() || JointIsNew());
+}
+
 void CEvent::BuildShow()
 {
 	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
@@ -239,7 +246,7 @@ void CEvent::BuildShow()
 	}
 	for ( i=0 ; i<sizeof(table_tool)/sizeof(table_tool[0]) ; i++ )
 	{
-		SetHide(table_tool[i], g_bHideTools || (bPanel && i < NBTOOLPANEL));
+		SetHide(table_tool[i], g_bHideTools || g_build.panel == PANEL_ITEMS || (bPanel && i < NBTOOLPANEL));
 	}
 	BuildSetState(WM_BUILDFREE,   BuildIsFree());
 	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
@@ -490,6 +497,25 @@ BOOL BuildHasSnap()
 	return g_pEvent->BuildIsSnap();
 }
 
+// The item that lets everybody through a block. The left button changes a block, and the next ones become like it as long as it
+// is pressed. The right one makes them solid again.
+
+BOOL CEvent::BuildIsGhost()
+{
+	return m_menuIndex == MENUCUSTOM && BuildGetItem() == CUSTOM_GHOST;
+}
+
+void CEvent::BuildGhost(POINT cel, int fwKeys, BOOL bMix)
+{
+	if ( fwKeys & MK_RBUTTON )
+	{
+		GhostBegin(FALSE);
+		bMix = FALSE;
+	}
+	else if ( bMix && m_pDecor->GetCell(cel)->icon == -1 )  ShowNote(TX_BUILDNOGHOST);
+	m_pDecor->PlaceDecor11(cel, CUSTOM_GHOST, fwKeys, bMix);
+}
+
 // Puts the current item there. grid: how far it is from one place to the next.
 
 void CEvent::BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix)
@@ -544,7 +570,8 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 	if ( !IntersectRect(&area, &area, &all) )  return;
 	m_pDecor->UndoStroke();
 	m_pDecor->UndoBefore();
-	if ( g_build.bErase )  m_pDecor->BuildErase(area, TRUE);
+	if ( BuildIsGhost() )  GhostBegin(!g_build.bErase);
+	if ( g_build.bErase && !BuildIsGhost() )  m_pDecor->BuildErase(area, TRUE);
 	else
 	{
 		if ( IsObjectItem(m_menuIndex, BuildGetItem()) && !BuildIsStack() )  m_pDecor->BuildClear(area);
@@ -559,7 +586,7 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 			}
 		}
 	}
-	m_pDecor->UndoAfter(g_build.bErase);
+	m_pDecor->UndoAfter(g_build.bErase && !BuildIsGhost());
 	BuildButtons();
 }
 
@@ -877,6 +904,13 @@ BOOL CEvent::BuildPressRight(POINT pos, int fwKeys)
 
 // Is something being done with the mouse? Then the buttons don't get it: it can end above one of them.
 
+// The level doesn't get this click.
+
+void CEvent::BuildIgnore()
+{
+	g_bIgnore = TRUE;
+}
+
 BOOL CEvent::BuildHasMouse(UINT message)
 {
 	if ( m_phase != WM_PHASE_BUILD )  return FALSE;
@@ -951,10 +985,12 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 
 	if ( bUp )
 	{
+		ColorDrag(pos, FALSE);
 		if ( !g_bIgnore )  return FALSE;
 		g_bIgnore = FALSE;
 		return TRUE;
 	}
+	if ( g_build.panel == PANEL_ITEMS )  return TRUE;		// see ItemsMouse
 	if ( g_build.panel != PANEL_NONE )
 	{
 		g_panelMouse = GetPanelPos(pos);
@@ -965,6 +1001,7 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 		}
 		return TRUE;
 	}
+	if ( message == WM_MOUSEMOVE && ColorDrag(pos, (fwKeys & MK_LBUTTON) != 0) )  return TRUE;
 	if ( bDown && BoxPress(pos, key) )
 	{
 		g_bIgnore = TRUE;
@@ -1012,6 +1049,7 @@ BOOL CEvent::BuildWheel(int turn, int fwKeys)
 			way = (g_wheel > 0) ? 1 : -1;
 			g_wheel -= way*WHEEL_DELTA;
 			if ( g_build.panel == PANEL_PIECES )  BuildPiecePage(-way);
+			if ( g_build.panel == PANEL_ITEMS )   ItemsNext(-way);
 			if ( g_build.panel != PANEL_NONE )  continue;
 			if ( !GetOriginalView() )  StepZoom(way);
 			ShowViewText();
@@ -1036,6 +1074,7 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 	BOOL	bRepeat = (lParam & KEYREPEAT) != 0;
 	int		number;
 
+	if ( ItemsKey(key) )  return TRUE;
 	if ( g_build.panel != PANEL_NONE )
 	{
 		if ( key == VK_ESCAPE || key == VK_RETURN )
@@ -1088,6 +1127,20 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		if ( !bRepeat && BuildUseRecent(number) )  BuildClick();
 		m_posCheat = 0;
 		return TRUE;
+	}
+
+	if ( key == 'E' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('E')) )
+	{
+		if ( bRepeat || g_build.drag != DRAG_NONE )  return FALSE;
+		if ( g_build.panel == PANEL_ITEMS )  BuildPanel(PANEL_NONE), BuildClick();
+		else                                 ItemsOpen(max(m_menuIndex, 1));
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'C' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('C')) )
+	{
+		if ( !bRepeat && BoxPaint() )  BuildClick();
+		return FALSE;	// it can be the first letter of a cheat
 	}
 
 	if ( key == 'H' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('H')) )
@@ -1379,7 +1432,8 @@ static const int	table_help[] =		// the text behind each one is next to it
 {
 	TX_BUILDHELP1, TX_BUILDHELP3, TX_BUILDHELP5, TX_BUILDHELP7, TX_BUILDHELP9, TX_BUILDHELP11, TX_BUILDHELP31, TX_BUILDHELP29,
 	TX_BUILDHELP13, TX_BUILDHELP15, TX_BUILDHELP17, TX_BUILDHELP33, TX_BUILDHELP19, TX_BUILDHELP21, TX_BUILDHELP23, TX_BUILDHELP25,
-	TX_BUILDHELP27, TX_BUILDHELP35
+	TX_BUILDHELP27, TX_BUILDHELP35, TX_BUILDHELP37, TX_BUILDHELP39,
+	TX_BUILDHELP41
 };
 #define HELPDY		16
 #define NBHELP		(sizeof(table_help)/sizeof(table_help[0]))
@@ -1404,6 +1458,11 @@ void CEvent::BuildDrawPanel()
 	if ( m_phase != WM_PHASE_BUILD )  return;
 	BoxDraw();
 	if ( g_build.panel == PANEL_NONE )  return;
+	if ( g_build.panel == PANEL_ITEMS )
+	{
+		ItemsDraw();
+		return;
+	}
 	m_pPixmap->HudBegin();
 	origin = GetPanelOrigin();
 	rect   = table_panel[g_build.panel];

@@ -1,0 +1,66 @@
+// BuildBox.h
+//
+
+#ifndef BUILDBOX_H
+#define BUILDBOX_H
+
+#include "build.h"
+
+// Not in the original: the box that appears above an item in the editor. buildcustom.cpp has the box itself, with numbers, a
+// text, or some things to choose from. buildpaint.cpp has what is for colors.
+//
+// - VIEW_ITEM: what this item has to choose. In its corner there is a small button for the color
+// - VIEW_CHIP: there is nothing but the color. Then it is only this button, on the item itself
+// - VIEW_COLOR: the player has pressed it, and chooses the color
+
+enum { VIEW_ITEM, VIEW_CHIP, VIEW_COLOR };
+enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT };
+enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_RED, ROW_GREEN, ROW_BLUE };
+
+#define MAXROW		4
+#define MAXTYPED	6
+
+#define BOXEDGE		8
+#define BOXHEAD		15			// of the title
+#define COLOREDGE	RGB(255, 210, 60)
+#define CHIPDIM		22			// the button for the color, alone on its item...
+#define CHIPTINY	12			// in small cells
+#define CHIPSMALL	14			// ...or in the corner of the box
+
+struct BoxState
+{
+	BoxItem	item;
+	int		view;
+	POINT	anchor;			// above this place in the level
+	RECT	rect;			// in the layer of the counters
+	RECT	mouse;			// the mouse can be here: up to the item
+	int		row[MAXROW];	// ROW_...
+	int		nbRow;
+	BOOL	bSlime;			// colors below them
+	BOOL	bPaint;			// it can have any color
+	int		select;			// this row gets what is typed
+	char	typed[MAXTYPED+1];	// the digits of a number
+	BOOL	bTyping;
+	BOOL	bPress;			// the button was pressed in it
+	BoxItem	wait;			// the mouse is on this item...
+	DWORD	time;			// ...since then
+};
+
+extern BoxState	g_box;
+
+extern void		BoxDrawMiddle(CPixmap* pPixmap, int x, int y, char* pText, int font);
+extern BOOL		BoxIsInside(RECT rect, POINT pos);
+
+// buildpaint.cpp
+
+extern DWORD	NextGetPaint(int menu, int index);		// the next one of this item gets it
+extern void		NextSetPaint(int menu, int index, DWORD paint);
+extern int		PaintGetChannel(BOOL bBig, int icon);	// of a block
+extern POINT	ColorGetDim();							// VIEW_COLOR: how large is it?
+extern RECT		ColorGetRow(int row);					// the numbers
+extern RECT		ChipGetRect();
+extern void		ChipDraw(CPixmap* pPixmap, POINT mouse);
+extern int		ColorGetPart(int row);					// red, green or blue
+extern void		ColorClose();
+
+#endif

@@ -37,7 +37,7 @@ CButton::CButton()
 	m_bMousePress = FALSE;
 	m_bMinimizeRedraw = FALSE;
 	m_bRedraw = FALSE;
-	m_nbRow = 0;
+	m_groupIcon = m_groupTip = 0;
 }
 
 // Destructor
@@ -81,7 +81,7 @@ BOOL CButton::Create(HWND hWnd, CPixmap *pPixmap, CSound *pSound,
 	m_dim.y = iconDim.y;
 	m_nbMenu = 0;
 	m_nbToolTips = 0;
-	m_nbRow = 0;
+	m_groupIcon = m_groupTip = 0;
 	m_selMenu = 0;
 	m_state = 0;
 	m_mouseState = 0;
@@ -92,6 +92,7 @@ BOOL CButton::Create(HWND hWnd, CPixmap *pPixmap, CSound *pSound,
 
 void CButton::SetIconMenu(int* pIcons, int nbMenu)
 {
+	nbMenu = min(nbMenu, MAXBUTTONMENU); // not in the original
 	for (int i = 0; i < nbMenu; i++)
 	{
 		m_iconMenu[i] = pIcons[i];
@@ -101,6 +102,7 @@ void CButton::SetIconMenu(int* pIcons, int nbMenu)
 
 void CButton::SetToolTips(int* pToolTips, int nbToolTips)
 {
+	nbToolTips = min(nbToolTips, MAXBUTTONMENU); // not in the original
 	for (int i = 0; i < nbToolTips; i++)
 	{
 		m_toolTips[i] = pToolTips[i];
@@ -139,15 +141,10 @@ void CButton::Draw()
 	pos = m_pos;
 	if (m_nbMenu > 0 && (m_bEnable || m_bDemo)) // original: 0x402670, no pictogram on a disabled button
 	{
-		DrawMenuIcon(m_iconMenu[m_selMenu], pos);
+		DrawMenuIcon((m_groupTip != 0 && m_groupIcon != 0 && m_state == 0) ? m_groupIcon : m_iconMenu[m_selMenu], pos);
 	}
-
-	if (m_nbRow > 0 && m_bEnable) // not in the original
-	{
-		m_pPixmap->DrawIcon(-1, CHCUSTOMMENU, NBCUSTOMITEM, m_pos);
-		if (m_bMousePress) DrawRows();
-		return;
-	}
+	if (m_message == WM_DECOR12) m_pPixmap->DrawIcon(-1, CHCUSTOMMENU, NBCUSTOMITEM, m_pos); // not in the original: its star
+	if (m_groupTip != 0) return; // not in the original: see builditem.cpp
 
 	if (m_nbMenu == 1 || !m_bEnable || !m_bMousePress)	 return;
 
@@ -171,73 +168,13 @@ m_bRedraw = TRUE;
 //////////////////////////////////////////////
 */
 
-// Not in the original: a menu with several rows. Each one has a title. At the bottom, there is what the item is for: that is
-// the text after its name.
+// Not in the original: the button opens the panel of builditem.cpp instead of a row of buttons. As long as none of its items
+// is the current one, it has this icon. tip: the name of the group.
 
-#define ROWHEAD		15
-#define ROWEDGE		8
-#define ROWTEXT		300		// width
-#define NBROWTEXT	2		// lines
-
-void CButton::SetRows(const int* pRows, const int* pHeads, int nb)
+void CButton::SetGroup(int icon, int tip)
 {
-	m_nbRow = nb;
-	memcpy(m_row, pRows, nb * sizeof(int));
-	memcpy(m_head, pHeads, nb * sizeof(int));
-}
-
-RECT CButton::GetRowsRect()
-{
-	RECT	rect;
-	int		i, most = 0;
-
-	for (i = 0; i < m_nbRow; i++) most = max(most, m_row[i]);
-	rect.left   = m_pos.x + m_dim.x + 2;
-	rect.right  = rect.left + max(most * (m_dim.x - 1) + 1, ROWTEXT) + 2 * ROWEDGE;
-	rect.bottom = min(m_pos.y + m_dim.y + 2, g_viewDim.y - 2);
-	rect.top    = rect.bottom - m_nbRow * (ROWHEAD + m_dim.y + 2) - (NBROWTEXT + 1) * DIMTEXTY - 2 * ROWEDGE - 2;
-	return rect;
-}
-
-POINT CButton::GetRowsPos(int menu)
-{
-	RECT	rect = GetRowsRect();
-	int		i;
-
-	for (i = 0; i < m_nbRow - 1 && menu >= m_row[i]; i++) menu -= m_row[i];
-	return POINT(rect.left + ROWEDGE + menu * (m_dim.x - 1), rect.top + ROWEDGE + i * (ROWHEAD + m_dim.y + 2) + ROWHEAD);
-}
-
-void CButton::DrawRows()
-{
-	RECT		rect = GetRowsRect();
-	POINT		pos;
-	const char*	pText;
-	char		text[100], line[100];
-	int			i, first;
-
-	m_pPixmap->DrawPanel(rect, RGB(255, 210, 60), 236);
-	for (i = first = 0; i < m_nbRow; first += m_row[i++])
-	{
-		LoadString(m_head[i], text, sizeof(text));
-		pos = GetRowsPos(first);
-		DrawText(m_pPixmap, POINT(pos.x + 2, pos.y - ROWHEAD), text, FONTGOLD);
-	}
-	for (i = 0; i < m_nbMenu; i++)
-	{
-		pos = GetRowsPos(i);
-		m_pPixmap->DrawIcon(-1, CHBUTTON + m_type, i == m_selMenu ? 1 : 0, pos);
-		DrawMenuIcon(m_iconMenu[i], pos);
-	}
-	pos = POINT(rect.left + ROWEDGE + 2, rect.bottom - ROWEDGE - (NBROWTEXT + 1) * DIMTEXTY);
-	LoadString(GetTip(m_selMenu), text, sizeof(text));
-	DrawText(m_pPixmap, pos, text, FONTGOLD);
-	LoadString(GetTip(m_selMenu) + 1, text, sizeof(text));
-	for (i = 1, pText = text; i <= NBROWTEXT && *pText != 0; i++)
-	{
-		pText = GetTextLine(pText, line, ROWTEXT, FONTWHITE);
-		DrawText(m_pPixmap, POINT(pos.x, pos.y + i * DIMTEXTY), line, FONTWHITE);
-	}
+	m_groupIcon = icon;
+	m_groupTip  = tip;
 }
 
 // Not in the original.
@@ -397,9 +334,8 @@ int CButton::GetToolTips(POINT pos)
 	int		 rank;
 
 	if (m_bHide || (!m_bEnable && !m_bDemo)) return -1;  // original: 0x40294a
-	if (m_nbRow > 0 && m_bMousePress) return -1; // not in the original: see DrawRows
 
-	if (m_nbMenu > 1 && m_bMousePress) // Drop-down submenu?
+	if (m_nbMenu > 1 && m_bMousePress && m_groupTip == 0) // Drop-down submenu?
 	{
 		width += 2 + (m_dim.x - 1)*m_nbMenu;
 	}
@@ -409,6 +345,7 @@ int CButton::GetToolTips(POINT pos)
 		pos.y < m_pos.y ||
 		pos.y > m_pos.y + m_dim.y)  return -1;
 
+	if (m_groupTip != 0) return m_groupTip; // not in the original
 	rank = (pos.x - (m_pos.x + 2 + 1)) / (m_dim.x - 1);  // original: 0x4029b2
 	if (rank < 0)	  rank = 0;
 	// original: 0x4029c1
@@ -444,12 +381,7 @@ BOOL CButton::Detect(POINT pos)
 
 	if (m_bHide || !m_bEnable) 	return FALSE;
 
-	if (m_nbRow > 0 && m_bMousePress) // not in the original
-	{
-		RECT rect = GetRowsRect();
-		if (PtInRect(&rect, pos)) return TRUE;
-	}
-	else if (m_nbMenu > 1 && m_bMousePress)
+	if (m_nbMenu > 1 && m_bMousePress)
 	{
 		width += 2 + (m_dim.x - 1)*m_nbMenu;
 	}
@@ -489,15 +421,7 @@ BOOL CButton::MouseMove(POINT pos)
 	else {
 		m_mouseState = m_state;
 	}
-	if (m_nbRow > 0 && m_bMousePress) // not in the original
-	{
-		for (int i = 0; i < m_nbMenu; i++)
-		{
-			POINT place = GetRowsPos(i);
-			if (pos.x >= place.x && pos.x < place.x + m_dim.x - 1 && pos.y >= place.y && pos.y < place.y + m_dim.y) m_selMenu = i;
-		}
-	}
-	else if (m_nbMenu > 1 && m_bMousePress) {
+	if (m_nbMenu > 1 && m_bMousePress) {
 		if ((m_pos.x + m_dim.x + 2 < pos.x))
 		{
 			m_selMenu = (pos.x - m_pos.x - m_dim.x - 2) / (m_dim.x - 1);

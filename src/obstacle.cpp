@@ -617,5 +617,95 @@ short table_decor_quart[] =
 	Q_EMPTY, // 468: team switches
 	Q_EMPTY,
 	Q_EMPTY,
-	Q_EMPTY
+	Q_EMPTY,
+	Q_EMPTY, // 472: only pictures
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_EMPTY, // 480
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_EMPTY, // 496
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_EMPTY, // 512
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_EMPTY, // 528
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+	Q_EMPTY,
+
+	Q_FULL, // 544: ice, see custom.h
+	Q_FULL,
+	Q_FULL,
+	Q_TOP_HALF,
+	Q_PILLAR, // 548: one-way doors
+	Q_PILLAR,
+	Q_TOP_HALF,
+	Q_TOP_HALF,
+	Q_PILLAR, // 552: doors for more keys
+	Q_PILLAR,
+	Q_PILLAR
 };
+
+static_assert(sizeof(table_decor_quart) == 555 * 16 * sizeof(short), "16 parts for each icon up to MAXQUART");

@@ -7,6 +7,9 @@
 #include <math.h>
 #include <time.h>
 #include <sys/timeb.h>
+#include "ice.h"
+#include "paint.h"
+#include "recolor.h"
 #include "def.h"
 #include "pixmap.h"
 #include "misc.h"
@@ -469,6 +472,7 @@ BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
 
 #define MAXTHUMB	9
 #define TINYRANK	640			// more than all icons, see ICON_CUSTOMEND
+#define TINYSHAPE	12			// so large must a cell be to see the edge of ice (ice.h)
 
 typedef struct
 {
@@ -480,12 +484,26 @@ TinyIcon;
 static CSurface*	g_pThumb[MAXTHUMB] = { NULL };
 static CSurface*	g_pThumbNow = NULL;				// the one that is being drawn
 static TinyIcon**	g_pTiny = NULL;					// for all channels and ranks
+
+#define NBTINYMORE	4096
+#define TINYFAR		8
+
+typedef struct
+{
+	DWORD64		key;
+	TinyIcon*	pIcon;
+}
+TinyMore;
+
+static TinyMore		g_tinyMore[NBTINYMORE] = { 0 };	// those with another color, and ice
 static int			g_tinyCell = 0;
 
 static void TinyFree()
 {
 	int		i;
 
+	for ( i=0 ; i<NBTINYMORE ; i++ )  free(g_tinyMore[i].pIcon);
+	ZeroMemory(g_tinyMore, sizeof(g_tinyMore));
 	if ( g_pTiny == NULL )  return;
 	for ( i=0 ; i<MAXIMAGE*TINYRANK ; i++ )  free(g_pTiny[i]);
 	free(g_pTiny);
@@ -525,30 +543,68 @@ BOOL CPixmap::ThumbBegin(int thumb, POINT dim, int cell, COLORREF color)
 	return TRUE;
 }
 
-// pos: in pixels of the level, from the left upper corner of the picture.
+// Finds its place in the table: the last one that is looked at goes away if there is none.
 
-void CPixmap::ThumbIcon(int channel, int rank, POINT pos)
+static TinyMore* TinyFind(DWORD64 key)
+{
+	DWORD		hash = (DWORD)((key ^ key >> 29) * 0x9E3779B97F4A7C15ui64 >> 40);
+	TinyMore*	pMore;
+	int			i;
+
+	for ( i=0 ; i<TINYFAR ; i++ )
+	{
+		pMore = &g_tinyMore[(hash+i) % NBTINYMORE];
+		if ( pMore->pIcon == NULL || pMore->key == key )  break;
+	}
+	if ( pMore->key != key )
+	{
+		free(pMore->pIcon);
+		pMore->pIcon = NULL;
+		pMore->key = key;
+	}
+	return pMore;
+}
+
+// pos: in pixels of the level, from the left upper corner of the picture. paint, shape: see PaintFind.
+
+void CPixmap::ThumbIcon(int channel, int rank, POINT pos, DWORD paint, int shape)
 {
 	double		zoom = (double)g_tinyCell / DIMOBJX;
+	TinyIcon**	ppIcon;
 	TinyIcon*	pIcon;
 	POINT		offset;
 	RECT		rect;
-	int			index, dim;
+	int			dim;
 
 	if ( g_pThumbNow == NULL || g_pTiny == NULL || channel < 0 || channel >= MAXIMAGE || rank < 0 || rank >= TINYRANK )  return;
-	index = channel*TINYRANK + rank;
-	if ( g_pTiny[index] == NULL )
+	ppIcon = &g_pTiny[channel*TINYRANK + rank];
+	if ( (paint & PAINT_ON) || shape != 0 )
 	{
-		if ( !FindIcon(&channel, rank, &rect, &offset) )  return;
+		if ( g_tinyCell < TINYSHAPE && shape != 0 )  shape = NBICESHAPE-1;		// its edge would be too small to see it
+		if ( shape != 0 )  shape |= ICESHAPE_ODDX | ICESHAPE_ODDY;
+		ppIcon = &TinyFind((DWORD64)(channel*TINYRANK + rank + 1) << 40 | (DWORD64)shape << 26 | (paint & (PAINT_ON|0xFFFFFF)))->pIcon;
+	}
+	if ( *ppIcon == NULL )
+	{
+		PaintFind(&channel, &rank, paint, 0, shape);
+		if ( channel == CHPAINT || channel == CHSLIME )
+		{
+			offset = POINT(0, 0);
+			rect.left   = rank % (m_totalDim[channel].x/m_iconDim[channel].x) * m_iconDim[channel].x;
+			rect.top    = rank / (m_totalDim[channel].x/m_iconDim[channel].x) * m_iconDim[channel].y;
+			rect.right  = rect.left + m_iconDim[channel].x;
+			rect.bottom = rect.top + m_iconDim[channel].y;
+		}
+		else if ( !FindIcon(&channel, rank, &rect, &offset) )  return;
 		dim = (int)ceil(max(offset.x + rect.right - rect.left, offset.y + rect.bottom - rect.top) * zoom);
 		if ( dim <= 0 || dim > 512 )  return;
 		pIcon = (TinyIcon*)malloc(sizeof(TinyIcon) + dim * dim * sizeof(DWORD));
 		if ( pIcon == NULL )  return;
 		pIcon->dim = dim;
 		m_pSurface[channel]->GetSmall(pIcon->pixel, dim, rect, offset, zoom);
-		g_pTiny[index] = pIcon;
+		*ppIcon = pIcon;
 	}
-	pIcon = g_pTiny[index];
+	pIcon = *ppIcon;
 	g_pThumbNow->DrawSmall((int)floor(pos.x * zoom + 0.5), (int)floor(pos.y * zoom + 0.5), pIcon->pixel, pIcon->dim);
 }
 
@@ -765,12 +821,21 @@ int CPixmap::GetExistingChannel(int channel)
 	return channel;
 }
 
+// Not in the original: what is drawn in the level with QuickIcon is partly transparent now. 256: not at all.
+
+static int	g_viewPart = 256;
+
+void CPixmap::SetPart(int part)
+{
+	g_viewPart = part;
+}
+
 void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 {
 	int num;
 	RECT rect;
 
-	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHSLIME)) return;
+	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHPAINT)) return;
 	channel = GetExistingChannel(channel);
 	if (rank < 0 || m_pSurface[channel] == NULL) return;
 
@@ -840,7 +905,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 
 	if (g_zoom != 1 && !m_bHud) // not in the original
 	{
-		BltZoom(channel, pos, rect, 256, NOPIXEL, FALSE);
+		BltZoom(channel, pos, rect, g_viewPart, NOPIXEL, FALSE);
 		return;
 	}
 
@@ -871,76 +936,11 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	if (rect.left < rect.right && rect.top < rect.bottom)
 	{
 		if (m_bHud && g_inkPart < 256) m_pSurfaceHud->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_inkPart, NOPIXEL); // not in the original: who is out
+		else if (!m_bHud && (g_viewPart < 256 || channel == CHPAINT)) m_pSurfaceBack->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_viewPart, NOPIXEL);
 		else (m_bHud ? m_pSurfaceHud : m_pSurfaceBack)->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
 	}
 	return;
 }
-
-// Not in the original: like QuickIcon, but the slime in the picture has another color (see SlimeGetColor). Each picture is
-// made once, and kept as long as there is a place for it.
-
-#define NBSLIMECELL		64
-#define DIMSLIMECELL	128		// larger than all icons
-
-static int	g_slimeKey[NBSLIMECELL];	// 0: free
-static int	g_slimeNext = 0;
-
-void CPixmap::SlimeIcon(int channel, int rank, POINT pos, int slime)
-{
-	CSurface*	pSlime;
-	RECT		rect;
-	POINT		offset;
-	int			key, i, x, y, from;
-	DWORD*		pDst;
-	DWORD*		pSrc;
-
-	from = channel;
-	if ( slime <= 0 || slime >= NBSLIME || !FindIcon(&from, rank, &rect, &offset) || offset.x < 0 || offset.y < 0 ||
-		 offset.x + rect.right - rect.left > DIMSLIMECELL || offset.y + rect.bottom - rect.top > DIMSLIMECELL )
-	{
-		QuickIcon(channel, rank, pos);
-		return;
-	}
-
-	if ( m_pSurface[CHSLIME] == NULL )
-	{
-		pSlime = new CSurface(8 * DIMSLIMECELL, NBSLIMECELL / 8 * DIMSLIMECELL);
-		if ( pSlime->GetDx() == 0 )
-		{
-			delete pSlime;
-			QuickIcon(channel, rank, pos);
-			return;
-		}
-		m_pSurface[CHSLIME] = pSlime;
-		m_totalDim[CHSLIME] = POINT( 8 * DIMSLIMECELL, NBSLIMECELL / 8 * DIMSLIMECELL );
-		m_iconDim[CHSLIME]  = POINT( DIMSLIMECELL, DIMSLIMECELL );
-		SetTransparent(CHSLIME, RGB(0, 0, 255));
-		ZeroMemory(g_slimeKey, sizeof(g_slimeKey));
-	}
-
-	pSlime = m_pSurface[CHSLIME];
-	key = (from * 1000 + rank) * NBSLIME + slime;
-	for ( i=0 ; i<NBSLIMECELL ; i++ )  if ( g_slimeKey[i] == key )  break;
-	if ( i == NBSLIMECELL )
-	{
-		i = g_slimeNext;
-		g_slimeNext = (g_slimeNext + 1) % NBSLIMECELL;
-		g_slimeKey[i] = key;
-		for ( y=0 ; y<DIMSLIMECELL ; y++ )
-		{
-			pDst = pSlime->GetRow(i / 8 * DIMSLIMECELL + y) + i % 8 * DIMSLIMECELL;
-			for ( x=0 ; x<DIMSLIMECELL ; x++ )  pDst[x] = 0x0000FF;
-		}
-		for ( y=rect.top ; y<min(rect.bottom, m_pSurface[from]->GetDy()) ; y++ )
-		{
-			pDst = pSlime->GetRow(i / 8 * DIMSLIMECELL + offset.y + y - rect.top) + i % 8 * DIMSLIMECELL + offset.x;
-			pSrc = m_pSurface[from]->GetRow(y);
-			for ( x=rect.left ; x<min(rect.right, m_pSurface[from]->GetDx()) ; x++ )  *pDst++ = SlimeChange(pSrc[x] & 0xFFFFFF, slime);
-		}
-	}
-	QuickIcon(CHSLIME, i, pos);
-}
-
 
 // There is no palette any more: the pictures in memory always have 32 bits per pixel.
 // These functions stay for the places where the original calls them.
@@ -1420,7 +1420,7 @@ void CPixmap::CacheCustom()
 {
 	Flush(CHCUSTOM);
 	Flush(CHCUSTOMMENU);
-	Flush(CHSLIME);
+	PaintFlush();
 
 	m_pSurface[CHCUSTOM] = MakeCustomIcons(m_pSurface[CHOBJECT], m_pSurface[CHELEMENT]);
 	if ( m_pSurface[CHCUSTOM] == NULL )  return;

@@ -5,6 +5,8 @@
 #include <math.h>
 #include "def.h"
 #include "custom.h"
+#include "ice.h"
+#include "paint.h"
 #include "surface.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -34,11 +36,45 @@ static int Byte(int value)
 
 static const DWORD table_custom[NBCUSTOMCOLOR] = { 0xE82020, 0x28C828, 0x3078FF, 0xFFD020 };
 
+static const DWORD table_key[NBKEYMORE] = { 0x9838F0, 0xFF60B8, 0xE8ECF4 };
+
 static const DWORD table_water[NBWATER] = { 0x40D040, 0xFF4030, 0xB060FF, 0xFFD030 };
 
 static const DWORD table_slime[NBSLIME] = { 0x10D010, 0xF02020, 0xFF8010, 0xFFE010, 0x20A0FF, 0xA040F0, 0xFF70C0, 0xF0F0F0 };
 
 /////////////////////////////////////////////////////////////////////////////
+
+int KeyGetRank(int type)
+{
+	if ( type >= TYPE_CLE1 && type < TYPE_CLE1+NBKEYUSUAL )  return type-TYPE_CLE1;
+	if ( type >= TYPE_CLE4 && type < TYPE_CLE4+NBKEYMORE )   return type-TYPE_CLE4+NBKEYUSUAL;
+	return -1;
+}
+
+int KeyGetType(int rank)
+{
+	return (rank < NBKEYUSUAL) ? TYPE_CLE1+rank : TYPE_CLE4+rank-NBKEYUSUAL;
+}
+
+int KeyGetIcon(int rank, int* pChannel)
+{
+	*pChannel = (rank < NBKEYUSUAL) ? CHELEMENT : CHOBJECT;
+	return (rank < NBKEYUSUAL) ? 215+rank*7 : ICON_KEYMORE+(rank-NBKEYUSUAL)*7+6;
+}
+
+POINT KeyGetPlace(int rank)
+{
+	POINT	pos = { 520+rank%NBKEYUSUAL*10, 418-rank/NBKEYUSUAL*30 };	// the new ones are above the others
+
+	return pos;
+}
+
+int DoorGetKey(int icon)
+{
+	if ( icon >= 334 && icon < 334+NBKEYUSUAL )                       return icon-334;
+	if ( icon >= ICON_KEYDOOR && icon < ICON_KEYDOOR+NBKEYMORE )  return icon-ICON_KEYDOOR+NBKEYUSUAL;
+	return -1;
+}
 
 int WaterGetColor(int icon)
 {
@@ -73,9 +109,29 @@ COLORREF CustomGetColor(int color)
 	return RGB(RED(pixel), GREEN(pixel), BLUE(pixel));
 }
 
+COLORREF KeyGetColor(int key)
+{
+	DWORD	pixel = table_key[key % NBKEYMORE];
+
+	return RGB(RED(pixel), GREEN(pixel), BLUE(pixel));
+}
+
+// The color of slime is a number of this table, or PAINT_ON and any color (see paint.h). 0 is the usual one.
+
+int SlimeCheck(int slime)
+{
+	if ( slime & PAINT_ON )  return slime & (PAINT_ON|0xFFFFFF);
+	return (slime > 0 && slime < NBSLIME) ? slime : 0;
+}
+
+static DWORD SlimeGetPixel(int slime)
+{
+	return (slime & PAINT_ON) ? slime & 0xFFFFFF : table_slime[SlimeCheck(slime)];
+}
+
 COLORREF SlimeGetColor(int slime)
 {
-	DWORD	pixel = table_slime[slime % NBSLIME];
+	DWORD	pixel = SlimeGetPixel(slime);
 
 	return RGB(RED(pixel), GREEN(pixel), BLUE(pixel));
 }
@@ -111,6 +167,11 @@ static BOOL IsBluePart(DWORD pixel)			// the panels of the game
 	return pixel != TRANSPARENT_PIXEL && BLUE(pixel) > RED(pixel) + 16 && GREEN(pixel) > RED(pixel) + 8;
 }
 
+static BOOL IsRedPart(DWORD pixel)			// the red key and its door
+{
+	return pixel != TRANSPARENT_PIXEL && RED(pixel) > GREEN(pixel) + 24 && RED(pixel) > BLUE(pixel) + 24;
+}
+
 static BOOL IsGoldPart(DWORD pixel)			// the doors for chests
 {
 	return RED(pixel) > BLUE(pixel) + 24 && GREEN(pixel) > BLUE(pixel) + 8;
@@ -120,9 +181,10 @@ DWORD SlimeChange(DWORD pixel, int slime)
 {
 	int		r = RED(pixel), g = GREEN(pixel), b = BLUE(pixel);
 
-	if ( slime <= 0 || slime >= NBSLIME || pixel == TRANSPARENT_PIXEL )  return pixel;
+	if ( SlimeCheck(slime) == 0 || pixel == TRANSPARENT_PIXEL )  return pixel;
 	if ( g < 24 || g * 7 < r * 8 || g * 3 < b * 4 )  return pixel;
-	return Tint(pixel, table_slime[slime], 208);
+	pixel = Tint(pixel, SlimeGetPixel(slime), 208);
+	return (pixel == TRANSPARENT_PIXEL) ? pixel + 0x000100 : pixel;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -642,6 +704,104 @@ static void MakeAir(CSurface* pDst)
 	Keep(pDst, ICON_AIR, cell);
 }
 
+// Blocks of ice are made in ice.cpp, because they depend on what is next to them. These are the ones that stand alone.
+
+static void MakeIce(CSurface* pDst)
+{
+	Cell	cell;
+	int		i, x;
+
+	for ( i=0 ; i<NBICE ; i++ )
+	{
+		IceMake(cell[0], i, 0);
+		for ( x=0 ; x<CELL*CELL ; x++ )  cell[0][x] &= 0xFFFFFF;
+		Keep(pDst, ICON_ICE + i, cell);
+	}
+}
+
+// A door with an arrow. The other pictures are for as long as somebody goes through it: then it is drawn in.
+
+static void Arrow(Cell cell, int cx, int cy, int way, DWORD color)
+{
+	int		a, b, x, y;
+
+	for ( a=-9 ; a<=9 ; a++ )			// along the arrow
+	{
+		for ( b=-9 ; b<=9 ; b++ )		// across it
+		{
+			if ( a <= 0 ? abs(b) > 3 : abs(b) > 9 - a )  continue;
+			x = (way == ONEWAY_RIGHT) ? a : (way == ONEWAY_LEFT) ? -a : b;
+			y = (way == ONEWAY_DOWN) ? a : (way == ONEWAY_UP) ? -a : b;
+			Put(cell, cx + x, cy + y, color);
+		}
+	}
+}
+
+static void MakeOneWay(CSurface* pDst, CSurface* pObject)
+{
+	Cell	door, cell;
+	int		way, i, x, y, from;
+	BOOL	bSide;
+	DWORD	pixel;
+
+	for ( way=0 ; way<NBONEWAY ; way++ )
+	{
+		bSide = (way == ONEWAY_RIGHT || way == ONEWAY_LEFT);
+		for ( i=0 ; i<2 ; i++ )
+		{
+			Take(door, pObject, table_icon_object, 421);
+			Change(door, IsGoldPart, 0x98A8B8);
+			for ( y=18 ; y<46 ; y++ )							// without the number
+			{
+				for ( x=16 ; x<48 ; x++ )  door[y][x] = door[14][x];
+			}
+			Empty(cell);
+			for ( y=0 ; y<CELL ; y++ )
+			{
+				for ( x=0 ; x<CELL ; x++ )
+				{
+					from = y;
+					if ( i == 1 )								// half of it goes up, the other one down
+					{
+						from = (y < 10) ? y + 22 : (y >= 54) ? y - 22 : -1;
+						if ( from == -1 )  continue;
+					}
+					pixel = door[from][x];
+					if ( pixel == TRANSPARENT_PIXEL )  continue;
+					if ( bSide )  Put(cell, x, y, pixel);
+					else          Put(cell, y, x - 16, pixel);	// it lies in the upper half of the cell
+				}
+			}
+			if ( i == 0 )
+			{
+				if ( bSide )  Plate(cell, 19, 19, 45, 45, 0x203040);
+				else          Plate(cell, 19, 3, 45, 29, 0x203040);
+				Arrow(cell, (way == ONEWAY_LEFT) ? 32 : 31, bSide ? 32 : (way == ONEWAY_UP) ? 16 : 15, way, 0x40FF60);
+			}
+			Keep(pDst, (i == 0 ? ICON_ONEWAY : ICON_ONEWAYOPEN) + way, cell);
+		}
+	}
+}
+
+static void MakeKeys(CSurface* pDst, CSurface* pObject, CSurface* pElement)
+{
+	Cell	cell;
+	int		key, i;
+
+	for ( key=0 ; key<NBKEYMORE ; key++ )
+	{
+		Take(cell, pObject, table_icon_object, 334);
+		Change(cell, IsRedPart, table_key[key]);
+		Keep(pDst, ICON_KEYDOOR + key, cell);
+		for ( i=0 ; i<7 ; i++ )
+		{
+			Take(cell, pElement, table_icon_element, 209 + i);
+			Change(cell, IsRedPart, table_key[key]);
+			Keep(pDst, ICON_KEYMORE + key*7 + i, cell);
+		}
+	}
+}
+
 // Makes the picture with all of them.
 
 CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
@@ -666,6 +826,9 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 	MakeNests(pDst);
 	MakeSign(pDst, pObject);
 	MakeAir(pDst);
+	MakeIce(pDst);
+	MakeOneWay(pDst, pObject);
+	MakeKeys(pDst, pObject, pElement);
 	return pDst;
 }
 
@@ -679,6 +842,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_WATER+1, ICON_WATER+3, ICON_WATER+5, ICON_WATER+7, ICON_AIR,
 	ICON_WALLBOMB, ICON_SAWMOVE, ICON_NESTBIRD, ICON_NESTWASP, -1,
 	ICON_TIMED, ICON_TEAMSWITCH, ICON_TEAMDOOR, ICON_ENTER, ICON_EXIT, ICON_HEAVY, ICON_SIGN,
+	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2,
 };
 
 // How long the air lasts in the water.
@@ -768,6 +932,38 @@ CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject)
 				{
 					for ( x=0 ; x<DIMBUTTONX ; x++ )  if ( icon[y][x] != TRANSPARENT_PIXEL )  pDst->GetRow(y)[i*DIMBUTTONX + x] = icon[y][x];
 				}
+			}
+			continue;
+		}
+		if ( table_menu[i] == -2 )					// a block with holes, and an arrow that goes through it
+		{
+			Empty(icon);
+			Take(cell, pObject, table_icon_object, 153);
+			for ( y=0 ; y<30 ; y++ )
+			{
+				for ( x=0 ; x<30 ; x++ )
+				{
+					if ( x > 2 && x < 27 && y > 2 && y < 27 && (x/2 + y/2) % 2 )  continue;
+					icon[y+5][x+5] = cell[y*2+2][x*2+2];
+				}
+			}
+			for ( y=-7 ; y<=7 ; y++ )
+			{
+				for ( x=0 ; x<34 ; x++ )
+				{
+					if ( x < 21 ? abs(y) <= 3 : abs(y) <= 7 - (x-21) * 7 / 12 )  icon[y+20][x+3] = 0x000000;
+				}
+			}
+			for ( y=-5 ; y<=5 ; y++ )
+			{
+				for ( x=1 ; x<32 ; x++ )
+				{
+					if ( x < 23 ? abs(y) <= 2 : abs(y) <= 5 - (x-23) * 5 / 8 )  icon[y+20][x+3] = 0xFFD820;
+				}
+			}
+			for ( y=0 ; y<DIMBUTTONY ; y++ )
+			{
+				for ( x=0 ; x<DIMBUTTONX ; x++ )  if ( icon[y][x] != TRANSPARENT_PIXEL )  pDst->GetRow(y)[i*DIMBUTTONX + x] = icon[y][x];
 			}
 			continue;
 		}

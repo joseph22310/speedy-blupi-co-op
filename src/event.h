@@ -234,17 +234,42 @@ protected:
 	void	BuildDrawHelp(POINT origin);
 	void	BuildDrawPanel();
 	BOOL	BuildHasCustom();
+	BOOL	BuildHasPaint();
+	BOOL	BuildIsGhost();
+	void	BuildGhost(POINT cel, int fwKeys, BOOL bMix);
+	int		ItemsGetName(int menu, int item, BOOL bShort);	// builditem.cpp
+	void	ItemsInit();
+	int		ItemsGetGroupAt(POINT pos);
+	void	ItemsPlace();
+	int		ItemsGetItem(CButton* pButton, int place);
+	int		ItemsGetCurrent();
+	void	ItemsOpen(int menu);
+	void	ItemsNext(int step);
+	void	ItemsChoose(int tile);
+	BOOL	ItemsMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	ItemsKey(WPARAM key);
+	void	ItemsDrawPicture(int item, RECT rect);
+	void	ItemsDraw();
+	void	BuildIgnore();
 	void	BoxPlace();				// buildcustom.cpp
+	void	ChipPlace();
 	void	BoxUpdate(BOOL bNow);
 	void	BoxSet(int row, int value, const char* pText);
 	void	BoxStep(int row, int way);
 	BOOL	BoxHasMouse(POINT pos);
 	BOOL	BoxPress(POINT pos, int key);
 	BOOL	BoxWheel(int turn);
+	BOOL	BoxPaint();
 	BOOL	BoxKeyNumber(WPARAM key);
 	BOOL	BoxKey(WPARAM key, LPARAM lParam);
 	BOOL	BoxChar(WPARAM letter);
 	void	BoxDraw();
+	void	ColorUpdate();			// buildpaint.cpp
+	void	ColorSet(DWORD paint, BOOL bNew);
+	void	ColorSetPart(int row, int value, BOOL bNew);
+	void	ColorPress(POINT pos);
+	BOOL	ColorDrag(POINT pos, BOOL bPressed);
+	void	ColorDraw(POINT mouse, BOOL bCursor);
 
 	BOOL	PlayDown(POINT pos, int fwKeys);
 	BOOL	PlayMove(POINT pos, int fwKeys);

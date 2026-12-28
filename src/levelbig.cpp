@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "decor.h"
+#include "paint.h"
 #include "unzip.h"
 
 // Not in the original: levels that are larger than OLDCELX x OLDCELY cells.
@@ -13,6 +14,8 @@
 // Only the tables are larger, and DescFile tells how large they are (LEVELDIMX, LEVELDIMY). In a file, in a message and in a
 // recording, it has another form: first a level of the usual size, with the blocks of its upper left part and without objects.
 // This is what the original and the older versions see. All of it comes behind that, packed (BigLevel).
+//
+// The colors of its blocks (paint.h) come behind that, packed too (BigPaint). An older version doesn't look for them.
 //
 // A level with the usual size is exactly the same in both forms.
 
@@ -28,6 +31,17 @@ typedef struct
 }
 BigLevel;
 
+#define BIGPAINT_MAGIC	0x746E6942
+
+typedef struct
+{
+	DWORD	magic;
+	DWORD	packed;			// so many bytes come behind this
+	DWORD	size;
+	DWORD	sum;
+}
+BigPaint;
+
 typedef struct				// at the beginning of what is packed: what the level of the usual size has in another way
 {
 	POINT		posDecor;
@@ -38,7 +52,7 @@ typedef struct				// at the beginning of what is packed: what the level of the u
 }
 BigHead;
 
-#define OLDSIZE			((int)(sizeof(DescFile) + 2*OLDCELX*OLDCELY*sizeof(Cellule) + OLDOBJECT*sizeof(MoveObject)))
+#define OLDSIZE			((int)(sizeof(DescFile) + 2*OLDCELX*OLDCELY*sizeof(FileCell) + OLDOBJECT*sizeof(MoveObject)))
 
 POINT LevelGetDim(const void* pLevel)
 {
@@ -89,7 +103,7 @@ static DWORD GetSum(const BYTE* pData, DWORD size)
 
 static int GetPackedSize(int nbCell, int nbMore)
 {
-	return sizeof(BigHead) + 2*nbCell*sizeof(Cellule) + (OLDOBJECT+max(nbMore, 0))*sizeof(MoveObject);
+	return sizeof(BigHead) + 2*nbCell*sizeof(FileCell) + (OLDOBJECT+max(nbMore, 0))*sizeof(MoveObject);
 }
 
 static void LimitOld(POINT* pPos)
@@ -100,7 +114,7 @@ static void LimitOld(POINT* pPos)
 
 // First all low bytes, then all high ones: they are much more like each other then.
 
-static BYTE* PackCells(const Cellule* pCell, int nb, BYTE* p)
+static BYTE* PackCells(const FileCell* pCell, int nb, BYTE* p)
 {
 	int		i;
 
@@ -109,7 +123,7 @@ static BYTE* PackCells(const Cellule* pCell, int nb, BYTE* p)
 	return p+2*nb;
 }
 
-static const BYTE* UnpackCells(Cellule* pCell, int nb, const BYTE* p)
+static const BYTE* UnpackCells(FileCell* pCell, int nb, const BYTE* p)
 {
 	int		i;
 
@@ -117,22 +131,65 @@ static const BYTE* UnpackCells(Cellule* pCell, int nb, const BYTE* p)
 	return p+2*nb;
 }
 
+// Frees pData, and returns the longer one.
+
+static BYTE* AddPaint(BYTE* pData, const BYTE* pPaint, int size, int* pSize)
+{
+	BigPaint	paint = { BIGPAINT_MAGIC, 0, (DWORD)size, GetSum(pPaint, size) };
+	BYTE*		pPacked = Deflate(pPaint, size, &paint.packed);
+	BYTE*		pNew = NULL;
+
+	if ( pPacked != NULL )  pNew = (BYTE*)realloc(pData, *pSize+sizeof(paint)+paint.packed);
+	if ( pNew == NULL )  free(pData);
+	else
+	{
+		memcpy(pNew+*pSize, &paint, sizeof(paint));
+		memcpy(pNew+*pSize+sizeof(paint), pPacked, paint.packed);
+		*pSize += sizeof(paint)+paint.packed;
+	}
+	free(pPacked);
+	return pNew;
+}
+
+// The other direction. Without it, or if it is damaged, the level only has its usual colors.
+
+static BYTE* TakePaint(BYTE* pLevel, int* pSize, const BYTE* pData, int size, int nbCell)
+{
+	BigPaint	paint = { 0 };
+	BYTE*		pNew;
+
+	if ( size >= (int)sizeof(paint) )  memcpy(&paint, pData, sizeof(paint));
+	if ( paint.magic != BIGPAINT_MAGIC || paint.packed > (DWORD)(size-(int)sizeof(paint)) || paint.size == 0 || paint.size > (DWORD)nbCell*12+16 )  return pLevel;
+	pNew = (BYTE*)malloc(*pSize+paint.size);
+	if ( pNew == NULL )  return pLevel;
+	if ( !Inflate(pData+sizeof(paint), paint.packed, pNew+*pSize, paint.size) || GetSum(pNew+*pSize, paint.size) != paint.sum || PaintGetSize(pNew+*pSize, paint.size) != (int)paint.size )
+	{
+		free(pNew);
+		return pLevel;
+	}
+	memcpy(pNew, pLevel, *pSize);
+	free(pLevel);
+	*pSize += paint.size;
+	return pNew;
+}
+
 // From the memory to a file. pLevel: size is LevelGetSize. The result must be freed with free.
 
 BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 {
 	const DescFile*	pDesc = (const DescFile*)pLevel;
-	const Cellule*	pCell = (const Cellule*)(pDesc+1);
+	const FileCell*	pCell = (const FileCell*)(pDesc+1);
 	POINT		dim = (size >= OLDSIZE) ? LevelGetDim(pLevel) : POINT(OLDCELX, OLDCELY);
 	int			nbCell = dim.x*dim.y, i, x, nbMore, nbObject;
 	BigHead		head;
 	BigLevel	big = { BIG_MAGIC, dim.x, dim.y };
 	DescFile*	pOld;
-	Cellule*	pOldCell;
+	FileCell*	pOldCell;
 	BYTE*		pAll;
 	BYTE*		pPacked;
 	BYTE*		pResult;
 	BYTE*		p;
+	int			paint = LevelGetPaint(pLevel, size);
 
 	*pSize = size;
 	if ( nbCell == OLDCELX*OLDCELY )  return Copy(pLevel, size);
@@ -169,17 +226,17 @@ BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 		for ( i=0 ; i<NBTEAM-MAXTEAM ; i++ )  LimitOld(&((LevelTeams*)pOld->reserve3)->blupiPos[i]);
 		ZeroMemory(((LevelTeams*)pOld->reserve3)->bomb, sizeof(head.teams.bomb));
 		if ( ((LevelTeams*)pDesc->reserve3)->magic != TEAMS_MAGIC )  memcpy(pOld->reserve3, pDesc->reserve3, sizeof(pOld->reserve3));
-		pOldCell = (Cellule*)(pOld+1);
+		pOldCell = (FileCell*)(pOld+1);
 		for ( x=0 ; x<OLDCELX ; x++ )
 		{
-			memcpy(pOldCell+x*OLDCELY, pCell+x*dim.y, OLDCELY*sizeof(Cellule));
-			memcpy(pOldCell+(OLDCELX+x)*OLDCELY, pCell+nbCell+x*dim.y, OLDCELY*sizeof(Cellule));
+			memcpy(pOldCell+x*OLDCELY, pCell+x*dim.y, OLDCELY*sizeof(FileCell));
+			memcpy(pOldCell+(OLDCELX+x)*OLDCELY, pCell+nbCell+x*dim.y, OLDCELY*sizeof(FileCell));
 		}
 		memcpy(pResult+OLDSIZE, &big, sizeof(big));
 		memcpy(pResult+OLDSIZE+sizeof(big), pPacked, big.packed);
 	}
 	free(pPacked);
-	return pResult;
+	return (paint == 0 || pResult == NULL) ? pResult : AddPaint(pResult, (const BYTE*)pLevel+paint, size-paint, pSize);
 }
 
 // From a file to the memory. Everything that isn't such a level stays as it is. Returns NULL if it is damaged. The result must
@@ -196,7 +253,7 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 	BYTE*		pLevel;
 	BYTE*		p;
 	const BYTE*	pFrom;
-	int			nbCell;
+	int			nbCell, end = size;
 
 	*pSize = size;
 	if ( size >= OLDSIZE+(int)sizeof(big) && pOld->majRev == 1 && pOld->minRev >= 2 )  memcpy(&big, (const BYTE*)pData+OLDSIZE, sizeof(big));
@@ -220,7 +277,7 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 		if ( head.nbMore < -1 || head.nbMore > MAXMOVEOBJECT-OLDOBJECT || big.size != (DWORD)GetPackedSize(nbCell, head.nbMore) )  size = 0;
 	}
 	else  size = 0;
-	*pSize = sizeof(DescFile)+2*nbCell*sizeof(Cellule)+OLDOBJECT*sizeof(MoveObject);
+	*pSize = sizeof(DescFile)+2*nbCell*sizeof(FileCell)+OLDOBJECT*sizeof(MoveObject);
 	if ( head.nbMore >= 0 )  *pSize += sizeof(more)+head.nbMore*sizeof(MoveObject);
 	pLevel = (size > 0) ? (BYTE*)malloc(*pSize+1) : NULL;
 	if ( pLevel == NULL )
@@ -237,8 +294,8 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 	memcpy(pDesc->blupiPos, head.blupiPos, sizeof(pDesc->blupiPos));
 	memcpy(pDesc->reserve3, &head.teams, sizeof(head.teams));
 	p     = (BYTE*)(pDesc+1);
-	pFrom = UnpackCells((Cellule*)p, 2*nbCell, pAll+sizeof(head));
-	p    += 2*nbCell*sizeof(Cellule);
+	pFrom = UnpackCells((FileCell*)p, 2*nbCell, pAll+sizeof(head));
+	p    += 2*nbCell*sizeof(FileCell);
 	memcpy(p, pFrom, OLDOBJECT*sizeof(MoveObject));
 	p     += OLDOBJECT*sizeof(MoveObject);
 	pFrom += OLDOBJECT*sizeof(MoveObject);
@@ -249,7 +306,7 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 		memcpy(p+sizeof(more), pFrom, head.nbMore*sizeof(MoveObject));
 	}
 	free(pAll);
-	return pLevel;
+	return TakePaint(pLevel, pSize, (const BYTE*)pData+OLDSIZE+sizeof(big)+big.packed, end-OLDSIZE-(int)sizeof(big)-(int)big.packed, nbCell);
 }
 
 // Reads a whole file. Returns NULL if there is none, or if it is empty. More than max bytes are never a part of a level.

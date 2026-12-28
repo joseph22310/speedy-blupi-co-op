@@ -78,7 +78,8 @@ MsgHello;
 #define HELLO_STARTS	4			// LevelTeams::coop
 #define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
 #define HELLO_JOINT		16			// COOPMSG_JOINT
-#define HELLO_LARGE		64			// levels with more than OLDOBJECT objects, with the items of custom.h, and more than OLDCUSTOM own ones (32: only the first)
+#define HELLO_PAINT		32			// what is newer than version 1.5, see CustomIsNewFile
+#define HELLO_LARGE		64			// levels with more than OLDOBJECT objects, with the items of custom.h, and more than OLDCUSTOM own ones
 
 #define HELLO_SWARM		128			// what comes out of a nest that is destroyed
 
@@ -133,6 +134,7 @@ MsgLobby;
 #define LOBBY_KEEP		2
 #define LOBBY_LARGE		8			// his version knows HELLO_LARGE (4: see there)
 #define LOBBY_SWARM		16			// all know HELLO_SWARM
+#define LOBBY_PAINT		32			// his version knows HELLO_PAINT
 
 typedef struct
 {
@@ -490,6 +492,7 @@ static BOOL		g_bSendLobby = FALSE;
 static BOOL		g_bKeep = FALSE;		// see CoopMayKeep
 static BOOL			g_bHostLarge = FALSE;	// see LOBBY_LARGE
 static BOOL			g_bAllSwarm = FALSE;	// see LOBBY_SWARM
+static BOOL			g_bHostPaint = FALSE;	// see LOBBY_PAINT
 
 static void CheckGame()
 {
@@ -529,7 +532,7 @@ static void FillLobby(MsgLobby* pMsg)
 	{
 		pMsg->player[i].bPresent   = g_player[i].bPresent != FALSE;
 		if ( i == 0 && g_bKeep )  pMsg->player[i].bPresent |= LOBBY_KEEP;
-		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE;
+		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE|LOBBY_PAINT;
 		if ( i == 0 && CoopKnowsSwarm() )  pMsg->player[i].bPresent |= LOBBY_SWARM;
 		pMsg->player[i].color      = g_player[i].color;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
@@ -717,7 +720,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM|HELLO_PAINT;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -1203,6 +1206,23 @@ int CoopFindOldLarge()
 		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_LARGE) )  return i;
 	}
 	return -1;
+}
+
+int CoopFindOldPaint()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_PAINT) )  return i;
+	}
+	return -1;
+}
+
+BOOL CoopKnowsPaint(int player)
+{
+	if ( player == g_self )  return TRUE;
+	return g_bHost ? (g_player[player].know & HELLO_PAINT) != 0 : (player == 0 && g_bHostPaint);
 }
 
 // If somebody has an older version, nothing comes out of a nest that is destroyed, for nobody: he wouldn't see it.
@@ -2584,7 +2604,8 @@ static void Enter(int player)
 	if ( g_pLevelData == NULL )  return;
 	pTeams = GetLevelTeams((DescFile*)g_pLevelData);
 	if ( (pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS)) ||
-		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) )
+		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) ||
+		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2754,10 +2775,11 @@ static void SendPreview(int player)
 {
 	MsgPreview	msg;
 	BYTE*		pBuffer;
-	BOOL		bOld = FALSE;
-	int			i;
+	BOOL		bOld = FALSE, bNew;
+	int			i, size;
 
 	if ( g_pPreview == NULL )  return;
+	bNew = CustomIsNewFile(g_pPreview, g_previewSize);
 	pBuffer = (BYTE*)malloc(sizeof(msg)+g_previewPacked);
 	if ( pBuffer == NULL )  return;
 	msg.type    = COOPMSG_PREVIEW;
@@ -2768,8 +2790,19 @@ static void SendPreview(int player)
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
 		if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  continue;
-		if ( g_player[i].know & HELLO_LARGE )  LinkSend(i, pBuffer, sizeof(msg)+g_previewPacked, TRUE);
-		else                                   bOld = TRUE;
+		if ( (g_player[i].know & HELLO_LARGE) && (!bNew || (g_player[i].know & HELLO_PAINT)) )  LinkSend(i, pBuffer, sizeof(msg)+g_previewPacked, TRUE);
+		else  bOld = TRUE;
+	}
+	if ( bOld && bNew )		// version 1.5 shows it without the colors, and leaves out the blocks that it doesn't know
+	{
+		size = LevelIsBig(g_pPreview) ? 0 : LevelGetPaint(pBuffer+sizeof(msg), g_previewPacked);
+		if ( size == 0 )  size = g_previewPacked;
+		((MsgPreview*)pBuffer)->size = size;
+		for ( i=1 ; i<MAXCOOP ; i++ )
+		{
+			if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission || (g_player[i].know & (HELLO_LARGE|HELLO_PAINT)) != HELLO_LARGE )  continue;
+			LinkSend(i, pBuffer, sizeof(msg)+size, TRUE);
+		}
 	}
 	if ( bOld )		// an older version at least shows the first objects
 	{
@@ -2889,14 +2922,14 @@ BOOL CoopCheckDesc(void* pData)
 
 BOOL CoopCheckLevel(BYTE* pData, int size)
 {
-	Cellule*	pCell;
+	FileCell*	pCell;
 	MoveObject*	pObject;
 	int			i;
 
 	if ( size != LevelGetSize(pData, size) )  return FALSE;
 	if ( !CoopCheckDesc((DescFile*)pData) )  return FALSE;
 
-	pCell = (Cellule*)(pData+sizeof(DescFile));
+	pCell = (FileCell*)(pData+sizeof(DescFile));
 	for ( i=0 ; i<2*LevelGetNbCell(pData) ; i++ )
 	{
 		if ( pCell[i].icon < -1 || pCell[i].icon >= MAXQUART )  pCell[i].icon = -1;
@@ -2997,6 +3030,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_bKeep   = (msg.player[0].bPresent & LOBBY_KEEP) != 0;
 	g_bHostLarge = (msg.player[0].bPresent & LOBBY_LARGE) != 0;
 	g_bAllSwarm  = (msg.player[0].bPresent & LOBBY_SWARM) != 0;
+	g_bHostPaint = (msg.player[0].bPresent & LOBBY_PAINT) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{

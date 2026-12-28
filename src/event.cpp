@@ -4094,11 +4094,6 @@ static int	g_tipStart[] = { 12, 1008, 1055, 1056, 1057, 1058, TX_DESIGNBLUPI5, T
 static int	g_tipCoop[] = { 12, 1008, TX_DESIGNCOOP1, TX_DESIGNCOOP2, TX_DESIGNCOOP3, TX_DESIGNCOOP4, TX_DESIGNCOOP5, TX_DESIGNCOOP6, TX_DESIGNCOOP7, TX_DESIGNCOOP8, 1035, 1034, 1036 };
 static int	g_nbMenuStart = 0;
 
-// Not in the original: the menu with the items of custom.h, in three rows.
-
-static const int	g_rowCustom[]  = { CUSTOM_WALLBOMB, CUSTOM_TIMED - CUSTOM_WALLBOMB, NBCUSTOMITEM - CUSTOM_TIMED };
-static const int	g_headCustom[] = { TX_CUSTOMROW1, TX_CUSTOMROW2, TX_CUSTOMROW3 };
-
 int CEvent::GetMenuBlupi()
 {
 	int menu = GetMenu(WM_DECOR11);
@@ -4133,6 +4128,7 @@ int CEvent::BuildFindMenu(int menu, int index)
 	int place = index;
 
 	if (pButton == NULL || index < 0) return -1;
+	if (menu == MENUCUSTOM && index >= CUSTOM_ICE && !BuildHasPaint()) return -1;
 	if (menu == 5 && index == TRAPFIRST) place = HasFirstItems() ? TRAPLAVA : -1;
 	else if (menu == 5 && HasFirstItems() && index >= TRAPLAVA) place = index + 1;
 	if (menu == 10 && index >= DESIGN_BLUPI5) place = index + MAXTEAM + 1 - DESIGN_BLUPI5;
@@ -4188,10 +4184,9 @@ BOOL CEvent::CreateButtons()
 		if (message == WM_DECOR12)
 		{
 			int icon[NBCUSTOMITEM], tip[NBCUSTOMITEM];
-			for (int j = 0; j < NBCUSTOMITEM; j++) icon[j] = MENU_CUSTOM + j, tip[j] = TX_CUSTOM1 + 2 * j;
+			for (int j = 0; j < NBCUSTOMITEM; j++) icon[j] = MENU_CUSTOM + j, tip[j] = CustomGetText(j);
 			m_buttons[i].SetIconMenu(icon, NBCUSTOMITEM);
 			m_buttons[i].SetToolTips(tip, NBCUSTOMITEM);
-			m_buttons[i].SetRows(g_rowCustom, g_headCustom, 3);
 			m_buttons[i].SetHide(!BuildHasCustom());
 			continue;
 		}
@@ -4199,6 +4194,7 @@ BOOL CEvent::CreateButtons()
 		m_buttons[i].SetIconMenu(&iconMenu[1], nbMenu); // original: always from the table
 		m_buttons[i].SetToolTips(&toolTips[1], toolTips[0]);
 	}
+	if (m_phase == WM_PHASE_BUILD) ItemsInit(); // not in the original
 	return TRUE;
 }
 
@@ -6207,7 +6203,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
 		if (LevelsMouse(message, wParam, pos)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
-		if (message == WM_LBUTTONDOWN && SizePress(pos)) return TRUE; // not in the original
+		if (message == WM_LBUTTONDOWN && SizePress(pos)) return TRUE; // not in the original, like the next one
+		if (ItemsMouse(message, pos, fwKeys)) return TRUE;
 		if (EventButtons(message, wParam, lParam)) return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
@@ -6243,7 +6240,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		MouseSprite(pos);
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
 		if (LevelsMouse(message, wParam, pos)) return TRUE;
-		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
+		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original, like the next one
+		if (ItemsMouse(message, pos, fwKeys)) return TRUE;
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_BUILD)
 		{
@@ -6273,6 +6271,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		m_bMousePress = FALSE;
 		if (SaveDrag(message, wParam, pos)) return TRUE; // not in the original, like the next one
 		if (LevelsMouse(message, wParam, pos)) return TRUE;
+		if (ItemsMouse(message, pos, fwKeys)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
 		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
@@ -6954,7 +6953,7 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 				}
 				LoadString(res, m_textToolTips, 100);
 				lg = GetTextWidth(m_textToolTips);
-				if (res >= TX_CUSTOM1 && res < TX_CUSTOM1 + 2 * NBCUSTOMITEM) // not in the original: what it is for
+				if (CustomIsName(res)) // not in the original: what it is for
 				{
 					LoadString(res + 1, m_textToolTips2, 100);
 					lg = max(lg, GetTextWidth(m_textToolTips2));
@@ -7942,6 +7941,9 @@ void CEvent::DrawMap()
 
 void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
 {
+	int old = m_pDecor->GetCell(cel)->icon, oldBig = m_pDecor->GetCell(cel, TRUE)->icon; // not in the original, like the next one
+	BOOL bEnd = m_pDecor->BuildIsLift();
+
 	if (fwKeys & MK_RBUTTON)
 	{
 		m_pDecor->DeleteCel(cel);
@@ -7986,6 +7988,7 @@ void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
 		m_pDecor->PlaceDecor11(cel, GetMenu(WM_DECOR12), fwKeys, bMix);
 		break;
 	}
+	if (!bEnd && BuildHasPaint()) m_pDecor->PaintPlaced(cel, m_menuIndex, BuildGetItem(), old, oldBig); // not in the original
 }
 
 BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
@@ -7997,10 +8000,11 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 
 	m_pDecor->UndoBefore(); // not in the original
 	cel = m_pDecor->ScreenPosToCelPos(pos);
-	if ((fwKeys & MK_RBUTTON) || m_menuIndex == 0) BuildDelete(pos, bMix); // not in the original, like the next one
+	if (BuildIsGhost()) BuildGhost(cel, fwKeys, bMix); // not in the original, like the next two
+	else if ((fwKeys & MK_RBUTTON) || m_menuIndex == 0) BuildDelete(pos, bMix);
 	else if (BuildIsSnap()) BuildPlace(m_pDecor->BuildSnap(pos, BuildGetGrid()), BuildGetGrid(), fwKeys, bMix);
 	else BuildCel(cel, fwKeys, bMix);
-	m_pDecor->UndoAfter((fwKeys & MK_RBUTTON) != 0); // not in the original
+	m_pDecor->UndoAfter((fwKeys & MK_RBUTTON) != 0 && !BuildIsGhost()); // not in the original
 	BuildButtons();
 	return TRUE;
 }

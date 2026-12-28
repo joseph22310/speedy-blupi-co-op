@@ -20,6 +20,10 @@ class CSurface;
 #define NBCUSTOMCOLOR	4		// red, green, blue, yellow: for teleporters and team doors
 #define NBWATER			4		// the kinds of water, see WATER_HALF...
 #define NBSLIME			8		// the colors of the slime. 0 is the usual one
+#define NBKEYUSUAL		3		// red, green, blue
+#define NBKEYMORE		3		// purple, pink, white: only in own levels
+#define NBKEY			(NBKEYUSUAL + NBKEYMORE)
+#define NBICE			4
 
 // The blocks. The numbers from 441 to 447 are not used: see ICON_LAVAFIRST.
 
@@ -28,7 +32,11 @@ class CSurface;
 #define ICON_ENTER		456		// a teleporter that only goes to the exit with the same color
 #define ICON_EXIT		460
 #define ICON_TEAMDOOR	464
-#define ICON_TEAMSWITCH	468		// 471 is the last block: MAXQUART is 472
+#define ICON_TEAMSWITCH	468
+#define ICON_ICE		544		// 3 blocks and a thin one: Blupi slides on it
+#define ICON_ONEWAY		548		// doors that only let him through to the right, to the left, up, down (see ONEWAY_RIGHT...)
+#define ICON_KEYDOOR	552		// the doors for the keys TYPE_CLE4...
+#define ICON_BLOCKEND	555		// after the last block, like MAXQUART
 
 // These are only pictures.
 
@@ -42,8 +50,10 @@ class CSurface;
 #define ICON_SIGN		523
 #define ICON_AIR		524
 #define ICON_SAWMOVE	525		// 6
-#define ICON_CUSTOMEND	531
 #define ICON_SAWSTILL	531		// no picture: a moving saw that a switch has stopped
+#define ICON_ONEWAYOPEN	555		// somebody is in it
+#define ICON_KEYMORE	559		// the keys TYPE_CLE4...: 7 pictures for each one
+#define ICON_CUSTOMEND	580
 
 enum // the kinds of water: how long the air of Blupi lasts in it
 {
@@ -51,6 +61,15 @@ enum // the kinds of water: how long the air of Blupi lasts in it
 	WATER_QUARTER,
 	WATER_DOUBLE,
 	WATER_AIR		// he can breathe
+};
+
+enum // ICON_ONEWAY
+{
+	ONEWAY_RIGHT,
+	ONEWAY_LEFT,
+	ONEWAY_UP,
+	ONEWAY_DOWN,
+	NBONEWAY
 };
 
 // The menu of the editor, in this order.
@@ -71,9 +90,22 @@ typedef enum
 	CUSTOM_EXIT,
 	CUSTOM_HEAVY,
 	CUSTOM_SIGN,
+	CUSTOM_ICE,
+	CUSTOM_ONEWAY,
+	CUSTOM_KEY,
+	CUSTOM_KEYDOOR,
+	CUSTOM_GHOST,						// no item: a tool, see CDecor::GhostSet
 	NBCUSTOMITEM
 }
 CustomItem;
+
+// All keys have a rank, from 0 on: it is also their bit in CDecor::m_blupiCle.
+
+extern int			KeyGetRank(int type);		// of an object: -1 if it is no key for a door
+extern int			KeyGetType(int rank);
+extern int			KeyGetIcon(int rank, int* pChannel);	// as it is shown when Blupi has it
+extern POINT		KeyGetPlace(int rank);		// there, in the picture of 640 x 480 pixels
+extern int			DoorGetKey(int icon);		// of a block: the key that opens it, or -1
 
 extern int			WaterGetColor(int icon);	// of a block: the color from 0 on, or -1: no colored water
 extern BOOL			WaterIsDeep(int icon);		// any water: below the surface
@@ -82,6 +114,8 @@ extern BOOL			WaterIs(int icon);
 extern int			WaterGetPicture(int icon, int time);
 
 extern COLORREF		CustomGetColor(int color);
+extern COLORREF		KeyGetColor(int key);			// of the keys and doors that are not in the original
+extern int			SlimeCheck(int slime);		// 0 if there is no such color
 extern COLORREF		SlimeGetColor(int slime);
 extern DWORD		SlimeChange(DWORD pixel, int slime);	// the slime in a picture gets this color
 

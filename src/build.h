@@ -23,9 +23,25 @@ struct BuildItem
 	int		key;		// the color of a key
 	int		channel;	// the color of an enemy
 	BOOL	bBelt;		// a conveyor belt to the left
-	int		color;		// of the last menu: g_buildColor, or g_buildSlime
+	int		color;		// of the last menu: which one of several blocks (see BlockKind), or g_buildSlime
 	int		time;		// the seconds of a timed switch or of a nest
+	DWORD	paint;		// what the player has chosen instead of its color, see NextGetPaint
 };
+
+// Some blocks of the last menu are one item: an item with several colors, or one with several sides.
+
+struct BlockKind
+{
+	int		index;		// of the item, see custom.h
+	int		first, nb;	// its blocks
+	int*	pLast;		// the next one that is placed
+};
+
+extern const BlockKind*	KindFind(int icon);		// the one that has this block, or NULL
+extern const BlockKind*	KindGet(int index);		// the one of this item
+
+extern int		CustomGetText(int index);		// the name of an item. The next text is what it is for
+extern BOOL		CustomIsName(int text);
 
 #define MENUCUSTOM		11		// WM_DECOR12, see buildcustom.cpp
 
@@ -34,14 +50,16 @@ struct BuildItem
 extern int		g_buildKey;
 extern int		g_buildChannel;
 extern BOOL		g_buildBelt;
-extern int		g_buildColor;	// these two stay for the next items
-extern int		g_buildSlime;
+extern int		g_buildSlime;	// these two stay for the next items
+extern int		g_buildKeyMore;
 extern int		g_buildTime;
 extern BOOL		CustomHasWay(int index);		// buildcustom.cpp
 extern BOOL		CustomIsObjectItem(int index);
 extern BOOL		BoxIsOpen();					// the box above an item
 extern BOOL		BoxIsText();
 extern BOOL		BoxIsTyping();
+extern BOOL		ColorIsDrag();
+extern void		GhostBegin(BOOL bGhost);		// the next blocks for CUSTOM_GHOST become walk-through, or solid again
 extern void		BoxClose();
 extern void		BuildReset();
 extern int*		GetLiftTable(int iconLift);		// decdesign.cpp: what a lift can look like
@@ -96,7 +114,7 @@ extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildSt
 enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE };
 enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
 enum { PART_ALL, PART_START, PART_END };	// of an object
-enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP };
+enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS };		// PANEL_ITEMS: see builditem.cpp
 
 struct BuildTool
 {
@@ -130,6 +148,7 @@ extern void		BuildNextGrid();
 extern BOOL		BuildIsFree();					// the middle button moves an item to any place
 extern BOOL		BuildIsStack();					// an item goes behind what is already there
 extern BOOL		BuildFindObject(const MoveObject* pObject, BuildItem* pItem);	// decbuild.cpp: which item of the menus is it?
+extern BOOL		BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem);		// the same for a block of m_bigDecor or m_decor
 extern BOOL		IsMovingType(int type);			// decbuild.cpp: it always has a way
 extern BOOL		BuildHasSnap();					// evbuild.cpp: is the current item one that the grid is for?
 

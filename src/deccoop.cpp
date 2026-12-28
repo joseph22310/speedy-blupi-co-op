@@ -27,7 +27,7 @@
 // Reads a level from the editor. Everything that a game for one player can read is also good here: a very old version
 // has less in it, and becomes a new one. Returns NULL if a part of it is missing.
 
-#define CELLSIZE	(OLDCELX * OLDCELY * sizeof(Cellule))
+#define CELLSIZE	(OLDCELX * OLDCELY * sizeof(FileCell))
 #define LEVELSIZE	((int)(sizeof(DescFile) + 2 * CELLSIZE + OLDOBJECT * sizeof(MoveObject)))
 
 static BYTE* ReadCustom(const char* pFilename, int* pSize)
@@ -116,7 +116,7 @@ BYTE* CDecor::CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal
 BOOL CDecor::CoopIsLevel(int gamer, int mission)
 {
 	BYTE*		pData;
-	Cellule*	pCell;
+	FileCell*	pCell;
 	MoveObject*	pObject;
 	int			i, size;
 	BOOL		bOriginal, bLevel = FALSE;
@@ -131,7 +131,7 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 			if (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE) bLevel = TRUE;
 		}
 		// In a level of the editor, a door doesn't lead to another one: who goes through it has won.
-		pCell = (Cellule*)(pData + sizeof(DescFile));
+		pCell = (FileCell*)(pData + sizeof(DescFile));
 		for (i = 0; i < LevelGetNbCell(pData) && mission > COOP_CUSTOM; i++)
 		{
 			if (GetSign(pCell[i].icon) != -1) bLevel = TRUE;

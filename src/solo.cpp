@@ -11,6 +11,7 @@
 #include "game.h"
 #include "jauge.h"
 #include "misc.h"
+#include "paint.h"
 #include "ghost.h"
 #include "record.h"
 #include "replay.h"
@@ -36,6 +37,7 @@ static int		g_unitPlace = 0;	// this was it
 static POINT	g_unitDim;
 static int		g_nbUnitFirst;		// so many are in the first recordings
 static int		g_nbUnitSecond;		// so many are in those up to version 1.41
+static int		g_nbUnitThird;		// and up to version 1.5
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
 static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, or 0
@@ -82,6 +84,19 @@ static void MoveCount(void* pData, int size, int row, BOOL bCell)
 	g_nbColumn += nbColumn;
 }
 
+// Only their pictures. The colors of the blocks don't change in a game: they are told once (ITEM_PAINT).
+
+static void MoveCells(StateMove move, Grid<Cellule>* pCells)
+{
+	static FileCell	cell[MAXCELX * MAXCELY];
+	int		i;
+
+	if (move == MoveSave && !g_bSkipCell) CellWrite(cell, pCells->cell, pCells->GetNb());
+	move(cell, pCells->GetNb() * sizeof(FileCell), g_celY * sizeof(FileCell), TRUE);
+	if (move != MoveLoad) return;
+	for (i = 0; i < pCells->GetNb(); i++) pCells->cell[i].icon = cell[i].icon;
+}
+
 #define STATE(name)			move(&name, sizeof(name), 4, FALSE)
 #define STATEROW(name, row)	move(name, sizeof(name), row, FALSE)
 
@@ -93,8 +108,8 @@ void CDecor::StateList(StateMove move)
 	DWORD	chance = ChanceGet();
 	int		i, jauge[3];
 
-	move(m_decor.cell, m_decor.GetSize(), g_celY * sizeof(Cellule), TRUE);
-	move(m_bigDecor.cell, m_bigDecor.GetSize(), g_celY * sizeof(Cellule), TRUE);
+	MoveCells(move, &m_decor);
+	MoveCells(move, &m_bigDecor);
 	move(m_moveObject, g_nbPlace * sizeof(MoveObject), sizeof(MoveObject), FALSE);
 	move(m_balleTraj, TRAJBYTEX * g_celY, 4, FALSE);
 	move(m_moveTraj, TRAJBYTEX * g_celY, 4, FALSE);
@@ -216,6 +231,9 @@ void CDecor::StateList(StateMove move)
 	STATE(m_slimeGun);
 	STATE(m_slimeRide);
 	STATE(m_slimeOn);
+	if (move == MoveCount) g_nbUnitThird = g_nbUnit;
+	STATE(m_iceSpeed);
+	STATE(m_iceAir);
 	ChanceSet(chance);
 }
 
@@ -246,7 +264,7 @@ static BOOL IsWithCells(BOOL bEdge)
 
 static int GetNbCellUnit()
 {
-	return 2 * GetUnits(g_celX * g_celY * sizeof(Cellule)); // they come first
+	return 2 * GetUnits(g_celX * g_celY * sizeof(FileCell)); // they come first
 }
 
 static void StateLoad(DWORD* state)
@@ -325,9 +343,10 @@ void CDecor::StateLimit()
 	LIMIT(m_nbVies, -1, 100);
 	LIMIT(m_blupiBullet, 0, 1000);
 	LIMIT(m_blupiPerso, 0, 1000);
-	LIMIT(m_slimeGun, 0, NBSLIME - 1);
-	LIMIT(m_slimeRide, 0, NBSLIME - 1);
-	LIMIT(m_slimeOn, 0, NBSLIME - 1);
+	m_slimeGun = SlimeCheck(m_slimeGun);
+	m_slimeRide = SlimeCheck(m_slimeRide);
+	m_slimeOn = SlimeCheck(m_slimeOn);
+	LIMIT(m_iceSpeed, -DIMOBJX * 16, DIMOBJX * 16);
 	LimitPos(&m_scrollPoint, 10);
 	LimitPos(&m_scrollAdd, 10);
 	LimitPos(&m_voyageStart, 200); // it begins or ends at a counter, so it can be far away: it is only drawn
@@ -716,7 +735,7 @@ void CDecor::SoloCount()
 	if (m_nbTresor > g_nbChest) RecordCount(STAT_CHESTS, m_nbTresor - g_nbChest);
 	g_nbChest = m_nbTresor;
 	RecordChests(m_nbTresor, m_totalTresor);
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < NBKEY; i++)
 	{
 		if ((m_blupiCle & ~g_nbKey) >> i & 1) RecordCount(STAT_KEYS);
 	}
@@ -845,7 +864,7 @@ static BOOL GetState(int item)
 			StateInit();
 			g_in.nbUnit = GetNumber(4);
 		}
-		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond) return FALSE;
+		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond && g_in.nbUnit != g_nbUnitThird) return FALSE;
 	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;

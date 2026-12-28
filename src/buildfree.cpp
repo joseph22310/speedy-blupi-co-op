@@ -10,6 +10,7 @@
 #include "deccustom.h"
 #include "joint.h"
 #include "misc.h"
+#include "paint.h"
 #include "settings.h"
 #include "view.h"
 
@@ -58,11 +59,6 @@ POINT ObjectGetCel(POINT pos)
 	return POINT(Floor(pos.x+DIMOBJX/2, DIMOBJX), Floor(pos.y+DIMOBJY/2, DIMOBJY));
 }
 
-int ObjectGetDepth(const MoveObject* pObject)
-{
-	return (pObject->depth > 0 && pObject->depth <= MAXDEPTH) ? pObject->depth : 0;		// in old files, there can be anything
-}
-
 // Where such an object is in its cell, see CDecor::PlaceDecor5...
 
 POINT ObjectGetRest(int type)
@@ -77,6 +73,9 @@ POINT ObjectGetRest(int type)
 		case TYPE_CLE1:
 		case TYPE_CLE2:
 		case TYPE_CLE3:
+		case TYPE_CLE4:
+		case TYPE_CLE5:
+		case TYPE_CLE6:
 		case TYPE_OVER:
 		case TYPE_HELICO:
 		case TYPE_JEEP:
@@ -311,7 +310,7 @@ void CDecor::BuildDrawDrag()
 
 	if ( !g_build.bMoved || (rank == -1 && g_build.start == -1) )  return;
 	if ( g_build.start != -1 )            m_pPixmap->QuickIcon(GetBlupiChannel(g_build.start), (m_blupiStartDir[g_build.start] == DIR_LEFT) ? 4 : 0, pos);
-	else if ( g_build.part == PART_ALL )  m_pPixmap->QuickIcon(m_moveObject[rank].channel, m_moveObject[rank].icon, pos);
+	else if ( g_build.part == PART_ALL )  m_pPixmap->PaintIcon(m_moveObject[rank].channel, m_moveObject[rank].icon, pos, ObjectGetPaint(&m_moveObject[rank]));
 	m_pPixmap->DrawFrame(RECT(pos.x, pos.y, pos.x+DIMOBJX, pos.y+DIMOBJY), RGB(255, 220, 110));
 }
 
@@ -497,11 +496,11 @@ void CDecor::BuildPlaceEnd(POINT place)
 		if ( g_oldRank != -1 )
 		{
 			Shift(pObject, GetBase(&g_old)-at);
-			pObject->depth = ObjectGetDepth(&g_old);
+			ObjectSetDepth(pObject, ObjectGetDepth(&g_old));
 			continue;
 		}
 		Shift(pObject, g_way);
-		pObject->depth = (JointIsHere() && !JointIsLarge()) ? 0 : min(depth, MAXDEPTH);
+		ObjectSetDepth(pObject, (JointIsHere() && !JointIsLarge()) ? 0 : depth);
 	}
 	if ( IsValidCel(cel) && m_decor[cel.x][cel.y].icon != -1 && !IsPassIcon(m_decor[cel.x][cel.y].icon) )  BlockDelete(cel);
 	for ( i=0 ; i<g_nbAside ; i++ )

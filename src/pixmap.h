@@ -6,6 +6,7 @@
 
 class CSurface;
 class CScreen;
+struct PaintRule;
 
 /////////////////////////////////////////////////////////////
 
@@ -57,7 +58,7 @@ public:
 	void    DrawPath(POINT from, POINT to, COLORREF color);
 	void    DrawCross(RECT rect);
 	BOOL    ThumbBegin(int thumb, POINT dim, int cell, COLORREF color);
-	void    ThumbIcon(int channel, int rank, POINT pos);
+	void    ThumbIcon(int channel, int rank, POINT pos, DWORD paint = 0, int shape = 0);
 	BOOL    ThumbReduce(int thumb, POINT dim);
 	void    ThumbDraw(int thumb, POINT pos);
 	void    ThumbFree();
@@ -65,7 +66,10 @@ public:
 	RECT    GetClipping();
 	void    HudIcon(int channel, int rank, POINT pos);
 	void    QuickIcon(int channel, int rank, POINT pos);
-	void    SlimeIcon(int channel, int rank, POINT pos, int slime);	// not in the original
+	void    SlimeIcon(int channel, int rank, POINT pos, int slime);	// not in the original, like the next ones: see pixpaint.cpp
+	void	PaintSmall(int channel, int rank, RECT dest, DWORD paint, int slime, DWORD ink = 0);
+	void    PaintIcon(int channel, int rank, POINT pos, DWORD paint, int shape = 0);
+	void    SetPart(int part);
 
 	BOOL    IsIconPixel(int channel, int rank, POINT pos);
 
@@ -112,6 +116,12 @@ protected:
 	BOOL	CacheLevels();
 	void	CacheColors();
 	void	CacheCustom();
+	void	PaintFlush();
+	int		PaintGetTop(const PaintRule* pRule);
+public:
+	DWORD	PaintGetUsual(int channel, int rank);
+protected:
+	BOOL	PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape);
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int rank, RECT* pRect, POINT* pPos);
 	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);

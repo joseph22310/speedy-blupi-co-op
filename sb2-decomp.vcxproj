@@ -243,8 +243,15 @@
     <ClCompile Include="src\record.cpp" />
     <ClCompile Include="src\custom.cpp" />
     <ClCompile Include="src\buildcustom.cpp" />
+    <ClCompile Include="src\builditem.cpp" />
+    <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
     <ClCompile Include="src\deccustom.cpp" />
+    <ClCompile Include="src\decterrain.cpp" />
+    <ClCompile Include="src\paint.cpp" />
+    <ClCompile Include="src\pixpaint.cpp" />
+    <ClCompile Include="src\recolor.cpp" />
+    <ClCompile Include="src\ice.cpp" />
     <ClCompile Include="src\solo.cpp" />
     <ClCompile Include="src\ghost.cpp" />
     <ClCompile Include="src\keys.cpp" />
@@ -285,6 +292,7 @@
   <ItemGroup>
     <ClInclude Include="resource\resource.h" />
     <ClInclude Include="src\build.h" />
+    <ClInclude Include="src\buildbox.h" />
     <ClInclude Include="src\joint.h" />
     <ClInclude Include="src\button.h" />
     <ClInclude Include="src\decor.h" />
@@ -312,6 +320,9 @@
     <ClInclude Include="src\replay.h" />
     <ClInclude Include="src\record.h" />
     <ClInclude Include="src\custom.h" />
+    <ClInclude Include="src\paint.h" />
+    <ClInclude Include="src\recolor.h" />
+    <ClInclude Include="src\ice.h" />
     <ClInclude Include="src\deccustom.h" />
     <ClInclude Include="src\solo.h" />
     <ClInclude Include="src\ghost.h" />

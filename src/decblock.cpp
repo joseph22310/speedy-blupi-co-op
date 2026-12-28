@@ -360,7 +360,7 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 	pos.x += 30;
 	for (int i = 0; i < 2; i++)
 	{
-		if (pos.x >= 0 && pos.x < DIMOBJX * g_celX && pos.y >= 0 && pos.y < DIMOBJY * g_celY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= 334 && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon <= 336)
+		if (pos.x >= 0 && pos.x < DIMOBJX * g_celX && pos.y >= 0 && pos.y < DIMOBJY * g_celY && DoorGetKey(m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon) != -1) // original: 334 to 336
 		{
 			outCelPorte->x = pos.x / DIMOBJX;
 			outCelPorte->y = pos.y / DIMOBJY;
@@ -613,6 +613,9 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 			icon = m_decor[x][y].icon;
 			if (WaterGetColor(icon) != -1 && WaterIsSurf(icon)) return (dy != -1); // not in the original, like the next one
 			if (icon >= ICON_TEAMDOOR && icon < ICON_TEAMSWITCH) return (dy != 0);
+			if (icon >= ICON_KEYDOOR && icon < ICON_KEYDOOR + NBKEYMORE) return (dy != 0);
+			if (icon >= ICON_ONEWAY && icon < ICON_ONEWAY + NBONEWAY) return (icon < ICON_ONEWAY + ONEWAY_UP) ? (dy != 0) : (dx != 0);
+			if (icon == ICON_ICE + NBICE - 1) return (dx != 0);
 			switch (icon)
 			{
 			case -1:

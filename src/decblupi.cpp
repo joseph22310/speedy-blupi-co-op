@@ -1129,6 +1129,7 @@ void CDecor::BlupiStep()
 	}
 	int num3;
 	int num4;
+	int walk = 0; // not in the original: how far he walks in this step, see IceGetWay
 	if (m_keyPress & KEY_LEFT && !(m_keyPress & KEY_RIGHT) && m_blupiFocus) // original: 0x40bf20
 	{
 		if (m_blupiDir == DIR_RIGHT &&
@@ -1196,7 +1197,7 @@ void CDecor::BlupiStep()
 					num4 /= 2;
 				}
 				if (CheatIsOn(CHEAT_FAST)) num4 *= 2; // not in the original
-				end.x -= StepPart(num4);
+				walk = -num4; // original: end.x -= num4
 			}
 		}
 		if (m_blupiDir == DIR_RIGHT && m_blupiAction == ACTION_POP)
@@ -1272,7 +1273,7 @@ void CDecor::BlupiStep()
 					num4 /= 2;
 				}
 				if (CheatIsOn(CHEAT_FAST)) num4 *= 2; // not in the original
-				end.x += StepPart(num4);
+				walk = num4; // original: end.x += num4
 			}
 		}
 		if (m_blupiDir == DIR_LEFT && m_blupiAction == ACTION_POP)
@@ -1280,6 +1281,7 @@ void CDecor::BlupiStep()
 			end.x += StepPart(CaisseGetMove(3));
 		}
 	} // if (m_keyPress & KEY_RIGHT && m_blupiFocus)
+	end.x += StepPart(IceGetWay(walk, end));
 
 	if (m_blupiHelico)
 	{
@@ -1453,6 +1455,7 @@ void CDecor::BlupiStep()
 	}
 	// The speed changes once per step; but to the sides, a key begins at once when there is no speed.
 	BOOL bSpeed = g_bStepBegin || (m_blupiVitesse.x == 0 && m_keyPress & ~m_lastKeyPress & (KEY_LEFT | KEY_RIGHT));
+	if ((m_blupiJeep || m_blupiTank || m_blupiSkate || m_blupiEcrase) && m_time & 1 && !bAirStart && IceIsUnder(end)) bSpeed = FALSE; // the wheels slip
 	// What flies sees at the beginning of a step if it is on the ground, but goes away from an edge until the end.
 	BOOL bGround = m_blupiAction == ACTION_RECEDE || m_blupiAction == ACTION_ADVANCE ?
 		g_bStepEnd && (g_bStepBegin || m_blupiPhase > 0) :
@@ -2673,9 +2676,11 @@ void CDecor::BlupiStep()
 		}
 	}
 	POINT blupiPos = m_blupiPos;
+	if (end.x == m_blupiPos.x && tinyPoint4.x != m_blupiPos.x) m_iceSpeed = 0; // not in the original: there is a wall
 	m_blupiPos = end;
 	FlyEnd();
 	if (g_bStepEnd &&
+		!IceIsSliding() && // he slides over the edge
 		(m_blupiAction == ACTION_STOP ||
 		m_blupiAction == ACTION_STOPMARCH ||
 		m_blupiAction == ACTION_UP ||
@@ -3445,15 +3450,16 @@ void CDecor::BlupiStep()
 			ObjectStart(tinyPoint2, TYPE_BRIDGE, 0, TRUE);
 		}
 		int num2 = IsDoor(m_blupiPos, &tinyPoint2);
-		if (num2 != -1 && (m_blupiCle & (1 << (num2 - 334))) != 0)
+		if (num2 != -1 && (m_blupiCle & (1 << DoorGetKey(num2))) != 0) // original: num2 - 334, like in the next ones
 		{
+			num2 = DoorGetKey(num2);
 			OpenDoor(tinyPoint2);
-			m_blupiCle &= ~(1 << (num2 - 334));
-			tinyPoint.x = 520;
-			tinyPoint.y = 418;
+			m_blupiCle &= ~(1 << num2);
+			tinyPoint = (num2 < NBKEYUSUAL) ? POINT(520, 418) : KeyGetPlace(num2);
 			tinyPoint5.x = tinyPoint2.x * 64 - m_posDecor.x;
 			tinyPoint5.y = tinyPoint2.y * 64 - m_posDecor.y;
-			VoyageInit(tinyPoint, tinyPoint5, 214 + (num2 - 334) * 7, 10);
+			num2 = KeyGetIcon(num2, &num3) - 1; // original: 214 + (num2 - 334) * 7
+			VoyageInit(tinyPoint, tinyPoint5, num2, num3);
 		}
 	}
 	if (!m_blupiHelico && (!m_blupiSuspend || HasFirstRules()) && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiSkate && !m_blupiJeep && !m_blupiTank && !m_blupiJeep && m_blupiFocus)
@@ -3920,6 +3926,22 @@ void CDecor::BlupiStep()
 			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 60);
 			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, 10);
 			ObjectStart(m_moveObject[num].posCurrent, TYPE_TRESORTRACK, -10);
+		}
+		num3 = KeyGetRank(m_moveObject[num].type); // not in the original: the other keys
+		if (num3 >= NBKEYUSUAL && !(m_blupiCle & (1 << num3)))
+		{
+			int channel;
+			num4 = KeyGetIcon(num3, &channel);
+			if (m_voyageIcon != num4 || m_voyageChannel != channel)
+			{
+				tinyPoint = m_moveObject[num].posCurrent;
+				ObjectDelete(tinyPoint, m_moveObject[num].type);
+				VoyageInit(tinyPoint - m_posDecor, KeyGetPlace(num3), num4, channel);
+				ObjectStart(tinyPoint, TYPE_TRESORTRACK, -60);
+				ObjectStart(tinyPoint, TYPE_TRESORTRACK, 60);
+				ObjectStart(tinyPoint, TYPE_TRESORTRACK, 10);
+				ObjectStart(tinyPoint, TYPE_TRESORTRACK, -10);
+			}
 		}
 		if (m_moveObject[num].type == TYPE_EGG && LivesComing() < MAXLIVES && m_blupiFocus) // original: m_nbVies
 		{
@@ -4796,7 +4818,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 				{
 					num6 = j % 4;
 					num7 = i % 4;
-					if (table_decor_quart[icon * 16 + num7 * 4 + num6] != 0 || WaterIsFloor(icon, j / 4, i / 4)) // not in the original: WaterIsFloor
+					if ((table_decor_quart[icon * 16 + num7 * 4 + num6] != 0 && !OneWayIsOpen(icon, j / 4, i / 4)) || WaterIsFloor(icon, j / 4, i / 4)) // not in the original: OneWayIsOpen, WaterIsFloor
 					{
 						src.left = j * 16;
 						src.right = src.left + 16;

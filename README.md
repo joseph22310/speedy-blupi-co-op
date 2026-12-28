@@ -55,10 +55,12 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Your own keys](#this-branch):** choose the keys and the buttons of your controller, which can also chat, use emotes
   and open the menu now.
 - **[Level editor](#level-editor):** build a level together with friends online, copy and move whole areas, keep pieces
-  for other levels, test from any place, and find your way with a map. It has the items of both games, missions for
-  battles, undo and redo, and never writes over the game's own levels.
-- **[New items for your own levels](#new-items):** colored water and slime, bombs on walls, signs, moving saws, timed
-  switches, team doors, heavy crates, nests, one-way teleporters and air bubbles.
+  for other levels, test from any place, and find your way with a map. A new menu shows all items of both games with
+  their pictures and names. There are missions for battles, undo and redo, and it never writes over the game's own levels.
+- **[Any color](#colors):** give blocks, enemies and other things the color that you want.
+- **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
+  more keys with their doors, colored water and slime, bombs on walls, signs, moving saws, timed switches, team doors,
+  heavy crates, nests, one-way teleporters and air bubbles.
 - **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, and up to 500 levels in a
   save instead of 20, on a page with a small picture of each.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
@@ -571,9 +573,16 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 
 ### Level editor
 
-Everything from the original editor works as before, and looks the same. The new buttons are at the bottom right. F1 or
-the button with the question mark shows all keys.
+Everything from the original editor is still there. The menu with the items is new, and the new buttons are at the bottom
+right. F1 or the button with the question mark shows all keys.
 
+<p align="center">
+  <img src="screenshot-items.png" width="80%" alt="The menu with the new items of the level editor: each item has a picture and a name">
+</p>
+
+- **Choose an item:** each button at the left is a group of items. A click on it (or the key E) shows all of them with
+  their picture and their name, then click on one. You can also hold the button and release it on the item, as in the
+  original. The mouse wheel goes to the other groups.
 - **All levels on one page:** before the page of a level, there is one with a small picture of each level and its name.
   Point at one to see it larger, click to open it. A save can have 500 levels.
 - **Folders for levels:** the button with the folder makes a new one, and F2 or the button with the letters in a folder
@@ -637,14 +646,34 @@ the button with the question mark shows all keys.
   changes it back. A new one begins with some ground for all teams. The Blupi button then has their 8 start points, and
   no chests or goal are needed.
 
+#### Colors
+
+Many blocks and things can have any color: slime, rocks, tech-blocks, bricks, trees, crates, bombs, birds, chests and
+many more. Point at one that you have placed, and a small button with four colors appears in its corner. Click on it, or
+press C, and choose a color: with the mouse, with the numbers for red, green and blue, or one that you have used before.
+
+<p align="center">
+  <img src="screenshot-colors.png" width="60%" alt="The box for the color above a pink block of slime, next to slime, bombs and crates in other colors">
+</p>
+
+The next ones that you place have the same color, until you choose another one or press "Original color". The middle mouse
+button takes an item together with its color.
+
+Things that already have several colors, such as the Dream blocks, the balls and the houses, stay as they are. So do lava,
+the usual keys and their doors, whose colors have a meaning, and the vehicles.
+
 #### New items
 
 The last button of the editor has items that the original games don't have. They are only for your own levels, with the
 backgrounds of both games. Point at one of them, and the editor tells what it does. For some of them, a small box above
-the item lets you type a time or a text.
+the item lets you type a time or a text, or choose a color or a direction.
 
 | Item | What it does |
 | --- | --- |
+| Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
+| Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets. Click again to make it solid. |
+| One-way door | It only opens from one side: to the right, to the left, up or down. |
+| More keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
 | Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
 | Air bubbles | They rise from the ground under water and fill Blupi's air. |
 | Bomb on a wall | It hangs on the wall at its left or right side. |
@@ -659,7 +688,11 @@ the item lets you type a time or a text.
 
 #### Older versions
 
-Version 1.41 and older don't know levels with the new items, larger levels, levels with more than 200 objects, and the
+Version 1.5 and older don't know ice, walk-through blocks, one-way doors, the three new keys and the colors.
+When a level is [built together](#building-together), a player with version 1.5 goes back to the lobby as soon as somebody
+uses one of them.
+
+Version 1.41 and older don't know levels with the other new items, larger levels, levels with more than 200 objects, and the
 levels with the numbers above 20. With others, such a level only begins if everybody has a newer version. The usual levels
 can still be played together with them.
 

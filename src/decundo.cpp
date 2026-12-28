@@ -9,6 +9,7 @@
 #include "decor.h"
 #include "game.h"
 #include "joint.h"
+#include "paint.h"
 #include "view.h"
 
 // Not in the original: undo and redo in the editor.
@@ -36,10 +37,10 @@ typedef struct					// a level. Behind it, there are its objects, then its cells 
 }
 KeptState;
 
-typedef struct					// so many cells with the same picture, one after the other
+typedef struct					// so many cells that are the same, one after the other
 {
 	WORD		nb;
-	short		icon;
+	Cellule		cell;
 }
 CellRun;
 
@@ -82,11 +83,11 @@ static int PackCells(const Grid<Cellule>* pCells, CellRun* pRun)
 
 	while ( p < pEnd )
 	{
-		for ( i=1 ; i<0xFFFF && p+i<pEnd && p[i].icon==p->icon ; i++ );
+		for ( i=1 ; i<0xFFFF && p+i<pEnd && CellIsSame(&p[i], p) ; i++ );
 		if ( pRun != NULL )
 		{
 			pRun[nb].nb   = i;
-			pRun[nb].icon = p->icon;
+			pRun[nb].cell = *p;
 		}
 		p += i;
 		nb ++;
@@ -135,7 +136,7 @@ static void Unkeep(const KeptState* pKept, BuildState* pState)
 			pCells = &pState->bigDecor;
 			n = 0;
 		}
-		for ( j=0 ; j<pRun->nb ; j++ )  pCells->cell[n++].icon = pRun->icon;
+		for ( j=0 ; j<pRun->nb ; j++ )  pCells->cell[n++] = pRun->cell;
 	}
 }
 
@@ -194,6 +195,7 @@ static const BuildState* GetTop(const BuildList* pList)
 
 BOOL BuildIsSameCell(const Cellule* pA, const Cellule* pB)
 {
+	if ( CellGetPaint(pA) != CellGetPaint(pB) )  return FALSE;
 	return pA->icon == pB->icon || (pA->icon == 404 && pB->icon == 410) || (pA->icon == 410 && pB->icon == 404);
 }
 
@@ -217,7 +219,7 @@ BOOL BuildIsSameObject(const MoveObject* pA, const MoveObject* pB)
 	if ( pA->type == 0 )  return TRUE;
 	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
 	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
-	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) )  return FALSE;
+	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) || ObjectGetPaint(pA) != ObjectGetPaint(pB) )  return FALSE;
 	return pA->stepAdvance == pB->stepAdvance && pA->stepRecede == pB->stepRecede &&
 		pA->timeStopStart == pB->timeStopStart && pA->timeStopEnd == pB->timeStopEnd &&
 		pA->posStart.x == pB->posStart.x && pA->posStart.y == pB->posStart.y &&
@@ -342,9 +344,23 @@ void CDecor::UndoBefore()
 	g_bLift = (m_liftEnd != -1);
 }
 
+// Where there is no block any more, there is no color either.
+
+void CDecor::PaintClean()
+{
+	int		i;
+
+	for ( i=0 ; i<m_decor.GetNb() ; i++ )
+	{
+		if ( m_decor.cell[i].icon == -1 )     CellSetPaint(&m_decor.cell[i], 0);
+		if ( m_bigDecor.cell[i].icon == -1 )  CellSetPaint(&m_bigDecor.cell[i], 0);
+	}
+}
+
 void CDecor::UndoAfter(BOOL bDelete)
 {
-	if ( JointIsHere() && !JointIsLarge() )  CustomRemoveAll();
+	if ( JointIsHere() && !JointIsNew() )  CustomRemoveAll(JointIsLarge());
+	PaintClean();
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click
@@ -482,7 +498,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	{
 		for ( y=0 ; y<g_celY ; y++ )
 		{
-			if ( !BuildIsSameCell(&m_decor[x][y], &pState->decor[x][y]) || m_bigDecor[x][y].icon != pState->bigDecor[x][y].icon )  AddCell(&area, x, y);
+			if ( !BuildIsSameCell(&m_decor[x][y], &pState->decor[x][y]) || !CellIsSame(&m_bigDecor[x][y], &pState->bigDecor[x][y]) )  AddCell(&area, x, y);
 		}
 	}
 	m_decor.Copy(pState->decor);

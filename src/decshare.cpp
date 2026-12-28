@@ -11,6 +11,7 @@
 #include "deccustom.h"
 #include "misc.h"
 #include "notice.h"
+#include "paint.h"
 #include "record.h"
 #include "replay.h"
 #include "resource.h"
@@ -100,7 +101,8 @@ static int		g_type[MAXMOVEOBJECT];			// what they were at the last look
 static int		g_nextId;
 static int		g_levelType[MAXLEVEL];
 static BOOL		g_bGone[MAXLEVEL];
-static int		g_keyUsed[3], g_keyCheat[3];
+static int		g_keyUsed[NBKEY], g_keyCheat[NBKEY];
+static BOOL		g_bKeyMore;						// does this level have more than the usual keys?
 static Grid<int>	g_stamp;					// who has changed this block the last time, and when
 
 // What the host has decided, in the same order for everybody. Known as soon as it arrives.
@@ -272,6 +274,9 @@ static BOOL IsShared(int id, int type)
 	case TYPE_CLE1:
 	case TYPE_CLE2:
 	case TYPE_CLE3:
+	case TYPE_CLE4:
+	case TYPE_CLE5:
+	case TYPE_CLE6:
 	case TYPE_CAISSE:
 	case TYPE_BOMBEDOWN:
 	case TYPE_BOMBEUP:
@@ -379,10 +384,9 @@ static void ShareTell(int player, int type, int step)
 		CoopCountChest(player);
 		if (player == CoopGetSelf()) RecordCount(STAT_CHESTS);
 	}
-	if (player == CoopGetSelf() && (type == TYPE_CLE1 || type == TYPE_CLE2 || type == TYPE_CLE3)) RecordCount(STAT_KEYS);
-	if (type == TYPE_CLE1) NoticeTake(player, NOTICE_KEYRED, step);
-	if (type == TYPE_CLE2) NoticeTake(player, NOTICE_KEYGREEN, step);
-	if (type == TYPE_CLE3) NoticeTake(player, NOTICE_KEYBLUE, step);
+	if (KeyGetRank(type) == -1) return;
+	if (player == CoopGetSelf()) RecordCount(STAT_KEYS);
+	NoticeTake(player, NOTICE_KEY + KeyGetRank(type), step);
 }
 
 // A nest is gone, and this has come out of it. Up to version 1.5, only the first part is known.
@@ -620,19 +624,18 @@ void CDecor::SawCorrect(int index)
 	}
 }
 
-#define DOOR_KEY		334		// red, green, blue
 #define DOOR_TRESOR1	421
 #define DOOR_TRESOR2	439
 
 static BOOL IsDoorIcon(int icon)
 {
-	return (icon >= DOOR_KEY && icon < DOOR_KEY + 3) || (icon >= DOOR_TRESOR1 && icon <= DOOR_TRESOR2) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + NBCUSTOMCOLOR);
+	return DoorGetKey(icon) != -1 || (icon >= DOOR_TRESOR1 && icon <= DOOR_TRESOR2) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + NBCUSTOMCOLOR);
 }
 
 void ShareOpen(int x, int y, int icon)
 {
 	if (!ShareIsOn()) return;
-	if (icon >= DOOR_KEY && icon < DOOR_KEY + 3) g_keyUsed[icon - DOOR_KEY]++;
+	if (DoorGetKey(icon) != -1) g_keyUsed[DoorGetKey(icon)]++;
 	if (g_bShareMine) Act(SHARE_OPEN, 0, 0, x, y);
 }
 
@@ -2117,6 +2120,69 @@ void CDecor::ShareShift()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Slime with any color (see SlimeGet) doesn't fit in the numbers of an action. But the level of all players has the same
+// colors in the same order, and slime only gets its color from there: so the number of the color is enough.
+
+#define SLIMEOWN	0x100
+#define MAXOWN		120
+
+static int	g_slimeOwn[MAXOWN];
+static int	g_nbSlimeOwn = 0;
+
+static int OwnFind(int slime)
+{
+	int		i;
+
+	for (i = 0; i < g_nbSlimeOwn && g_slimeOwn[i] != slime; i++);
+	return (i < g_nbSlimeOwn) ? i : -1;
+}
+
+static void OwnInit()
+{
+	BOOL	bOriginal;
+	int		i, slime, size;
+	void*	pLevel = (void*)CoopGetLevel(&size, &bOriginal);
+
+	g_nbSlimeOwn = 0;
+	for (i = 0; pLevel != NULL && i < LevelGetNbObject(pLevel, size) && g_nbSlimeOwn < MAXOWN; i++)
+	{
+		slime = SlimeGet(LevelGetObject(pLevel, i));
+		if ((slime & PAINT_ON) && OwnFind(slime) == -1) g_slimeOwn[g_nbSlimeOwn++] = slime;
+	}
+}
+
+// As it is in an action. A level with more colors than that: the usual slime.
+
+static int SlimePack(int slime)
+{
+	int		own = (slime & PAINT_ON) ? OwnFind(slime) : -1;
+
+	return (own != -1) ? SLIMEOWN + own : (slime & PAINT_ON) ? 0 : slime;
+}
+
+static int SlimeUnpack(int value)
+{
+	return (value < SLIMEOWN) ? value : (value - SLIMEOWN < g_nbSlimeOwn) ? g_slimeOwn[value - SLIMEOWN] : 0;
+}
+
+static BOOL SlimeIsPacked(int value)
+{
+	return value >= 0 && (value < NBSLIME || (value >= SLIMEOWN && value < SLIMEOWN + g_nbSlimeOwn));
+}
+
+// SHARE_START: above its lower 8 bits, the type has the number of such a color + 1.
+
+static int StartGetType(const CoopAction* pAction)
+{
+	return pAction->type & 0xFF;
+}
+
+static int StartGetSlime(const CoopAction* pAction)
+{
+	return (pAction->type > 0xFF) ? SLIMEOWN + (pAction->type >> 8) - 1 : pAction->value / SLIMEVALUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // The step of the level
 
 void CDecor::ShareInit()
@@ -2163,6 +2229,8 @@ void CDecor::ShareInit()
 		g_bSawOn[i + 1] = (m_moveObject[i].icon != ICON_SAWSTILL);
 		if (NestIs(g_type[i])) g_nestPos[i + 1] = m_moveObject[i].posStart;
 	}
+	g_bKeyMore = KeyGetAll() >= (1 << NBKEYUSUAL);
+	OwnInit();
 }
 
 // What all players know about the level, for one who comes in later (see CDecor::JoinState). The host writes it at the
@@ -2203,7 +2271,7 @@ void CDecor::ShareState(CState* pState)
 	}
 
 	pState->List(g_bGone, g_nbLevel, FALSE, TRUE);
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < (g_bKeyMore ? NBKEY : NBKEYUSUAL); i++) // up to version 1.5, there are only the usual ones
 	{
 		pState->Num(g_keyUsed[i], 0, 0xFFFF);
 		pState->Num(g_keyCheat[i], 0, 0xFFFF);
@@ -2379,7 +2447,7 @@ int ShareGetSlime(int player)
 
 void CDecor::ShareScan()
 {
-	int		i, type, id;
+	int		i, type, id, slime;
 
 	if (!ShareIsOn()) return;
 	i = (g_justOut == -1) ? -1 : Find(g_justOut);
@@ -2414,7 +2482,13 @@ void CDecor::ShareScan()
 			while (Find(id) != -1);
 			g_id[i] = id;
 		}
-		Act(SHARE_START, id, type, m_moveObject[i].posStart.x, m_moveObject[i].posStart.y, m_moveObject[i].stepAdvance + SLIMEVALUE * SlimeGet(&m_moveObject[i]), m_moveObject[i].posEnd.x, m_moveObject[i].posEnd.y);
+		slime = SlimePack(SlimeGet(&m_moveObject[i]));
+		if (slime >= SLIMEOWN)
+		{
+			type |= (slime - SLIMEOWN + 1) << 8;
+			slime = 0;
+		}
+		Act(SHARE_START, id, type, m_moveObject[i].posStart.x, m_moveObject[i].posStart.y, m_moveObject[i].stepAdvance + SLIMEVALUE * slime, m_moveObject[i].posEnd.x, m_moveObject[i].posEnd.y);
 	}
 	if (g_nestGone != 0) NestLost(g_nestGone, CoopGetStep() + 1);
 	g_nestGone = 0;
@@ -2483,14 +2557,15 @@ void CDecor::ShareApply(const CoopAction* pAction)
 {
 	Grab*	pGrab = &g_grab[pAction->player];
 	POINT	pos = { pAction->x, pAction->y };
-	int		i, icon, rank, id = pAction->id;
+	int		i, icon, rank, type, id = pAction->id;
 	BOOL	bOld;
 	char	res[100], text[200];
 
 	switch (pAction->kind)
 	{
 	case SHARE_START:
-		if (pAction->type == TYPE_BRIDGE && (pos.x < 0 || pos.y < 0 || m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon != 364)) break; // it already falls
+		type = StartGetType(pAction);
+		if (type == TYPE_BRIDGE && (pos.x < 0 || pos.y < 0 || m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon != 364)) break; // it already falls
 		for (i = 0; i < NBEARLY && (id == 0 || g_early[i] != id || CoopGetStep() - g_earlyStep[i] > MAXEARLY); i++);
 		if (i < NBEARLY)
 		{
@@ -2498,16 +2573,17 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			break;
 		}
 		i = (id != 0) ? Find(id) : -1; // the numbers begin again after a while
-		if (i == -1) i = ShareFindPlace(id != 0 || pAction->type == TYPE_BRIDGE);
+		if (i == -1) i = ShareFindPlace(id != 0 || type == TYPE_BRIDGE);
 		if (i == -1) break;
-		m_moveObject[i].type = pAction->type;
+		ObjectSetPaint(&m_moveObject[i], 0); // of what was there before
+		m_moveObject[i].type = type;
 		m_moveObject[i].posCurrent = pos;
 		m_moveObject[i].posStart = pos;
 		m_moveObject[i].posEnd = POINT(pAction->endX, pAction->endY);
-		m_moveObject[i].stepAdvance = max(SlimeHas(pAction->type) ? pAction->value % SLIMEVALUE : pAction->value, 1);
-		SlimeSet(&m_moveObject[i], pAction->value / SLIMEVALUE);
+		m_moveObject[i].stepAdvance = max(SlimeHas(type) ? pAction->value % SLIMEVALUE : pAction->value, 1);
+		SlimeSet(&m_moveObject[i], SlimeUnpack(StartGetSlime(pAction)));
 		m_moveObject[i].step = STEP_STOPSTART;
-		g_type[i] = pAction->type;
+		g_type[i] = type;
 		g_id[i] = (id >= g_firstId) ? id : ID_LOCAL;
 		MoveObjectStepIcon(i);
 		MoveObjectPriority(i);
@@ -2545,7 +2621,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			m_pSound->PlayOther(pAction->player, (icon == 1) ? SOUND_LASTTRESOR : SOUND_TRESOR, POINT(LXIMAGE / 2, LYIMAGE / 2));
 		}
 		if (IsLevelId(id)) ShareTell(pAction->player, g_type[i], pAction->step);
-		if (g_type[i] == TYPE_CLE1 || g_type[i] == TYPE_CLE2 || g_type[i] == TYPE_CLE3)
+		if (KeyGetRank(g_type[i]) != -1)
 		{
 			m_pSound->PlayOther(pAction->player, SOUND_TRESOR, GetPosSound(m_moveObject[i].posCurrent));
 		}
@@ -2672,7 +2748,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		break;
 
 	case SHARE_SLIME:
-		g_slime[pAction->player] = pAction->value;
+		g_slime[pAction->player] = SlimeUnpack(pAction->value);
 		break;
 
 	case SHARE_GRAB:
@@ -2793,7 +2869,7 @@ void CDecor::ShareStepBegin()
 
 int CDecor::ShareGetNb(int type)
 {
-	int		i, nb = 0, icon = 6; // see VoyageStep
+	int		i, nb = 0, icon = 6, channel = CHELEMENT; // see VoyageStep
 
 	for (i = 1; i < g_nbLevel; i++)
 	{
@@ -2801,11 +2877,11 @@ int CDecor::ShareGetNb(int type)
 	}
 	if (type != TYPE_TRESOR)
 	{
-		i = type - TYPE_CLE1;
+		i = KeyGetRank(type);
 		nb += g_keyCheat[i] - g_keyUsed[i];
-		icon = 215 + i * 7;
+		icon = KeyGetIcon(i, &channel);
 	}
-	if (m_voyageIcon == icon && m_voyageChannel == CHELEMENT) nb--;
+	if (m_voyageIcon == icon && m_voyageChannel == channel) nb--;
 	return nb;
 }
 
@@ -2819,9 +2895,9 @@ void CDecor::ShareCount()
 		m_nbTresor = nb;
 		OpenDoorsTresor();
 	}
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < NBKEY; i++)
 	{
-		if (ShareGetNb(TYPE_CLE1 + i) > 0) m_blupiCle |= 1 << i;
+		if (ShareGetNb(KeyGetType(i)) > 0) m_blupiCle |= 1 << i;
 		else m_blupiCle &= ~(1 << i);
 	}
 }
@@ -2850,7 +2926,7 @@ void CDecor::ShareStepEnd()
 	if (m_slimeOn != g_slimeTold)
 	{
 		g_slimeTold = m_slimeOn;
-		Act(SHARE_SLIME, 0, 0, 0, 0, m_slimeOn);
+		Act(SHARE_SLIME, 0, 0, 0, 0, SlimePack(m_slimeOn));
 	}
 
 	// Has a teleporter brought him here?
@@ -2888,9 +2964,9 @@ void CDecor::ShareCheat()
 	if (!ShareIsOn()) return;
 	ShareScan();
 	if (CoopIsBattle()) return;
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < NBKEY; i++)
 	{
-		nb = ShareGetNb(TYPE_CLE1 + i);
+		nb = ShareGetNb(KeyGetType(i));
 		if ((m_blupiCle & (1 << i)) == 0 || nb > 0) continue;
 		g_keyCheat[i] += 1 - nb;
 		Act(SHARE_KEY, 0, 0, 1 - nb, 0, i);
@@ -2905,20 +2981,22 @@ void CDecor::ShareCheat()
 
 BOOL ShareCheck(CoopAction* pAction)
 {
-	int		id = pAction->id;
+	int		type, id = pAction->id;
 
 	if (pAction->step < 0) return FALSE;
 	switch (pAction->kind)
 	{
 	case SHARE_START:
-		if (!IsSent(pAction->type)) return FALSE;
+		type = StartGetType(pAction);
+		if (pAction->type < 0 || !IsSent(type)) return FALSE;
 		// These only end when they have arrived.
-		if ((pAction->type == TYPE_BALLE || pAction->type == TYPE_BLUP) && pAction->x == pAction->endX && pAction->y == pAction->endY) return FALSE;
-		if (pAction->value > MAXADVANCE && !SlimeHas(pAction->type)) return FALSE;
-		if (pAction->value < 0 || (SlimeHas(pAction->type) && pAction->value / SLIMEVALUE >= NBSLIME)) return FALSE;
+		if ((type == TYPE_BALLE || type == TYPE_BLUP) && pAction->x == pAction->endX && pAction->y == pAction->endY) return FALSE;
+		if (pAction->value > MAXADVANCE && !SlimeHas(type)) return FALSE;
+		if (pAction->value < 0 || !SlimeIsPacked(StartGetSlime(pAction))) return FALSE;
+		if (type != pAction->type && !SlimeHas(type)) return FALSE;
 		if (pAction->x < -2 * DIMOBJX || pAction->x >= g_placeDim.x * DIMOBJX || pAction->y < -2 * DIMOBJY || pAction->y >= g_placeDim.y * DIMOBJY) return FALSE;
 		if (pAction->endX < -2 * DIMOBJX || pAction->endX >= g_placeDim.x * DIMOBJX || pAction->endY < -2 * DIMOBJY || pAction->endY >= g_placeDim.y * DIMOBJY) return FALSE;
-		if (id == 0) return !IsVehicle(pAction->type);
+		if (id == 0) return !IsVehicle(type);
 		return id >= g_firstId && GetMaker(id) == pAction->player;
 
 	case SHARE_REMOVE:
@@ -2931,7 +3009,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return pAction->x >= 0 && pAction->x < g_placeDim.x && pAction->y >= 0 && pAction->y < g_placeDim.y;
 
 	case SHARE_KEY:
-		return pAction->value >= 0 && pAction->value < 3 && pAction->x > 0 && pAction->x <= MAXMOVEOBJECT;
+		return pAction->value >= 0 && pAction->value < NBKEY && pAction->x > 0 && pAction->x <= MAXMOVEOBJECT;
 
 	case SHARE_SOUND:
 		return pAction->value >= 0 && pAction->value <= SOUND_EMOTE && pAction->type >= 0 && pAction->type < MAXSOUND && abs(pAction->x) < 4 * g_placeDim.x * DIMOBJX && abs(pAction->y) < 4 * g_placeDim.y * DIMOBJY;
@@ -2975,7 +3053,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return !CoopIsBattle() && pAction->player == 0 && CheatIsGift(pAction->value);
 
 	case SHARE_SLIME:
-		return pAction->value >= 0 && pAction->value < NBSLIME;
+		return SlimeIsPacked(pAction->value);
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:

@@ -2810,8 +2810,15 @@ static void ChooseTeams(DescFile* pDesc)
 static BOOL ChooseLarge(int mission, const BYTE* pLevel, int* pSize, char* pText)
 {
 	char	res[100];
-	int		player = CoopFindOldLarge();
+	int		player = CoopFindOldPaint();
 
+	if (player != -1 && CustomIsNewFile(pLevel, *pSize))
+	{
+		LoadString(TX_COOPOLDCUSTOM, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player));
+		return FALSE;
+	}
+	player = CoopFindOldLarge();
 	if (player == -1) return TRUE;
 	if (mission > COOP_CUSTOM + OLDCUSTOM)
 	{

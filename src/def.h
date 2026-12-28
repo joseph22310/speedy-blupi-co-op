@@ -118,7 +118,8 @@ enum {
 	CHARROW,		// arrows to the other players: 64 directions for each color
 	CHCUSTOM,		// the items that only own levels have, see custom.h
 	CHCUSTOMMENU,	// the same ones for the menu of the editor
-	CHSLIME			// pictures with slime of another color, see CPixmap::SlimeIcon
+	CHSLIME,		// pictures with another color, see pixpaint.cpp
+	CHPAINT
 };
 
 enum {
@@ -332,6 +333,9 @@ enum {
 #define TYPE_SIGN 66
 #define TYPE_SIGNTEXT 67 // up to TYPE_SIGNEND: the text of the sign at the same place
 #define TYPE_SIGNEND 78
+#define TYPE_CLE4 79 // three more keys, see KeyGetRank
+#define TYPE_CLE5 80
+#define TYPE_CLE6 81
 #define TYPE_EXPLO5 90
 #define TYPE_EXPLO6 91
 #define TYPE_EXPLO7 92

@@ -14,7 +14,7 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#define MAXQUART		472 // original: 441. The last ones are only in own levels, see custom.h
+#define MAXQUART		555 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
 #define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
@@ -31,9 +31,16 @@
 
 typedef struct
 {
-	short icon;
+	short	icon;
+	BYTE	flag, red, green, blue;	// not in the original: another color, or nobody touches it. See paint.h
 }
 Cellule;
+
+typedef struct						// not in the original: the same in a file, or in a message
+{
+	short	icon;
+}
+FileCell;
 
 typedef struct
 {
@@ -343,6 +350,7 @@ struct BoxItem
 {
 	int		kind;			// BOX_...
 	POINT	cel;			// a block is there
+	BOOL	bBig;			// in m_bigDecor
 	int		type;			// or this object, which begins there
 	POINT	pos;
 };
@@ -376,6 +384,7 @@ public:
 	BOOL	MorePlaces();
 	void	PlayPlaces();
 	void	UndoKeep(BuildState* pState);
+	void	PaintClean();
 	void	UndoTake(const BuildState* pLevel);
 	void	UndoLook(RECT area);
 	void	UndoStroke();
@@ -638,6 +647,13 @@ public:
 
 	// DecCustom.cpp (not in the original): the items of custom.h
 	BOOL	CustomIsLevel();
+	int		KeyGetAll();
+	int		GetCellIcon(int x, int y);
+	int		IceGetWay(int walk, POINT pos);
+	BOOL	IceIsUnder(POINT pos);
+	BOOL	IceIsSliding();
+	BOOL	OneWayIsOpen(int icon, int x, int y);
+	int		OneWayGetPicture(int icon, int x, int y);
 	void	CustomInit();
 	void	CustomPrepare();
 	void	CustomStep();
@@ -675,7 +691,15 @@ public:
 	void	SwarmPut(int id, int type, POINT pos, const NestSwarm* pSwarm, int late);
 	void	SignGetText(POINT place, char* pText);
 	BOOL	SignSetText(POINT place, const char* pText);
-	void	CustomRemoveAll();
+	void	CustomRemoveAll(BOOL bNew);
+	void	GhostHide();
+	void	GhostShow();
+	int		GetShownCell(int x, int y);
+	int		IceGetShape(int x, int y);
+	BOOL	PaintIsLevel();
+	DWORD	GetPaintOf(const MoveObject* pObject);
+	void	DrawBlock(int x, int y, int icon, POINT pos);
+	void	GhostDrawFrames(POINT posDecor);
 	BOOL	EnterHasExit(int icon);
 	int		CustomFind(POINT cel, int type);	// buildcustom.cpp: the editor
 	int		CustomPlace(POINT cel, int type, int icon);
@@ -684,12 +708,19 @@ public:
 	void	PlaceWay(POINT cel, int index);
 	void	PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix);
 	int		BoxFind(const BoxItem* pItem);
-	BOOL	BoxGetAt(POINT pos, BOOL bSlime, BoxItem* pItem, POINT* pAnchor);
+	BOOL	BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT* pAnchor);
 	int		BoxGetRows(const BoxItem* pItem, int* pRow);
 	BOOL	BoxHasSlime(const BoxItem* pItem, BOOL bSlime);
 	int		BoxGetValue(const BoxItem* pItem, int row);
 	void	BoxGetTitle(const BoxItem* pItem, char* pText);
 	void	BoxSetValue(const BoxItem* pItem, int row, int value, const char* pText, BOOL bNew);
+	void	PaintPlaced(POINT cel, int menu, int index, int old, int oldBig);	// buildpaint.cpp
+	const Cellule*	GetCell(POINT cel, BOOL bBig = FALSE);	// an empty one if it is outside
+	Cellule*	BoxGetCell(const BoxItem* pItem);
+	BOOL	BoxHasPaint(const BoxItem* pItem);
+	DWORD	BoxGetPaint(const BoxItem* pItem);
+	void	BoxSetPaint(const BoxItem* pItem, DWORD paint, BOOL bNew);
+	DWORD	BoxGetUsual(const BoxItem* pItem);
 	void	SignDrawText(POINT cel, int part);
 	void	SignDraw();
 
@@ -729,6 +760,8 @@ public:
 	BOOL	IsBig();
 	BYTE*	MakeLevel(int* pSize);
 	BOOL	WriteBigGame(FILE* file);
+	BOOL	WritePaintGame(FILE* file);
+	void	ReadPaintGame(FILE* file);
 	BOOL	ReadBigGame(FILE* file);
 	void	SetBuildBattle(BOOL bBattle);
 	BOOL	IsBattleLevel();
@@ -1098,6 +1131,8 @@ protected:
 	int 		m_decorAction;
 	int 		m_decorPhase;
 	int 		m_lastDecorIndexes[200];
+	int			m_iceSpeed;					// not in the original, like the next one: see CDecor::IceGetWay
+	BOOL		m_iceAir;
 	int			m_slimeGun;					// not in the original: the color of what Blupi shoots, see CDecor::SlimeGetShot
 	int			m_slimeRide;				// not in the original: the same of his helicopter or tank
 	int			m_slimeOn;					// not in the original: the color of what has hit him
@@ -1106,6 +1141,7 @@ protected:
 	BYTE 		dummy[100000];
 	Grid<Cellule>	m_decor;			// must be the last ones, see MoveStepDemo
 	Grid<Cellule>	m_bigDecor;
+	Grid<short>		m_ghost;			// blocks that nobody touches, see paint.h. A step doesn't change them
 };
 
 // Not in the original: another player in a battle, as he is in this moment. icon is -1 if he can't be seen.
@@ -1141,6 +1177,7 @@ extern BYTE*	LevelUnpack(const void* pData, int size, int* pSize);
 extern BYTE*	LevelReadFile(const char* pFilename, int max, int* pSize);
 extern BOOL		LevelWriteFile(const char* pFilename, const void* pLevel, int size);
 #define MAXLEVELFILE	4000000		// no file of a level is larger
+extern int		LevelGetPaint(const void* pLevel, int size);	// where the colors of its blocks begin, or 0: see paint.h
 extern BOOL		LevelIsLarge(const void* pLevel, int size);
 extern int		LevelGetPlaces(const void* pLevel, int size);
 extern int		LevelGetNbObject(const void* pLevel, int size);

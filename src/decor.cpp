@@ -5,6 +5,7 @@
 //#include <stdlib.h>
 //#include <stdio.h>
 //#include <math.h>
+#include "paint.h"
 #include "def.h"
 #include "resource.h"
 #include "pixmap.h"
@@ -125,8 +126,10 @@ void CDecor::SetCells(POINT dim)
 	g_placeDim = POINT(g_celX, g_celY);
 	m_decor.SetDim(g_celX, g_celY);
 	m_bigDecor.SetDim(g_celX, g_celY);
-	memset(&m_decor[g_celX][0], -1, 2 * g_celY * sizeof(Cellule)); // the original sometimes looks to the right of the level
-	memset(&m_bigDecor[g_celX][0], -1, 2 * g_celY * sizeof(Cellule));
+	m_ghost.SetDim(g_celX, g_celY);
+	CellClear(&m_decor[g_celX][0], 2 * g_celY); // the original sometimes looks to the right of the level
+	CellClear(&m_bigDecor[g_celX][0], 2 * g_celY);
+	memset(m_ghost.cell, -1, m_ghost.GetSize());
 	FlushBalleTraj();
 	FlushMoveTraj();
 }
@@ -142,14 +145,8 @@ void CDecor::InitDecor()
 	m_missionTitle[0] = '\0';
 	m_decorAction = 0;
 	m_bBattleLevel = FALSE; // not in the original
-	for (int x = 0; x < g_celX; x++)
-	{
-		for (int y = 0; y < g_celY; y++)
-		{
-			m_decor[x][y].icon = -1;
-			m_bigDecor[x][y].icon = -1;
-		}
-	}
+	CellClear(m_decor.cell, m_decor.GetNb());
+	CellClear(m_bigDecor.cell, m_bigDecor.GetNb());
 	m_decor[3][4].icon = 40;
 	m_decor[4][4].icon = 38;
 	m_decor[5][4].icon = 39;
@@ -352,7 +349,8 @@ void CDecor::PlayPrepare(BOOL bTest)
 		}
 	}
 	m_goalPhase = 0;
-	CustomPrepare(); // not in the original
+	GhostHide(); // not in the original, like the next one
+	CustomPrepare();
 	MoveObjectSort();
 	UpdateCaisse();
 	m_scrollPoint = m_blupiPos;
@@ -386,6 +384,7 @@ void CDecor::PlayPrepare(BOOL bTest)
 
 void CDecor::BuildPrepare()
 {
+	GhostShow(); // not in the original
 	if (JointIsHere() && !JointIsLarge()) SetPlaces(OLDOBJECT); // not in the original, see MorePlaces
 	for (int i = 0; i < g_nbPlace; i++)
 	{
@@ -725,6 +724,21 @@ BOOL StepSound()
 	return g_bPictureDraw ? g_bPictureNew || !g_bPictureWait : g_bStepEnd;
 }
 
+// Not in the original: a block has its own color, ice depends on what is next to it, and in the editor, one sees which ones
+// nobody touches.
+
+#define GHOSTPART	140		// of 256
+
+void CDecor::DrawBlock(int x, int y, int icon, POINT pos)
+{
+	DWORD	paint = CellGetPaint(&m_decor[x][y]);
+	BOOL	bGhost = (paint & PAINT_GHOST) && m_phase == WM_PHASE_BUILD && !g_bMap;
+
+	if (bGhost) m_pPixmap->SetPart(GHOSTPART);
+	m_pPixmap->PaintIcon(CHOBJECT, icon, pos, paint, (icon >= ICON_ICE && icon < ICON_ICE + NBICE) ? IceGetShape(x, y) : 0);
+	if (bGhost) m_pPixmap->SetPart(256);
+}
+
 void CDecor::Build(RECT rect)
 {
 	int num = 1;
@@ -783,7 +797,7 @@ void CDecor::Build(RECT rect)
 					{
 						pos.y -= 2;
 					}
-					m_pPixmap->QuickIcon(channel, num2, pos);
+					m_pPixmap->PaintIcon(channel, num2, pos, CellGetPaint(&m_bigDecor[i][j])); // original: QuickIcon
 				}
 			}
 			tinyPoint.y += DIMOBJY;
@@ -797,16 +811,16 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = -posDecor.y % DIMOBJY;
 		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
-			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && GetShownCell(i, j) != -1)
 			{
-				int num2 = m_decor[i][j].icon;
-				if (num2 >= ICON_TEAMSWITCH && num2 < MAXQUART) // not in the original
+				int num2 = GetShownCell(i, j); // original: m_decor
+				if (num2 >= ICON_TEAMSWITCH && num2 < ICON_TEAMSWITCH + NBCUSTOMCOLOR) // not in the original
 				{
-					m_pPixmap->QuickIcon(CHOBJECT, TeamIsHeld(POINT(i, j)) ? num2 + ICON_TEAMHELD - ICON_TEAMSWITCH : num2, tinyPoint);
+					DrawBlock(i, j, TeamIsHeld(POINT(i, j)) ? num2 + ICON_TEAMHELD - ICON_TEAMSWITCH : num2, tinyPoint);
 				}
 				if (num2 == 384 || num2 == 385)
 				{
-					m_pPixmap->QuickIcon(CHOBJECT, num2, tinyPoint);
+					DrawBlock(i, j, num2, tinyPoint);
 				}
 			}
 			tinyPoint.y += DIMOBJY;
@@ -990,9 +1004,9 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = 0 - posDecor.y % 64;
 		for (j = posDecor.y / 64; j < posDecor.y / 64 + g_viewDim.y / 64 + 2; j++)
 		{
-			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && GetShownCell(i, j) != -1)
 			{
-				int num2 = m_decor[i][j].icon;
+				int num2 = GetShownCell(i, j); // original: m_decor
 				pos.x = tinyPoint.x;
 				pos.y = tinyPoint.y;
 				if ((num2 >= 107 && num2 <= 109) || num2 == 157)
@@ -1012,11 +1026,12 @@ void CDecor::Build(RECT rect)
 					pos.y -= 2;
 				}
 				if (WaterGetColor(num2) != -1) num2 = 91; // not in the original, like the next one: this water comes later too
-				if (num2 >= ICON_TEAMSWITCH && num2 < MAXQUART) num2 = 384;	// and these are already there
+				if (num2 >= ICON_TEAMSWITCH && num2 < ICON_TEAMSWITCH + NBCUSTOMCOLOR) num2 = 384;	// and these are already there
+				if (num2 >= ICON_ONEWAY && num2 < ICON_ONEWAY + NBONEWAY && num2 == m_decor[i][j].icon) num2 = OneWayGetPicture(num2, i, j);
 				switch (num2)
 				{
 				default:
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 					break;
 				case 68:
 				case CEL_LAVAFIRST:
@@ -1080,7 +1095,7 @@ void CDecor::Build(RECT rect)
 		{
 			tinyPoint.x = 0 + m_moveObject[num3].posCurrent.x - posDecor.x;
 			tinyPoint.y = 0 + m_moveObject[num3].posCurrent.y - posDecor.y;
-			m_pPixmap->QuickIcon(m_moveObject[num3].channel, m_moveObject[num3].icon, tinyPoint);
+			m_pPixmap->PaintIcon(m_moveObject[num3].channel, m_moveObject[num3].icon, tinyPoint, ObjectGetPaint(&m_moveObject[num3])); // original: QuickIcon
 		}
 		// original: 0x404afc, end (31) and start (30) markers of moving objects in the editor
 		// original: the types are here, now see IsMovingType. Now other ones can also have a way.
@@ -1110,31 +1125,32 @@ void CDecor::Build(RECT rect)
 		tinyPoint.y = 0 - posDecor.y % DIMOBJY;
 		for (j = posDecor.y / DIMOBJY; j < posDecor.y / DIMOBJY + g_viewDim.y / DIMOBJY + 2; j++)
 		{
-			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && m_decor[i][j].icon != -1)
+			if (i >= 0 && i < g_celX && j >= 0 && j < g_celY && GetShownCell(i, j) != -1)
 			{
-				int num2 = m_decor[i][j].icon;
+				int num2 = GetShownCell(i, j); // original: m_decor
 				pos = tinyPoint;
 				if (num2 == CEL_LAVAFIRST && HasFirstGame()) // not in the original
 				{
 					num2 = ICON_LAVAFIRST + (i * 13 + j * 7 + m_time / 3) % 5;
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 68 || num2 == CEL_LAVAFIRST)
 				{
 					num2 = HasFirstLook() ? table_first_decor_lave[(i * 13 + j * 7 + m_time / 3) % 5] : table_decor_lave[(i * 13 + j * 7 + m_time / 3) % 8]; // original: 0x404cd9
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 373)
 				{
 					num2 = ((!m_blupiFocus) ? table_decor_piege2[(i * 13 + j * 7 + m_time / 2) % 4] : table_decor_piege1[(i * 13 + j * 7 + m_time / 4) % 16]);
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 404 || num2 == 410)
 				{
 					num2 = table_decor_goutte[(i * 13 + j * 7 + m_time / 2) % 48];
 					pos.y -= 9;
-					m_pPixmap->QuickIcon(1, num2, pos);
-					if (num2 >= 404 && num2 <= 407)
+					DrawBlock(i, j, num2, pos);
+					if (m_decor[i][j].icon == -1) {} // not in the original: nobody touches it
+					else if (num2 >= 404 && num2 <= 407)
 					{
 						m_decor[i][j].icon = 404;
 					}
@@ -1146,83 +1162,84 @@ void CDecor::Build(RECT rect)
 				if (num2 == 317)
 				{
 					num2 = table_decor_ecraseur[m_time / 3 % 10];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 378)
 				{
 					num2 = table_decor_scie[(i * 13 + j * 7 + m_time / 1) % 6];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 324)
 				{
 					num2 = table_decor_temp[m_time / 4 % 20];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (WaterGetColor(num2) != -1) // not in the original
 				{
-					m_pPixmap->QuickIcon(1, WaterGetPicture(num2, i * 13 + j * 7 + m_time / 3), pos);
+					DrawBlock(i, j, WaterGetPicture(num2, i * 13 + j * 7 + m_time / 3), pos);
 				}
 				if (num2 == 92)
 				{
 					num2 = table_decor_eau1[(i * 13 + j * 7 + m_time / 3) % 4]; // original: 0x404eaf
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 91)
 				{
 					num2 = table_decor_eau2[(i * 13 + j * 7 + m_time / 3) % 4]; // original: 0x404ef6
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 305 && (g_bMap || BlitzActif(POINT( i, j )))) // original: without g_bMap
 				{
 					num2 = table_decor_blitz[(m_time + i * 13 + j * 7) % 50]; // original: 0x404f55
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 110)
 				{
 					num2 = table_decor_ventg[m_time / 1 % 4];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 114)
 				{
 					num2 = table_decor_ventd[m_time / 1 % 4];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 118)
 				{
 					num2 = table_decor_venth[m_time / 1 % 4];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 122)
 				{
 					num2 = table_decor_ventb[m_time / 1 % 4];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 126)
 				{
 					num2 = table_decor_ventillog[m_time / 2 % 3];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 129)
 				{
 					num2 = table_decor_ventillod[m_time / 2 % 3];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 132)
 				{
 					num2 = table_decor_ventilloh[m_time / 2 % 3];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 135)
 				{
 					num2 = table_decor_ventillob[m_time / 2 % 3];
-					m_pPixmap->QuickIcon(1, num2, pos);
+					DrawBlock(i, j, num2, pos);
 				}
 			}
 			tinyPoint.y += DIMOBJY;
 		}
 		tinyPoint.x += DIMOBJX;
 	}
-	AirDraw(posDecor); // not in the original
+	GhostDrawFrames(posDecor); // not in the original, like the next one
+	AirDraw(posDecor);
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 &&
@@ -1331,6 +1348,12 @@ void CDecor::DrawInfo()
 			m_pPixmap->QuickIcon(CHELEMENT, 229, HudPos(540, 418));
 		}
 
+		for (int i = NBKEYUSUAL; i < NBKEY; i++) { // not in the original
+			if (!(m_blupiCle & 1 << i)) continue;
+			icon = KeyGetIcon(i, &x);
+			m_pPixmap->QuickIcon(x, icon, HudPos(KeyGetPlace(i).x, KeyGetPlace(i).y));
+		}
+
 		if ((m_mission != 1 && m_mission % 10 != 0) || m_bPrivate)
 		{
 			sprintf(text, "%d/%d", m_nbTresor, m_totalTresor);
@@ -1400,7 +1423,7 @@ void CDecor::DrawInfo()
 				}
 			}
 		}
-		if (m_phase == WM_PHASE_BUILD) // again???
+		if (m_phase == WM_PHASE_BUILD && g_build.panel != PANEL_ITEMS) // again??? original: without PANEL_ITEMS
 		{
 			LoadString(0x66, text, 100);
 			m_pPixmap->HudBegin();
@@ -1974,7 +1997,7 @@ void CDecor::CheatAction(int cheat)
 		PlaySound(SOUND_PERSOTAKE, m_blupiPos, FALSE);
 		break;
 	case 24: // wellkeys
-		m_blupiCle |= CLE_RED | CLE_GREEN | CLE_BLUE;
+		m_blupiCle |= KeyGetAll(); // original: CLE_RED | CLE_GREEN | CLE_BLUE
 		break;
 	}
 	if (!m_blupiShield && !m_blupiHide && !m_blupiCloud && !m_blupiPower)
@@ -1998,7 +2021,6 @@ void CDecor::CheatAction(int cheat)
 
 int CDecor::GetCheatState(int cheat)
 {
-	const int allKeys = CLE_RED | CLE_GREEN | CLE_BLUE;
 	int i;
 
 	if (cheat >= CHEAT_FREECAM) return GetNewCheatState(cheat);
@@ -2069,7 +2091,7 @@ int CDecor::GetCheatState(int cheat)
 	case 23: // udynamite
 		return m_blupiDynamite > 0;
 	case 24: // wellkeys
-		return (m_blupiCle & allKeys) == allKeys;
+		return (~m_blupiCle & KeyGetAll()) == 0;
 	}
 	return 0;
 }
@@ -2274,6 +2296,13 @@ void CDecor::VoyageStep()
 				v14.y = v8;
 				v14.x = m_voyageEnd.x;
 				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, v14, -1);
+			}
+			for (int i = NBKEYUSUAL; i < NBKEY; i++) // not in the original
+			{
+				int channel;
+				if (m_voyageIcon != KeyGetIcon(i, &channel) || m_voyageChannel != channel) continue;
+				m_blupiCle |= 1 << i;
+				if (!g_bQuiet) m_pSound->PlayImage(SOUND_JUMPEND, m_voyageEnd, -1);
 			}
 			if (m_voyageIcon == GetIconPerso() && m_voyageChannel == CHBUTTON)
 			{

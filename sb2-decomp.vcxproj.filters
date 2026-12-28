@@ -107,6 +107,18 @@
     <ClInclude Include="src\custom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\paint.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\recolor.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\buildbox.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\ice.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\deccustom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -365,10 +377,31 @@
     <ClCompile Include="src\buildcustom.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\builditem.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildpaint.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildfree.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\deccustom.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\decterrain.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\paint.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\pixpaint.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\recolor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\ice.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\solo.cpp">

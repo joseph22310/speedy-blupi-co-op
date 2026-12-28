@@ -15,10 +15,8 @@ class CPixmap;
 enum // NoticeTake
 {
 	NOTICE_CHEST,
-	NOTICE_KEYRED,
-	NOTICE_KEYGREEN,
-	NOTICE_KEYBLUE,
-	NOTICE_MAX
+	NOTICE_KEY,						// red, green, blue, and the others: see KeyGetRank
+	NOTICE_MAX = NOTICE_KEY + 6
 };
 
 extern void		NoticeReset(BOOL bSaid);			// a level begins. bSaid: what was said is over, too

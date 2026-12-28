@@ -912,6 +912,11 @@ void CDecor::MoveObjectStepIcon(int i)
 		m_moveObject[i].icon = table_cle3[m_moveObject[i].phase / 3 % 12];
 		m_moveObject[i].channel = CHELEMENT;
 	}
+	if (m_moveObject[i].type >= TYPE_CLE4 && m_moveObject[i].type <= TYPE_CLE6) // not in the original
+	{
+		m_moveObject[i].icon = ICON_KEYMORE + (m_moveObject[i].type - TYPE_CLE4) * 7 + table_cle1[(m_moveObject[i].phase / 3 + m_moveObject[i].type) % 12] - 209;
+		m_moveObject[i].channel = CHOBJECT;
+	}
 	if (m_moveObject[i].type == TYPE_SKATE)
 	{
 		m_moveObject[i].icon = table_skate[m_moveObject[i].phase / 1 % 34];

@@ -3,9 +3,11 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "paint.h"
 #include "misc.h"
 #include "cheats.h"
 #include "coop.h"
+#include "custom.h"
 #include "decor.h"
 #include "emote.h"
 #include "resource.h"
@@ -106,8 +108,11 @@ void CState::List(int* pList, int nb, int min, int max)
 void CDecor::JoinObjects(CState* pState)
 {
 	MoveObject*	pObject;
-	int			i, nb = 0, rank = -1, icon;
+	int			i, nb = 0, rank = -1, icon, size, paint;
+	BOOL		bOriginal, bPaint;
+	const void*	pLevel = CoopGetLevel(&size, &bOriginal);
 
+	bPaint = LevelHasObjectPaint(pLevel, size);		// both know that from the level
 	for (i = 0; i < g_nbPlace && !pState->IsLoad(); i++) nb += (m_moveObject[i].type != 0);
 	if (pState->IsLoad()) ZeroMemory(m_moveObject, sizeof(m_moveObject));
 	pState->Num(nb, 0, g_nbPlace);
@@ -139,7 +144,13 @@ void CDecor::JoinObjects(CState* pState)
 		if (pState->IsLoad())
 		{
 			pObject->icon  = (icon == -1) ? -1 : icon & ((1 << ICONBITS) - 1);
-			pObject->depth = (icon == -1) ? 0 : icon >> ICONBITS;
+			ObjectSetDepth(pObject, (icon == -1) ? 0 : icon >> ICONBITS);
+		}
+		if (bPaint)
+		{
+			paint = ObjectGetPaint(pObject);
+			pState->Num(paint, 0, PAINT_ON | 0xFFFFFF);
+			ObjectSetPaint(pObject, paint);
 		}
 
 		// Behind its end, it would never stop.
@@ -173,7 +184,7 @@ void CDecor::JoinState(CState* pState)
 	BOOL		bOriginal;
 	int			size;
 	const DescFile*	pLevel = (const DescFile*)CoopGetLevel(&size, &bOriginal);
-	const Cellule*	pCell = (const Cellule*)(pLevel + 1);	// see SAMECELL
+	const FileCell*	pCell = (const FileCell*)(pLevel + 1);	// see SAMECELL
 	int			i, version = JOINVERSION, time = PictureTime(), nbTraj = TRAJBYTEX * g_celY;
 
 	pState->Num(version, 0, 255);
@@ -675,9 +686,9 @@ BOOL CDecor::JoinLoad(const BYTE* pData, int size)
 	UpdateCaisse();
 	PictureReset();
 	m_pSound->StopSound(SOUND_DOOR); // the doors that were open from the beginning, see AdaptDoors
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < NBKEY; i++)
 	{
-		if (!CoopIsBattle() && ShareGetNb(TYPE_CLE1 + i) > 0) m_blupiCle |= 1 << i;
+		if (!CoopIsBattle() && ShareGetNb(KeyGetType(i)) > 0) m_blupiCle |= 1 << i;
 	}
 
 	start = GetStart(&bOwn);

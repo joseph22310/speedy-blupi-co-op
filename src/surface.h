@@ -26,6 +26,7 @@ public:
 	DWORD*	GetRow(int y)	{ return m_pPixels + y * m_dx; }
 
 	void	SetColorKey(COLORREF color);
+	void	SetClear()		{ m_bClear = TRUE; }
 	BOOL	BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent);
 	BOOL	Shrink(const RECT& dest, CSurface* pSrc, const RECT& src);
 	void	Reduce(CSurface* pSrc);
@@ -51,6 +52,7 @@ protected:
 	int		m_dy;
 	DWORD*	m_pPixels;
 	DWORD	m_colorKey;
+	BOOL	m_bClear;		// its pixels can be partly transparent, too (BltPart, BltZoom)
 };
 
 void ReducePixels(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);

@@ -28,7 +28,7 @@
 
 enum // CoopAction::kind
 {
-	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance (+ SLIMEVALUE * color of its slime): a new object
+	SHARE_START = 1,	// id, type, x, y, endX, endY, value = stepAdvance (+ SLIMEVALUE * color of its slime): a new object. See StartGetSlime
 	SHARE_REMOVE,		// id, type. A nest: value, x, y, endX = what comes out of it (NestSwarm). Up to version 1.5, nobody knows this
 	SHARE_BLOCK,		// x, y (cell), type = icon
 	SHARE_SWITCH,		// x, y (cell), value = on or off
@@ -52,7 +52,7 @@ enum // CoopAction::kind
 	SHARE_ALLGOAL,		// all have reached the goal: the level is won (only from the host). id, x, y: one of them
 	SHARE_GIVEN,		// value: the cheats that the host has switched on for everybody, see cheats.h. Version 1.1 doesn't know this one and the next one
 	SHARE_GIFT,			// value: a cheat of the host that everybody gets now
-	SHARE_SLIME,		// value: the color of the slime that has hit him. Only in levels with items of custom.h
+	SHARE_SLIME,		// value: the color of the slime that has hit him, or SLIMEOWN + its number in g_slimeOwn. Only in levels with items of custom.h
 	SHARE_MAX
 };
 

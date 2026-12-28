@@ -85,7 +85,7 @@ void NoticeTake(int player, int what, int step)
 
 static int DrawChest(CPixmap* pPixmap, POINT pos, Chest* pChest, int part)
 {
-	static const int	texts[NOTICE_MAX] = { TX_COOPCHEST, TX_COOPKEYRED, TX_COOPKEYGREEN, TX_COOPKEYBLUE };
+	static const int	texts[NOTICE_MAX] = { TX_COOPCHEST, TX_COOPKEYRED, TX_COOPKEYGREEN, TX_COOPKEYBLUE, TX_COOPKEYPURPLE, TX_COOPKEYPINK, TX_COOPKEYWHITE };
 	char*	pName = pChest->name;
 	char	res[100];
 	char*	pRest;

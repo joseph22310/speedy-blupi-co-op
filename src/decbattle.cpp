@@ -559,6 +559,7 @@ static BOOL IsBadIcon(int icon)
 	if ( icon >= 110 && icon <= 137 )  return TRUE;		// fans
 	if ( icon >= 330 && icon <= 336 )  return TRUE;		// teleporters, doors
 	if ( icon >= ICON_CUSTOM && icon < ICON_TEAMSWITCH )  return TRUE;	// water, teleporters, doors
+	if ( icon >= ICON_ONEWAY && icon < ICON_BLOCKEND )    return TRUE;	// doors
 	switch ( icon )
 	{
 		case 68: case CEL_LAVAFIRST:					// lava
@@ -650,6 +651,9 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 			case TYPE_CLE1:
 			case TYPE_CLE2:
 			case TYPE_CLE3:
+			case TYPE_CLE4:
+			case TYPE_CLE5:
+			case TYPE_CLE6:
 			case TYPE_HELICO:
 			case TYPE_OVER:
 			case TYPE_JEEP:

@@ -1,0 +1,494 @@
+// BuildItem.cpp
+//
+
+#include <windows.h>
+#include <stdlib.h>
+#include <string.h>
+#include "buildbox.h"
+#include "button.h"
+#include "colors.h"
+#include "custom.h"
+#include "deccustom.h"
+#include "def.h"
+#include "event.h"
+#include "game.h"
+#include "misc.h"
+#include "paint.h"
+#include "pixmap.h"
+#include "recolor.h"
+#include "resource.h"
+#include "text.h"
+#include "view.h"
+
+// Not in the original: the menu with the items of the editor. The buttons at the left are the groups of items. In the
+// original, each one opens a row of small buttons. Here, it opens a panel where all items of the group have a large picture,
+// in the color that the next one will have, and their name.
+//
+// It works in both ways: with two clicks, or like in the original, when the button of the mouse is only released on the item.
+// The wheel and the keys go to the other groups.
+
+#define NBMENU			12			// WM_DECOR1... The first one only deletes
+#define NBTILEX			6			// in a row
+#define TILEDX			92
+#define TILEDY			70
+#define TILEGAP			4
+#define PICTUREDX		64			// in a tile
+#define PICTUREDY		42
+#define PANELEDGE		8
+#define PANELHEAD		21			// the name of the group
+#define PARTHEAD		16			// the name of a part of it
+#define PANELFOOT		36			// what the item is for
+#define PANELLEFT		4			// from the buttons
+#define MAXPART			4
+#define MAXTILE			40
+#define INKLIFT			0xF0E4C0	// the arrows of the lifts
+
+struct ItemPart
+{
+	int		text;					// its name, or 0
+	int		nb;
+	int		item[16];				// numbers for CDecor::PlaceDecor1...
+};
+
+struct ItemGroup
+{
+	int			text;				// its name
+	int			icon;				// of its button, as long as no item of it is chosen. 0: the usual one
+	int			nbPart;				// 0: one part with all of its items
+	ItemPart	part[MAXPART];
+};
+
+static const ItemGroup table_group[NBMENU] =
+{
+	{ 0, 0, 0 },
+	{ TX_ITEMS2, 31, 0 },
+	{ TX_ITEMS3, 0, 0 },
+	{ TX_ITEMS4, 22, 0 },
+	{ TX_ITEMS5, 137, 0 },
+	{ TX_ITEMS6, 8, 0 },
+	{ TX_ITEMS7, 21, 2, { { TX_ITEMSLIFTS, 5, { 0, 1, 2, 3, 4 } }, { TX_ITEMSENEMIES, 8, { 5, 6, 7, 8, 9, 10, 11, 12 } } } },
+	{ TX_ITEMS8, 7, 0 },
+	{ TX_ITEMS9, 125, 0 },
+	{ TX_ITEMS10, 24, 0 },
+	{ TX_ITEMS11, 11, 0 },
+	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 4,
+	{
+		{ TX_CUSTOMROW1, 5, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR } },
+		{ TX_CUSTOMROW2, 5, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME } },
+		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
+		{ TX_CUSTOMROW4, 6, { CUSTOM_ICE, CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN } },
+	} },
+};
+
+// What the items look like in the level: BIG for the blocks of m_bigDecor, OBJ for the objects. Those that are not here have
+// the picture of their button.
+
+#define BLOCK(icon)		{ CHOBJECT, icon }
+#define BIG(icon)		{ CHEXPLO, icon }
+#define OBJ(icon)		{ CHELEMENT, icon }
+#define USUAL			{ -1, 0 }
+#define MAXLOOK			14
+
+static const int	table_look[NBMENU-1][MAXLOOK][2] =
+{
+	{ USUAL },
+	{ BIG(20), BIG(16), BIG(23), BLOCK(203), BIG(26), BIG(28), BIG(45), BIG(66), BIG(87), BLOCK(76), BLOCK(403) },
+	{ BLOCK(5), BLOCK(19), BLOCK(15), BLOCK(73), BLOCK(78), BLOCK(87), BLOCK(85), BLOCK(252) },
+	{ BLOCK(153), BLOCK(75), BLOCK(185), BLOCK(301), BLOCK(337), BLOCK(248), BLOCK(339), BLOCK(361), BLOCK(157), BLOCK(92) },
+	{ BLOCK(387), BLOCK(398), BLOCK(186), BLOCK(193), BLOCK(283), BLOCK(139), BLOCK(41), BLOCK(215), BLOCK(223), USUAL, BLOCK(48) },
+	{ OBJ(12), OBJ(48), OBJ(256), BLOCK(68), BLOCK(126), USUAL, BLOCK(373), BLOCK(406), BLOCK(378), OBJ(187), BLOCK(304), BLOCK(317), BLOCK(CEL_LAVAFIRST) },
+	{ USUAL, USUAL, USUAL, USUAL, BLOCK(311), OBJ(65), OBJ(82), OBJ(90), OBJ(203), OBJ(244), OBJ(69), { CHBLUPI1, 75 }, { CHBLUPI1, 240 } },
+	{ OBJ(0), OBJ(21), OBJ(136), OBJ(144), OBJ(178), OBJ(177), BLOCK(238), USUAL, OBJ(252) },
+	{ OBJ(209), BLOCK(334), BLOCK(421), BLOCK(330), BLOCK(202), BLOCK(211), BLOCK(324), BLOCK(364), BLOCK(32), BLOCK(2) },
+	{ OBJ(208), OBJ(68), OBJ(129), OBJ(89), OBJ(167) },
+	{ OBJ(29) },
+};
+
+// Names that say it better than those of the original. Those of the last group are only shorter.
+
+static const int	table_name[][3] =		// menu, item
+{
+	{ 1, 5, TX_ITEMMACHINE }, { 1, 6, TX_ITEMTOYS }, { 1, 7, TX_ITEMCURTAIN }, { 1, 8, TX_ITEMSTATUE }, { 1, 9, TX_ITEMSUPPORT },
+	{ 3, 7, TX_ITEMSLIME },
+	{ 4, 1, TX_ITEMPALACE },
+	{ 5, 6, TX_ITEMTRAP1 }, { 5, 7, TX_ITEMTRAP2 },
+	{ 6, 11, TX_ITEMHELICO }, { 6, 12, TX_ITEMTANK },
+	{ 7, 2, TX_ITEMLOLLIPOP },
+	{ 8, 2, TX_ITEMCHESTDOOR }, { 8, 6, TX_ITEMVANISH },
+	{ MENUCUSTOM, CUSTOM_ENTER, TX_ITEMENTER }, { MENUCUSTOM, CUSTOM_EXIT, TX_ITEMEXIT },
+};
+
+struct ItemTile
+{
+	int		item;
+	RECT	rect;			// in the layer of the counters
+};
+
+static int		g_menu = 1;			// the group that is shown
+static RECT		g_rect;
+static ItemTile	g_tile[MAXTILE];
+static int		g_nbTile = 0;
+static int		g_head[MAXPART];	// where the name of each part is
+static int		g_over = -1;		// this tile is chosen with the mouse or with the keys
+static POINT	g_mouse;			// it was here then
+static BOOL		g_bPressed = FALSE;	// the button of the mouse has been pressed on the button of a group
+
+/////////////////////////////////////////////////////////////////////////////
+
+static BOOL IsIn(RECT rect, POINT pos)
+{
+	return PtInRect(&rect, pos);
+}
+
+static int GetTileAt(POINT pos)
+{
+	int		i;
+
+	for ( i=0 ; i<g_nbTile && !IsIn(g_tile[i].rect, pos) ; i++ );
+	return (i < g_nbTile) ? i : -1;
+}
+
+int CEvent::ItemsGetName(int menu, int item, BOOL bShort)
+{
+	CButton*	pButton = BuildGetButton(WM_DECOR1+menu);
+	int			i;
+
+	for ( i=0 ; i<sizeof(table_name)/sizeof(table_name[0]) ; i++ )
+	{
+		if ( menu == MENUCUSTOM && !bShort )  break;
+		if ( table_name[i][0] == menu && table_name[i][1] == item )  return table_name[i][2];
+	}
+	return (pButton == NULL) ? 0 : pButton->GetTip(BuildFindMenu(menu, item));
+}
+
+// The buttons at the left: what they show, and the names of the groups.
+
+void CEvent::ItemsInit()
+{
+	CButton*	pButton;
+	int			i;
+
+	for ( i=1 ; i<NBMENU ; i++ )
+	{
+		pButton = BuildGetButton(WM_DECOR1+i);
+		if ( pButton != NULL )  pButton->SetGroup(table_group[i].icon, table_group[i].text);
+	}
+}
+
+int CEvent::ItemsGetGroupAt(POINT pos)
+{
+	CButton*	pButton;
+	int			i;
+
+	for ( i=1 ; i<NBMENU ; i++ )
+	{
+		pButton = BuildGetButton(WM_DECOR1+i);
+		if ( pButton != NULL && pButton->MouseOnButton(pos) )  return i;
+	}
+	return -1;
+}
+
+// Where everything is. The panel is next to the button of its group.
+
+void CEvent::ItemsPlace()
+{
+	const ItemGroup*	pGroup = &table_group[g_menu];
+	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
+	POINT		screen = IsHud() ? GetHudDim() : g_viewDim, button = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos, corner;
+	int			part, i, x, y, nb, item, left;
+
+	corner   = ViewToHud(POINT(button.x+DIMBUTTONX, button.y));
+	left     = min(corner.x+PANELLEFT, screen.x-NBTILEX*TILEDX-2*PANELEDGE-2);
+	y        = PANELEDGE+PANELHEAD;
+	g_nbTile = 0;
+	for ( part=0 ; part<max(pGroup->nbPart, 1) ; part++ )
+	{
+		g_head[part] = y;
+		if ( pGroup->nbPart > 0 )  y += PARTHEAD;
+		nb = (pGroup->nbPart > 0) ? pGroup->part[part].nb : MAXBUTTONMENU;
+		for ( i=0, x=0 ; i<nb && g_nbTile<MAXTILE ; i++ )
+		{
+			item = (pGroup->nbPart > 0) ? pGroup->part[part].item[i] : ItemsGetItem(pButton, i);
+			if ( item == -1 || BuildFindMenu(g_menu, item) == -1 )  continue;
+			if ( x == NBTILEX )
+			{
+				x = 0;
+				y += TILEDY;
+			}
+			pos = POINT(left+PANELEDGE+x*TILEDX, y);
+			g_tile[g_nbTile].item = item;
+			g_tile[g_nbTile].rect = RECT(pos.x, pos.y, pos.x+TILEDX-TILEGAP, pos.y+TILEDY-TILEGAP);
+			g_nbTile ++;
+			x ++;
+		}
+		y += TILEDY;
+	}
+	y += PANELFOOT;
+	g_rect = RECT(left, 0, left+NBTILEX*TILEDX-TILEGAP+2*PANELEDGE, y);
+	y = min(max(corner.y-PANELEDGE, 2), max(screen.y-y-2, 0));
+	OffsetRect(&g_rect, 0, y);
+	for ( i=0 ; i<g_nbTile ; i++ )  OffsetRect(&g_tile[i].rect, 0, y);
+	for ( i=0 ; i<MAXPART ; i++ )   g_head[i] += y;
+}
+
+// The item at this place of the original menu, or -1.
+
+int CEvent::ItemsGetItem(CButton* pButton, int place)
+{
+	int		i;
+
+	if ( pButton == NULL || place >= pButton->GetNbMenu() )  return -1;
+	for ( i=0 ; i<MAXBUTTONMENU ; i++ )
+	{
+		if ( BuildFindMenu(g_menu, i) == place )  return i;
+	}
+	return -1;
+}
+
+int CEvent::ItemsGetCurrent()
+{
+	int		i;
+
+	if ( g_menu != m_menuIndex )  return -1;
+	for ( i=0 ; i<g_nbTile && g_tile[i].item != BuildGetItem() ; i++ );
+	return (i < g_nbTile) ? i : -1;
+}
+
+void CEvent::ItemsOpen(int menu)
+{
+	g_menu = menu;
+	if ( g_build.panel != PANEL_ITEMS )  BuildPanel(PANEL_ITEMS);
+	ItemsPlace();
+	g_mouse = ViewToHud(g_build.mouse);
+	g_over  = GetTileAt(g_mouse);
+	m_textToolTips[0] = m_textToolTips2[0] = 0;
+	m_pDecor->SetCelHiliFromScreenPos(POINT(-1, -1));
+	BuildClick();
+}
+
+void CEvent::ItemsNext(int step)
+{
+	int		menu = g_menu;
+
+	do  menu = (menu-1+step+NBMENU-1)%(NBMENU-1)+1;
+	while ( menu == MENUCUSTOM && !BuildHasCustom() );
+	ItemsOpen(menu);
+}
+
+void CEvent::ItemsChoose(int tile)
+{
+	int		item = g_tile[tile].item;
+
+	g_bPressed = FALSE;
+	BuildPanel(PANEL_NONE);
+	if ( !BuildChoose(g_menu, item) )  return;
+	BuildClick();
+	BuildShow();
+}
+
+// The mouse. Returns TRUE if the buttons and the level don't get it.
+
+BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
+{
+	BOOL	bDown = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN), bUp = (message == WM_LBUTTONUP || message == WM_RBUTTONUP);
+	BOOL	bOpen = (g_build.panel == PANEL_ITEMS);
+	POINT	place = ViewToHud(pos);
+	int		menu, tile;
+
+	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE || (g_build.panel != PANEL_NONE && !bOpen) )  return FALSE;
+	menu = (bOpen && IsIn(g_rect, place)) ? -1 : ItemsGetGroupAt(pos);
+	if ( !bOpen && (!bDown || menu == -1) )  return FALSE;
+
+	g_build.mouse = pos;
+	tile = bOpen ? GetTileAt(place) : -1;
+	if ( bDown )
+	{
+		BuildIgnore();
+		if ( menu != -1 && bOpen && menu == g_menu )
+		{
+			BuildPanel(PANEL_NONE);
+			BuildClick();
+		}
+		else if ( menu != -1 )
+		{
+			ItemsOpen(menu);
+			g_bPressed = TRUE;
+		}
+		else if ( tile != -1 )                BuildClick(), ItemsChoose(tile);
+		else if ( !IsIn(g_rect, place) )      BuildPanel(PANEL_NONE);
+		return TRUE;
+	}
+	if ( message == WM_MOUSEMOVE )
+	{
+		if ( !(fwKeys & (MK_LBUTTON|MK_RBUTTON)) )      g_bPressed = FALSE;
+		if ( g_bPressed && menu != -1 && menu != g_menu )  ItemsOpen(menu);
+		if ( place.x != g_mouse.x || place.y != g_mouse.y )
+		{
+			g_mouse = place;
+			g_over  = tile;
+		}
+		return menu == -1;			// the buttons show their names
+	}
+	if ( bUp && g_bPressed )
+	{
+		g_bPressed = FALSE;
+		if ( tile != -1 )  ItemsChoose(tile);
+	}
+	return FALSE;
+}
+
+BOOL CEvent::ItemsKey(WPARAM key)
+{
+	int		way = (key == VK_LEFT || key == VK_UP) ? -1 : 1, tile = (g_over != -1) ? g_over : ItemsGetCurrent(), i, best = -1, far_, most = 0;
+
+	if ( g_build.panel != PANEL_ITEMS )  return FALSE;
+	switch ( key )
+	{
+		case VK_PRIOR:
+		case VK_NEXT:
+			ItemsNext((key == VK_PRIOR) ? -1 : 1);
+			return TRUE;
+		case VK_RETURN:
+			if ( tile == -1 )  return FALSE;
+			ItemsChoose(tile);
+			return TRUE;
+		case VK_LEFT:
+		case VK_RIGHT:
+			if ( g_nbTile > 0 )  g_over = (tile == -1) ? 0 : (tile+way+g_nbTile)%g_nbTile;
+			return TRUE;
+		case VK_UP:
+		case VK_DOWN:
+			if ( tile == -1 )
+			{
+				g_over = (g_nbTile > 0) ? 0 : -1;
+				return TRUE;
+			}
+			for ( i=0 ; i<g_nbTile ; i++ )		// the next row, and there the nearest one
+			{
+				far_ = (g_tile[i].rect.top-g_tile[tile].rect.top)*way;
+				if ( far_ <= 0 )  continue;
+				far_ = far_*1000+abs(g_tile[i].rect.left-g_tile[tile].rect.left);
+				if ( best != -1 && far_ >= most )  continue;
+				best = i;
+				most = far_;
+			}
+			if ( best != -1 )  g_over = best;
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Its picture
+
+void CEvent::ItemsDrawPicture(int item, RECT rect)
+{
+	const BlockKind*	pKind;
+	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
+	DWORD		paint = BuildHasPaint() ? NextGetPaint(g_menu, item) : 0;
+	int			channel = -1, icon = 0;
+	DWORD		ink = 0;
+
+	if ( g_menu == MENUCUSTOM )
+	{
+		pKind = (item < CUSTOM_WATER+NBWATER) ? NULL : KindGet(item);
+		if ( pKind != NULL )                   channel = CHOBJECT, icon = pKind->first+*pKind->pLast;
+		else if ( item == CUSTOM_KEY )       channel = CHOBJECT, icon = ICON_KEYMORE+g_buildKeyMore*7+3;
+		else if ( item == CUSTOM_SAW )       channel = CHOBJECT, icon = ICON_SAWMOVE;
+		else if ( item == CUSTOM_NESTBIRD )  channel = CHOBJECT, icon = ICON_NESTBIRD;
+		else if ( item == CUSTOM_NESTWASP )  channel = CHOBJECT, icon = ICON_NESTWASP;
+		else if ( item == CUSTOM_TIMED )     channel = CHOBJECT, icon = ICON_TIMED;
+		else if ( item == CUSTOM_HEAVY )     channel = CHOBJECT, icon = ICON_HEAVY;
+		else if ( item == CUSTOM_SIGN )      channel = CHOBJECT, icon = ICON_SIGN;
+	}
+	else if ( item < MAXLOOK && !(g_menu == 10 && item > 0) )
+	{
+		channel = table_look[g_menu][item][0];
+		icon    = table_look[g_menu][item][1];
+		if ( channel == 0 && icon == 0 )  channel = -1;
+	}
+	if ( channel == -1 && pButton != NULL )		// that of its button
+	{
+		icon    = pButton->GetIcon(BuildFindMenu(g_menu, item));
+		if ( g_menu == 6 )  ink = INKLIFT;		// they are black
+		channel = (icon >= MENU_CUSTOM) ? CHCUSTOMMENU : (icon >= MENU_COLOR) ? CHCOLOR : CHBUTTON;
+		icon    = (icon >= MENU_CUSTOM) ? icon-MENU_CUSTOM : (icon >= MENU_COLOR) ? icon-MENU_COLOR : icon+6;
+	}
+	if ( paint != 0 && PaintGetRule(channel, icon) == NULL )  m_pPixmap->PaintSmall(channel, icon, rect, 0, paint);
+	else                                                      m_pPixmap->PaintSmall(channel, icon, rect, paint, 0, ink);
+}
+
+static void DrawName(CPixmap* pPixmap, RECT rect, int name, int font)
+{
+	char		text[100], line[2][100];
+	int			i, nb = 1, space;
+
+	if ( name == 0 )  return;
+	LoadString(name, text, sizeof(text));
+	strcpy(line[0], text);
+	for ( space=strlen(text)-1 ; space>0 && GetTextWidth(line[0], FONTLITTLE)>rect.right-rect.left-4 ; space-- )
+	{
+		if ( text[space] != ' ' )  continue;		// only between two words
+		line[0][space] = 0;
+		strcpy(line[1], text+space+1);
+		nb = 2;
+	}
+	for ( i=0 ; i<nb ; i++ )
+	{
+		BoxDrawMiddle(pPixmap, (rect.left+rect.right)/2, rect.bottom-DIMLITTLEY*2+((nb == 1) ? DIMLITTLEY/2 : i*(DIMLITTLEY-1))-1, line[i], font);
+	}
+}
+
+void CEvent::ItemsDraw()
+{
+	const ItemGroup*	pGroup = &table_group[g_menu];
+	char		text[100], line[100];
+	const char*	pText;
+	RECT		rect, picture;
+	int			i, name, current, shown;
+
+	ItemsPlace();		// the size of the window can be another one
+	if ( g_over >= g_nbTile )  g_over = -1;
+	current = ItemsGetCurrent();
+	m_pPixmap->HudBegin();
+	m_pPixmap->DrawPanel(g_rect, COLOREDGE, 250);
+	LoadString(pGroup->text, text, sizeof(text));
+	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.top+PANELEDGE-1), text, FONTGOLD);
+	for ( i=0 ; i<pGroup->nbPart ; i++ )
+	{
+		LoadString(pGroup->part[i].text, text, sizeof(text));
+		DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_head[i]+2), text, FONTLITTLE);
+		m_pPixmap->FillPart(RECT(g_rect.left+PANELEDGE+GetTextWidth(text, FONTLITTLE)+8, g_head[i]+8, g_rect.right-PANELEDGE, g_head[i]+9), RGB(120, 110, 90));
+	}
+	for ( i=0 ; i<g_nbTile ; i++ )
+	{
+		rect = g_tile[i].rect;
+		m_pPixmap->FillPart(rect, (i == g_over || i == current) ? COLOREDGE : RGB(92, 84, 68));
+		InflateRect(&rect, (i == current) ? -2 : -1, (i == current) ? -2 : -1);
+		m_pPixmap->FillPart(rect, (i == g_over) ? RGB(96, 86, 66) : (i == current) ? RGB(78, 70, 54) : RGB(56, 51, 42));
+		rect    = g_tile[i].rect;
+		picture = RECT((rect.left+rect.right-PICTUREDX)/2, rect.top+3, (rect.left+rect.right+PICTUREDX)/2, rect.top+3+PICTUREDY-3);
+		ItemsDrawPicture(g_tile[i].item, picture);
+		DrawName(m_pPixmap, rect, ItemsGetName(g_menu, g_tile[i].item, TRUE), FONTLITTLE);
+	}
+
+	shown = (g_over != -1) ? g_over : current;
+	rect  = RECT(g_rect.left+PANELEDGE+2, g_rect.bottom-PANELEDGE-PANELFOOT+8, g_rect.right-PANELEDGE-2, g_rect.bottom-PANELEDGE);
+	if ( shown != -1 )
+	{
+		name = ItemsGetName(g_menu, g_tile[shown].item, FALSE);
+		LoadString(name, text, sizeof(text));
+		DrawText(m_pPixmap, POINT(rect.left, rect.top), text, FONTGOLD);
+		if ( CustomIsName(name) )
+		{
+			LoadString(name+1, text, sizeof(text));
+			pText = GetTextLine(text, line, rect.right-rect.left, FONTWHITE);
+			DrawText(m_pPixmap, POINT(rect.left, rect.top+14), line, FONTWHITE);
+			m_pPixmap->HudEnd();
+			return;
+		}
+	}
+	LoadString(TX_ITEMSHELP, text, sizeof(text));
+	DrawText(m_pPixmap, POINT(rect.left, rect.top+14), text, FONTWHITE);
+	m_pPixmap->HudEnd();
+}

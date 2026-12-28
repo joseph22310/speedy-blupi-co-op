@@ -17,6 +17,7 @@ CSurface::CSurface(int dx, int dy)
 	m_dx = dx;
 	m_dy = dy;
 	m_colorKey = 0xFFFFFF;
+	m_bClear = FALSE;
 	m_pPixels = (DWORD*)calloc(dx * dy, sizeof(DWORD));
 	if ( m_pPixels == NULL )  m_dx = m_dy = 0;
 }
@@ -378,7 +379,8 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 		s = pSrc->GetRow(rect.top + j) + rect.left;
 		for ( i=max(0, -x) ; i<rect.right-rect.left && x+i<m_dx ; i++ )
 		{
-			if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
+			if ( pSrc->m_bClear && s[i] >> 24 != 0 )  Blend(&d[i], s[i] & 0xFFFFFF, part * (255 - (s[i] >> 24)) / 255);
+			else if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
 		}
 	}
 }
@@ -388,7 +390,7 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 
 void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
 {
-	int		i, j, c, sx, sy, left, top, right, bottom, nb, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
+	int		i, j, c, sx, sy, left, top, right, bottom, nb, clear, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
 	DWORD	*s, color;
 
 	if ( pSrc == NULL || !pSrc->IsInside(rect) || zoom <= 0 )  return;
@@ -403,7 +405,7 @@ void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zo
 			if ( left >= dx )  break;
 			right = min(max((int)((i - x + 1) / zoom), left + 1), dx);
 
-			nb = sum[0] = sum[1] = sum[2] = 0;
+			nb = clear = sum[0] = sum[1] = sum[2] = 0;
 			for ( sy=top ; sy<bottom ; sy++ )
 			{
 				s = pSrc->GetRow(rect.top + sy) + rect.left;
@@ -411,13 +413,15 @@ void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zo
 				{
 					if ( s[sx] == pSrc->m_colorKey )  continue;
 					for ( c=0 ; c<3 ; c++ )  sum[c] += (s[sx] >> (c * 8)) & 0xFF;
+					if ( pSrc->m_bClear )  clear += s[sx] >> 24;
 					nb ++;
 				}
 			}
 			if ( nb == 0 )  continue;
 			color = (sum[0] / nb) | ((sum[1] / nb) << 8) | ((sum[2] / nb) << 16);
 			if ( ink != NOPIXEL )  color = bTint ? Tint(color, ink) : ink;
-			Blend(GetRow(j) + i, color, part * nb / ((bottom - top) * (right - left)));
+			c = part * nb / ((bottom - top) * (right - left));
+			Blend(GetRow(j) + i, color, (clear == 0) ? c : c * (255 * nb - clear) / (255 * nb));
 		}
 	}
 }

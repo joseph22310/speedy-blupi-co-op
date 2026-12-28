@@ -9,6 +9,7 @@
 
 // Not in the original: from this number on, an icon of a menu is one of CHCOLOR (colors.h).
 
+#define MAXBUTTONMENU	40		// original: 20
 #define MENU_COLOR		1000
 #define MENU_CUSTOM		2000	// and one of CHCUSTOMMENU (custom.h)
 
@@ -26,10 +27,7 @@ public:
 	void	Redraw();
 
 	void	SetPos(POINT pos);
-	void	SetRows(const int* pRows, const int* pHeads, int nb);	// not in the original, like the next three
-	RECT	GetRowsRect();
-	POINT	GetRowsPos(int menu);
-	void	DrawRows();
+	void	SetGroup(int icon, int tip);	// not in the original: a group of items of the editor
 	void	DrawMenuIcon(int icon, POINT pos);	// not in the original
 
 	int		GetState();
@@ -75,17 +73,16 @@ protected:
 	POINT		m_dim;			// dimensions
 	int			m_state;		
 	int			m_mouseState;	
-	int			m_iconMenu[20];	// icônes du sous-menu
-	int			m_toolTips[20];	// info-bulles
+	int			m_iconMenu[MAXBUTTONMENU];	// icônes du sous-menu
+	int			m_toolTips[MAXBUTTONMENU];	// info-bulles
 	int			m_nbMenu;		// nb de case du sous-menu
 	int			m_nbToolTips;	// nb d'info-bulles
 	int			m_selMenu;	
 	BOOL		m_bMousePress;	// TRUE -> bouton souris pressé
 	BOOL		m_bMinimizeRedraw;
 	BOOL		m_bRedraw;		
-	int			m_nbRow;		// not in the original, like the next two: a menu with several rows
-	int			m_row[4];		// so many items are in each one
-	int			m_head[4];		// its title
+	int			m_groupIcon;	// not in the original, like the next one: see SetGroup
+	int			m_groupTip;		// 0: it isn't one
 };
 
 #endif

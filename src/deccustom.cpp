@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "paint.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "decor.h"
@@ -36,9 +37,21 @@ BOOL CustomIsBlock(int icon)
 
 BOOL CustomIsObject(const MoveObject* pObject)
 {
-	if (pObject->type >= TYPE_CUSTOM && pObject->type <= TYPE_SIGNEND) return TRUE;
+	if (pObject->type >= TYPE_CUSTOM && pObject->type <= TYPE_CLE6) return TRUE;
 	if (pObject->type == TYPE_CAISSE && pObject->icon == ICON_HEAVY) return TRUE;
 	return SlimeGet(pObject) != 0;
+}
+
+// The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
+
+BOOL CustomIsNewBlock(int icon)
+{
+	return icon >= ICON_ICE && icon < MAXQUART;
+}
+
+BOOL CustomIsNewObject(const MoveObject* pObject)
+{
+	return (pObject->type >= TYPE_CLE4 && pObject->type <= TYPE_CLE6) || ObjectGetPaint(pObject) != 0;
 }
 
 BOOL CDecor::CustomIsLevel()
@@ -53,7 +66,7 @@ BOOL CDecor::CustomIsLevel()
 	{
 		if (m_moveObject[i].type != 0 && (CustomIsObject(&m_moveObject[i]) || ObjectGetDepth(&m_moveObject[i]) != 0)) return TRUE;
 	}
-	return FALSE;
+	return PaintIsLevel();
 }
 
 // The same for a level as it is in a file, see decio.cpp.
@@ -62,7 +75,7 @@ BOOL CDecor::CustomIsLevel()
 
 BOOL CustomIsFile(const void* pLevel, int size)
 {
-	const Cellule*	pCell = (const Cellule*)((const BYTE*)pLevel + sizeof(DescFile));
+	const FileCell*	pCell = (const FileCell*)((const BYTE*)pLevel + sizeof(DescFile));
 	int				i;
 
 	for (i = 0; i < NBFILECELL; i++)
@@ -74,12 +87,30 @@ BOOL CustomIsFile(const void* pLevel, int size)
 		if (LevelGetObject((void*)pLevel, i)->type == 0) continue;
 		if (CustomIsObject(LevelGetObject((void*)pLevel, i)) || ObjectGetDepth(LevelGetObject((void*)pLevel, i)) != 0) return TRUE;
 	}
+	return CustomIsNewFile(pLevel, size);
+}
+
+BOOL CustomIsNewFile(const void* pLevel, int size)
+{
+	const FileCell*	pCell = (const FileCell*)((const BYTE*)pLevel + sizeof(DescFile));
+	int				i;
+
+	if (LevelGetPaint(pLevel, size) != 0) return TRUE;
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsNewBlock(pCell[i].icon)) return TRUE;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (LevelGetObject((void*)pLevel, i)->type != 0 && CustomIsNewObject(LevelGetObject((void*)pLevel, i))) return TRUE;
+	}
 	return FALSE;
 }
 
 static void RemoveObject(MoveObject* pObject)
 {
-	pObject->depth = 0;
+	ObjectSetPaint(pObject, 0);
+	ObjectSetDepth(pObject, 0);
 	if (!CustomIsObject(pObject)) return;
 	if (SlimeGet(pObject) != 0) SlimeSet(pObject, 0);
 	else pObject->type = 0;
@@ -87,7 +118,7 @@ static void RemoveObject(MoveObject* pObject)
 
 void CustomRemove(void* pLevel)
 {
-	Cellule*	pCell = (Cellule*)((BYTE*)pLevel + sizeof(DescFile));
+	FileCell*	pCell = (FileCell*)((BYTE*)pLevel + sizeof(DescFile));
 	int			i;
 
 	for (i = 0; i < NBFILECELL; i++)
@@ -99,15 +130,24 @@ void CustomRemove(void* pLevel)
 
 // In the editor, together with a host who has an older version. There is no menu for them then, but a piece can have some.
 
-void CDecor::CustomRemoveAll()
+// bNew: his version is 1.5, so only the newer ones go.
+
+void CDecor::CustomRemoveAll(BOOL bNew)
 {
 	int		i;
 
-	for (i = 0; i < g_celX * g_celY; i++)
+	for (i = 0; i < m_decor.GetNb(); i++)
 	{
-		if (CustomIsBlock(m_decor[i / g_celY][i % g_celY].icon)) m_decor[i / g_celY][i % g_celY].icon = -1;
+		if (bNew ? CustomIsNewBlock(m_decor.cell[i].icon) : CustomIsBlock(m_decor.cell[i].icon)) m_decor.cell[i].icon = -1;
+		CellSetPaint(&m_decor.cell[i], 0);
+		CellSetPaint(&m_bigDecor.cell[i], 0);
 	}
-	for (i = 0; i < g_nbPlace; i++) RemoveObject(&m_moveObject[i]);
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (!bNew) RemoveObject(&m_moveObject[i]);
+		else if (m_moveObject[i].type >= TYPE_CLE4 && m_moveObject[i].type <= TYPE_CLE6) m_moveObject[i].type = 0;
+		else ObjectSetPaint(&m_moveObject[i], 0);
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -118,6 +158,8 @@ static int	g_slimeNow = 0;		// see SlimeUse
 void CDecor::CustomInit()
 {
 	m_slimeGun = m_slimeRide = m_slimeOn = 0;
+	m_iceSpeed = 0;
+	m_iceAir = FALSE;
 	m_teamAt = -1;
 	g_slimeNow = 0;
 }
@@ -161,6 +203,25 @@ void CustomCheck(MoveObject* pObject)
 BOOL CustomIsBehind(int type)
 {
 	return type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND;
+}
+
+// The keys that this level can have, for the cheat with all keys. The usual ones are always among them.
+
+int CDecor::KeyGetAll()
+{
+	int		i, rank, keys = (1 << NBKEYUSUAL) - 1;
+
+	for (i = 0; i < g_celX * g_celY; i++)
+	{
+		rank = DoorGetKey(m_decor[i / g_celY][i % g_celY].icon);
+		if (rank != -1) keys |= 1 << rank;
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		rank = KeyGetRank(m_moveObject[i].type);
+		if (rank != -1) keys |= 1 << rank;
+	}
+	return keys;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -302,6 +363,7 @@ int SlimeGet(const MoveObject* pObject)
 {
 	int		slime = 0;
 
+	if (SlimeHas(pObject->type) && (ObjectGetPaint(pObject) & PAINT_ON)) return SlimeCheck(ObjectGetPaint(pObject)); // any color
 	if (IsShot(pObject->type)) slime = pObject->stepRecede - SLIMESHOT;
 	else if (IsGun(pObject->type) || IsShooter(pObject->type)) slime = pObject->timeStopEnd / SLIMESTOP;
 	return (slime > 0 && slime < NBSLIME) ? slime : 0;
@@ -309,7 +371,10 @@ int SlimeGet(const MoveObject* pObject)
 
 void SlimeSet(MoveObject* pObject, int slime)
 {
-	if (slime < 0 || slime >= NBSLIME) slime = 0;
+	if (!SlimeHas(pObject->type)) return;
+	slime = SlimeCheck(slime);
+	ObjectSetPaint(pObject, (slime & PAINT_ON) ? slime : 0);
+	if (slime & PAINT_ON) slime = 0;
 	if (IsShot(pObject->type)) pObject->stepRecede = (slime == 0) ? 1 : SLIMESHOT + slime;
 	else if (IsGun(pObject->type) || IsShooter(pObject->type)) pObject->timeStopEnd = pObject->timeStopEnd % SLIMESTOP + slime * SLIMESTOP;
 }
@@ -1054,6 +1119,17 @@ BOOL CDecor::SignSetText(POINT place, const char* pText)
 /////////////////////////////////////////////////////////////////////////////
 // The pictures
 
+// A door that opens and a bridge that falls were blocks before.
+
+DWORD CDecor::GetPaintOf(const MoveObject* pObject)
+{
+	DWORD	paint = ObjectGetPaint(pObject);
+	POINT	cel = ObjectGetCel(pObject->posStart);
+
+	if (paint != 0 || (pObject->type != TYPE_DOOR && pObject->type != TYPE_BRIDGE) || !IsValidCel(cel)) return paint;
+	return CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_GHOST;
+}
+
 void CDecor::CustomDraw(int i, int channel, POINT pos)
 {
 	MoveObject*	pObject = &m_moveObject[i];
@@ -1061,7 +1137,12 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 	if (CustomIsText(pObject->type)) return;
 	if (pObject->type == TYPE_SAWMOVE && pObject->icon == ICON_SAWSTILL)
 	{
-		m_pPixmap->QuickIcon(CHOBJECT, ICON_SAWMOVE, pos);
+		m_pPixmap->PaintIcon(CHOBJECT, ICON_SAWMOVE, pos, ObjectGetPaint(pObject));
+		return;
+	}
+	if (!SlimeHas(pObject->type))
+	{
+		m_pPixmap->PaintIcon(channel, pObject->icon, pos, GetPaintOf(pObject));
 		return;
 	}
 	if (IsShooter(pObject->type) || pObject->type == TYPE_HELICO || pObject->type == TYPE_TANK) // they are not made of slime
