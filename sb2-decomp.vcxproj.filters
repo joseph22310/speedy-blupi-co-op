@@ -113,6 +113,9 @@
     <ClInclude Include="src\recolor.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\buildtour.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\buildbox.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -381,6 +384,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildpencil.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildtour.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildturn.cpp">

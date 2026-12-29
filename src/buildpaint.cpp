@@ -257,6 +257,34 @@ static RECT GetSwatch(int i)
 	return ColorGetRect(i%NBSWATCH*18, (i < NBSWATCH) ? SWATCHY : LASTY, 16, 16);
 }
 
+RECT ColorGetSwatch(int i)
+{
+	return GetSwatch(i);
+}
+
+// While the tutorial shows something, what it chooses isn't what the player has chosen (buildtour.h).
+
+void PaintTour(int what)
+{
+	static DWORD	next[MENUCUSTOM+1][MAXNEXT], last[NBSWATCH];
+
+	if ( what == TOUR_KEEP )
+	{
+		memcpy(next, g_next, sizeof(next));
+		memcpy(last, g_last, sizeof(last));
+	}
+	if ( what == TOUR_CLEAN )
+	{
+		ZeroMemory(g_next, sizeof(g_next));
+		ZeroMemory(g_last, sizeof(g_last));
+	}
+	if ( what == TOUR_BACK )
+	{
+		memcpy(g_next, next, sizeof(next));
+		memcpy(g_last, last, sizeof(last));
+	}
+}
+
 static RECT GetReset()
 {
 	return ColorGetRect(0, RESETY, COLORDX, RESETDY);

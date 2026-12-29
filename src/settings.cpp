@@ -53,6 +53,8 @@ g_setting[SET_MAX] =
 	{ "PencilColor=",	NOSETTING },
 	{ "PencilAll=",		NOSETTING },
 	{ "PencilRange=",	NOSETTING },
+	{ "BuildView=",		NOSETTING },	// not "...Zoom=": the first one would be found in it
+	{ "TourSeen=",		NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },
@@ -76,6 +78,8 @@ g_setting[SET_MAX] =
 	{ "PadSmallJump=",	NOSETTING },
 };
 
+static int		g_lent[SET_MAX];		// what the player has chosen for the editor, while the tutorial has something else
+static BOOL		g_bLent = FALSE;
 static BOOL		g_bNoWrite = FALSE;		// the file is protected: what the player chooses is only for this time
 
 // Reads what is in the file now, NOSETTING for what is not in it.
@@ -117,18 +121,40 @@ void RefreshSettings(int first, int last)
 	for ( i=first ; i<=last ; i++ )  g_setting[i].value = value[i];
 }
 
+static BOOL IsLent(int setting)
+{
+	return g_bLent && setting >= SET_BUILDFREE && setting <= SET_BUILDZOOM;
+}
+
+// These settings only change for a while: nothing of it is written, and then they are like before.
+
+void SettingsLend(BOOL bLend)
+{
+	int		i;
+
+	if ( bLend == g_bLent )  return;
+	for ( i=0 ; i<SET_MAX ; i++ )
+	{
+		if ( bLend )           g_lent[i] = g_setting[i].value;
+		else if ( IsLent(i) )  g_setting[i].value = g_lent[i];
+	}
+	g_bLent = bLend;
+}
+
 // Writes only this setting: the others stay as they are in the file, also if this game has older ones.
 
 static void WriteSetting(int setting)
 {
 	FILE*	file;
 	int		value[SET_MAX], i;
-	BOOL	bFile = ReadValues(value);
+	BOOL	bFile;
 
+	if ( IsLent(setting) )  return;
+	bFile = ReadValues(value);
 	if ( bFile && value[setting] == g_setting[setting].value )  return;
 	for ( i=0 ; i<SET_MAX ; i++ )
 	{
-		if ( i == setting || !bFile || value[i] == NOSETTING )  value[i] = g_setting[i].value;
+		if ( i == setting || !bFile || value[i] == NOSETTING )  value[i] = IsLent(i) ? g_lent[i] : g_setting[i].value;
 	}
 
 	file = fopen(SETTINGSFILE, "wb");

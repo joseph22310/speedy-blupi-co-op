@@ -4,6 +4,7 @@
 #define BUILD_H
 
 #include "decor.h"
+#include "buildtour.h"
 
 // Not in the original: what makes the editor easier. decbuild.cpp has what is done to the level, evbuild.cpp the mouse, the
 // keys and the buttons. The blocks and objects themselves are still placed by the original functions (decdesign.cpp).

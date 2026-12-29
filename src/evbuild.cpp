@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "def.h"
 #include "buildbox.h"
@@ -33,7 +34,7 @@
 #define LIFTWAY			20			// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
-#define NBTOOLPANEL		5			// see BuildShow
+#define NBTOOLPANEL		6			// see BuildShow
 
 struct Recent
 {
@@ -68,7 +69,7 @@ static const RECT	table_panel[] =
 	{ 0, 0, 0, 0 },
 	{ 100, 28, 540, 458 },		// map
 	{ 60, 28, 540, 458 },		// pieces
-	{ 60, 28, 636, 410 },		// help
+	{ 60, 28, 636, 426 },		// help
 };
 
 #define MAPLEFT			120
@@ -153,6 +154,7 @@ void CEvent::BuildInit()
 void CEvent::BuildEnter()
 {
 	BuildInit();
+	TourAsk();
 	if ( g_bHideTools )  ShowNote(TX_BUILDHIDDEN);
 }
 
@@ -169,6 +171,7 @@ void CEvent::BuildFlush()
 {
 	g_bSpace = FALSE;
 	if ( m_phase == WM_PHASE_BUILD )  BuildDragStop();
+	TourAgain();
 }
 
 BOOL BuildIsHidden()
@@ -178,6 +181,7 @@ BOOL BuildIsHidden()
 
 void CEvent::BuildSetMouse(POINT pos)
 {
+	if ( TourIsOn() )  return;
 	g_build.mouse = pos;
 }
 
@@ -204,6 +208,7 @@ void CEvent::BuildClick()
 
 BOOL CEvent::BuildHasCustom()
 {
+	if ( TourIsOn() )  return TRUE;
 	return !m_bBuildOfficialMissions && (!JointIsHere() || JointIsLarge());
 }
 
@@ -219,7 +224,7 @@ void CEvent::BuildShow()
 	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
 	static const int	table_tool[] =		// those at the lower right. A panel hides the first ones
 	{
-		WM_BUILDPENCIL, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
+		WM_BUILDPENCIL, WM_BUILDTOUR, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
 		WM_BUILDAREA, WM_BUILDPIECES, WM_BUILDMAP, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO
 	};
 	static const int	table_area[6] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDERASE, WM_BUILDMIRROR, WM_BUILDTURN, WM_BUILDKEEP };
@@ -256,6 +261,7 @@ void CEvent::BuildShow()
 		SetHide(table_tool[i], g_bHideTools || g_build.panel == PANEL_ITEMS || (bPanel && i < NBTOOLPANEL));
 	}
 	if ( !BuildHasPaint() )  SetHide(WM_BUILDPENCIL, TRUE);
+	if ( JointIsHere() )      SetHide(WM_BUILDTOUR, TRUE);		// the others would see it
 	BuildSetState(WM_BUILDPENCIL, g_build.tool == TOOL_PENCIL);
 	BuildSetState(WM_BUILDFREE,   BuildIsFree());
 	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
@@ -347,6 +353,9 @@ void CEvent::BuildButton(int message)
 		case WM_BUILDPENCIL:
 			if ( g_build.tool == TOOL_PENCIL )  BuildEnd();
 			else if ( BuildHasPaint() )         BuildSetTool(TOOL_PENCIL);
+			break;
+		case WM_BUILDTOUR:
+			TourPlay();
 			break;
 		case WM_BUILDFREE:
 			SetSetting(SET_BUILDFREE, !BuildIsFree());
@@ -749,7 +758,7 @@ void CEvent::BuildDragStart(int drag, int key, POINT pos, int fwKeys)
 	g_dragKeys = fwKeys;
 	g_dragPos = g_dragLast = pos;
 	g_build.bMoved = FALSE;
-	SetCapture(m_hWnd);
+	if ( !TourIsOn() )  SetCapture(m_hWnd);
 }
 
 // Nothing of it is done.
@@ -758,7 +767,7 @@ void CEvent::BuildDragStop()
 {
 	if ( g_build.drag == DRAG_NONE )  return;
 	g_build.drag = DRAG_NONE;
-	ReleaseCapture();
+	if ( !TourIsOn() )  ReleaseCapture();
 }
 
 void CEvent::BuildDragEnd(POINT pos)
@@ -1112,7 +1121,7 @@ BOOL CEvent::BuildWheel(int turn, int fwKeys)
 
 BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 {
-	BOOL	bCtrl = (m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0;
+	BOOL	bCtrl = TourIsOn() ? TourHasCtrl() : ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0);
 	BOOL	bRepeat = (lParam & KEYREPEAT) != 0;
 	int		number;
 
@@ -1338,6 +1347,62 @@ static RECT GetPageButton(int way)
 	return (way < 0) ? RECT(190, 424, 230, 452) : RECT(370, 424, 410, 452);
 }
 
+// For the tutorial. value: which piece, or a cell of the level.
+
+BOOL PanelGetSpot(int spot, POINT value, POINT* pPos)
+{
+	RECT	rect;
+
+	if ( spot == SPOT_PIECE && g_build.panel == PANEL_PIECES && value.x < min(g_nbList, NBSHOWN) )
+	{
+		rect  = GetTile(value.x);
+		*pPos = GetPanelOrigin()+POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);
+		return TRUE;
+	}
+	if ( spot == SPOT_MAP && g_build.panel == PANEL_MAP && g_mapTime != 0 )
+	{
+		*pPos = GetPanelOrigin()+GetMapPos()+POINT((int)((value.x+0.5)*g_mapCell), (int)((value.y+0.5)*g_mapCell));
+		return TRUE;
+	}
+	return FALSE;
+}
+
+// What the player has used and copied, while the tutorial does this too (buildtour.h)
+
+void CEvent::BuildTour(int what)
+{
+	static Recent		recent[NBRECENT];
+	static int			recentTime;
+	static BOOL			bHideTools;
+	static BuildPiece*	pClip = NULL;
+
+	if ( what == TOUR_KEEP )
+	{
+		memcpy(recent, g_recent, sizeof(recent));
+		recentTime = g_recentTime;
+		bHideTools = g_bHideTools;
+		pClip = (g_clip.dim.x != 0) ? (BuildPiece*)malloc(sizeof(BuildPiece)) : NULL;
+		if ( pClip != NULL )  *pClip = g_clip;
+	}
+	if ( what == TOUR_CLEAN )
+	{
+		ZeroMemory(g_recent, sizeof(g_recent));
+		g_recentTime = 0;
+		g_bHideTools = FALSE;
+		g_clip.dim   = POINT(0, 0);
+	}
+	if ( what == TOUR_BACK )
+	{
+		memcpy(g_recent, recent, sizeof(recent));
+		g_recentTime = recentTime;
+		g_bHideTools = bHideTools;
+		if ( pClip != NULL )  g_clip = *pClip;
+		else                  g_clip.dim = POINT(0, 0);
+		free(pClip);
+		pClip = NULL;
+	}
+}
+
 void CEvent::BuildPanelPress(POINT pos, int key)
 {
 	int		i, number;
@@ -1490,7 +1555,7 @@ static const int	table_help[] =		// the text behind each one is next to it
 	TX_BUILDHELP13, TX_BUILDHELP15, TX_BUILDHELP17, TX_BUILDHELP33, TX_BUILDHELP19, TX_BUILDHELP21, TX_BUILDHELP23, TX_BUILDHELP25,
 	TX_BUILDHELP45,
 	TX_BUILDHELP27, TX_BUILDHELP35, TX_BUILDHELP37, TX_BUILDHELP39,
-	TX_BUILDHELP41, TX_BUILDHELP43
+	TX_BUILDHELP41, TX_BUILDHELP43, TX_BUILDHELP47
 };
 #define HELPDY		15
 #define NBHELP		(sizeof(table_help)/sizeof(table_help[0]))

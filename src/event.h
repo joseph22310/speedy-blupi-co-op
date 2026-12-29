@@ -139,6 +139,24 @@ public:
 	void	NetStep();			// not in the original, like the next ones
 	void	LevelsStep();
 	void	MapsStep();
+	void	TourStep();				// buildtour.cpp, like the next ones
+	void	TourAsk();
+	void	TourPlay();
+	BOOL	TourBegin();
+	void	TourEnd();
+	BOOL	TourEvent(UINT message, WPARAM wParam, LPARAM lParam);
+	void	TourPress(int key);
+	void	TourMouse(UINT message, POINT pos, int fwKeys);
+	void	TourKey(int key);
+	void	TourMove(double x, double y);
+	BOOL	TourGetPlace(const struct TourOp* pOp, POINT* pPos);
+	BOOL	TourDo(const struct TourOp* pOp);
+	void	TourPut(const struct TourItem* pItem);
+	void	TourScene();
+	void	TourDrawFrame(int message, int time);
+	void	TourDraw();
+	void	BuildTour(int what);	// evbuild.cpp
+	BOOL	ItemsGetPlace(int item, POINT* pPos);	// builditem.cpp
 	void	BattleEnd();
 	BOOL	IsLevelRunning();
 	BOOL	IsTalking();

@@ -47,6 +47,8 @@ enum
 	SET_PENCILCOLOR,	// the color pencil of the editor, see buildpencil.cpp
 	SET_PENCILALL,
 	SET_PENCILRANGE,
+	SET_BUILDZOOM,		// SET_ZOOM is for playing, and this one for the editor
+	SET_TOURSEEN,		// 1 -> the tutorial of the editor has already been shown, see buildtour.cpp
 	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
 	SET_PAD = SET_KEY + 11,
 	SET_PADLAST = SET_PAD + 9,
@@ -60,5 +62,6 @@ extern int		GetSetting(int setting);
 extern int		GetBattle();
 extern void	SetSetting(int setting, int value);
 extern void	RefreshSettings(int first, int last);
+extern void	SettingsLend(BOOL bLend);			// the tutorial of the editor has other ones for a while
 
 #endif

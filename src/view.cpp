@@ -26,7 +26,8 @@ static const int table_zoom[ZOOM_NEAR] = { 1080, 864, 720, 540, 480 };
 
 static const int table_rate[] = { RATE_ORIGINAL, 30, 40, 60, 75, 90, 120, 144, 165, 240, 360 };
 
-static int		g_zoom = ZOOM_DEFAULT;
+static int		g_zoom[2] = { ZOOM_DEFAULT, ZOOM_FAR };	// for playing, and for the editor
+static BOOL		g_bEditor = FALSE;			// which one is it now?
 static int		g_frameRate = RATE_SCREEN;
 static BOOL		g_bOriginalView = FALSE;
 static BOOL		g_bFixedRatio = FALSE;
@@ -38,18 +39,17 @@ static int		g_noteValue;
 
 /////////////////////////////////////////////////////////////////////////////
 
-static void LimitZoom()
+static int LimitZoom(int zoom)
 {
-	if ( g_zoom < ZOOM_FAR  )  g_zoom = ZOOM_FAR;
-	if ( g_zoom > ZOOM_NEAR )  g_zoom = ZOOM_NEAR;
+	return min(max(zoom, ZOOM_FAR), ZOOM_NEAR);
 }
 
 // Takes the settings of the player. Without them, the wide view and the integer scale are used.
 
 void ReadView()
 {
-	if ( GetSetting(SET_ZOOM) != NOSETTING )  g_zoom = GetSetting(SET_ZOOM);
-	LimitZoom();
+	if ( GetSetting(SET_ZOOM) != NOSETTING )       g_zoom[FALSE] = LimitZoom(GetSetting(SET_ZOOM));
+	if ( GetSetting(SET_BUILDZOOM) != NOSETTING )  g_zoom[TRUE]  = LimitZoom(GetSetting(SET_BUILDZOOM));
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
 	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) != 0);
@@ -57,16 +57,22 @@ void ReadView()
 	if ( g_frameRate != RATE_SCREEN )  g_frameRate = min(max(g_frameRate, RATE_ORIGINAL), 1000);
 }
 
+// The editor has a zoom of its own. It begins with the one that shows the most of the level.
+
+void SetEditorView(BOOL bEditor)
+{
+	g_bEditor = (bEditor != FALSE);
+}
+
 int GetZoom()
 {
-	return g_zoom;
+	return g_zoom[g_bEditor];
 }
 
 void SetZoom(int zoom)
 {
-	g_zoom = zoom;
-	LimitZoom();
-	SetSetting(SET_ZOOM, g_zoom);
+	g_zoom[g_bEditor] = LimitZoom(zoom);
+	SetSetting(g_bEditor ? SET_BUILDZOOM : SET_ZOOM, GetZoom());
 }
 
 BOOL GetOriginalView()
@@ -176,7 +182,7 @@ int GetZoomNumber()
 {
 	int		zoom, number = 1;
 
-	for ( zoom=ZOOM_FAR ; zoom<g_zoom ; zoom++ )
+	for ( zoom=ZOOM_FAR ; zoom<GetZoom() ; zoom++ )
 	{
 		if ( !IsSameZoom(zoom, zoom+1) )  number ++;
 	}
@@ -190,16 +196,16 @@ static int GetNextZoom(int step)
 {
 	int		zoom;
 
-	for ( zoom=g_zoom+step ; zoom>=ZOOM_FAR && zoom<=ZOOM_NEAR ; zoom+=step )
+	for ( zoom=GetZoom()+step ; zoom>=ZOOM_FAR && zoom<=ZOOM_NEAR ; zoom+=step )
 	{
-		if ( !IsSameZoom(zoom, g_zoom) )  return zoom;
+		if ( !IsSameZoom(zoom, GetZoom()) )  return zoom;
 	}
-	return g_zoom;
+	return GetZoom();
 }
 
 BOOL CanStepZoom(int step)
 {
-	return GetNextZoom(step) != g_zoom;
+	return GetNextZoom(step) != GetZoom();
 }
 
 void StepZoom(int step)
@@ -263,7 +269,7 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 	}
 	else
 	{
-		scale = GetScale(dimWindow, g_zoom);
+		scale = GetScale(dimWindow, GetZoom());
 	}
 
 	pView->dim = FitView(dimWindow, dx, dy, scale, !g_bFixedRatio, &pView->rect);
@@ -340,6 +346,13 @@ POINT ViewToHud(POINT pos)
 {
 	pos.x = (int)floor(pos.x * g_hudZoom + g_hudX + 0.5);
 	pos.y = (int)floor(pos.y * g_hudZoom + g_hudY + 0.5);
+	return pos;
+}
+
+POINT HudToView(POINT pos)
+{
+	pos.x = (int)floor((pos.x - g_hudX) / g_hudZoom + 0.5);
+	pos.y = (int)floor((pos.y - g_hudY) / g_hudZoom + 0.5);
 	return pos;
 }
 

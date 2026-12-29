@@ -592,6 +592,26 @@ void BoxClose()
 	g_box.bPress    = FALSE;
 }
 
+// While the tutorial shows something, what it chooses isn't what the player has chosen (buildtour.h).
+
+void CustomTour(int what)
+{
+	static int	kept[4];
+
+	if ( what == TOUR_KEEP )
+	{
+		kept[0] = g_buildColor;
+		kept[1] = g_buildIce;
+		kept[2] = g_buildOneWay;
+		kept[3] = g_bBuildGhost;
+		return;
+	}
+	g_buildColor  = (what == TOUR_BACK) ? kept[0] : 0;
+	g_buildIce    = (what == TOUR_BACK) ? kept[1] : 0;
+	g_buildOneWay = (what == TOUR_BACK) ? kept[2] : ONEWAY_RIGHT;
+	g_bBuildGhost = (what == TOUR_BACK) ? kept[3] : TRUE;
+}
+
 BOOL BoxIsInside(RECT rect, POINT pos)
 {
 	return pos.x >= rect.left && pos.x < rect.right && pos.y >= rect.top && pos.y < rect.bottom;
@@ -656,11 +676,21 @@ static BOOL IsOnWay(RECT from, RECT to, POINT pos)
 	return FALSE;
 }
 
+// The box is above what the tutorial says.
+
+static POINT GetRoom()
+{
+	POINT	screen = IsHud() ? GetHudDim() : g_viewDim;
+
+	screen.y = TourGetRoom(screen.y, TRUE);
+	return screen;
+}
+
 // The button for the color is in the upper right corner of its cell.
 
 void CEvent::ChipPlace()
 {
-	POINT	view = m_pDecor->GetPosView(), screen = IsHud() ? GetHudDim() : g_viewDim;
+	POINT	view = m_pDecor->GetPosView(), screen = GetRoom();
 	POINT	top = ViewToHud(POINT(g_box.anchor.x-view.x, g_box.anchor.y-view.y)), bottom = ViewToHud(POINT(g_box.anchor.x+DIMOBJX-view.x, g_box.anchor.y+DIMOBJY-view.y));
 
 	int		dim = min(max((bottom.x-top.x)*3/8, CHIPTINY), CHIPDIM);		// a click in the middle isn't for it
@@ -685,7 +715,7 @@ void CEvent::ChipPlace()
 void CEvent::BoxPlace()
 {
 	char	text[SIGNTEXT+2], line[MAXLINE][100];
-	POINT	view = m_pDecor->GetPosView(), screen = IsHud() ? GetHudDim() : g_viewDim, top, bottom, dim;
+	POINT	view = m_pDecor->GetPosView(), screen = GetRoom(), top, bottom, dim;
 	int		i, side;
 
 	g_box.bPaint = BuildHasPaint() && m_pDecor->BoxHasPaint(&g_box.item);
@@ -905,6 +935,22 @@ static RECT GetTimeButton(int row, int way)
 	int		x = (way > 0) ? g_box.rect.right-BOXEDGE-BUTTONDIM : g_box.rect.left+BOXEDGE+((g_box.nbRow > 1) ? ROWLABEL : 0), y = GetRowTop(row);
 
 	return RECT(x, y, x+BUTTONDIM, y+BUTTONDIM);
+}
+
+// For the tutorial: where the mouse must go for this one.
+
+BOOL BoxGetSpot(int spot, int value, POINT* pPos)
+{
+	RECT	rect;
+	BOOL	bPencil = (g_box.item.kind == BOX_PENCIL);
+
+	if ( g_box.item.kind == BOX_NONE )  return FALSE;
+	if ( spot == SPOT_CHIP && !bPencil && g_box.view != VIEW_COLOR && g_box.bPaint )  rect = ChipGetRect();
+	else if ( (spot == SPOT_PLUS || spot == SPOT_MINUS) && g_box.view == VIEW_ITEM && value < g_box.nbRow )  rect = GetTimeButton(value, (spot == SPOT_PLUS) ? 1 : -1);
+	else if ( spot == SPOT_SWATCH && g_box.view == VIEW_COLOR && (!bPencil || PencilIsOpen()) )  rect = ColorGetSwatch(value);
+	else if ( !bPencil || !PencilGetSpot(spot, value, &rect) )  return FALSE;
+	*pPos = POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);
+	return TRUE;
 }
 
 static int GetSwatchAt(POINT pos)

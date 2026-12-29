@@ -230,10 +230,22 @@ void CEvent::ItemsPlace()
 	}
 	y += PANELFOOT;
 	g_rect = RECT(left, 0, left+NBTILEX*TILEDX-TILEGAP+2*PANELEDGE, y);
-	y = min(max(corner.y-PANELEDGE, 2), max(screen.y-y-2, 0));
+	y = min(max(corner.y-PANELEDGE, 2), max(TourGetRoom(screen.y, FALSE)-y-2, 0));
 	OffsetRect(&g_rect, 0, y);
 	for ( i=0 ; i<g_nbTile ; i++ )  OffsetRect(&g_tile[i].rect, 0, y);
 	for ( i=0 ; i<MAXPART ; i++ )   g_head[i] += y;
+}
+
+// For the tutorial: where this item is in the open menu.
+
+BOOL CEvent::ItemsGetPlace(int item, POINT* pPos)
+{
+	int		i;
+
+	for ( i=0 ; i<g_nbTile && g_tile[i].item != item ; i++ );
+	if ( g_build.panel != PANEL_ITEMS || i == g_nbTile )  return FALSE;
+	*pPos = POINT((g_tile[i].rect.left+g_tile[i].rect.right)/2, (g_tile[i].rect.top+g_tile[i].rect.bottom)/2);
+	return TRUE;
 }
 
 // The item at this place of the original menu, or -1.
@@ -331,6 +343,7 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 			g_mouse = pos;
 			g_over  = tile;
 		}
+		if ( menu == -1 )  m_textToolTips[0] = m_textToolTips2[0] = 0;
 		return menu == -1;			// the buttons show their names
 	}
 	if ( bUp && g_bPressed )

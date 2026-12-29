@@ -397,6 +397,7 @@ public:
 	void	TurnEnd();
 	BOOL	TurnIsLast();
 	void	TurnBack();
+	BOOL	LevelTour(int what);	// for the tutorial, see buildtour.h
 	BOOL	BuildPick(POINT pos, BuildItem* pItem);	// decbuild.cpp, not in the original
 	void	BuildUse(const BuildItem* pItem);
 	BOOL	BuildHasStart(int team);

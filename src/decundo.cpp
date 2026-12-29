@@ -654,3 +654,120 @@ void CDecor::UndoLook(RECT area)
 	ScrollView(move.x, move.y);
 	m_posCelHili.x = -1;
 }
+
+/////////////////////////////////////////////////////////////////////////////
+// For the tutorial (buildtour.h): the level of the player is put away with its undo steps, and an empty one is here instead.
+// Nothing of this is written to a file.
+
+BOOL CDecor::LevelTour(int what)
+{
+	static struct
+	{
+		KeptState*	pLevel;
+		BuildList	undo, redo;
+		int			room, level, step, turnStep;
+		KeptState*	pTurnFrom;
+		KeptState*	pTurnTo;
+		BOOL		bStroke, bLift;
+		int			nbPlace;
+		POINT		posDecor, dimDecor, posCelHili, dimCelHili;
+		int			iconLift, liftEnd;
+		int			last[sizeof(m_lastDecorIndexes)/sizeof(m_lastDecorIndexes[0])];
+	}
+	kept = { NULL };
+	int		i;
+
+	if ( what == TOUR_KEEP )
+	{
+		UndoKeep(&g_now);
+		kept.pLevel = Keep(&g_now);
+		if ( kept.pLevel == NULL )  return FALSE;
+		kept.undo       = g_undo;
+		kept.redo       = g_redo;
+		kept.room       = g_room;
+		kept.level      = g_level;
+		kept.step       = g_step;
+		kept.turnStep   = g_turnStep;
+		kept.pTurnFrom  = g_pTurnFrom;
+		kept.pTurnTo    = g_pTurnTo;
+		kept.bStroke    = g_bStroke;
+		kept.bLift      = g_bLift;
+		kept.nbPlace    = g_nbPlace;
+		kept.posDecor   = m_posDecor;
+		kept.dimDecor   = m_dimDecor;
+		kept.posCelHili = m_posCelHili;
+		kept.dimCelHili = m_dimCelHili;
+		kept.iconLift   = m_iconLift;
+		kept.liftEnd    = m_liftEnd;
+		memcpy(kept.last, m_lastDecorIndexes, sizeof(kept.last));
+		g_undo.nb   = 0;
+		g_redo.nb   = 0;
+		g_room      = 0;
+		g_pTop      = NULL;
+		g_pTurnFrom = NULL;
+		g_pTurnTo   = NULL;
+		return TRUE;
+	}
+
+	UndoForget();
+	free(g_pTurnFrom);
+	free(g_pTurnTo);
+	g_pTurnFrom = NULL;
+	g_pTurnTo   = NULL;
+	g_bStroke   = FALSE;
+	if ( what == TOUR_CLEAN )
+	{
+		m_dimDecor = POINT(OLDCELX, OLDCELY);
+		SetCells(m_dimDecor);
+		CellClear(m_decor.cell, m_decor.GetNb());
+		CellClear(m_bigDecor.cell, m_bigDecor.GetNb());
+		SetPlaces(OLDOBJECT);
+		ZeroMemory(m_moveObject, OLDOBJECT*sizeof(MoveObject));
+		for ( i=0 ; i<NBTEAM ; i++ )
+		{
+			m_blupiStartPos[i] = POINT(2*DIMOBJX, (OLDCELY-4)*DIMOBJY);		// the first ones always are somewhere: far away
+			m_blupiStartDir[i] = DIR_RIGHT;
+		}
+		m_startTeams = 0;
+		m_startCoop  = 0;
+		m_posCelHili = POINT(-1, -1);
+		m_iconLift   = 0;
+		m_liftEnd    = -1;
+		ZeroMemory(m_lastDecorIndexes, sizeof(m_lastDecorIndexes));
+	}
+	if ( what == TOUR_BACK && kept.pLevel != NULL )
+	{
+		Unkeep(kept.pLevel, &g_now);
+		free(kept.pLevel);
+		kept.pLevel = NULL;
+		m_dimDecor  = kept.dimDecor;
+		SetCells(POINT(g_now.decor.dimX, g_now.decor.dimY));
+		m_decor.Copy(g_now.decor);
+		m_bigDecor.Copy(g_now.bigDecor);
+		SetPlaces(kept.nbPlace);
+		memcpy(m_moveObject, g_now.moveObject, g_nbPlace*sizeof(MoveObject));
+		memcpy(m_blupiStartPos, g_now.blupiStartPos, sizeof(m_blupiStartPos));
+		memcpy(m_blupiStartDir, g_now.blupiStartDir, sizeof(m_blupiStartDir));
+		m_startTeams = g_now.startTeams;
+		m_startCoop  = g_now.startCoop;
+		m_posDecor   = kept.posDecor;
+		m_posCelHili = kept.posCelHili;
+		m_dimCelHili = kept.dimCelHili;
+		m_iconLift   = kept.iconLift;
+		m_liftEnd    = kept.liftEnd;
+		memcpy(m_lastDecorIndexes, kept.last, sizeof(kept.last));
+		g_undo      = kept.undo;
+		g_redo      = kept.redo;
+		g_room      = kept.room;
+		g_level     = kept.level;
+		g_step      = kept.step;
+		g_turnStep  = kept.turnStep;
+		g_pTurnFrom = kept.pTurnFrom;
+		g_pTurnTo   = kept.pTurnTo;
+		g_bStroke   = kept.bStroke;
+		g_bLift     = kept.bLift;
+		g_pTop      = NULL;
+	}
+	PictureReset();
+	return TRUE;
+}

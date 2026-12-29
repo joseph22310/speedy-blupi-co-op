@@ -1809,6 +1809,12 @@ static Phase table[] =
 				{ 1, TX_PENCILTIP }
 			},
 			{
+				WM_BUILDTOUR,
+				0,{ 1, IC_BT_TOUR },
+				544, 263,
+				{ 1, TX_TOURTIP }
+			},
+			{
 				WM_BUILDMAP,
 				0,{ 1, IC_BT_MAP },
 				544, 347,
@@ -5239,6 +5245,7 @@ BOOL CEvent::DrawButtons()
 			DrawTextLeft(m_pPixmap, POINT(m_posToolTips.x, m_posToolTips.y + 14), m_textToolTips2, FONTGOLD);
 		}
 	}
+	TourDraw(); // not in the original
 
 	return TRUE;
 }
@@ -5796,7 +5803,8 @@ BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 			return TRUE;
 		}
 	}
-	if (RecIsShown() && m_phase == WM_PHASE_PLAY && RecEvent(message, wParam, lParam)) return TRUE; // not in the original
+	if (RecIsShown() && m_phase == WM_PHASE_PLAY && RecEvent(message, wParam, lParam)) return TRUE; // not in the original, like the next one
+	if (TourEvent(message, wParam, lParam)) return TRUE;
 
 	return TreatEventBase(message, wParam, lParam);
 }
@@ -6481,6 +6489,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDGRID:
 	case WM_BUILDSTACK:
 	case WM_BUILDPENCIL:
+	case WM_BUILDTOUR:
 	case WM_BUILDCOPY:
 	case WM_BUILDCUT:
 	case WM_BUILDMIRROR:
@@ -7227,6 +7236,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	sprintf(str, "CEvent::ChangePhase [Begin] --- %d\r\n", phase - WM_USER);
 	OutputNetDebug(str);
+	if (m_phase == WM_PHASE_BUILD) TourEnd(); // not in the original: the player gets his level back, before it is written
 
 	// Not in the original: the title screen has the settings too. They go back to the screen they
 	// were opened from.

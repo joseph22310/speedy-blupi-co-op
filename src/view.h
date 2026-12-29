@@ -19,6 +19,7 @@
 #define ZOOM_NEAR		5
 
 extern void		ReadView();
+extern void		SetEditorView(BOOL bEditor);		// the zoom is that of the editor from now on, or that for playing
 extern int		GetZoom();
 extern void		SetZoom(int zoom);
 extern int		GetZoomNumber();
@@ -51,6 +52,7 @@ extern BOOL		IsHud();
 extern POINT	GetHudDim();
 extern POINT	HudPos(int x, int y);
 extern POINT	ViewToHud(POINT pos);
+extern POINT	HudToView(POINT pos);
 extern double	GetHudZoom();
 
 extern void		ShowViewText();

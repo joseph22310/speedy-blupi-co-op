@@ -863,6 +863,16 @@ static BOOL PieceWritePaint(FILE* file, const BuildPiece* pPiece)
 	return bOK;
 }
 
+// The tutorial keeps a piece too, but it isn't written to a file (buildtour.h).
+
+static BuildPiece*	g_pTourPiece = NULL;
+
+void PieceTour(int what)
+{
+	free(g_pTourPiece);
+	g_pTourPiece = NULL;
+}
+
 BOOL PieceRead(int number, BuildPiece* pPiece)
 {
 	static FileCell	column[MAXCELY];
@@ -873,6 +883,11 @@ BOOL PieceRead(int number, BuildPiece* pPiece)
 	BOOL		bOK = TRUE;
 
 	ZeroMemory(pPiece, sizeof(*pPiece));
+	if ( TourIsOn() )
+	{
+		if ( g_pTourPiece != NULL )  *pPiece = *g_pTourPiece;
+		return g_pTourPiece != NULL;
+	}
 	GetPiecePath(number, path);
 	file = fopen(path, "rb");
 	if ( file == NULL )  return FALSE;
@@ -906,6 +921,13 @@ BOOL PieceWrite(int number, const BuildPiece* pPiece)
 	int			x;
 	BOOL		bOK;
 
+	if ( TourIsOn() )
+	{
+		if ( g_pTourPiece == NULL )  g_pTourPiece = (BuildPiece*)malloc(sizeof(BuildPiece));
+		if ( g_pTourPiece == NULL )  return FALSE;
+		*g_pTourPiece = *pPiece;
+		return PieceCheck(g_pTourPiece);
+	}
 	GetPiecePath(number, path);
 	file = fopen(path, "wb");
 	if ( file == NULL )  return FALSE;
@@ -927,6 +949,11 @@ BOOL PieceDelete(int number)
 {
 	char	path[MAX_PATH];
 
+	if ( TourIsOn() )
+	{
+		PieceTour(TOUR_CLEAN);
+		return TRUE;
+	}
 	GetPiecePath(number, path);
 	return remove(path) == 0;
 }
@@ -938,6 +965,11 @@ int PieceList(int* pList, int max)
 	char	path[MAX_PATH];
 	int		i, nb = 0;
 
+	if ( TourIsOn() )
+	{
+		if ( g_pTourPiece != NULL && max > 0 )  pList[nb++] = 1;
+		return nb;
+	}
 	for ( i=1 ; i<=MAXPIECE && nb<max ; i++ )
 	{
 		GetPiecePath(i, path);

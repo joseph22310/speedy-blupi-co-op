@@ -119,6 +119,33 @@ BOOL PencilIsOpen()
 	return g_open == TRUE;
 }
 
+// While the tutorial shows something, what it chooses isn't what the player has chosen (buildtour.h). The panel is small then:
+// there must be room for the rest.
+
+void PencilTour(int what)
+{
+	static DWORD	paint, rgb;
+	static int		range, open;
+	static BOOL		bAll;
+
+	if ( what == TOUR_KEEP )
+	{
+		ReadChoice();
+		paint = g_paint;
+		rgb   = g_rgb;
+		bAll  = g_bAll;
+		range = g_range;
+		open  = g_open;
+		return;
+	}
+	g_bPress = FALSE;
+	g_paint = (what == TOUR_BACK) ? paint : PAINT_ON|PAINTUSUAL;
+	g_rgb   = (what == TOUR_BACK) ? rgb   : PAINTUSUAL;
+	g_bAll  = (what == TOUR_BACK) ? bAll  : FALSE;
+	g_range = (what == TOUR_BACK) ? range : RANGEUSUAL;
+	g_open  = (what == TOUR_BACK) ? open  : FALSE;
+}
+
 void PencilLeave()
 {
 	g_bPress = FALSE;
@@ -590,6 +617,15 @@ RECT PencilGetRow()
 	return ColorGetRect(0, GetTop()+MODEDY+ROWGAP, GetWidth(), MODEDY);
 }
 
+BOOL PencilGetSpot(int spot, int value, RECT* pRect)
+{
+	if ( spot == SPOT_PENCILTURN )       *pRect = GetTurn();
+	else if ( spot == SPOT_PENCILMODE )  *pRect = GetMode(value);
+	else if ( spot == SPOT_PENCILPLUS && g_bAll )  *pRect = GetStep(1);
+	else  return FALSE;
+	return TRUE;
+}
+
 void CEvent::PencilPlace()
 {
 	POINT	screen = IsHud() ? GetHudDim() : g_viewDim, dim, tools;
@@ -600,7 +636,7 @@ void CEvent::PencilPlace()
 	tools = ViewToHud(POINT(g_viewDim.x-LXIMAGE+TOOLSLEFT, 0));
 	g_box.rect.right  = max(tools.x-PANELRIGHT, dim.x+58);
 	g_box.rect.left   = g_box.rect.right-dim.x;
-	g_box.rect.bottom = max(screen.y-PANELBOTTOM, dim.y+2);
+	g_box.rect.bottom = max(TourIsOn() ? TourGetRoom(screen.y, TRUE)-4 : screen.y-PANELBOTTOM, dim.y+2);
 	g_box.rect.top    = g_box.rect.bottom-dim.y;
 	g_box.mouse = g_box.rect;
 	g_box.nbRow = 0;

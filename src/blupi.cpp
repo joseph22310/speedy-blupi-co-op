@@ -468,6 +468,7 @@ void UpdateView()
 
 	ZeroMemory(&view, sizeof(view));
 	view.dim = POINT(LXIMAGE, LYIMAGE);
+	SetEditorView(g_pEvent->GetPhase() == WM_PHASE_BUILD);
 	if (IsLevel(g_pEvent->GetPhase()))
 	{
 		if (!GetClientRect(g_hWnd, &client) || client.right <= 0 || client.bottom <= 0) return; // minimized
@@ -497,8 +498,9 @@ void SetDecor()
 	char  test[12];
 
 	UpdateView();
-	g_pEvent->LevelsStep(); // not in the original, like the next one
+	g_pEvent->LevelsStep(); // not in the original, like the next ones
 	g_pEvent->MapsStep();
+	g_pEvent->TourStep();
 	g_pPixmap->HudClear();
 	g_pPixmap->MouseBackClear();
 	posMouse = g_pEvent->GetLastMousePos();
@@ -518,7 +520,7 @@ void SetDecor()
 	g_pEvent->DrawButtons();
 	g_bStepPicture = FALSE; // not in the original
 	g_lastPhase = phase;
-	g_pPixmap->SetMouseHud((phase == WM_PHASE_PLAY && RecIsShown()) || (phase == WM_PHASE_BUILD && BuildIsPanel())); // not in the original: it is above the bar, or the panel of the editor
+	g_pPixmap->SetMouseHud((phase == WM_PHASE_PLAY && RecIsShown()) || (phase == WM_PHASE_BUILD && (BuildIsPanel() || TourIsOn()))); // not in the original: it is above the bar, or the panel of the editor
 	g_pPixmap->MouseBackDraw();
 }
 
