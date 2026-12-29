@@ -13,6 +13,7 @@
 #include "joint.h"
 #include "keys.h"
 #include "misc.h"
+#include "paint.h"
 #include "pixmap.h"
 #include "resource.h"
 #include "settings.h"
@@ -127,11 +128,13 @@ struct TourItem
 	int		menu, index;
 	int		x, y, dx, dy;
 	int		toX, toY;
+	DWORD	paint;			// its color (see paint.h), or 0
 };
 
 #define THING(item, x, y)				{ item, x, y, 1, 1, x, y }
 #define FIELD(item, x, y, dx, dy)		{ item, x, y, dx, dy, x, y }
 #define WAY(item, x, y, toX, toY)		{ item, x, y, 1, 1, toX, toY }
+#define COLORED(item, x, y, color)		{ item, x, y, 1, 1, x, y, PAINT_ON|color }
 #define NOTHING								{ -1 }
 
 #define MENUSTART	10
@@ -155,7 +158,7 @@ struct TourItem
 
 static const TourItem	scene_none[] = { NOTHING };
 static const TourItem	scene_first[] = { THING(PALM, 0, 2), THING(CHEST, 2, 3), FIELD(TECH, 3, 3, 1, 1), THING(CRATE, 4, 3), THING(CHEST, 3, 2), WAY(LIFT, 5, 1, 5, 3), NOTHING };
-static const TourItem	scene_pick[] = { THING(CRATE, 1, 3), THING(CHEST, 2, 3), NOTHING };
+static const TourItem	scene_pick[] = { COLORED(TECH, 1, 3, 0xE040C0), THING(CHEST, 2, 3), NOTHING };
 static const TourItem	scene_area[] = { FIELD(TECH, 1, 3, 2, 1), THING(CHEST, 1, 2), THING(CRATE, 2, 2), NOTHING };
 static const TourItem	scene_turn[] = { FIELD(TECH, 1, 1, 1, 3), FIELD(TECH, 2, 3, 1, 1), THING(CHEST, 2, 2), NOTHING };
 static const TourItem	scene_move[] =
@@ -195,7 +198,7 @@ static const TourOp	do_undo[] =
 static const TourOp	do_fill[] = { GO(1.3, 1.3), HOLD(VK_SHIFT), LDOWN, GO(5.7, 3.7), LUP, WAIT(700), GO(2.3, 2.3), RDOWN, GO(4.7, 3.7), RUP, FREE, { OP_END } };
 static const TourOp	do_pick[] =
 {
-	GO(1.5, 3.5), WAIT(200), MCLICK, WAIT(500), GO(3.5, 3.5), CLICK, GO(2.5, 3.5), WAIT(200), MCLICK, WAIT(500), GO(4.5, 3.5), CLICK, KEY('1'), GO(3.5, 2.5), CLICK,
+	GO(1.5, 3.5), WAIT(200), MCLICK, WAIT(500), GO(3.5, 3.5), CLICK, GO(2.5, 3.5), WAIT(200), KEY('Q'), WAIT(500), GO(4.5, 3.5), CLICK, KEY('1'), GO(3.5, 2.5), CLICK,
 	BUTTON(WM_BUILDITEM2), CLICK, GO(4.5, 2.5), CLICK, { OP_END }
 };
 static const TourOp	do_area[] =
@@ -520,7 +523,7 @@ BOOL CEvent::TourGetPlace(const TourOp* pOp, POINT* pPos)
 		case OP_BUTTON:
 			index = GetButtonIndex(pOp->value);
 			if ( index < 0 || m_buttons[index].GetHide() )  return FALSE;
-			*pPos = GetButtonPos(index)+POINT(DIMBUTTONX/2, DIMBUTTONY/2);
+			*pPos = ToolsToView(GetButtonPos(index)+POINT(DIMBUTTONX/2, DIMBUTTONY/2));
 			return TRUE;
 
 		case OP_TILE:
@@ -542,6 +545,7 @@ void CEvent::TourPut(const TourItem* pItem)
 	int		x, y;
 
 	if ( !BuildChoose(pItem->menu, pItem->index) )  return;
+	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
 	if ( pItem->toX != pItem->x || pItem->toY != pItem->y )
 	{
 		BuildCel(POINT(STAGECELX+pItem->x, STAGECELY+pItem->y), MK_LBUTTON, TRUE);
@@ -1190,8 +1194,8 @@ void CEvent::TourDrawFrame(int message, int time)
 	POINT	pos, end;
 
 	if ( index < 0 || m_buttons[index].GetHide() )  return;
-	pos = ViewToHud(GetButtonPos(index));
-	end = ViewToHud(GetButtonPos(index)+POINT(DIMBUTTONX, DIMBUTTONY));
+	pos = ViewToHud(ToolsToView(GetButtonPos(index)));
+	end = ViewToHud(ToolsToView(GetButtonPos(index)+POINT(DIMBUTTONX, DIMBUTTONY)));
 	for ( i=0 ; i<3 ; i++ )
 	{
 		index = 2+i+(int)(2*sin(time/160.0)+2);

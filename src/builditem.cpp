@@ -193,14 +193,14 @@ int CEvent::ItemsGetGroupAt(POINT pos)
 	return -1;
 }
 
-// Where everything is. The panel is next to the button of its group, and has the same zoom: it is in the picture of the level,
-// not in the layer of the counters.
+// Where everything is. The panel is next to the button of its group, and has the same zoom: it is in the layer of the buttons
+// (see GetToolsZoom), not in the layer of the counters.
 
 void CEvent::ItemsPlace()
 {
 	const ItemGroup*	pGroup = &table_group[g_menu];
 	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
-	POINT		screen = g_viewDim, corner = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos;
+	POINT		screen = GetToolsDim(), corner = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos;
 	int			part, i, x, y, nb, item, left;
 
 	left     = min(corner.x+DIMBUTTONX+PANELLEFT, screen.x-NBTILEX*TILEDX-2*PANELEDGE-2);
@@ -230,7 +230,7 @@ void CEvent::ItemsPlace()
 	}
 	y += PANELFOOT;
 	g_rect = RECT(left, 0, left+NBTILEX*TILEDX-TILEGAP+2*PANELEDGE, y);
-	y = min(max(corner.y-PANELEDGE, 2), max(TourGetRoom(screen.y, FALSE)-y-2, 0));
+	y = min(max(corner.y-PANELEDGE, 2), max(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom()-y-2, 0));
 	OffsetRect(&g_rect, 0, y);
 	for ( i=0 ; i<g_nbTile ; i++ )  OffsetRect(&g_tile[i].rect, 0, y);
 	for ( i=0 ; i<MAXPART ; i++ )   g_head[i] += y;
@@ -244,7 +244,7 @@ BOOL CEvent::ItemsGetPlace(int item, POINT* pPos)
 
 	for ( i=0 ; i<g_nbTile && g_tile[i].item != item ; i++ );
 	if ( g_build.panel != PANEL_ITEMS || i == g_nbTile )  return FALSE;
-	*pPos = POINT((g_tile[i].rect.left+g_tile[i].rect.right)/2, (g_tile[i].rect.top+g_tile[i].rect.bottom)/2);
+	*pPos = ToolsToView(POINT((g_tile[i].rect.left+g_tile[i].rect.right)/2, (g_tile[i].rect.top+g_tile[i].rect.bottom)/2));
 	return TRUE;
 }
 
@@ -276,7 +276,7 @@ void CEvent::ItemsOpen(int menu)
 	g_menu = menu;
 	if ( g_build.panel != PANEL_ITEMS )  BuildPanel(PANEL_ITEMS);
 	ItemsPlace();
-	g_mouse = g_build.mouse;
+	g_mouse = ViewToTools(g_build.mouse);
 	g_over  = GetTileAt(g_mouse);
 	m_textToolTips[0] = m_textToolTips2[0] = 0;
 	m_pDecor->SetCelHiliFromScreenPos(POINT(-1, -1));
@@ -309,13 +309,16 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 {
 	BOOL	bDown = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN), bUp = (message == WM_LBUTTONUP || message == WM_RBUTTONUP);
 	BOOL	bOpen = (g_build.panel == PANEL_ITEMS);
+	POINT	mouse;
 	int		menu, tile;
 
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE || (g_build.panel != PANEL_NONE && !bOpen) )  return FALSE;
-	menu = (bOpen && IsIn(g_rect, pos)) ? -1 : ItemsGetGroupAt(pos);
+	mouse = pos;
+	pos   = ViewToTools(pos);
+	menu  = (bOpen && IsIn(g_rect, pos)) ? -1 : ItemsGetGroupAt(pos);
 	if ( !bOpen && (!bDown || menu == -1) )  return FALSE;
 
-	g_build.mouse = pos;
+	g_build.mouse = mouse;
 	tile = bOpen ? GetTileAt(pos) : -1;
 	if ( bDown )
 	{

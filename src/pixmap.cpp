@@ -50,6 +50,8 @@ CPixmap::CPixmap()
 	m_pSurfaceBack = NULL;
 	m_pSurfaceMouse = NULL;
 	m_pSurfaceHud  = NULL;
+	m_pSurfaceTools = NULL;
+	m_pSurfaceKeep  = NULL;
 	m_bHud         = FALSE;
 	m_bMouseHud    = FALSE;
 	m_bMouseBackHud = FALSE;
@@ -88,6 +90,8 @@ void CPixmap::ReleaseAll()
 
 	delete m_pSurfaceHud;
 	m_pSurfaceHud = NULL;
+	delete m_pSurfaceTools;
+	m_pSurfaceTools = NULL;
 
 	for ( i=0 ; i<MAXIMAGE ; i++ )
 	{
@@ -170,6 +174,8 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
 	}
 	delete m_pSurfaceBack;
 	delete m_pSurfaceHud;
+	delete m_pSurfaceTools;		// see ToolsBegin
+	m_pSurfaceTools = NULL;
 	m_pSurfaceBack = pSurface;
 	m_pSurfaceHud  = pHud;
 	m_pScreen->SetDim(dim);
@@ -200,13 +206,14 @@ void CPixmap::HudClear()
 
 void CPixmap::HudCut(RECT rect)
 {
-	POINT	first = ViewToHud(POINT(rect.left, rect.top)), last = ViewToHud(POINT(rect.right, rect.bottom));
-	int		x, y;
+	CSurface*	pHud = (m_pSurfaceKeep != NULL) ? m_pSurfaceKeep : m_pSurfaceHud;
+	POINT		first = ViewToHud(ToolsToView(POINT(rect.left, rect.top))), last = ViewToHud(ToolsToView(POINT(rect.right, rect.bottom)));
+	int			x, y;
 
-	if ( m_pSurfaceHud == NULL || !IsHud() )  return;
-	for ( y=max(first.y, 0) ; y<min(last.y, m_pSurfaceHud->GetDy()) ; y++ )
+	if ( pHud == NULL || !IsHud() )  return;
+	for ( y=max(first.y, 0) ; y<min(last.y, pHud->GetDy()) ; y++ )
 	{
-		for ( x=max(first.x, 0) ; x<min(last.x, m_pSurfaceHud->GetDx()) ; x++ )  m_pSurfaceHud->GetRow(y)[x] = NOPIXEL;
+		for ( x=max(first.x, 0) ; x<min(last.x, pHud->GetDx()) ; x++ )  pHud->GetRow(y)[x] = NOPIXEL;
 	}
 }
 
@@ -227,6 +234,39 @@ void CPixmap::HudEnd()
 
 	m_bHud = FALSE;
 	m_clipRect = m_clipBack;
+}
+
+// The same for what has the size of the buttons of the editor. If the level is smaller, all this is drawn in a layer of its own
+// at first, and then it goes to the picture of the level with this size.
+
+void CPixmap::ToolsBegin()
+{
+	POINT	dim = GetToolsDim();
+
+	if ( GetToolsZoom() == 1 || m_pSurfaceHud == NULL || m_bHud )  return;
+	if ( m_pSurfaceTools == NULL )
+	{
+		m_pSurfaceTools = new CSurface(dim.x, dim.y);
+		if ( m_pSurfaceTools->GetDx() == 0 )	// not enough memory
+		{
+			delete m_pSurfaceTools;
+			m_pSurfaceTools = NULL;
+			return;
+		}
+		m_pSurfaceTools->Clear();
+	}
+	m_pSurfaceKeep = m_pSurfaceHud;
+	m_pSurfaceHud  = m_pSurfaceTools;
+	HudBegin();
+}
+
+void CPixmap::ToolsEnd()
+{
+	if ( m_pSurfaceKeep == NULL )  return;
+	HudEnd();
+	m_pSurfaceHud  = m_pSurfaceKeep;
+	m_pSurfaceKeep = NULL;
+	m_pSurfaceBack->TakeLayer(m_pSurfaceTools, GetToolsZoom());
 }
 
 // Draws an icon with another size in the layer of the counters.
@@ -390,30 +430,30 @@ void CPixmap::FillPart(RECT rect, COLORREF color, int part)
 void CPixmap::DrawFrame(RECT rect, COLORREF color)
 {
 	RECT	side;
-	int		i;
+	int		i, size = m_bHud ? 1 : GetToolsZoom();
 
 	for ( i=0 ; i<4 ; i++ )
 	{
 		side = rect;
-		if ( i == 0 )  side.bottom = side.top + 4;
-		if ( i == 1 )  side.top = side.bottom - 4;
+		if ( i == 0 )  side.bottom = side.top + 4*size;
+		if ( i == 1 )  side.top = side.bottom - 4*size;
 		if ( i >= 2 )
 		{
-			side.top += 4;
-			side.bottom -= 4;
+			side.top += 4*size;
+			side.bottom -= 4*size;
 		}
-		if ( i == 2 )  side.right = side.left + 4;
-		if ( i == 3 )  side.left = side.right - 4;
+		if ( i == 2 )  side.right = side.left + 4*size;
+		if ( i == 3 )  side.left = side.right - 4*size;
 		FillPart(side, RGB(0, 0, 0));
 	}
-	InflateRect(&rect, -1, -1);
+	InflateRect(&rect, -size, -size);
 	for ( i=0 ; i<4 ; i++ )
 	{
 		side = rect;
-		if ( i == 0 )  side.bottom = side.top + 2;
-		if ( i == 1 )  side.top = side.bottom - 2;
-		if ( i == 2 )  side.right = side.left + 2;
-		if ( i == 3 )  side.left = side.right - 2;
+		if ( i == 0 )  side.bottom = side.top + 2*size;
+		if ( i == 1 )  side.top = side.bottom - 2*size;
+		if ( i == 2 )  side.right = side.left + 2*size;
+		if ( i == 3 )  side.left = side.right - 2*size;
 		FillPart(side, color);
 	}
 }
@@ -439,17 +479,17 @@ void CPixmap::DrawCross(RECT rect)
 void CPixmap::DrawPath(POINT from, POINT to, COLORREF color)
 {
 	double	dx = to.x - from.x, dy = to.y - from.y;
-	int		nb = (int)(sqrt(dx * dx + dy * dy) / PATHSTEP), i, x, y;
+	int		size = GetToolsZoom(), nb = (int)(sqrt(dx * dx + dy * dy) / (PATHSTEP * size)), i, x, y;
 
 	if ( m_pSurfaceBack == NULL )  return;
 	for ( i=0 ; i<=nb ; i++ )
 	{
 		x = from.x + (int)floor(dx * i / max(nb, 1) + 0.5);
 		y = from.y + (int)floor(dy * i / max(nb, 1) + 0.5);
-		if ( x < -4 || y < -4 || x > m_pSurfaceBack->GetDx() + 4 || y > m_pSurfaceBack->GetDy() + 4 )  continue;
-		FillPart(RECT(x - 3, y - 2, x + 3, y + 2), RGB(0, 0, 0));
-		FillPart(RECT(x - 2, y - 3, x + 2, y + 3), RGB(0, 0, 0));
-		FillPart(RECT(x - 2, y - 2, x + 2, y + 2), color);
+		if ( x < -4*size || y < -4*size || x > m_pSurfaceBack->GetDx() + 4*size || y > m_pSurfaceBack->GetDy() + 4*size )  continue;
+		FillPart(RECT(x - 3*size, y - 2*size, x + 3*size, y + 2*size), RGB(0, 0, 0));
+		FillPart(RECT(x - 2*size, y - 3*size, x + 2*size, y + 3*size), RGB(0, 0, 0));
+		FillPart(RECT(x - 2*size, y - 2*size, x + 2*size, y + 2*size), color);
 	}
 }
 

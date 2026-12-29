@@ -688,7 +688,7 @@ BOOL CDecor::SawIsHere(POINT pos)
 		y = m_moveObject[i].posCurrent.y + DIMOBJY / 2;
 		x -= min(max(x, rect.left), rect.right);
 		y -= min(max(y, rect.top), rect.bottom);
-		if (x * x + y * y < SAWRADIUS * SAWRADIUS) return TRUE;
+		if (GetFar(x, y) < SAWRADIUS * SAWRADIUS) return TRUE;
 	}
 	return FALSE;
 }
@@ -1288,16 +1288,16 @@ void CDecor::SignDraw()
 	DWORD			now = GetTickCount();
 	POINT			pos = (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlace() : m_blupiPos, place = { -1, -1 };
 	double			move = min((int)(now - last), SIGNFADE) / (double)SIGNFADE;
-	int				i, dx, dy, best = SIGNNEAR * SIGNNEAR + 1;
+	LONGLONG		dist, best = SIGNNEAR * SIGNNEAR + 1;
+	int				i;
 
 	last = now;
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != TYPE_SIGN) continue;
-		dx = m_moveObject[i].posStart.x + DIMOBJX / 2 - pos.x - DIMBLUPIX / 2;
-		dy = m_moveObject[i].posStart.y + DIMOBJY / 2 - pos.y - DIMBLUPIY / 2;
-		if (dx * dx + dy * dy >= best) continue;
-		best = dx * dx + dy * dy;
+		dist = GetFar(m_moveObject[i].posStart.x + DIMOBJX / 2 - pos.x - DIMBLUPIX / 2, m_moveObject[i].posStart.y + DIMOBJY / 2 - pos.y - DIMBLUPIY / 2);
+		if (dist >= best) continue;
+		best = dist;
 		place = m_moveObject[i].posStart;
 	}
 	if (place.x == shown.x && place.y == shown.y) part = min(part + move, 1.0);

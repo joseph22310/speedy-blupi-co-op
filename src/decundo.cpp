@@ -647,7 +647,7 @@ void CDecor::UndoLook(RECT area)
 	POINT	view = GetPosView(), move;
 
 	if ( IsRectEmpty(&area) )  return;
-	if ( area.left*DIMOBJX < view.x+g_viewDim.x && area.right*DIMOBJX > view.x+UNDOMENU &&
+	if ( area.left*DIMOBJX < view.x+g_viewDim.x && area.right*DIMOBJX > view.x+UNDOMENU*GetToolsZoom() &&
 		 area.top*DIMOBJY < view.y+g_viewDim.y && area.bottom*DIMOBJY > view.y )  return;
 	move.x = (area.left+area.right)*DIMOBJX/2 - view.x - g_viewDim.x/2;
 	move.y = (area.top+area.bottom)*DIMOBJY/2 - view.y - g_viewDim.y/2;

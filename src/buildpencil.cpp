@@ -633,7 +633,7 @@ void CEvent::PencilPlace()
 
 	if ( g_open == -1 )  g_open = (screen.y >= PANELROOM);
 	dim   = POINT(GetWidth()+2*BOXEDGE, BOXHEAD+2+GetTop()+2*MODEDY+ROWGAP+2*BOXEDGE-2);
-	tools = ViewToHud(POINT(g_viewDim.x-LXIMAGE+TOOLSLEFT, 0));
+	tools = ViewToHud(ToolsToView(POINT(GetToolsDim().x-LXIMAGE+TOOLSLEFT, 0)));
 	g_box.rect.right  = max(tools.x-PANELRIGHT, dim.x+58);
 	g_box.rect.left   = g_box.rect.right-dim.x;
 	g_box.rect.bottom = max(TourIsOn() ? TourGetRoom(screen.y, TRUE)-4 : screen.y-PANELBOTTOM, dim.y+2);

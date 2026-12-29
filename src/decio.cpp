@@ -354,13 +354,25 @@ BYTE* CDecor::MakeLevel(int* pSize)
 {
 	static MoveObject	moveObject[MAXMOVEOBJECT];	// see BattleWriteTeams
 	DescFile	desc;
-	int			nbMore;
+	int			nbMore, i;
+	BYTE*		pLevel;
 
 	FillDesc(&desc);
 	memcpy(moveObject, m_moveObject, sizeof(moveObject));
 	nbMore = ObjectsPack(moveObject);
 	BattleWriteTeams(&desc, moveObject);
-	return LevelMake(&desc, &m_decor, &m_bigDecor, moveObject, nbMore, pSize);
+
+	// The blocks that nobody touches are always in the file, also if they are hidden now (see GhostHide).
+	for (i = 0; i < m_decor.GetNb(); i++)
+	{
+		if (m_ghost.cell[i] != -1 && m_decor.cell[i].icon == -1) m_decor.cell[i].icon = m_ghost.cell[i];
+	}
+	pLevel = LevelMake(&desc, &m_decor, &m_bigDecor, moveObject, nbMore, pSize);
+	for (i = 0; i < m_decor.GetNb(); i++)
+	{
+		if (m_ghost.cell[i] != -1 && m_decor.cell[i].icon == m_ghost.cell[i]) m_decor.cell[i].icon = -1;
+	}
+	return pLevel;
 }
 
 // Not in the original: a level comes from a file, or from the host of a game for several players.

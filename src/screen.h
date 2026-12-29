@@ -39,6 +39,9 @@ protected:
 	BOOL	CreateTexture(POINT dim, BOOL bAlpha, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView);
 	BOOL	CreateTarget(POINT dim);
 	BOOL	UpdateHud(CSurface* pHud);
+	BOOL	UpdatePicture(CSurface* pPicture, RECT rect);
+	void	ReleasePicture();
+	CSurface* Halve(CSurface* pPicture, RECT* pRect, POINT dim);
 	void	DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest);
 	BOOL	DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POINT dim);
 	BOOL	DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim);
@@ -57,6 +60,10 @@ protected:
 	ID3D11RenderTargetView*		m_pTarget;
 	ID3D11Texture2D*			m_pTexture;
 	ID3D11ShaderResourceView*	m_pTextureView;
+	POINT						m_dimTexture;	// size of m_pTexture
+	ID3D11Texture2D*			m_pStaging[2];	// a large picture goes to m_pTexture through one of them
+	int							m_staging;		// this one is next
+	CSurface*					m_pHalf;		// the picture with half its size, or NULL
 	ID3D11Texture2D*			m_pTextureHud;
 	ID3D11ShaderResourceView*	m_pTextureHudView;
 	POINT						m_dimHud;		// size of m_pTextureHud

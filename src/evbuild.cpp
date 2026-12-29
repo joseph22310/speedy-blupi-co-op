@@ -30,8 +30,8 @@
 #define MENULIFT		6			// WM_DECOR7: what moves
 #define MENUPLACE		10			// WM_DECOR11: the goal and the start places
 #define WHEELWAY		96			// for a notch of the wheel, in pixels
-#define CLICKWAY		5			// the mouse has not moved if it is less than this
-#define LIFTWAY			20			// the same for the way of a new lift
+#define CLICKWAY		(5*GetToolsZoom())	// the mouse has not moved if it is less than this
+#define LIFTWAY			(20*GetToolsZoom())	// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
 #define NBTOOLPANEL		6			// see BuildShow
@@ -1195,6 +1195,15 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		return FALSE;	// it can be the first letter of a cheat
 	}
 
+	if ( key == 'Q' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('Q')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE && g_build.panel == PANEL_NONE && !MouseOnButton(g_build.mouse) )
+		{
+			BuildPickItem(g_build.mouse);	// like the middle button, but also with all other tools
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
 	if ( key == 'P' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('P')) )
 	{
 		if ( !bRepeat && g_build.drag == DRAG_NONE && BuildHasPaint() )
@@ -1582,7 +1591,9 @@ void CEvent::BuildDrawPanel()
 	if ( g_build.panel == PANEL_NONE )  return;
 	if ( g_build.panel == PANEL_ITEMS )
 	{
+		m_pPixmap->ToolsBegin();
 		ItemsDraw();
+		m_pPixmap->ToolsEnd();
 		return;
 	}
 	m_pPixmap->HudBegin();

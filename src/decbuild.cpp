@@ -1186,10 +1186,12 @@ BOOL CDecor::BuildDraw()
 		area = BuildGetRect(cel);
 		m_pPixmap->DrawFrame(BuildToScreen(area), (g_build.tool == TOOL_PENCIL) ? (g_build.bErase ? RGB(255, 255, 255) : PencilGetColor()) : g_build.bErase ? COLORERASE : COLORFRAME);
 		sprintf(text, "%d x %d", (int)(area.right-area.left), (int)(area.bottom-area.top));
-		pos = POINT(g_build.mouse.x+20, g_build.mouse.y-20);
-		pos.x = min(max(pos.x, 4), g_viewDim.x-GetTextWidth(text)-4);
-		pos.y = min(max(pos.y, 4), g_viewDim.y-DIMTEXTY-4);
+		pos = ViewToTools(g_build.mouse)+POINT(20, -20);
+		pos.x = min(max(pos.x, 4), GetToolsDim().x-GetTextWidth(text)-4);
+		pos.y = min(max(pos.y, 4), GetToolsDim().y-DIMTEXTY-4);
+		m_pPixmap->ToolsBegin();
 		DrawText(m_pPixmap, pos, text, FONTWHITE);
+		m_pPixmap->ToolsEnd();
 		return TRUE;
 	}
 	if ( g_build.bArea )  m_pPixmap->DrawFrame(BuildToScreen(g_build.area), COLORFRAME);

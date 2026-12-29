@@ -16,6 +16,7 @@
 
 #define TEXTTIME	1500				// how long a new zoom is written on the screen (ms)
 #define NOTETIME	3500				// the same for another text
+#define MAXVIEW		(OLDCELX * DIMOBJX)	// largest picture with ZOOM_BUILD: a whole level of the original
 
 // Height of the view in pixels of the game, for each zoom. On a 3840x2160 screen, one pixel of
 // the game is 2, 2.5, 3, 4 or 4.5 pixels of the screen.
@@ -39,17 +40,22 @@ static int		g_noteValue;
 
 /////////////////////////////////////////////////////////////////////////////
 
-static int LimitZoom(int zoom)
+static int GetFirstZoom(BOOL bEditor)
 {
-	return min(max(zoom, ZOOM_FAR), ZOOM_NEAR);
+	return bEditor ? ZOOM_BUILD : ZOOM_FAR;
+}
+
+static int LimitZoom(int zoom, BOOL bEditor)
+{
+	return min(max(zoom, GetFirstZoom(bEditor)), ZOOM_NEAR);
 }
 
 // Takes the settings of the player. Without them, the wide view and the integer scale are used.
 
 void ReadView()
 {
-	if ( GetSetting(SET_ZOOM) != NOSETTING )       g_zoom[FALSE] = LimitZoom(GetSetting(SET_ZOOM));
-	if ( GetSetting(SET_BUILDZOOM) != NOSETTING )  g_zoom[TRUE]  = LimitZoom(GetSetting(SET_BUILDZOOM));
+	if ( GetSetting(SET_ZOOM) != NOSETTING )       g_zoom[FALSE] = LimitZoom(GetSetting(SET_ZOOM), FALSE);
+	if ( GetSetting(SET_BUILDZOOM) != NOSETTING )  g_zoom[TRUE]  = LimitZoom(GetSetting(SET_BUILDZOOM), TRUE);
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
 	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) != 0);
@@ -57,7 +63,7 @@ void ReadView()
 	if ( g_frameRate != RATE_SCREEN )  g_frameRate = min(max(g_frameRate, RATE_ORIGINAL), 1000);
 }
 
-// The editor has a zoom of its own. It begins with the one that shows the most of the level.
+// The editor has a zoom of its own, and one more step to see more of the level.
 
 void SetEditorView(BOOL bEditor)
 {
@@ -71,7 +77,7 @@ int GetZoom()
 
 void SetZoom(int zoom)
 {
-	g_zoom[g_bEditor] = LimitZoom(zoom);
+	g_zoom[g_bEditor] = LimitZoom(zoom, g_bEditor);
 	SetSetting(g_bEditor ? SET_BUILDZOOM : SET_ZOOM, GetZoom());
 }
 
@@ -157,6 +163,13 @@ static double GetScale(POINT dimWindow, int zoom)
 {
 	double	scale, whole;
 
+	if ( zoom == ZOOM_BUILD )
+	{
+		whole = GetScale(dimWindow, ZOOM_FAR);
+		scale = whole / 2;
+		if ( g_bIntegerScale && scale > 1 )  scale = floor(scale);
+		return min(max(scale, max(dimWindow.x, dimWindow.y) / (double)MAXVIEW), whole);
+	}
 	scale = GetLimit(dimWindow) * LYIMAGE / table_zoom[zoom-1];
 
 	// All pixels have the same size with a whole number.
@@ -182,6 +195,7 @@ int GetZoomNumber()
 {
 	int		zoom, number = 1;
 
+	if ( GetZoom() == ZOOM_BUILD )  return ZOOM_BUILD;
 	for ( zoom=ZOOM_FAR ; zoom<GetZoom() ; zoom++ )
 	{
 		if ( !IsSameZoom(zoom, zoom+1) )  number ++;
@@ -196,7 +210,7 @@ static int GetNextZoom(int step)
 {
 	int		zoom;
 
-	for ( zoom=GetZoom()+step ; zoom>=ZOOM_FAR && zoom<=ZOOM_NEAR ; zoom+=step )
+	for ( zoom=GetZoom()+step ; zoom>=GetFirstZoom(g_bEditor) && zoom<=ZOOM_NEAR ; zoom+=step )
 	{
 		if ( !IsSameZoom(zoom, GetZoom()) )  return zoom;
 	}
@@ -270,6 +284,7 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 	else
 	{
 		scale = GetScale(dimWindow, GetZoom());
+		if ( GetZoom() == ZOOM_BUILD && scale*1.5 < GetScale(dimWindow, ZOOM_FAR) )  pView->tools = 2;
 	}
 
 	pView->dim = FitView(dimWindow, dx, dy, scale, !g_bFixedRatio, &pView->rect);
@@ -278,6 +293,7 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 		pView->dim.x = LXIMAGE;
 		pView->dim.y = LYIMAGE;
 		SetRectEmpty(&pView->rect);
+		pView->tools = 0;
 		return;
 	}
 	pView->dimHud = FitView(dimWindow, dx, dy, scaleHud, !g_bFixedRatio, &pView->rectHud);
@@ -289,6 +305,7 @@ static POINT	g_dimHud = { 0, 0 };
 static double	g_hudZoom = 1;
 static double	g_hudX = 0, g_hudY = 0;		// the level in the layer of the counters
 static BOOL		g_bHudEnable = TRUE;
+static int		g_toolsZoom = 1;
 
 void SetView(const VIEW* pView)
 {
@@ -297,6 +314,7 @@ void SetView(const VIEW* pView)
 	g_dimHud  = pView->dimHud;
 	g_hudZoom = 1;
 	g_hudX = g_hudY = 0;
+	g_toolsZoom = max(pView->tools, 1);
 	if ( IsHud() )
 	{
 		scale = (double)(pView->rectHud.right - pView->rectHud.left) / pView->dimHud.x;
@@ -361,6 +379,28 @@ POINT HudToView(POINT pos)
 double GetHudZoom()
 {
 	return g_hudZoom;
+}
+
+// The buttons of the editor
+
+int GetToolsZoom()
+{
+	return IsHud() ? g_toolsZoom : 1;
+}
+
+POINT GetToolsDim()
+{
+	return ViewToTools(g_viewDim);
+}
+
+POINT ViewToTools(POINT pos)
+{
+	return POINT(pos.x / GetToolsZoom(), pos.y / GetToolsZoom());
+}
+
+POINT ToolsToView(POINT pos)
+{
+	return POINT(pos.x * GetToolsZoom(), pos.y * GetToolsZoom());
 }
 
 /////////////////////////////////////////////////////////////////////////////

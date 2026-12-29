@@ -232,7 +232,7 @@ RECT CDecor::MapGetRect()
 	{
 		for (j = 0; j < g_celY; j++)
 		{
-			if (m_decor[i][j].icon != -1 || m_bigDecor[i][j].icon != -1) AddRect(&rect, POINT(i * DIMOBJX, j * DIMOBJY));
+			if (GetShownCell(i, j) != -1 || m_bigDecor[i][j].icon != -1) AddRect(&rect, POINT(i * DIMOBJX, j * DIMOBJY));
 		}
 	}
 	for (i = 0; i < g_nbPlace; i++)

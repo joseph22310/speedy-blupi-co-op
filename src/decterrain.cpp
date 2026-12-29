@@ -129,6 +129,14 @@ static BOOL IsBeside(CDecor* pDecor, int icon, int x, int y, int side, BOOL bRow
 	return pDecor->GetCellIcon(bRow ? x + side : x, bRow ? y : y + side) != icon;
 }
 
+// Who swims is a bit higher as long as he doesn't move, see BlupiRect. Below a door, he must not get into it in this way: so
+// this part doesn't count. All other bodies have another height.
+
+static void SwimBody(RECT* pBody)
+{
+	if (pBody->bottom - pBody->top == DIMBLUPIY - 10 - 5) pBody->top += 10;
+}
+
 BOOL CDecor::OneWayIsOpen(int icon, int x, int y)
 {
 	RECT	body;
@@ -136,6 +144,7 @@ BOOL CDecor::OneWayIsOpen(int icon, int x, int y)
 
 	if (!ISONEWAY(icon)) return FALSE;
 	body = BlupiRect(m_blupiPos);
+	SwimBody(&body);
 	if (way == ONEWAY_RIGHT || way == ONEWAY_LEFT)
 	{
 		if (IsBeside(this, icon, x, y, (body.bottom <= top) ? -1 : (body.top >= top + DIMOBJY) ? 1 : 0, FALSE)) return FALSE;
@@ -145,13 +154,16 @@ BOOL CDecor::OneWayIsOpen(int icon, int x, int y)
 	return (way == ONEWAY_UP) ? body.bottom > top : body.top < top + BARBOTTOM;
 }
 
-// It is drawn open as long as somebody is in it.
+// It is drawn open as long as somebody is in it who can go through. Who stands on its other side also touches it, but for
+// him it is closed.
 
 int CDecor::OneWayGetPicture(int icon, int x, int y)
 {
-	RECT	bar, body, part;
-	POINT	pos;
-	int		i, way = icon - ICON_ONEWAY;
+	RECT		bar, body, part;
+	POINT		pos;
+	CoopSample	sample;
+	int			i, way = icon - ICON_ONEWAY, left = x * DIMOBJX, top = y * DIMOBJY;
+	BOOL		bOpen;
 
 	bar = RECT(x * DIMOBJX, y * DIMOBJY, (x + 1) * DIMOBJX, (y + 1) * DIMOBJY);
 	if (way == ONEWAY_RIGHT || way == ONEWAY_LEFT) bar.left += BARLEFT, bar.right -= BARLEFT;
@@ -159,8 +171,14 @@ int CDecor::OneWayGetPicture(int icon, int x, int y)
 	for (i = -1; i < MAXCOOP; i++)
 	{
 		if (!TeamGetPlayer(i, &pos)) continue;
-		body = RECT(pos.x + 12, pos.y + 11, pos.x + DIMBLUPIX - 12, pos.y + DIMBLUPIY - 2);
-		if (IntersectRect(&part, &body, &bar)) return ICON_ONEWAYOPEN + way;
+		if (i == -1) body = BlupiRect(pos);
+		else if (CoopGetBlupiPos(i, &pos, &sample) && sample.bodyBottom != 0) body = RECT(pos.x + sample.bodyLeft, pos.y + sample.bodyTop, pos.x + DIMBLUPIX - sample.bodyLeft, pos.y + sample.bodyBottom);
+		else body = RECT(pos.x + 12, pos.y + 11, pos.x + DIMBLUPIX - 12, pos.y + DIMBLUPIY - 2);
+		SwimBody(&body);
+		if (!IntersectRect(&part, &body, &bar)) continue;
+		bOpen = (way == ONEWAY_RIGHT) ? body.left < left + BARRIGHT : (way == ONEWAY_LEFT) ? body.right > left + BARLEFT :
+				(way == ONEWAY_UP) ? body.bottom > top : body.top < top + BARBOTTOM;	// see OneWayIsOpen
+		if (bOpen) return ICON_ONEWAYOPEN + way;
 	}
 	return icon;
 }

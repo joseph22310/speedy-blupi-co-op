@@ -222,7 +222,8 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - The level fills the window. How much of it you see depends on the zoom, from 1 (1080 lines) to 5 (480 lines, as high
   as the original view). The default is 3 (720 lines). Fewer lines are shown in a window that has fewer.
 - `+` and `-` change the zoom while you play, and F9 switches to the original view and back. The level editor has a zoom
-  of its own: it begins with 1, to show as much as possible, and is remembered too.
+  of its own, which is remembered too. It begins with 1 and has one more step: with zoom 0, you see twice as much of the
+  level in each direction, also with integer scaling. The buttons keep their size.
 - "Fixed 4:3" keeps the 4:3 shape of the original screen, with black bars at the sides. The zoom still works.
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
   remains of the window is black. Some zooms are then the same, so only those that are different get a number. It is on
@@ -611,7 +612,8 @@ right. F1 or the button with the question mark shows all keys.
   <img src="screenshot-tutorial.png" width="60%" alt="The tutorial shows how to copy and paste: a yellow pointer with the keys Ctrl and V next to it places another copy of two blocks, a chest and a crate. The box below says how it works">
 </p>
 
-- **Pick from the level:** click an item with the middle mouse button to go on with it.
+- **Pick from the level:** point at an item and press Q, or click on it with the middle mouse button (the wheel), to go on
+  with it. Its color comes with it. Q also works while you use another tool.
 - **The last items:** what you have used last is in a row at the top. The keys 1 to 8 choose one of them.
 - **Fill a rectangle:** hold Shift and drag. With the right mouse button, everything in it is taken away.
 - **Select an area:** press the button with the dashed box and draw a box. You can move it with the mouse, or copy it,
@@ -623,7 +625,8 @@ right. F1 or the button with the question mark shows all keys.
 - **Test from here:** Ctrl+T begins a test at the mouse. The button with the red mark lets you click the place. After it,
   you are back where you were.
 - **Moving around:** drag the level with the middle mouse button, or with Space and the left one. The wheel scrolls, with
-  Shift sideways and with Ctrl it zooms. This zoom is only for the editor. With Shift, the arrow keys are faster.
+  Shift sideways and with Ctrl it zooms. This zoom is only for the editor: a test has the zoom of the game. With Shift,
+  the arrow keys are faster.
 - **More space:** H hides the buttons at the bottom right, and shows them again. You can build there then.
 - **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
 - **Items between the cells:** the button with the grid lets you place items every 64, 32, 16 or 8 pixels. With the
@@ -668,8 +671,8 @@ For ice and one-way doors, the button is next to their pictures.
   <img src="screenshot-colors.png" width="60%" alt="The box for the color above a pink block of slime, next to slime, bombs and crates in other colors">
 </p>
 
-The next ones that you place have the same color, until you choose another one or press "Original color". The middle mouse
-button takes an item together with its color.
+The next ones that you place have the same color, until you choose another one or press "Original color". Q and the middle
+mouse button take an item together with its color.
 
 The button with the pencil is for many of them: choose a color in its panel, then click on everything that should have it,
 or hold the mouse button and draw. With "All connected", one click also colors all blocks of the same kind that touch each

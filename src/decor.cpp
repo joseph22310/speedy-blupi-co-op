@@ -2553,6 +2553,7 @@ BOOL CDecor::DrawMap(BOOL bPlay, int team)
 	m_blupiChannel = oldBlupiChannel;
 	m_team = oldTeam;
 	m_bMulti = bOldMulti;
+	if (bPlay) GhostShow(); // the pages with this picture also write the level, see PlayPrepare
 	return TRUE;
 }
 

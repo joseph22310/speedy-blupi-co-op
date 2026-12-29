@@ -237,6 +237,10 @@ CScreen::CScreen()
 	m_pTarget = NULL;
 	m_pTexture = NULL;
 	m_pTextureView = NULL;
+	m_dimTexture.x = m_dimTexture.y = 0;
+	m_pStaging[0] = m_pStaging[1] = NULL;
+	m_staging = 0;
+	m_pHalf = NULL;
 	m_pTextureHud = NULL;
 	m_pTextureHudView = NULL;
 	m_dimHud.x = m_dimHud.y = 0;
@@ -252,6 +256,7 @@ CScreen::CScreen()
 CScreen::~CScreen()
 {
 	ReleaseDevice();
+	delete m_pHalf;
 	if ( m_hD3D11 != NULL )  FreeLibrary(m_hD3D11);
 	if ( g_hWndPicture == m_hWnd )  g_hWndPicture = NULL;
 }
@@ -279,9 +284,9 @@ void CScreen::SetDim(POINT dim)
 	if ( m_dim.x == dim.x && m_dim.y == dim.y )  return;
 
 	m_dim = g_dimPicture = dim;
-	if ( m_pDevice == NULL )  return;
-	if ( !CreateTexture(m_dim, FALSE, &m_pTexture, &m_pTextureView) )  ReleaseDevice();
-	m_bUpdateAll = TRUE;
+	delete m_pHalf;
+	m_pHalf = NULL;
+	ReleasePicture();	// see UpdatePicture
 }
 
 // Creates everything that belongs to Direct3D.
@@ -334,7 +339,6 @@ BOOL CScreen::CreateDevice()
 		pFactory->Release();
 	}
 
-	if ( !CreateTexture(m_dim, FALSE, &m_pTexture, &m_pTextureView) )  return FALSE;
 	m_bUpdateAll = TRUE;
 
 	ZeroMemory(&sampler, sizeof(sampler));
@@ -403,8 +407,7 @@ void CScreen::ReleaseDevice()
 	RELEASE(m_pSampler);
 	RELEASE(m_pPixelShader);
 	RELEASE(m_pVertexShader);
-	RELEASE(m_pTextureView);
-	RELEASE(m_pTexture);
+	ReleasePicture();
 	RELEASE(m_pTarget);
 	RELEASE(m_pSwapChain);
 	RELEASE(m_pContext);
@@ -431,6 +434,32 @@ BOOL CScreen::CreateTarget(POINT dim)
 	return SUCCEEDED(hErr);
 }
 
+// If each pixel of the window shows exactly 2 x 2 pixels of the picture, this returns a picture with half its size and the
+// average of them. It is what the graphics card would show, but it gets only a quarter of the pixels.
+
+CSurface* CScreen::Halve(CSurface* pPicture, RECT* pRect, POINT dim)
+{
+	RECT	dest = FitPicture(dim);
+	POINT	half = POINT(dest.right-dest.left, dest.bottom-dest.top);
+
+	if ( pPicture->GetDx() != 2*half.x || pPicture->GetDy() != 2*half.y )  return pPicture;
+	if ( m_pHalf == NULL || m_pHalf->GetDx() != half.x || m_pHalf->GetDy() != half.y )
+	{
+		delete m_pHalf;
+		m_pHalf = new CSurface(half.x, half.y);
+		if ( m_pHalf->GetDx() == 0 )	// not enough memory
+		{
+			delete m_pHalf;
+			m_pHalf = NULL;
+			return pPicture;
+		}
+		SetRect(pRect, 0, 0, 2*half.x, 2*half.y);
+	}
+	SetRect(pRect, max(pRect->left/2, 0), max(pRect->top/2, 0), min((pRect->right+1)/2, half.x), min((pRect->bottom+1)/2, half.y));
+	m_pHalf->TakeHalf(pPicture, *pRect);
+	return m_pHalf;
+}
+
 // Shows the picture in the window. Only the pixels in rect have changed since the last time.
 // pHud is the layer of the counters, or NULL. It only changes with the whole picture.
 
@@ -444,6 +473,7 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 	dim.x = client.right;
 	dim.y = client.bottom;
 	if ( dim.x <= 0 || dim.y <= 0 )  return TRUE;  // minimized
+	pPicture = Halve(pPicture, &rect, dim);
 
 	if ( m_pDevice != NULL )
 	{
@@ -456,6 +486,78 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 		ReleaseDevice();
 	}
 	return DisplayGDI(pPicture, pHud, dim);
+}
+
+// Copies the picture to its texture. Only rect has changed.
+//
+// UpdateSubresource needs a copy of everything until the graphics card has it, and some drivers keep a lot of these copies. With
+// a large picture, that takes all the memory that a program can have. So it goes through two textures that are always the same.
+
+#define LARGEPICTURE	(1920*1080)
+
+void CScreen::ReleasePicture()
+{
+	RELEASE(m_pStaging[0]);
+	RELEASE(m_pStaging[1]);
+	RELEASE(m_pTextureView);
+	RELEASE(m_pTexture);
+	m_dimTexture.x = m_dimTexture.y = 0;
+	m_bUpdateAll = TRUE;
+}
+
+BOOL CScreen::UpdatePicture(CSurface* pPicture, RECT rect)
+{
+	POINT						dim = { pPicture->GetDx(), pPicture->GetDy() };
+	RECT						all = { 0, 0, dim.x, dim.y };
+	D3D11_BOX					box;
+	D3D11_TEXTURE2D_DESC		desc;
+	D3D11_MAPPED_SUBRESOURCE	map;
+	ID3D11Texture2D*			pStaging;
+	int							i, y;
+
+	if ( m_pTextureView == NULL || dim.x != m_dimTexture.x || dim.y != m_dimTexture.y )
+	{
+		ReleasePicture();
+		if ( !CreateTexture(dim, FALSE, &m_pTexture, &m_pTextureView) )  return FALSE;
+		m_dimTexture = dim;
+		if ( dim.x*dim.y > LARGEPICTURE )
+		{
+			m_pTexture->GetDesc(&desc);
+			desc.Usage          = D3D11_USAGE_STAGING;
+			desc.BindFlags      = 0;
+			desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+			for ( i=0 ; i<2 ; i++ )
+			{
+				if ( FAILED(m_pDevice->CreateTexture2D(&desc, NULL, &m_pStaging[i])) )  m_pStaging[i] = NULL;
+			}
+		}
+	}
+	if ( m_bUpdateAll )  rect = all;
+	if ( !IntersectRect(&rect, &rect, &all) )  return TRUE;
+
+	box.left   = rect.left;
+	box.top    = rect.top;
+	box.right  = rect.right;
+	box.bottom = rect.bottom;
+	box.front  = 0;
+	box.back   = 1;
+	pStaging   = m_pStaging[m_staging];
+	if ( pStaging != NULL && SUCCEEDED(m_pContext->Map(pStaging, 0, D3D11_MAP_WRITE, 0, &map)) )
+	{
+		for ( y=rect.top ; y<rect.bottom ; y++ )
+		{
+			memcpy((BYTE*)map.pData + y*map.RowPitch + rect.left*sizeof(DWORD), pPicture->GetRow(y) + rect.left, (rect.right-rect.left)*sizeof(DWORD));
+		}
+		m_pContext->Unmap(pStaging, 0);
+		m_pContext->CopySubresourceRegion(m_pTexture, 0, rect.left, rect.top, 0, pStaging, 0, &box);
+		m_staging = 1-m_staging;
+	}
+	else
+	{
+		m_pContext->UpdateSubresource(m_pTexture, 0, &box, pPicture->GetRow(rect.top) + rect.left, dim.x*sizeof(DWORD), 0);
+	}
+	m_bUpdateAll = FALSE;
+	return TRUE;
 }
 
 // Returns what is seen of the color below through a pixel of the counters, which can be partly transparent.
@@ -531,27 +633,13 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 {
 	static const float	black[4] = { 0, 0, 0, 1 };
 	RECT				all, dest;
-	D3D11_BOX			box;
 
-	if ( m_pTexture == NULL )  return FALSE;
 	if ( (m_pTarget == NULL || dim.x != m_dimTarget.x || dim.y != m_dimTarget.y) && !CreateTarget(dim) )  return FALSE;
 
-	SetRect(&all, 0, 0, m_dim.x, m_dim.y);
+	SetRect(&all, 0, 0, pPicture->GetDx(), pPicture->GetDy());
 	if ( m_bUpdateAll )  rect = all;
 	if ( pHud != NULL && (EqualRect(&rect, &all) || m_pTextureHudView == NULL) && !UpdateHud(pHud) )  return FALSE;
-	if ( IntersectRect(&rect, &rect, &all) )
-	{
-		box.left   = rect.left;
-		box.top    = rect.top;
-		box.right  = rect.right;
-		box.bottom = rect.bottom;
-		box.front  = 0;
-		box.back   = 1;
-		m_pContext->UpdateSubresource(m_pTexture, 0, &box, pPicture->GetRow(rect.top) + rect.left,
-									  pPicture->GetDx() * sizeof(DWORD), 0);
-		m_bUpdateAll = FALSE;
-	}
-
+	if ( !UpdatePicture(pPicture, rect) )  return FALSE;
 	m_pContext->OMSetRenderTargets(1, &m_pTarget, NULL);
 	m_pContext->ClearRenderTargetView(m_pTarget, black);
 	m_pContext->IASetInputLayout(NULL);
@@ -563,7 +651,7 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 
 	dest = FitPicture(dim);
 	m_pContext->OMSetBlendState(NULL, NULL, 0xFFFFFFFF);
-	DrawTexture(m_pTextureView, m_dim, dest);
+	DrawTexture(m_pTextureView, m_dimTexture, dest);
 	if ( pHud != NULL )
 	{
 		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);

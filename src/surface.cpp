@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <emmintrin.h>
+#include <emmintrin.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -495,6 +496,65 @@ void CSurface::FillPart(RECT rect, DWORD color, int part)
 	{
 		d = GetRow(y);
 		for ( x=max(rect.left, 0) ; x<min(rect.right, m_dx) ; x++ )  Blend(&d[x], color, part);
+	}
+}
+
+// Takes everything that is drawn in a layer above this picture. There, its pixels are squares with this size. The layer is
+// empty afterwards.
+
+void CSurface::TakeLayer(CSurface* pLayer, int size)
+{
+	int		x, y, i, j;
+	DWORD	*s, *d;
+
+	for ( y=0 ; y<pLayer->m_dy ; y++ )
+	{
+		s = pLayer->GetRow(y);
+		for ( x=0 ; x<pLayer->m_dx ; x++ )
+		{
+			if ( s[x] == NOPIXEL )  continue;
+			for ( j=y*size ; j<min((y+1)*size, m_dy) ; j++ )
+			{
+				d = GetRow(j);
+				for ( i=x*size ; i<min((x+1)*size, m_dx) ; i++ )
+				{
+					if ( s[x] >> 24 == 0 )  d[i] = s[x];
+					else                    Blend(&d[i], s[x] & 0xFFFFFF, 256 - (s[x] >> 24));
+				}
+			}
+			s[x] = NOPIXEL;
+		}
+	}
+}
+
+// Each pixel in rect gets the average of 2 x 2 pixels of a picture that is twice as large.
+
+void CSurface::TakeHalf(CSurface* pSrc, RECT rect)
+{
+	__m128i		zero = _mm_setzero_si128(), two = _mm_set1_epi16(2), a, b, low, high;
+	DWORD		*s, *t, *d;
+	int			x, y;
+
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		s = pSrc->GetRow(2*y);
+		t = s + pSrc->m_dx;
+		d = GetRow(y);
+		for ( x=rect.left ; x+1<rect.right ; x+=2 )		// two of them at once
+		{
+			a    = _mm_loadu_si128((const __m128i*)&s[2*x]);
+			b    = _mm_loadu_si128((const __m128i*)&t[2*x]);
+			low  = _mm_add_epi16(_mm_unpacklo_epi8(a, zero), _mm_unpacklo_epi8(b, zero));
+			high = _mm_add_epi16(_mm_unpackhi_epi8(a, zero), _mm_unpackhi_epi8(b, zero));
+			a    = _mm_add_epi16(_mm_unpacklo_epi64(low, high), _mm_unpackhi_epi64(low, high));
+			a    = _mm_srli_epi16(_mm_add_epi16(a, two), 2);
+			_mm_storel_epi64((__m128i*)&d[x], _mm_packus_epi16(a, a));
+		}
+		if ( x < rect.right )
+		{
+			d[x]  = ((s[2*x] & 0xFF00FF) + (s[2*x+1] & 0xFF00FF) + (t[2*x] & 0xFF00FF) + (t[2*x+1] & 0xFF00FF) + 0x20002) >> 2 & 0xFF00FF;
+			d[x] |= ((s[2*x] & 0xFF00) + (s[2*x+1] & 0xFF00) + (t[2*x] & 0xFF00) + (t[2*x+1] & 0xFF00) + 0x200) >> 2 & 0xFF00;
+		}
 	}
 }
 

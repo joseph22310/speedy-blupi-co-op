@@ -4058,8 +4058,8 @@ POINT CEvent::GetButtonPos(int i)
 	// not in the original: with a wide view, the last buttons of the editor stay in the corner
 	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2 && pos.y > LYIMAGE / 2)
 	{
-		pos.x += g_viewDim.x - LXIMAGE;
-		pos.y += g_viewDim.y - LYIMAGE;
+		pos.x += GetToolsDim().x - LXIMAGE;
+		pos.y += GetToolsDim().y - LYIMAGE;
 	}
 	if (m_phase == WM_PHASE_GAMER && IsSavesLong() && table[m_index].buttons[i].message >= WM_BUTTON1 &&
 		table[m_index].buttons[i].message < WM_BUTTON1 + SAVEFIRST) pos.x -= 10; // there is a second column
@@ -4881,10 +4881,12 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_CHEAT) UpdateCheats(); // not in the original
 	if (m_phase == WM_PHASE_BUILD) BuildShow(); // not in the original
 
+	m_pPixmap->ToolsBegin(); // not in the original, like the next one
 	for (i = 0; table[m_index].buttons[i].message != 0; i++)
 	{
 		m_buttons[i].Draw();
 	}
+	m_pPixmap->ToolsEnd();
 	
 	m_pPixmap->HudBegin(); // not in the original (and HudPos), it changes nothing with the original view
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST)
@@ -5239,11 +5241,13 @@ BOOL CEvent::DrawButtons()
 	BuildDrawPanel(); // not in the original
 	if (m_textToolTips[0] != '\0')
 	{
+		m_pPixmap->ToolsBegin(); // not in the original, like the next one
 		DrawTextLeft(m_pPixmap, m_posToolTips, m_textToolTips, FONTWHITE);
 		if (m_textToolTips2[0] != '\0')
 		{
 			DrawTextLeft(m_pPixmap, POINT(m_posToolTips.x, m_posToolTips.y + 14), m_textToolTips2, FONTGOLD);
 		}
+		m_pPixmap->ToolsEnd();
 	}
 	TourDraw(); // not in the original
 
@@ -6989,6 +6993,11 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 	UINT uid;
 
 	pos = ConvLongToPos(lParam);  // original: 0x41f7ee
+	if (GetToolsZoom() != 1) // not in the original
+	{
+		pos = ViewToTools(pos);
+		lParam = MAKELPARAM(pos.x, pos.y);
+	}
 	m_textToolTips[0] = 0;
 	m_textToolTips2[0] = 0;
 	oldx = m_posToolTips.x;
@@ -7013,12 +7022,12 @@ BOOL CEvent::EventButtons(UINT message, WPARAM wParam, LPARAM lParam)
 				{
 					LoadString(res + 1, m_textToolTips2, 100);
 					lg = max(lg, GetTextWidth(m_textToolTips2));
-					if (pos.y > g_viewDim.y - 14 - 20 - 14) pos.y = g_viewDim.y - 14 - 20 - 14;
+					if (pos.y > GetToolsDim().y - 14 - 20 - 14) pos.y = GetToolsDim().y - 14 - 20 - 14;
 				}
 				pos.x += 10;
 				pos.y += 20;
-				if (pos.x > g_viewDim.x - lg) pos.x = g_viewDim.x - lg;
-				if (pos.y > g_viewDim.y - 14) pos.y = g_viewDim.y - 14;
+				if (pos.x > GetToolsDim().x - lg) pos.x = GetToolsDim().x - lg;
+				if (pos.y > GetToolsDim().y - 14) pos.y = GetToolsDim().y - 14;
 				m_posToolTips = pos;
 				break;
 			}
@@ -7060,6 +7069,7 @@ BOOL CEvent::MouseOnButton(POINT pos)
 {
 	int 	i;
 
+	pos = ViewToTools(pos); // not in the original
 	i = 0;
 	while ( table[m_index].buttons[i].message != 0 )
 	{

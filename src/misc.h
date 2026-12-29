@@ -14,6 +14,9 @@ extern void ChangeSprite(int sprite);
 
 extern POINT ConvLongToPos(LPARAM lParam);
 
+// Not in the original: how far away something is, squared. In a large level, that is too much for an int.
+extern LONGLONG GetFar(int dx, int dy);
+
 extern void InitRandom();
 extern int  Random(int min, int max);
 

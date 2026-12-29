@@ -101,6 +101,11 @@ void ChanceSet(DWORD chance)
 	g_chance = chance;
 }
 
+LONGLONG GetFar(int dx, int dy)
+{
+	return (LONGLONG)dx * dx + (LONGLONG)dy * dy;
+}
+
 // Réinitialise le générateus aléatoire.
 
 void InitRandom()

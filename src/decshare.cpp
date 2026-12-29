@@ -1284,16 +1284,15 @@ BOOL ShareIsJustOut(int rank)
 
 void CDecor::ShareGetOut(POINT pos, int type)
 {
-	int		i, dx, dy, dist, nb = 0, place = -1, far_ = -1, most = -1, least = VEHICLENEAR * VEHICLENEAR + 1;
+	LONGLONG	dist, most = -1, least = VEHICLENEAR * VEHICLENEAR + 1;
+	int			i, nb = 0, place = -1, far_ = -1;
 
 	if (ShareIsOn())
 	{
 		for (i = 0; i < g_nbPlace; i++)
 		{
 			if (m_moveObject[i].type == 0 || !IsVehicle(m_moveObject[i].type)) continue;
-			dx = m_moveObject[i].posCurrent.x - pos.x;
-			dy = m_moveObject[i].posCurrent.y - pos.y;
-			dist = dx * dx + dy * dy;
+			dist = GetFar(m_moveObject[i].posCurrent.x - pos.x, m_moveObject[i].posCurrent.y - pos.y);
 			if (!ShareIsEndless(i))
 			{
 				nb++;

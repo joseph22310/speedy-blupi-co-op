@@ -43,6 +43,8 @@ public:
 	void    SetTransparent2(int channel, COLORREF color1, COLORREF color2);
 	void    HudClear();
 	void    HudBegin();
+	void    ToolsBegin();
+	void    ToolsEnd();
 	void    HudEnd();
 	void    HudCut(RECT rect);
 	void    HudIconZoom(int channel, int rank, POINT pos, double zoom, int slime = 0);
@@ -171,6 +173,8 @@ protected:
 	BOOL                   m_bMouseHud;		// the mouse is above the counters
 	BOOL                   m_bMouseBackHud;	// what is in m_pSurfaceMouse comes from m_pSurfaceHud
 	RECT                   m_clipBack;		// m_clipRect outside of m_pSurfaceHud
+	CSurface*              m_pSurfaceTools;	// buttons of the editor that are larger than the level, or NULL
+	CSurface*              m_pSurfaceKeep;	// the counters, while this one is in their place, or NULL
 	RECT                   m_rectMouse;		// part of m_pSurfaceBack to show again
 	DWORD                  m_timeDisplay;
 	COLORREF               m_colorSurface[2*MAXIMAGE];
