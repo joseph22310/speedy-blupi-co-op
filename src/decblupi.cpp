@@ -187,6 +187,9 @@ void CDecor::BlupiSearchIcon()
 		MoveObjectTiplouf(m_blupiPos);
 	}
 	int blupiPhase = m_blupiPhase;
+	// not in the original: the next picture only comes at the end of the step. A movement can end there, and then its next
+	// picture must never be seen: after turning, it was the first one again, where he still looks to the other side
+	if (!g_bStepEnd && blupiPhase > 0) blupiPhase--;
 	if (action == ACTION_MARCH && CheatIsOn(CHEAT_FAST)) blupiPhase *= 2; // not in the original: his feet too
 	for (int i = 0; table_blupi[i] != 0; i += table_blupi[i + 1] + 3)
 	{
