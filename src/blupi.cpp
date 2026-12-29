@@ -23,6 +23,7 @@
 #include "button.h"
 #include "menu.h"
 #include "event.h"
+#include "aihelp.h"
 #include "build.h"
 #include "record.h"
 #include "solo.h"
@@ -866,6 +867,13 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		}
 		if (g_timer > 0) g_timer--;
 		break;
+	case WM_AIHELP: // not in the original: an AI app has asked for something
+		if (g_pEvent == NULL || g_pEvent->IsMovie()) break;
+		g_pEvent->AiStep();
+		if (g_bActive || g_bNetwork || g_pEvent->GetPhase() != WM_PHASE_BUILD) break;
+		SetDecor(); // the player can also see it while another window is in front
+		g_pPixmap->Display();
+		break;
 	case WM_CREATE:
 		hInstance = ((LPCREATESTRUCT)lParam)->hInstance;
 		return 0;
@@ -1151,6 +1159,7 @@ static BOOL DoInit(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
 
 	g_pEvent->Create(hInstance, g_hWnd, g_pPixmap, g_pDecor, g_pSound, g_pNetwork, g_pMovie);
 	g_pEvent->UseSettings();
+	if (AiIsOn()) AiSwitch(TRUE, g_hWnd);
 	g_pEvent->SetFullScreen(g_bFullScreen);
 	g_pEvent->SetMouseType(g_mouseType);
 
@@ -1216,6 +1225,8 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 {
 	MSG		msg;
 	LPTIMECALLBACK timeStep;
+
+	if ( AiServerRun(lpCmdLine) )  return 0;			// not in the original: not the game, but its helper for an AI app
 
 	SetGameDirectory();
 	InitWindowDpi();

@@ -186,6 +186,35 @@ static void SetItem(BuildItem* pItem, int menu, int index, int slot, int variant
 	pItem->time    = TIMEDUSUAL;
 }
 
+int BuildGetSlot(int menu, int index, int** ppTable)
+{
+	int		i;
+
+	if ( menu == 3 && index == 0 )
+	{
+		*ppTable = table_36530;
+		return 20;
+	}
+	if ( menu == 3 && index == 1 )
+	{
+		*ppTable = table_36538;
+		return 21;
+	}
+	if ( menu == 3 && index == 8 )
+	{
+		*ppTable = table_365d0;
+		return 23;
+	}
+	for ( i=0 ; i<sizeof(table_item)/sizeof(table_item[0]) ; i++ )
+	{
+		if ( table_item[i].menu != menu || table_item[i].index != index )  continue;
+		*ppTable = table_item[i].pTable;
+		return table_item[i].slot;
+	}
+	*ppTable = NULL;
+	return -1;
+}
+
 BOOL BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem)
 {
 	int		i, variant;

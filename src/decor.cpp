@@ -1146,7 +1146,7 @@ void CDecor::Build(RECT rect)
 				}
 				if (num2 == 404 || num2 == 410)
 				{
-					num2 = table_decor_goutte[(i * 13 + j * 7 + m_time / 2) % 48];
+					num2 = g_bMap ? 404 : table_decor_goutte[(i * 13 + j * 7 + m_time / 2) % 48]; // original: without g_bMap
 					pos.y -= 9;
 					DrawBlock(i, j, num2, pos);
 					if (m_decor[i][j].icon == -1) {} // not in the original: nobody touches it

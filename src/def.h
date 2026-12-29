@@ -721,6 +721,7 @@ enum {
 	WM_BUILDPENCIL,			// the color pencil, see buildpencil.cpp
 	WM_BUILDTURN,			// turns the selected area, see buildturn.cpp
 	WM_BUILDTOUR,			// plays the tutorial of the editor, see buildtour.cpp
+	WM_BUILDAI,				// the AI helper of the editor, see aihelp.h
 };
 
 // Types de gestion de la souris.
@@ -936,6 +937,7 @@ enum {
 	IC_BT_PENCIL, // UI: the color pencil
 	IC_BT_TURN, // UI: turns the selected area
 	IC_BT_TOUR, // UI: the tutorial of the editor
+	IC_BT_AI, // UI: the AI helper of the editor
 	IC_BT_MAX
 };
 

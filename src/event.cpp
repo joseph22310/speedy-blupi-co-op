@@ -1815,6 +1815,12 @@ static Phase table[] =
 				{ 1, TX_TOURTIP }
 			},
 			{
+				WM_BUILDAI,
+				0,{ 1, IC_BT_AI },
+				502, 263,
+				{ 1, TX_AITIP }
+			},
+			{
 				WM_BUILDMAP,
 				0,{ 1, IC_BT_MAP },
 				544, 347,
@@ -6494,6 +6500,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDSTACK:
 	case WM_BUILDPENCIL:
 	case WM_BUILDTOUR:
+	case WM_BUILDAI:
 	case WM_BUILDCOPY:
 	case WM_BUILDCUT:
 	case WM_BUILDMIRROR:

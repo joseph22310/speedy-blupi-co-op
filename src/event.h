@@ -75,6 +75,8 @@ extern BOOL IsRealName(const char* pName); // not in the original, in evcoop.cpp
 
 class CEvent
 {
+	friend class AiHelper;		// not in the original, see aibuild.h
+
 public:
 	CEvent();
 	~CEvent();
@@ -139,6 +141,7 @@ public:
 	void	NetStep();			// not in the original, like the next ones
 	void	LevelsStep();
 	void	MapsStep();
+	void	AiStep();				// aipanel.cpp
 	void	TourStep();				// buildtour.cpp, like the next ones
 	void	TourAsk();
 	void	TourPlay();
@@ -251,6 +254,8 @@ protected:
 	void	BuildDrawMap(POINT origin);
 	void	BuildDrawPieces(POINT origin);
 	void	BuildDrawHelp(POINT origin);
+	BOOL	AiPress(POINT pos);			// aipanel.cpp
+	void	AiDraw(POINT origin, POINT mouse);
 	void	BuildDrawPanel();
 	BOOL	BuildHasCustom();
 	BOOL	BuildHasPaint();

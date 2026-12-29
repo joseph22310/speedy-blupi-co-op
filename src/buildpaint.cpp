@@ -26,8 +26,6 @@
 /////////////////////////////////////////////////////////////////////////////
 // What the next one of an item gets. 0: its original color. For what has slime, it is the color of the slime (SlimeGet).
 
-#define MAXNEXT		64
-
 static DWORD	g_next[MENUCUSTOM+1][MAXNEXT];
 
 DWORD NextGetPaint(int menu, int index)
@@ -48,6 +46,11 @@ int PaintGetChannel(BOOL bBig, int icon)
 BOOL PaintHasBlock(BOOL bBig, int icon)
 {
 	return icon != -1 && PaintGetRule(PaintGetChannel(bBig, icon), icon) != NULL;
+}
+
+BOOL PaintHasObject(const MoveObject* pObject)
+{
+	return SlimeHas(pObject->type) || PaintGetRule(pObject->channel, pObject->icon) != NULL;
 }
 
 /////////////////////////////////////////////////////////////////////////////

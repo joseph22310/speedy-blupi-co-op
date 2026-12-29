@@ -393,6 +393,13 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 
 // What has happened since UndoBefore doesn't count: it was not possible to do all of it.
 
+// Another number after each change that this player has made.
+
+int CDecor::UndoGetStep()
+{
+	return g_step;
+}
+
 void CDecor::UndoCancel()
 {
 	m_decor.Copy(g_before.decor);

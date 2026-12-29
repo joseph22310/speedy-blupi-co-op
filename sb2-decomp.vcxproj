@@ -246,6 +246,15 @@
     <ClCompile Include="src\builditem.cpp" />
     <ClCompile Include="src\buildpencil.cpp" />
     <ClCompile Include="src\buildtour.cpp" />
+    <ClCompile Include="src\aibuild.cpp" />
+    <ClCompile Include="src\aicheck.cpp" />
+    <ClCompile Include="src\aiitems.cpp" />
+    <ClCompile Include="src\aijpeg.cpp" />
+    <ClCompile Include="src\aipanel.cpp" />
+    <ClCompile Include="src\aipipe.cpp" />
+    <ClCompile Include="src\aiserver.cpp" />
+    <ClCompile Include="src\aitools.cpp" />
+    <ClCompile Include="src\json.cpp" />
     <ClCompile Include="src\buildturn.cpp" />
     <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
@@ -297,6 +306,9 @@
     <ClInclude Include="resource\resource.h" />
     <ClInclude Include="src\build.h" />
     <ClInclude Include="src\buildtour.h" />
+    <ClInclude Include="src\aibuild.h" />
+    <ClInclude Include="src\aihelp.h" />
+    <ClInclude Include="src\json.h" />
     <ClInclude Include="src\buildbox.h" />
     <ClInclude Include="src\joint.h" />
     <ClInclude Include="src\button.h" />

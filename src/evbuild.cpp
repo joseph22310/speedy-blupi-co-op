@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "def.h"
+#include "aihelp.h"
 #include "buildbox.h"
 #include "custom.h"
 #include "event.h"
@@ -34,7 +35,7 @@
 #define LIFTWAY			(20*GetToolsZoom())	// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
-#define NBTOOLPANEL		6			// see BuildShow
+#define NBTOOLPANEL		7			// see BuildShow
 
 struct Recent
 {
@@ -70,6 +71,8 @@ static const RECT	table_panel[] =
 	{ 100, 28, 540, 458 },		// map
 	{ 60, 28, 540, 458 },		// pieces
 	{ 60, 28, 636, 426 },		// help
+	{ 0, 0, 0, 0 },				// items: see builditem.cpp
+	{ 68, 28, 540, 396 },		// AI helper
 };
 
 #define MAPLEFT			120
@@ -224,7 +227,7 @@ void CEvent::BuildShow()
 	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
 	static const int	table_tool[] =		// those at the lower right. A panel hides the first ones
 	{
-		WM_BUILDPENCIL, WM_BUILDTOUR, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
+		WM_BUILDPENCIL, WM_BUILDTOUR, WM_BUILDAI, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
 		WM_BUILDAREA, WM_BUILDPIECES, WM_BUILDMAP, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO
 	};
 	static const int	table_area[6] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDERASE, WM_BUILDMIRROR, WM_BUILDTURN, WM_BUILDKEEP };
@@ -280,6 +283,7 @@ void CEvent::BuildShow()
 	BuildSetState(WM_BUILDPIECES, g_build.panel == PANEL_PIECES);
 	BuildSetState(WM_BUILDMAP,    g_build.panel == PANEL_MAP);
 	BuildSetState(WM_BUILDHELP,   g_build.panel == PANEL_HELP);
+	BuildSetState(WM_BUILDAI,     AiIsOn());
 	ItemsShow();
 
 	if ( g_build.bFull )
@@ -379,6 +383,9 @@ void CEvent::BuildButton(int message)
 			break;
 		case WM_BUILDHELP:
 			BuildPanel((g_build.panel == PANEL_HELP) ? PANEL_NONE : PANEL_HELP);
+			break;
+		case WM_BUILDAI:
+			BuildPanel((g_build.panel == PANEL_AI) ? PANEL_NONE : PANEL_AI);
 			break;
 		case WM_BUILDCOPY:
 			BuildCopyArea(FALSE);
@@ -1429,6 +1436,7 @@ void CEvent::BuildPanelPress(POINT pos, int key)
 		BuildMapGo(pos);
 	}
 	if ( g_build.panel == PANEL_HELP )  BuildPanel(PANEL_NONE);
+	if ( g_build.panel == PANEL_AI )    AiPress(pos);
 	if ( g_build.panel != PANEL_PIECES )  return;
 
 	if ( IsInRect(GetPageButton(-1), pos) )  BuildPiecePage(-1);
@@ -1604,5 +1612,6 @@ void CEvent::BuildDrawPanel()
 	if ( g_build.panel == PANEL_MAP )     BuildDrawMap(origin);
 	if ( g_build.panel == PANEL_PIECES )  BuildDrawPieces(origin);
 	if ( g_build.panel == PANEL_HELP )    BuildDrawHelp(origin);
+	if ( g_build.panel == PANEL_AI )      AiDraw(origin, g_panelMouse);
 	m_pPixmap->HudEnd();
 }

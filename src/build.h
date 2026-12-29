@@ -120,7 +120,7 @@ extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildSt
 enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL };		// TOOL_PENCIL: see buildpencil.cpp
 enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
 enum { PART_ALL, PART_START, PART_END };	// of an object
-enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS };		// PANEL_ITEMS: see builditem.cpp
+enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS, PANEL_AI };	// see builditem.cpp and aipanel.cpp
 
 struct BuildTool
 {
@@ -155,6 +155,7 @@ extern BOOL		BuildIsFree();					// the middle button moves an item to any place
 extern BOOL		BuildIsStack();					// an item goes behind what is already there
 extern BOOL		BuildFindObject(const MoveObject* pObject, BuildItem* pItem);	// decbuild.cpp: which item of the menus is it?
 extern BOOL		BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem);		// the same for a block of m_bigDecor or m_decor
+extern int		BuildGetSlot(int menu, int index, int** ppTable);			// where CDecor keeps which one of its looks was the last, or -1
 extern BOOL		IsMovingType(int type);			// decbuild.cpp: it always has a way
 extern BOOL		BuildIsHidden();				// evbuild.cpp: has the player hidden the buttons at the lower right?
 extern BOOL		BuildHasSnap();					// evbuild.cpp: is the current item one that the grid is for?

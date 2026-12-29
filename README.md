@@ -58,6 +58,8 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   for other levels, test from any place, and find your way with a map. A new menu shows all items of both games with
   their pictures and names. There are missions for battles, undo and redo, and it never writes over the game's own levels.
   A tutorial shows you all of it when you open the editor for the first time.
+- **[AI helper for the editor](#ai-helper):** tell an AI app on your PC what level you want, and watch how it builds it in
+  the editor. It is off until you switch it on.
 - **[Any color](#colors):** give blocks, enemies and other things the color that you want, one by one or with a pencil.
 - **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
   more keys with their doors, colored water, bombs on walls, signs, moving saws, timed switches, team doors,
@@ -144,7 +146,7 @@ Thanks also to:
 
 - **What the AI wrote:** all changes after upstream commit
   [`ec06f68`](https://github.com/jummy0/sb2-decomp/commit/ec06f680c7cfd1a9ec69aaa5979d50a8dc7ee32f) (August 4, 2026). In
-  this branch that is about 43,600 added and 5,300 removed lines in 100 source files, the tools in
+  this branch that is about 75,900 added and 6,000 removed lines in 157 source files, the tools in
   [`util/verify`](util/verify), and this README. The changes were made in December 2026.
 - **What a person did:** chose what to work on, played the game, and reported bugs.
 - **How it was done:** the AI compared the code with a disassembly of the original `Blupi.exe` and corrected what
@@ -717,6 +719,28 @@ uses one of them.
 Version 1.41 and older don't know levels with the other new items, larger levels, levels with more than 200 objects, and the
 levels with the numbers above 20. With others, such a level only begins if everybody has a newer version. The usual levels
 can still be played together with them.
+
+#### AI helper
+
+An AI app on your PC can build in the level that is open in the editor, while you watch: for example a snowy mountain, or
+only some more chests. The game is an MCP server for that. Claude Desktop, Claude Code and other apps that can use local MCP
+servers work with it. The AI itself is not part of the game: you need such an app, and usually an account for it.
+
+1. Open a level in the editor, press the button with "AI" at the bottom right, and choose "On".
+2. Press "Copy for Claude Desktop" (it is also for the Code tab of this app) or "Copy for Claude Code (terminal)", and
+   paste the text where the panel says. This is only necessary once. Most other apps take the text for Claude Desktop.
+3. Tell the app what you want, for example "Build a snowy mountain in my Speedy Blupi level". The level must stay open in
+   the editor.
+
+- It sees and changes only the level that is open. It can also check the level for mistakes, such as a chest that nobody can
+  reach. This check is a simple one, so try the level out yourself too.
+- Ctrl+Z takes back what it has built, one step for each time it has built something. The name, the background, the music
+  and the size of the level can only be changed back on its page.
+- **It is off at first**, and stays as you leave it. When it is on, only programs on your own PC that run under your name can
+  reach it, nothing from the network or the internet. The app sends what it sees of the level to the company that runs its AI.
+- It works while you [build together](#building-together) too. The others see what it builds, and don't need anything for it.
+- The app starts the game's program a second time, without a window. If Windows says that the file is in use when you want to
+  replace it with a newer version, close the AI app first. If you move the game to another folder, copy the text again.
 
 #### Building together
 

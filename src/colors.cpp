@@ -1762,6 +1762,30 @@ static const char* table_tour[DIMSYMBOL] =
 	"....................",
 };
 
+static const char* table_ai[DIMSYMBOL] =
+{
+	"....................",
+	"...............#....",
+	"..............#y#...",
+	".............#yyy#..",
+	"....####....#yyyyy#.",
+	"...#oooo#....#yyy#..",
+	"...#oooo#.....#y#...",
+	"..#oo##oo#.....#....",
+	"..#oo##oo#...####...",
+	"..#oo##oo#...#oo#...",
+	".#oo#..#oo#..#oo#...",
+	".#oo####oo#..#oo#...",
+	".#oooooooo#..#oo#...",
+	"#oooooooooo#.#oo#...",
+	"#oo######oo#.#oo#...",
+	"#oo#....#oo#.#oo#...",
+	"#oo#....#oo#.#oo#...",
+	"####....####.####...",
+	"....................",
+	"....................",
+};
+
 static const char* table_pencil[DIMSYMBOL] =
 {
 	"................#...",
@@ -1869,6 +1893,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_PENCIL,	table_pencil,	0x000000 },
 		{ IC_BT_TURN,	table_buildturn,	0x000000 },
 		{ IC_BT_TOUR,	table_tour,		0x000000 },
+		{ IC_BT_AI,		table_ai,		0x000000 },
 		{ IC_BT_FOLDER,	table_folder,	0x000000 },
 		{ IC_BT_OPEN,	table_open,		0x000000 },
 		{ IC_BT_FILES,	table_files,	0x000000 },

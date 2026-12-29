@@ -55,6 +55,7 @@ g_setting[SET_MAX] =
 	{ "PencilRange=",	NOSETTING },
 	{ "BuildView=",		NOSETTING },	// not "...Zoom=": the first one would be found in it
 	{ "TourSeen=",		NOSETTING },
+	{ "BuildAI=",		NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },

@@ -68,7 +68,10 @@ extern int		ColorGetPart(int row);					// red, green or blue
 extern void		ColorClose();
 extern RECT		ColorGetRect(int x, int y, int dx, int dy);	// a place in this box
 extern void		ColorKeep(DWORD paint);					// it goes to those that he has chosen before
+#define MAXNEXT			64			// items of a menu, for NextGetPaint
+
 extern BOOL		PaintHasBlock(BOOL bBig, int icon);		// can it have another color?
+extern BOOL		PaintHasObject(const MoveObject* pObject);
 
 // buildpencil.cpp
 

@@ -363,6 +363,8 @@ struct NestSwarm;	// deccustom.h
 
 class CDecor
 {
+	friend class AiHelper;		// not in the original, see aibuild.h
+
 public:
 	CDecor();
 	~CDecor();
@@ -393,6 +395,7 @@ public:
 	BOOL	UndoIsPossible(BOOL bRedo);
 	BOOL	Undo(BOOL bRedo);
 	void	UndoCancel();
+	int		UndoGetStep();
 	void	TurnBegin();		// for CEvent::BuildTurn
 	void	TurnEnd();
 	BOOL	TurnIsLast();
