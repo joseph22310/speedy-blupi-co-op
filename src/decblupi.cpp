@@ -4431,10 +4431,7 @@ void CDecor::BlupiStep()
 			m_blupiAction = ACTION_HIDE;
 			m_blupiIcon = -1;
 			m_blupiPhase = 0;
-			if (m_blupiRestart || m_bMulti)
-			{
-				m_blupiPos = m_blupiValidPos;
-			}
+			BackPlace(m_blupiRestart || m_bMulti); // original: if so, m_blupiPos = m_blupiValidPos
 			POINT posDecor = GetPosDecor(m_blupiPos);
 			tinyPoint.x = m_blupiPos.x - posDecor.x;
 			tinyPoint.y = m_blupiPos.y - posDecor.y;

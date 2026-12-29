@@ -209,7 +209,7 @@ static std::string AskGame(const std::string& tool, const Json& argument)
 
 	request = "{\"client\":" + JsonText(g_client) + ",\"tool\":" + JsonText(tool) + ",\"arguments\":" + (argument.IsObject() ? JsonWrite(argument) : "{}") + "}";
 	if (AiPipeAsk(request, &answer, tool.empty() ? 0 : PIPEWAIT)) return answer;
-	problem.text = "The game isn't ready. Ask the player to start Speedy Blupi (from the same folder as this helper), to switch on \"AI helper\" in the settings of the game, and to open a level in the editor. Then try again.";
+	problem.text = "The game isn't ready. Ask the player to start Speedy Blupi (from the same folder as this helper), to switch on the AI helper (the line BuildAI=1 in data\\settings.def of the game, before the game starts), and to open a level in the editor. Then try again.";
 	problem.pKind  = NULL;
 	problem.bError = TRUE;
 	return AiWriteAnswer(problem);

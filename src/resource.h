@@ -275,8 +275,6 @@
 #define TX_AICOPIED                     5570
 #define TX_AINOTCOPIED                  5571
 #define TX_AIBUILT                      5572
-#define TX_AIPLACE                      5573
-#define TX_BUTTON_AI                    5574
 #define TX_TOUREND                      5499
 #define TX_TOURTIP                      5498
 #define TX_BUILDHELP48                  5497

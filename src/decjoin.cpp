@@ -661,6 +661,95 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// Where he comes back after an accident
+
+// In the original, he comes back at his last safe place (m_blupiValidPos). A saw that is switched off is one too. If
+// another player or a switch with a timer switches it on while he is there, he would come back into the saw again and
+// again, until he has no life left. So he comes back next to the saws then.
+
+#define BACKFAR		30			// this far away. There can be up to 20 saws on each side of a switch
+#define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him
+#define BACKSIZE	(2 * BACKFAR + 1)
+
+// Is he in a saw that runs, or between two of them?
+
+BOOL CDecor::BackIsSaw(POINT pos)
+{
+	return IsScie(pos) || (IsScie(POINT(pos.x - 8, pos.y)) && IsScie(POINT(pos.x + 8, pos.y)));
+}
+
+// Can he stand there? bSafe: and nothing else is waiting for him, see BattleGetRisk.
+
+BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe)
+{
+	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
+
+	if (icon == 378 || icon == 379 || icon == 317) return FALSE; // a saw, also one that is off at the moment, or a crusher
+	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, -1) >= 0);
+}
+
+// The nearest place, without going through a wall.
+
+BOOL CDecor::BackFind(POINT from, BOOL bSafe, POINT* pPos)
+{
+	static POINT	list[BACKSIZE * BACKSIZE];
+	static BYTE		way[BACKSIZE][BACKSIZE];
+	POINT	begin = { (from.x + DIMBLUPIX / 2) / DIMOBJX, from.y / DIMOBJY }, cel;
+	int		side = (m_blupiDir == DIR_LEFT) ? 1 : -1; // where he has come from is better than the other side
+	POINT	step[4] = { { side, 0 }, { -side, 0 }, { 0, 1 }, { 0, -1 } };
+	int		i, k, dist, to, nb = 1;
+	BYTE*	pWay;
+
+	if (!IsValidCel(begin)) return FALSE;
+	memset(way, 0xFF, sizeof(way));
+	way[BACKFAR][BACKFAR] = 0;
+	list[0] = begin;
+	for (dist = 0; dist <= BACKFAR; dist++)
+	{
+		for (i = 0; i < nb; i++)
+		{
+			if (way[list[i].x - begin.x + BACKFAR][list[i].y - begin.y + BACKFAR] != dist) continue;
+			*pPos = POINT(list[i].x * DIMOBJX + 2, list[i].y * DIMOBJY + BLUPIOFFY);
+			if (BackIsPlace(*pPos, bSafe)) return TRUE;
+			for (k = 0; k < 4; k++)
+			{
+				cel = POINT(list[i].x + step[k].x, list[i].y + step[k].y);
+				to = dist + ((step[k].y < 0) ? BACKUP : 1);
+				if (to > BACKFAR || !IsValidCel(cel)) continue;
+				pWay = &way[cel.x - begin.x + BACKFAR][cel.y - begin.y + BACKFAR];
+				if (*pWay <= to || !StandIsPlace(POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + BLUPIOFFY), 0)) continue;
+				if (*pWay == 0xFF) list[nb++] = cel;
+				*pWay = (BYTE)to;
+			}
+		}
+	}
+	return FALSE;
+}
+
+// bValid: he goes to his last safe place. Otherwise, he comes back where the accident was.
+
+void CDecor::BackPlace(BOOL bValid)
+{
+	POINT	place[MAXPLACE], pos;
+	BOOL	bSafe[MAXPLACE];
+	int		i;
+
+	if (bValid || BackIsSaw(m_blupiPos)) m_blupiPos = m_blupiValidPos;
+	if (!BackIsSaw(m_blupiPos)) return;
+
+	if (!BackFind(m_blupiPos, TRUE, &pos) && !BackFind(m_blupiPos, FALSE, &pos))
+	{
+		pos = m_blupiStartPos[GetStart()];
+		for (i = (CoopIsTogether() && !m_bMulti) ? JoinPlaces(place, bSafe) - 1 : -1; i >= 0; i--)
+		{
+			if (JoinIsPlace(place[i], 1)) pos = place[i]; // to another player
+		}
+	}
+	m_blupiPos = m_blupiValidPos = pos;
+	m_blupiFifoNb = 0; // the places before the accident can be on the saws too
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // The player who comes in
 
 // The level is loaded, but no step was made. Returns FALSE if something is wrong with the state: the level can't be

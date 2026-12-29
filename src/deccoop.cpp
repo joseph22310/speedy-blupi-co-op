@@ -798,7 +798,7 @@ void CDecor::CoopFall()
 	m_blupiIcon = -1;
 	m_blupiPhase = 0;
 	m_blupiFront = FALSE;
-	m_blupiPos = m_blupiValidPos;
+	BackPlace(TRUE);
 	CoopDied();
 	if (!LivesLeft())
 	{

@@ -58,8 +58,6 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   for other levels, test from any place, and find your way with a map. A new menu shows all items of both games with
   their pictures and names. There are missions for battles, undo and redo, and it never writes over the game's own levels.
   A tutorial shows you all of it when you open the editor for the first time.
-- **[AI helper for the editor](#ai-helper):** tell an AI app on your PC what level you want, and watch how it builds it in
-  the editor. It is off until you switch it on in the settings.
 - **[Any color](#colors):** give blocks, enemies and other things the color that you want, one by one or with a pencil.
 - **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
   more keys with their doors, colored water, bombs on walls, signs, moving saws, timed switches, team doors,
@@ -217,6 +215,8 @@ steps of 50 milliseconds, and draws one picture per step. Here a step can be mad
   another hall while it can still be heard.
 - Blupi no longer gets stuck in the ground or the ceiling when he swims out of the side of the water. The original has
   this bug too: it moves him up or down without a look at what is there.
+- When somebody switches saws on while Blupi stands on them, he comes back next to them. In the original, his last safe
+  place can be on the saws, and then he comes back there again and again until he has no life left.
 
 The level fills more of the screen. The rules still use the original 640x480 camera, so the levels play the same
 at every size: enemies, scrolling triggers and demo recordings do not depend on what is visible.
@@ -726,20 +726,23 @@ An AI app on your PC can build in the level that is open in the editor, while yo
 only some more chests. The game is an MCP server for that. Claude Desktop, Claude Code and other apps that can use local MCP
 servers work with it. The AI itself is not part of the game: you need such an app, and usually an account for it.
 
-1. Switch on "AI helper" in the settings. After that, the editor has a button with "AI" at the bottom right. Open a level
-   there, and press it.
-2. Press "Copy for Claude Desktop" (it is also for the Code tab of this app) or "Copy for Claude Code (terminal)", and
+The game doesn't show anything of this until you switch it on in a file:
+
+1. Close the game. Open the file `settings.def` in the folder `data` of the game with Notepad, add `BuildAI=1` as a new
+   line at the end, and save it. If the file isn't there yet, change something in the settings of the game first.
+2. Start the game. The editor has a button with "AI" at the bottom right now. Open a level there, and press it.
+3. Press "Copy for Claude Desktop" (it is also for the Code tab of this app) or "Copy for Claude Code (terminal)", and
    paste the text where the panel says. This is only necessary once. Most other apps take the text for Claude Desktop.
-3. Tell the app what you want, for example "Build a snowy mountain in my Speedy Blupi level". The level must stay open in
+4. Tell the app what you want, for example "Build a snowy mountain in my Speedy Blupi level". The level must stay open in
    the editor.
 
 - It sees and changes only the level that is open. It can also check the level for mistakes, such as a chest that nobody can
   reach. This check is a simple one, so try the level out yourself too.
 - Ctrl+Z takes back what it has built, one step for each time it has built something. The name, the background, the music
   and the size of the level can only be changed back on its page.
-- **It is off at first**, and stays as you leave it. As long as it is off, the editor doesn't show its button either. When it
-  is on, only programs on your own PC that run under your name can reach it, nothing from the network or the internet. The
-  app sends what it sees of the level to the company that runs its AI.
+- **It is off** until you do this, and `BuildAI=0` switches it off again. When it is on, only programs on your own PC that
+  run under your name can reach it, nothing from the network or the internet. The app sends what it sees of the level to the
+  company that runs its AI.
 - It works while you [build together](#building-together) too. The others see what it builds, and don't need anything for it.
 - The app starts the game's program a second time, without a window. If Windows says that the file is in use when you want to
   replace it with a newer version, close the AI app first. If you move the game to another folder, copy the text again.

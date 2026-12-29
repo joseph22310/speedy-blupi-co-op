@@ -18,7 +18,7 @@
 #include "text.h"
 #include "view.h"
 
-// Not in the original: the panel of the AI helper in the editor (aihelp.h). It switches it on and off, and it has the text that
+// Not in the original: the panel of the AI helper in the editor (aihelp.h). It shows if an app is connected, and it has the text that
 // an AI app needs to find it. And here is the moment when the game does what an AI app has asked for.
 
 #define PANELLEFT		80			// see table_panel in evbuild.cpp
@@ -42,15 +42,17 @@ static const int	table_buttontext[NBBUTTON] = { TX_AICOPYAPP, TX_AICOPYCODE };
 static DWORD	g_copied = 0;		// when, or 0
 static BOOL		g_bCopied;			// or it didn't work
 
+static BOOL		g_bOn = FALSE;
+
 BOOL AiIsOn()
 {
-	return GetSetting(SET_BUILDAI) == TRUE;
+	return g_bOn;
 }
 
-void AiSwitch(BOOL bOn, HWND hWnd)
+void AiBegin(HWND hWnd)
 {
-	SetSetting(SET_BUILDAI, bOn);
-	AiPipeSwitch(bOn, hWnd);
+	g_bOn = (GetSetting(SET_BUILDAI) == TRUE);
+	if (g_bOn) AiPipeSwitch(TRUE, hWnd);
 }
 
 /////////////////////////////////////////////////////////////////////////////

@@ -818,6 +818,10 @@ public:
 	BOOL	JoinIsPlace(POINT pos, int safe);
 	void	JoinAppear();
 	POINT	JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos);
+	BOOL	BackIsSaw(POINT pos);
+	BOOL	BackIsPlace(POINT pos, BOOL bSafe);
+	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
+	void	BackPlace(BOOL bValid);
 	void	JoinAgain();
 	void	IdleStates(BOOL** pList);
 	void	IdleAsk();

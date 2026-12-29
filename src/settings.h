@@ -49,7 +49,7 @@ enum
 	SET_PENCILRANGE,
 	SET_BUILDZOOM,		// SET_ZOOM is for playing, and this one for the editor
 	SET_TOURSEEN,		// 1 -> the tutorial of the editor has already been shown, see buildtour.cpp
-	SET_BUILDAI,		// 1 -> an AI app may build in the editor, see aihelp.h
+	SET_BUILDAI,		// 1 -> an AI app may build in the editor. Only the player writes it into the file, see aihelp.h
 	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
 	SET_PAD = SET_KEY + 11,
 	SET_PADLAST = SET_PAD + 9,

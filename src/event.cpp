@@ -43,7 +43,6 @@ extern void ToggleFullScreen(HWND hWnd);
 #include "newversion.h"
 #include "notice.h"
 #include "watch.h"
-#include "aihelp.h"
 
 #define DEF_TIME_DEMO  1000
 
@@ -1305,12 +1304,6 @@ static Phase table[] =
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
-				WM_BUTTON32,
-				0,{ 1, IC_BT_AI },
-				470, 238,
-				{ 1, TX_BUTTON_AI }
-			},
-			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
 				332, 150,
@@ -1325,49 +1318,49 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				332, 299,
+				332, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				372, 299,
+				372, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				412, 299,
+				412, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				452, 299,
+				452, 290,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				332, 339,
+				332, 330,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				372, 339,
+				372, 330,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				412, 339,
+				412, 330,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				452, 339,
+				452, 330,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
@@ -1512,12 +1505,6 @@ static Phase table[] =
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
-				WM_BUTTON32,
-				0,{ 1, IC_BT_AI },
-				470, 238,
-				{ 1, TX_BUTTON_AI }
-			},
-			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
 				332, 150,
@@ -1532,49 +1519,49 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				332, 299,
+				332, 290,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				372, 299,
+				372, 290,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				412, 299,
+				412, 290,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				452, 299,
+				452, 290,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				332, 339,
+				332, 330,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				372, 339,
+				372, 330,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				412, 339,
+				412, 330,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				452, 339,
+				452, 330,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
@@ -4565,7 +4552,7 @@ void CEvent::DrawSetup()
 		{ TX_INPUT,		70,  175 },
 		{ TX_COLORDEP,	70,  300 },
 		{ TX_DISPLAY,	332, 80 },
-		{ TX_BLUPICOLOR, 332, 281 }
+		{ TX_BLUPICOLOR, 332, 270 }
 	};
 	static const struct { int text, key, button, nb; } option[] = // nb: buttons before the text
 	{
@@ -4574,8 +4561,7 @@ void CEvent::DrawSetup()
 		{ TX_FULLSCREEN,	TX_KEY_FULLSCREEN,		WM_BUTTON21, 1 },
 		{ TX_FIXEDRATIO,	0,						WM_BUTTON18, 1 },
 		{ TX_FRAMERATE,		TX_RATESCREEN,			WM_BUTTON26, 2 },
-		{ TX_INTEGERSCALE,	0,						WM_BUTTON19, 1 },
-		{ TX_AITITLE,		TX_AIPLACE,				WM_BUTTON32, 1 }
+		{ TX_INTEGERSCALE,	0,						WM_BUTTON19, 1 }
 	};
 
 	for (i = 0; i < sizeof(title) / sizeof(title[0]); i++)
@@ -4886,7 +4872,6 @@ BOOL CEvent::DrawButtons()
 		SetEnable(WM_BUTTON18, !GetOriginalView());
 		SetState(WM_BUTTON18, GetFixedRatio());
 		SetState(WM_BUTTON19, GetIntegerScale());
-		SetState(WM_BUTTON32, AiIsOn());
 		SetState(WM_BUTTON21, m_bFullScreen);
 		for (i = 0; i < MAXCOLOR; ++i) {
 			SetState(GetColorButton(i), GetBlupiColor() == i);
@@ -9443,7 +9428,6 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON17) SetOriginalView(!GetOriginalView());
 		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
 		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
-		if (message == WM_BUTTON32) AiSwitch(!AiIsOn(), m_hWnd);
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
 		if (message == WM_BUTTON26) StepFrameRate(-1);
 		if (message == WM_BUTTON27) StepFrameRate(1);

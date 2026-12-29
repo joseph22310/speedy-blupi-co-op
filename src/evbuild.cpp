@@ -265,7 +265,7 @@ void CEvent::BuildShow()
 	}
 	if ( !BuildHasPaint() )  SetHide(WM_BUILDPENCIL, TRUE);
 	if ( JointIsHere() )      SetHide(WM_BUILDTOUR, TRUE);		// the others would see it
-	if ( !AiIsOn() )          SetHide(WM_BUILDAI, TRUE);		// it is switched on in the settings
+	if ( !AiIsOn() )          SetHide(WM_BUILDAI, TRUE);		// see aihelp.h
 	BuildSetState(WM_BUILDPENCIL, g_build.tool == TOOL_PENCIL);
 	BuildSetState(WM_BUILDFREE,   BuildIsFree());
 	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
