@@ -26,5 +26,8 @@
 #define NBICESHAPE		(1<<10)
 
 extern void		IceMake(DWORD* pPixel, int kind, int shape);	// DIMICE * DIMICE. kind: from 0 to NBICE-1, see custom.h
+extern int		IceSimplify(int kind, int shape);				// another shape that looks the same
+extern void		IceAhead();										// makes all the pictures in the background
+extern const DWORD*	IceGet(int kind, int shape);				// one of them, or NULL (then IceMake must do it)
 
 #endif

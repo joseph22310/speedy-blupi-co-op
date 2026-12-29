@@ -1010,7 +1010,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	if (rect.left < rect.right && rect.top < rect.bottom)
 	{
 		if (m_bHud && g_inkPart < 256) m_pSurfaceHud->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_inkPart, NOPIXEL); // not in the original: who is out
-		else if (!m_bHud && (g_viewPart < 256 || channel == CHPAINT)) m_pSurfaceBack->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_viewPart, NOPIXEL);
+		else if (!m_bHud && (g_viewPart < 256 || (channel == CHPAINT && PaintIsClear(rank)))) m_pSurfaceBack->BltPart(pos.x, pos.y, m_pSurface[channel], rect, g_viewPart, NOPIXEL);
 		else (m_bHud ? m_pSurfaceHud : m_pSurfaceBack)->BltFast(pos.x, pos.y, m_pSurface[channel], rect, TRUE);
 	}
 	return;

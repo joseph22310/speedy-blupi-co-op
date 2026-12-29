@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <math.h>
+#include <stdlib.h>
 #include "custom.h"
 #include "ice.h"
 
@@ -285,4 +286,94 @@ void IceMake(DWORD* pPixel, int kind, int shape)
 			pPixel[-1] |= (DWORD)(CLEARMOST * Limit(depth/ROUND) * (1-0.55*haze) * (1-Limit((light-0.62)*2.6)))<<24;	// not at its edge, and not where it shines
 		}
 	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// One picture takes up to half a millisecond. With many new ones at the same time, the game would stop for a moment. So a
+// thread makes them all when the game starts. It only takes a fifth of a second, because many shapes look the same.
+
+#define NBPIXEL			(DIMICE*DIMICE)
+
+enum { PICTURE_NONE, PICTURE_BUSY, PICTURE_READY };
+
+static DWORD*			g_pPicture = NULL;		// NBPIXEL for each one
+static short			g_place[NBICE][NBICESHAPE];
+static volatile LONG	g_state[NBICE*NBICESHAPE];
+static int				g_nbPicture = 0;
+
+// A free corner is only seen if there is ice at both of its sides, and the thin ice has no corners.
+
+int IceSimplify(int kind, int shape)
+{
+	shape &= NBICESHAPE-1;
+	if ( kind == NBICE-1 )  return shape & (ICESHAPE_E | ICESHAPE_W | ICESHAPE_ODDX | ICESHAPE_ODDY);
+	if ( (shape & (ICESHAPE_N|ICESHAPE_E)) != (ICESHAPE_N|ICESHAPE_E) )  shape &= ~ICESHAPE_NE;
+	if ( (shape & (ICESHAPE_S|ICESHAPE_E)) != (ICESHAPE_S|ICESHAPE_E) )  shape &= ~ICESHAPE_SE;
+	if ( (shape & (ICESHAPE_S|ICESHAPE_W)) != (ICESHAPE_S|ICESHAPE_W) )  shape &= ~ICESHAPE_SW;
+	if ( (shape & (ICESHAPE_N|ICESHAPE_W)) != (ICESHAPE_N|ICESHAPE_W) )  shape &= ~ICESHAPE_NW;
+	return shape;
+}
+
+// Makes this one, unless somebody else is doing it.
+
+static void MakePicture(int kind, int shape)
+{
+	int		place = g_place[kind][shape];
+
+	if ( InterlockedCompareExchange(&g_state[place], PICTURE_BUSY, PICTURE_NONE) != PICTURE_NONE )  return;
+	IceMake(g_pPicture + place*NBPIXEL, kind, shape);
+	InterlockedExchange(&g_state[place], PICTURE_READY);
+}
+
+static DWORD WINAPI AheadThread(LPVOID)
+{
+	int		kind, shape;
+
+	for ( kind=0 ; kind<NBICE ; kind++ )
+	{
+		for ( shape=0 ; shape<NBICESHAPE ; shape++ )
+		{
+			if ( IceSimplify(kind, shape) == shape )  MakePicture(kind, shape);
+		}
+	}
+	return 0;
+}
+
+void IceAhead()
+{
+	static DWORD	first[NBPIXEL];
+	HANDLE	hThread;
+	DWORD	id;
+	int		kind, shape;
+
+	if ( g_pPicture != NULL )  return;
+	IceMake(first, 0, 0);		// the pattern must be there before
+	for ( kind=0 ; kind<NBICE ; kind++ )
+	{
+		for ( shape=0 ; shape<NBICESHAPE ; shape++ )
+		{
+			if ( IceSimplify(kind, shape) == shape )  g_place[kind][shape] = g_nbPicture++;
+		}
+	}
+	g_pPicture = (DWORD*)malloc(g_nbPicture*NBPIXEL*sizeof(DWORD));
+	if ( g_pPicture == NULL )
+	{
+		g_nbPicture = 0;
+		return;
+	}
+	hThread = CreateThread(NULL, 0, AheadThread, NULL, 0, &id);
+	if ( hThread == NULL )  return;		// they are made when they are needed
+	SetThreadPriority(hThread, THREAD_PRIORITY_BELOW_NORMAL);
+	CloseHandle(hThread);
+}
+
+const DWORD* IceGet(int kind, int shape)
+{
+	int		place;
+
+	if ( g_pPicture == NULL )  return NULL;
+	shape = IceSimplify(kind, shape);
+	place = g_place[kind][shape];
+	MakePicture(kind, shape);
+	return (g_state[place] == PICTURE_READY) ? g_pPicture + place*NBPIXEL : NULL;
 }

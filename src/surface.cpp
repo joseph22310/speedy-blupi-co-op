@@ -368,6 +368,56 @@ static DWORD Tint(DWORD color, DWORD ink)
 // Copies a part of another picture that is partly transparent. With ink, all its pixels have this color,
 // otherwise it is NOPIXEL. bTint: a white text with a black edge keeps its edge.
 
+// The same as Blend, for four pixels at once and without a division. key is not drawn, and with bClear, the highest byte of a
+// pixel tells how transparent it is. Returns where it had to stop, Blend does the others.
+
+static int BlendRow(DWORD* d, const DWORD* s, int i, int end, int part, BOOL bClear, DWORD key)
+{
+	const __m128i	zero = _mm_setzero_si128(), keys = _mm_set1_epi32(key), one = _mm_set1_epi16(1), full = _mm_set1_epi16(255);
+	const __m128i	most = _mm_set1_epi32(254), all = _mm_set1_epi32(255), rgb = _mm_set1_epi32(0xFFFFFF);
+	__m128i			src, dst, skip, clear, solid, weight = _mm_set1_epi32(part*255/256), low, high, wl, wh;
+	int				k, table[4];
+	BOOL			bAll;
+
+	for ( ; i+4<=end ; i+=4 )
+	{
+		src  = _mm_loadu_si128((const __m128i*)(s+i));
+		skip = _mm_cmpeq_epi32(src, keys);
+		if ( _mm_movemask_epi8(skip) == 0xFFFF )  continue;
+		dst   = _mm_loadu_si128((const __m128i*)(d+i));
+		clear = _mm_srli_epi32(src, 24);
+		solid = _mm_cmpeq_epi32(clear, zero);
+		bAll  = !bClear || _mm_movemask_epi8(solid) == 0xFFFF;
+		if ( bAll && part >= 256 )
+		{
+			_mm_storeu_si128((__m128i*)(d+i), _mm_or_si128(_mm_and_si128(skip, dst), _mm_andnot_si128(skip, src)));
+			continue;
+		}
+		if ( _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_srli_epi32(dst, 24), zero)) != 0xFFFF )  return i;	// Blend knows what to do then
+
+		if ( bClear && part >= 256 )	// 256*(255-clear)/255 * 255/256 is 254-clear, or 0. What is not transparent at all has 255
+		{
+			weight = _mm_subs_epu16(most, clear);
+			weight = _mm_or_si128(_mm_and_si128(solid, all), _mm_andnot_si128(solid, weight));
+		}
+		else if ( bClear )
+		{
+			for ( k=0 ; k<4 ; k++ )  table[k] = ((s[i+k] >> 24 != 0) ? part*(int)(255-(s[i+k] >> 24))/255 : part) * 255/256;
+			weight = _mm_loadu_si128((const __m128i*)table);
+		}
+		wl   = _mm_or_si128(weight, _mm_slli_epi32(weight, 16));
+		wh   = _mm_unpackhi_epi32(wl, wl);
+		wl   = _mm_unpacklo_epi32(wl, wl);
+		src  = _mm_and_si128(src, rgb);
+		low  = _mm_add_epi16(_mm_mullo_epi16(_mm_unpacklo_epi8(src, zero), wl), _mm_mullo_epi16(_mm_unpacklo_epi8(dst, zero), _mm_sub_epi16(full, wl)));
+		high = _mm_add_epi16(_mm_mullo_epi16(_mm_unpackhi_epi8(src, zero), wh), _mm_mullo_epi16(_mm_unpackhi_epi8(dst, zero), _mm_sub_epi16(full, wh)));
+		low  = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(low, one), _mm_srli_epi16(low, 8)), 8);		// exactly low / 255
+		high = _mm_srli_epi16(_mm_add_epi16(_mm_add_epi16(high, one), _mm_srli_epi16(high, 8)), 8);
+		_mm_storeu_si128((__m128i*)(d+i), _mm_or_si128(_mm_and_si128(skip, dst), _mm_andnot_si128(skip, _mm_packus_epi16(low, high))));
+	}
+	return i;
+}
+
 void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink, BOOL bTint)
 {
 	DWORD	*d, *s;
@@ -378,7 +428,9 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 	{
 		d = GetRow(y + j) + x;
 		s = pSrc->GetRow(rect.top + j) + rect.left;
-		for ( i=max(0, -x) ; i<rect.right-rect.left && x+i<m_dx ; i++ )
+		i = max(0, -x);
+		if ( ink == NOPIXEL )  i = BlendRow(d, s, i, min(rect.right-rect.left, m_dx-x), part, pSrc->m_bClear, pSrc->m_colorKey);
+		for ( ; i<rect.right-rect.left && x+i<m_dx ; i++ )
 		{
 			if ( pSrc->m_bClear && s[i] >> 24 != 0 )  Blend(&d[i], s[i] & 0xFFFFFF, part * (255 - (s[i] >> 24)) / 255);
 			else if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
@@ -504,6 +556,7 @@ void CSurface::FillPart(RECT rect, DWORD color, int part)
 
 void CSurface::TakeLayer(CSurface* pLayer, int size)
 {
+	const __m128i	empty = _mm_set1_epi32(NOPIXEL);
 	int		x, y, i, j;
 	DWORD	*s, *d;
 
@@ -512,6 +565,8 @@ void CSurface::TakeLayer(CSurface* pLayer, int size)
 		s = pLayer->GetRow(y);
 		for ( x=0 ; x<pLayer->m_dx ; x++ )
 		{
+			while ( x+4 <= pLayer->m_dx && _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_loadu_si128((__m128i*)(s+x)), empty)) == 0xFFFF )  x += 4;	// most of it
+			if ( x >= pLayer->m_dx )  break;
 			if ( s[x] == NOPIXEL )  continue;
 			for ( j=y*size ; j<min((y+1)*size, m_dy) ; j++ )
 			{

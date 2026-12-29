@@ -717,6 +717,7 @@ static void MakeIce(CSurface* pDst)
 		for ( x=0 ; x<CELL*CELL ; x++ )  cell[0][x] &= 0xFFFFFF;
 		Keep(pDst, ICON_ICE + i, cell);
 	}
+	IceAhead();
 }
 
 // A door with an arrow. The other pictures are for as long as somebody goes through it: then it is drawn in.

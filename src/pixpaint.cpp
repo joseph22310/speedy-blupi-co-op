@@ -16,8 +16,9 @@
 // for them: blocks and objects with another color (paint.h), slime with another color (SlimeGetColor), and ice (ice.h).
 
 #define NOTHING			0x0000FF	// transparent, like in all pictures
-#define NBWAY			4			// so many places can have the picture of a key. The oldest one goes first
+#define NBWAY			16			// so many places can have the picture of a key. The oldest one goes first
 #define NBSTORE			2
+#define NBCELL			2048
 
 typedef struct
 {
@@ -32,12 +33,13 @@ typedef struct
 {
 	DWORD64	key;			// 0: free
 	DWORD	time;
+	BOOL	bClear;			// one sees through a part of it
 }
 StoreCell;
 
-static const StoreKind	table_store[NBSTORE] = { { CHPAINT, 64, 1024, 32 }, { CHSLIME, 160, 64, 8 } };
+static const StoreKind	table_store[NBSTORE] = { { CHPAINT, 64, NBCELL, 32 }, { CHSLIME, 160, 64, 8 } };
 
-static StoreCell	g_cell[NBSTORE][1024];
+static StoreCell	g_cell[NBSTORE][NBCELL];
 static DWORD		g_time = 0;
 static int			g_top[CHMAX+1][ICON_CUSTOMEND];	// for the samples of the rules: how bright they are, 0: not known yet
 
@@ -126,12 +128,20 @@ DWORD CPixmap::PaintGetUsual(int channel, int rank)
 	return (nb == 0) ? 0x808080 : (DWORD)(sum[2]/nb)<<16 | (DWORD)(sum[1]/nb)<<8 | (DWORD)(sum[0]/nb);
 }
 
+// Is a picture of CHPAINT partly transparent ? The others are drawn faster.
+
+BOOL CPixmap::PaintIsClear(int rank)
+{
+	return g_cell[0][rank].bClear;
+}
+
 // Finds a picture, or makes it. Returns FALSE if it is the usual one (or if there is no memory). In paint, there is a color
 // (see PAINT_ON), in slime another one (see SlimeGetColor), in shape a number for ice.
 
 BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape)
 {
-	static DWORD		ice[DIMICE*DIMICE];
+	static DWORD		ice[DIMICE*DIMICE], color[256];
+	const DWORD*		pIce = NULL;
 	const PaintRule*	pRule = NULL;
 	const StoreKind*	pStore;
 	StoreCell*			pCell;
@@ -139,9 +149,10 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	RECT				rect;
 	POINT				offset;
 	DWORD64				key;
-	DWORD				*pSrc, *pDst, clear;
+	const DWORD*		pSrc;
+	DWORD				*pDst, pixel;
 	int					channel = *pChannel, i, best, first, store, x, y, dx, dy, top = 0;
-	BOOL				bIce = (channel == CHOBJECT && *pRank >= ICON_ICE && *pRank < ICON_ICE+NBICE);
+	BOOL				bIce = (channel == CHOBJECT && *pRank >= ICON_ICE && *pRank < ICON_ICE+NBICE), bClear = FALSE;
 
 	if ( paint & PAINT_ON )
 	{
@@ -156,6 +167,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	{
 		SetRect(&rect, 0, 0, DIMICE, DIMICE);
 		offset = POINT(0, 0);
+		shape  = IceSimplify(*pRank-ICON_ICE, shape);
 	}
 	else if ( !FindIcon(&channel, *pRank, &rect, &offset) || offset.x < 0 || offset.y < 0 )  return FALSE;
 	dx = offset.x + rect.right-rect.left;
@@ -181,7 +193,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	}
 	pSurface = m_pSurface[pStore->channel];
 
-	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)(bIce ? shape & (NBICESHAPE-1) : 0) << 34 | (DWORD64)(slime != 0) << 33;
+	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)(bIce ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33;
 	key |= (slime != 0) ? (DWORD)slime : paint & (PAINT_ON|0xFFFFFF);
 	first = best = GetHash(key, pStore->nb);
 	*pChannel = pStore->channel;
@@ -197,22 +209,41 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		if ( pCell->time < g_cell[store][best].time )  best = i;
 	}
 
-	if ( bIce )  IceMake(ice, *pRank-ICON_ICE, shape);
+	if ( bIce )
+	{
+		pIce = IceGet(*pRank-ICON_ICE, shape);
+		if ( pIce == NULL )
+		{
+			IceMake(ice, *pRank-ICON_ICE, shape);
+			pIce = ice;
+		}
+		for ( i=0 ; i<256 ; i++ )  color[i] = (pRule != NULL) ? PaintChange(i<<16, pRule, top, paint & 0xFFFFFF) : 0;	// only this byte counts, see PaintGetLevel
+	}
 	for ( y=0 ; y<pStore->dim ; y++ )
 	{
 		pDst = pSurface->GetRow(best/pStore->nbRow*pStore->dim + y) + best%pStore->nbRow*pStore->dim;
-		for ( x=0 ; x<pStore->dim ; x++ )  pDst[x] = NOTHING;
-		if ( y < offset.y || y >= dy || (!bIce && rect.top+y-offset.y >= m_pSurface[channel]->GetDy()) )  continue;
-		pSrc = bIce ? &ice[y*DIMICE] : m_pSurface[channel]->GetRow(rect.top+y-offset.y) + rect.left;
-		for ( x=offset.x ; x<dx && (bIce || rect.left+x-offset.x < m_pSurface[channel]->GetDx()) ; x++ )
+		if ( bIce )
 		{
-			clear   = bIce ? pSrc[x-offset.x] & 0xFF000000 : 0;
+			for ( x=0 ; x<DIMICE ; x++ )
+			{
+				pixel = *pIce++;
+				if ( pixel >> 24 != 0 )  bClear = TRUE;
+				if ( pRule != NULL && (pixel & 0xFFFFFF) != NOTHING )  pixel = (pixel & 0xFF000000) | color[pixel >> 16 & 0xFF];
+				pDst[x] = pixel;
+			}
+			continue;
+		}
+		for ( x=0 ; x<pStore->dim ; x++ )  pDst[x] = NOTHING;
+		if ( y < offset.y || y >= dy || rect.top+y-offset.y >= m_pSurface[channel]->GetDy() )  continue;
+		pSrc = m_pSurface[channel]->GetRow(rect.top+y-offset.y) + rect.left;
+		for ( x=offset.x ; x<dx && rect.left+x-offset.x < m_pSurface[channel]->GetDx() ; x++ )
+		{
 			pDst[x] = pSrc[x-offset.x] & 0xFFFFFF;
 			if ( slime != 0 )            pDst[x] = SlimeChange(pDst[x], slime);
 			else if ( pRule != NULL )  pDst[x] = PaintChange(pDst[x], pRule, top, paint & 0xFFFFFF);
-			pDst[x] |= clear;
 		}
 	}
+	g_cell[store][best].bClear = bClear;
 	g_cell[store][best].key  = key;
 	g_cell[store][best].time = ++g_time;
 	*pRank = best;

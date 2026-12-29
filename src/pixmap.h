@@ -121,6 +121,7 @@ protected:
 	void	CacheCustom();
 	void	PaintFlush();
 	int		PaintGetTop(const PaintRule* pRule);
+	BOOL	PaintIsClear(int rank);
 public:
 	DWORD	PaintGetUsual(int channel, int rank);
 protected:
