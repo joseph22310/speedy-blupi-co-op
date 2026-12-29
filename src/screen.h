@@ -19,6 +19,21 @@ struct ID3D11SamplerState;
 struct ID3D11Buffer;
 struct ID3D11BlendState;
 
+// A texture with a picture. The new pixels go to it through some others, which are always the same.
+
+#define NBSTAGING	3
+
+typedef struct
+{
+	POINT						dim;
+	ID3D11Texture2D*			pTexture;
+	ID3D11ShaderResourceView*	pView;
+	ID3D11Texture2D*			pStaging[NBSTAGING];
+	int							nbStaging;
+	int							staging;		// this one is next
+}
+ScreenTexture;
+
 // Not in the original: shows the picture of the game in the window, as large as possible.
 // It uses Direct3D 11, or GDI if there is no Direct3D. The counters of a wide view are a second
 // picture above the first one, and the mouse of the editor is a third one.
@@ -33,24 +48,38 @@ public:
 	void	SetDim(POINT dim);
 	void	SetMouse(CSurface* pMouse, RECT rect);
 	BOOL	Display(CSurface* pPicture, RECT rect, CSurface* pHud);
+	BOOL	WaitTurn();
+	void	SetFilm(BOOL bFilm);
 
 protected:
 	BOOL	CreateDevice();
 	void	ReleaseDevice();
-	BOOL	CreateTexture(POINT dim, BOOL bAlpha, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView);
+	BOOL	CreateShow(POINT dim);
+	void	ReleaseShow();
+	void	SetLatency();
+	BOOL	CreateTexture(ScreenTexture* pTexture, POINT dim, BOOL bAlpha);
+	void	ReleaseTexture(ScreenTexture* pTexture);
+	BOOL	UpdateTexture(ScreenTexture* pTexture, CSurface* pPicture, RECT rect, BOOL bAlpha);
 	BOOL	CreateTarget(POINT dim);
-	BOOL	UpdateLayer(CSurface* pLayer, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView, POINT* pDim);
 	RECT	FitMouse(RECT picture);
-	BOOL	UpdatePicture(CSurface* pPicture, RECT rect);
-	void	ReleasePicture();
 	CSurface* Halve(CSurface* pPicture, RECT* pRect, POINT dim);
-	void	DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest);
+	void	DrawTexture(const ScreenTexture& texture, RECT dest);
 	BOOL	DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POINT dim);
 	BOOL	DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim);
 	CSurface* Mix(CSurface* pPicture, CSurface* pHud, POINT dim);
 
 protected:
 	HWND						m_hWnd;
+	HWND						m_hWndShow;		// the pictures of Direct3D are shown here, in m_hWnd. NULL: directly in m_hWnd
+	BOOL						m_bShow;		// it is visible
+	BOOL						m_bFilm;		// a film is shown
+	HANDLE						m_hTurn;		// the screen can take the next picture, or NULL
+	BOOL						m_bTurn;		// WaitTurn has waited for it
+	BOOL						m_bNoTurn;		// it has waited in vain
+	int							m_latency;		// so many pictures may wait for the screen
+	HMONITOR					m_hMonitor;		// which screen that is for
+	int							m_nbFast;		// so many pictures were taken without waiting
+	LONGLONG					m_timeTurn;		// when WaitTurn was ready
 	POINT						m_dim;			// size of the picture
 	POINT						m_dimTarget;	// size of the window
 	BOOL						m_bUpdateAll;	// the texture is empty
@@ -60,21 +89,13 @@ protected:
 	ID3D11DeviceContext*		m_pContext;
 	IDXGISwapChain*				m_pSwapChain;
 	ID3D11RenderTargetView*		m_pTarget;
-	ID3D11Texture2D*			m_pTexture;
-	ID3D11ShaderResourceView*	m_pTextureView;
-	POINT						m_dimTexture;	// size of m_pTexture
-	ID3D11Texture2D*			m_pStaging[2];	// a large picture goes to m_pTexture through one of them
-	int							m_staging;		// this one is next
+	ScreenTexture				m_picture;
+	ScreenTexture				m_hud;
+	ScreenTexture				m_mouse;
 	CSurface*					m_pHalf;		// the picture with half its size, or NULL
-	ID3D11Texture2D*			m_pTextureHud;
-	ID3D11ShaderResourceView*	m_pTextureHudView;
-	POINT						m_dimHud;		// size of m_pTextureHud
 	CSurface*					m_pMouse;		// the mouse above both pictures, or NULL
 	RECT						m_rectMouse;	// where it is in the first one
 	POINT						m_dimPicture;	// size of this one
-	ID3D11Texture2D*			m_pTextureMouse;
-	ID3D11ShaderResourceView*	m_pTextureMouseView;
-	POINT						m_dimMouse;		// size of m_pTextureMouse
 	ID3D11BlendState*			m_pBlend;
 	ID3D11VertexShader*			m_pVertexShader;
 	ID3D11PixelShader*			m_pPixelShader;

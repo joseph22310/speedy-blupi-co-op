@@ -8176,7 +8176,12 @@ BOOL CEvent::StartMovie(char* pFilename)
 	strcpy(filename + strlen(filename) - 4, ".blp");
 	m_pSound->Cache(SOUND_MOVIE, filename);
 
-	if (!m_pMovie->Play(m_hWnd, rect, pFilename)) return FALSE;  // original: 0x422d6d
+	m_pPixmap->SetFilm(TRUE); // not in the original
+	if (!m_pMovie->Play(m_hWnd, rect, pFilename))  // original: 0x422d6d
+	{
+		m_pPixmap->SetFilm(FALSE);
+		return FALSE;
+	}
 	m_bRunMovie = TRUE;
 	m_pSound->Play(SOUND_MOVIE, 0, 0);
 	return TRUE;
@@ -8185,6 +8190,7 @@ BOOL CEvent::StartMovie(char* pFilename)
 void CEvent::StopMovie()
 {
 	m_pMovie->Stop(m_hWnd);
+	m_pPixmap->SetFilm(FALSE); // not in the original
 	m_pPixmap->RestorePalette();
 	m_pPixmap->MouseInvalidate();
 	m_pSound->Flush(SOUND_MOVIE);

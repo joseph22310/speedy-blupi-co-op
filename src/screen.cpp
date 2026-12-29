@@ -2,8 +2,10 @@
 //
 
 #include <windows.h>
+#include <emmintrin.h>
 #include <math.h>
 #include <d3d11.h>
+#include <dxgi1_3.h>
 #include <dwmapi.h>
 #include "def.h"
 #include "surface.h"
@@ -18,6 +20,8 @@
 
 #define WINDOW_STYLE	(WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN)
 #define FULL_STYLE		(WS_POPUP | WS_CLIPCHILDREN)
+
+#define NAMEPICTURE		"SpeedyPicture"		// class of the window in the window
 
 static HWND		g_hWndPicture = NULL;
 static POINT	g_dimPicture = { LXIMAGE, LYIMAGE };
@@ -228,6 +232,16 @@ void SetWindowFullScreen(HWND hWnd, BOOL bFullScreen)
 CScreen::CScreen()
 {
 	m_hWnd = NULL;
+	m_hWndShow = NULL;
+	m_bShow = TRUE;
+	m_bFilm = FALSE;
+	m_hTurn = NULL;
+	m_bTurn = FALSE;
+	m_bNoTurn = FALSE;
+	m_latency = 0;
+	m_hMonitor = NULL;
+	m_nbFast = 0;
+	m_timeTurn = 0;
 	m_dim = g_dimPicture;
 	m_dimTarget.x = m_dimTarget.y = 0;
 	m_bUpdateAll = TRUE;
@@ -236,21 +250,13 @@ CScreen::CScreen()
 	m_pContext = NULL;
 	m_pSwapChain = NULL;
 	m_pTarget = NULL;
-	m_pTexture = NULL;
-	m_pTextureView = NULL;
-	m_dimTexture.x = m_dimTexture.y = 0;
-	m_pStaging[0] = m_pStaging[1] = NULL;
-	m_staging = 0;
+	ZeroMemory(&m_picture, sizeof(m_picture));
+	ZeroMemory(&m_hud, sizeof(m_hud));
+	ZeroMemory(&m_mouse, sizeof(m_mouse));
 	m_pHalf = NULL;
-	m_pTextureHud = NULL;
-	m_pTextureHudView = NULL;
-	m_dimHud.x = m_dimHud.y = 0;
 	m_pMouse = NULL;
 	SetRectEmpty(&m_rectMouse);
 	m_dimPicture = m_dim;
-	m_pTextureMouse = NULL;
-	m_pTextureMouseView = NULL;
-	m_dimMouse.x = m_dimMouse.y = 0;
 	m_pBlend = NULL;
 	m_pVertexShader = NULL;
 	m_pPixelShader = NULL;
@@ -293,7 +299,119 @@ void CScreen::SetDim(POINT dim)
 	m_dim = g_dimPicture = dim;
 	delete m_pHalf;
 	m_pHalf = NULL;
-	ReleasePicture();	// see UpdatePicture
+	ReleaseTexture(&m_picture);
+	m_bUpdateAll = TRUE;
+}
+
+// The pictures of Direct3D are shown in a window of their own, which always covers the whole game. All that the mouse does
+// goes to the window behind it.
+
+static LRESULT CALLBACK PictureProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+	if ( message == WM_NCHITTEST )   return HTTRANSPARENT;
+	if ( message == WM_ERASEBKGND )  return 1;
+	return DefWindowProcA(hWnd, message, wParam, lParam);
+}
+
+BOOL CScreen::CreateShow(POINT dim)
+{
+	HINSTANCE	hInstance = GetModuleHandleA(NULL);
+	WNDCLASSA	wc;
+
+	ZeroMemory(&wc, sizeof(wc));
+	wc.lpfnWndProc   = PictureProc;
+	wc.hInstance     = hInstance;
+	wc.lpszClassName = NAMEPICTURE;
+	RegisterClassA(&wc);	// fails if it exists already
+
+	m_hWndShow = CreateWindowExA(WS_EX_NOPARENTNOTIFY, NAMEPICTURE, "", WS_CHILD | WS_DISABLED | WS_CLIPSIBLINGS | (m_bFilm ? 0 : WS_VISIBLE),
+								 0, 0, dim.x, dim.y, m_hWnd, NULL, hInstance, NULL);
+	m_bShow = !m_bFilm;
+	return m_hWndShow != NULL;
+}
+
+void CScreen::ReleaseShow()
+{
+	if ( m_hTurn != NULL )  CloseHandle(m_hTurn);
+	m_hTurn = NULL;
+	m_bTurn = m_bNoTurn = FALSE;
+	m_nbFast = 0;
+	if ( m_hWndShow != NULL && IsWindow(m_hWndShow) )  DestroyWindow(m_hWndShow);
+	m_hWndShow = NULL;
+}
+
+// Returns how many pictures may wait for the screen. With a second one, a picture that takes longer than usual is not seen.
+// But everything is shown one picture later, which is too much for a slow screen.
+
+static int GetLatency(HMONITOR hMonitor)
+{
+	MONITORINFOEXA	info;
+	DEVMODEA		mode;
+
+	info.cbSize = sizeof(info);
+	ZeroMemory(&mode, sizeof(mode));
+	mode.dmSize = sizeof(mode);
+	if ( !GetMonitorInfoA(hMonitor, &info) || !EnumDisplaySettingsA(info.szDevice, ENUM_CURRENT_SETTINGS, &mode) )  return 1;
+	return (mode.dmDisplayFrequency > 100) ? 2 : 1;
+}
+
+void CScreen::SetLatency()
+{
+	IDXGISwapChain2*	pChain;
+	int					latency;
+
+	m_hMonitor = MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTOPRIMARY);
+	latency = GetLatency(m_hMonitor);
+	if ( latency == m_latency )  return;
+	if ( FAILED(m_pSwapChain->QueryInterface(__uuidof(IDXGISwapChain2), (void**)&pChain)) )  return;
+	if ( SUCCEEDED(pChain->SetMaximumFrameLatency(latency)) )  m_latency = latency;
+	if ( m_hTurn == NULL )  m_hTurn = pChain->GetFrameLatencyWaitableObject();
+	pChain->Release();
+}
+
+// Waits until the screen can take the next picture. After that, it should be made and shown. So every picture of the screen
+// gets one, even if there is not much time left between two of them.
+// Returns FALSE if this isn't possible (see WaitScreen).
+
+BOOL CScreen::WaitTurn()
+{
+	LARGE_INTEGER	now, frequency;
+	double			time;
+
+	if ( m_hTurn == NULL || m_bTurn || m_bFilm )  return FALSE;		// m_bTurn: nothing has been shown since the last time
+	if ( MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTOPRIMARY) != m_hMonitor )  SetLatency();
+
+	if ( WaitForSingleObjectEx(m_hTurn, m_bNoTurn ? 0 : 100, FALSE) != WAIT_OBJECT_0 )
+	{
+		m_bNoTurn = TRUE;	// the pictures are not taken any more, as long as the window can't be seen
+		return FALSE;
+	}
+	m_bNoTurn = FALSE;
+	m_bTurn = TRUE;
+
+	// It is also possible that they are taken at once then, without any waiting.
+	QueryPerformanceCounter(&now);
+	QueryPerformanceFrequency(&frequency);
+	time = (double)(now.QuadPart - m_timeTurn) / frequency.QuadPart;
+	m_nbFast = (time < 0.5 / GetScreenRate()) ? m_nbFast+1 : 0;
+	if ( m_nbFast > 5 )
+	{
+		WaitScreen();
+		QueryPerformanceCounter(&now);
+	}
+	m_timeTurn = now.QuadPart;
+	return TRUE;
+}
+
+// While a film is shown, by an old part of Windows, there must be nothing of Direct3D in the window. The picture around the
+// film is drawn by GDI. After the film, the next picture is shown as usual.
+
+void CScreen::SetFilm(BOOL bFilm)
+{
+	m_bFilm = bFilm;
+	if ( !bFilm || m_hWndShow == NULL )  return;
+	ShowWindow(m_hWndShow, SW_HIDE);
+	m_bShow = FALSE;
 }
 
 // Creates everything that belongs to Direct3D.
@@ -309,6 +427,7 @@ BOOL CScreen::CreateDevice()
 	D3D11_BLEND_DESC		blend;
 	IDXGIFactory*			pFactory;
 	RECT					rect;
+	BOOL					bFlip;
 	int						i;
 
 	if ( m_hD3D11 == NULL )  return FALSE;
@@ -319,30 +438,42 @@ BOOL CScreen::CreateDevice()
 	m_dimTarget.x = max(rect.right, 1);
 	m_dimTarget.y = max(rect.bottom, 1);
 
-	// The picture is copied to the window (DISCARD, not FLIP): the films are played in a child
-	// window by an old part of Windows, which needs it.
 	ZeroMemory(&desc, sizeof(desc));
 	desc.BufferDesc.Width  = m_dimTarget.x;
 	desc.BufferDesc.Height = m_dimTarget.y;
 	desc.BufferDesc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
 	desc.SampleDesc.Count  = 1;
 	desc.BufferUsage       = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-	desc.BufferCount       = 1;
-	desc.OutputWindow      = m_hWnd;
 	desc.Windowed          = TRUE;
-	desc.SwapEffect        = DXGI_SWAP_EFFECT_DISCARD;
 
-	for ( i=0 ; i<2 ; i++ )
+	// Since Windows 10, the screen can take the pictures themselves (FLIP), and tells when it is ready for the next one. In older
+	// versions, each one is copied to the window (DISCARD).
+	for ( i=0 ; i<4 ; i++ )
 	{
-		if ( SUCCEEDED(pCreate(NULL, drivers[i], NULL, D3D11_CREATE_DEVICE_SINGLETHREADED, levels, 3, D3D11_SDK_VERSION,
-							   &desc, &m_pSwapChain, &m_pDevice, NULL, &m_pContext)) )  break;
+		bFlip = (i % 2 == 0);
+		if ( bFlip && !CreateShow(m_dimTarget) )  continue;
+		desc.BufferCount  = bFlip ? 3 : 1;
+		desc.OutputWindow = bFlip ? m_hWndShow : m_hWnd;
+		desc.SwapEffect   = bFlip ? DXGI_SWAP_EFFECT_FLIP_DISCARD : DXGI_SWAP_EFFECT_DISCARD;
+		desc.Flags        = bFlip ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0;
+		if ( SUCCEEDED(pCreate(NULL, drivers[i/2], NULL, D3D11_CREATE_DEVICE_SINGLETHREADED, levels, 3, D3D11_SDK_VERSION,
+							   &desc, &m_pSwapChain, &m_pDevice, NULL, &m_pContext)) )
+		{
+			m_latency = 0;
+			if ( bFlip )  SetLatency();
+			if ( !bFlip || m_hTurn != NULL )  break;
+			RELEASE(m_pSwapChain);
+			RELEASE(m_pContext);
+			RELEASE(m_pDevice);
+		}
+		ReleaseShow();
 	}
-	if ( i == 2 )  return FALSE;
+	if ( i == 4 )  return FALSE;
 
 	// Alt+Enter is handled by the game.
 	if ( SUCCEEDED(m_pSwapChain->GetParent(__uuidof(IDXGIFactory), (void**)&pFactory)) )
 	{
-		pFactory->MakeWindowAssociation(m_hWnd, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER);
+		pFactory->MakeWindowAssociation(desc.OutputWindow, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER);
 		pFactory->Release();
 	}
 
@@ -381,46 +512,72 @@ BOOL CScreen::CreateDevice()
 }
 
 // Creates a texture that contains a picture, with transparent pixels if bAlpha.
+//
+// UpdateSubresource would need a copy of all new pixels until the graphics card has them, and some drivers keep a lot of these
+// copies. With large pictures, that takes all the memory that a program can have. So there are always the same of them: three,
+// or two for a very large picture. With less, the game would have to wait for the graphics card.
 
-BOOL CScreen::CreateTexture(POINT dim, BOOL bAlpha, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView)
+#define LARGEPICTURE	(1920*1080)
+
+BOOL CScreen::CreateTexture(ScreenTexture* pTexture, POINT dim, BOOL bAlpha)
 {
-	D3D11_TEXTURE2D_DESC	texture;
+	D3D11_TEXTURE2D_DESC	desc;
+	int						i;
 
-	RELEASE(*ppView);
-	RELEASE(*ppTexture);
+	ReleaseTexture(pTexture);
 
-	ZeroMemory(&texture, sizeof(texture));
-	texture.Width            = dim.x;
-	texture.Height           = dim.y;
-	texture.MipLevels        = 1;
-	texture.ArraySize        = 1;
-	texture.Format           = bAlpha ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_B8G8R8X8_UNORM;
-	texture.SampleDesc.Count = 1;
-	texture.Usage            = D3D11_USAGE_DEFAULT;
-	texture.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
-	if ( FAILED(m_pDevice->CreateTexture2D(&texture, NULL, ppTexture)) )  return FALSE;
-	if ( FAILED(m_pDevice->CreateShaderResourceView(*ppTexture, NULL, ppView)) )  return FALSE;
+	ZeroMemory(&desc, sizeof(desc));
+	desc.Width            = dim.x;
+	desc.Height           = dim.y;
+	desc.MipLevels        = 1;
+	desc.ArraySize        = 1;
+	desc.Format           = bAlpha ? DXGI_FORMAT_B8G8R8A8_UNORM : DXGI_FORMAT_B8G8R8X8_UNORM;
+	desc.SampleDesc.Count = 1;
+	desc.Usage            = D3D11_USAGE_DEFAULT;
+	desc.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
+	if ( FAILED(m_pDevice->CreateTexture2D(&desc, NULL, &pTexture->pTexture)) )  return FALSE;
+
+	desc.Usage            = D3D11_USAGE_STAGING;
+	desc.BindFlags        = 0;
+	desc.CPUAccessFlags   = D3D11_CPU_ACCESS_WRITE;
+	pTexture->nbStaging   = (dim.x*dim.y > LARGEPICTURE) ? 2 : NBSTAGING;
+	for ( i=0 ; i<pTexture->nbStaging ; i++ )
+	{
+		if ( FAILED(m_pDevice->CreateTexture2D(&desc, NULL, &pTexture->pStaging[i])) )  return FALSE;
+	}
+
+	if ( FAILED(m_pDevice->CreateShaderResourceView(pTexture->pTexture, NULL, &pTexture->pView)) )  return FALSE;
+	pTexture->dim = dim;
 	return TRUE;
+}
+
+void CScreen::ReleaseTexture(ScreenTexture* pTexture)
+{
+	int		i;
+
+	RELEASE(pTexture->pView);
+	RELEASE(pTexture->pTexture);
+	for ( i=0 ; i<NBSTAGING ; i++ )  RELEASE(pTexture->pStaging[i]);
+	ZeroMemory(pTexture, sizeof(*pTexture));
 }
 
 void CScreen::ReleaseDevice()
 {
 	if ( m_pContext != NULL )  m_pContext->ClearState();
 
-	RELEASE(m_pTextureHudView);
-	RELEASE(m_pTextureHud);
-	RELEASE(m_pTextureMouseView);
-	RELEASE(m_pTextureMouse);
+	ReleaseTexture(&m_picture);
+	ReleaseTexture(&m_hud);
+	ReleaseTexture(&m_mouse);
 	RELEASE(m_pBlend);
 	RELEASE(m_pConstants);
 	RELEASE(m_pSampler);
 	RELEASE(m_pPixelShader);
 	RELEASE(m_pVertexShader);
-	ReleasePicture();
 	RELEASE(m_pTarget);
 	RELEASE(m_pSwapChain);
 	RELEASE(m_pContext);
 	RELEASE(m_pDevice);
+	ReleaseShow();
 }
 
 // Gives the size of the window to Direct3D.
@@ -434,7 +591,9 @@ BOOL CScreen::CreateTarget(POINT dim)
 	if ( dim.x != m_dimTarget.x || dim.y != m_dimTarget.y )
 	{
 		m_pContext->ClearState();
-		if ( FAILED(m_pSwapChain->ResizeBuffers(0, dim.x, dim.y, DXGI_FORMAT_UNKNOWN, 0)) )  return FALSE;
+		if ( m_hWndShow != NULL )  SetWindowPos(m_hWndShow, NULL, 0, 0, dim.x, dim.y, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+		if ( FAILED(m_pSwapChain->ResizeBuffers(0, dim.x, dim.y, DXGI_FORMAT_UNKNOWN,
+												(m_hTurn != NULL) ? DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT : 0)) )  return FALSE;
 		m_dimTarget = dim;
 	}
 	if ( FAILED(m_pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&pBuffer)) )  return FALSE;
@@ -509,7 +668,7 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 	m_dimPicture.y = pPicture->GetDy();
 	pPicture = Halve(pPicture, &rect, dim);
 
-	if ( m_pDevice != NULL )
+	if ( m_pDevice != NULL && !(m_bFilm && m_hWndShow != NULL) )
 	{
 		if ( DisplayDirect3D(pPicture, rect, pHud, dim) )  return TRUE;
 
@@ -520,78 +679,6 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 		ReleaseDevice();
 	}
 	return DisplayGDI(pPicture, pHud, dim);
-}
-
-// Copies the picture to its texture. Only rect has changed.
-//
-// UpdateSubresource needs a copy of everything until the graphics card has it, and some drivers keep a lot of these copies. With
-// a large picture, that takes all the memory that a program can have. So it goes through two textures that are always the same.
-
-#define LARGEPICTURE	(1920*1080)
-
-void CScreen::ReleasePicture()
-{
-	RELEASE(m_pStaging[0]);
-	RELEASE(m_pStaging[1]);
-	RELEASE(m_pTextureView);
-	RELEASE(m_pTexture);
-	m_dimTexture.x = m_dimTexture.y = 0;
-	m_bUpdateAll = TRUE;
-}
-
-BOOL CScreen::UpdatePicture(CSurface* pPicture, RECT rect)
-{
-	POINT						dim = { pPicture->GetDx(), pPicture->GetDy() };
-	RECT						all = { 0, 0, dim.x, dim.y };
-	D3D11_BOX					box;
-	D3D11_TEXTURE2D_DESC		desc;
-	D3D11_MAPPED_SUBRESOURCE	map;
-	ID3D11Texture2D*			pStaging;
-	int							i, y;
-
-	if ( m_pTextureView == NULL || dim.x != m_dimTexture.x || dim.y != m_dimTexture.y )
-	{
-		ReleasePicture();
-		if ( !CreateTexture(dim, FALSE, &m_pTexture, &m_pTextureView) )  return FALSE;
-		m_dimTexture = dim;
-		if ( dim.x*dim.y > LARGEPICTURE )
-		{
-			m_pTexture->GetDesc(&desc);
-			desc.Usage          = D3D11_USAGE_STAGING;
-			desc.BindFlags      = 0;
-			desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-			for ( i=0 ; i<2 ; i++ )
-			{
-				if ( FAILED(m_pDevice->CreateTexture2D(&desc, NULL, &m_pStaging[i])) )  m_pStaging[i] = NULL;
-			}
-		}
-	}
-	if ( m_bUpdateAll )  rect = all;
-	if ( !IntersectRect(&rect, &rect, &all) )  return TRUE;
-
-	box.left   = rect.left;
-	box.top    = rect.top;
-	box.right  = rect.right;
-	box.bottom = rect.bottom;
-	box.front  = 0;
-	box.back   = 1;
-	pStaging   = m_pStaging[m_staging];
-	if ( pStaging != NULL && SUCCEEDED(m_pContext->Map(pStaging, 0, D3D11_MAP_WRITE, 0, &map)) )
-	{
-		for ( y=rect.top ; y<rect.bottom ; y++ )
-		{
-			memcpy((BYTE*)map.pData + y*map.RowPitch + rect.left*sizeof(DWORD), pPicture->GetRow(y) + rect.left, (rect.right-rect.left)*sizeof(DWORD));
-		}
-		m_pContext->Unmap(pStaging, 0);
-		m_pContext->CopySubresourceRegion(m_pTexture, 0, rect.left, rect.top, 0, pStaging, 0, &box);
-		m_staging = 1-m_staging;
-	}
-	else
-	{
-		m_pContext->UpdateSubresource(m_pTexture, 0, &box, pPicture->GetRow(rect.top) + rect.left, dim.x*sizeof(DWORD), 0);
-	}
-	m_bUpdateAll = FALSE;
-	return TRUE;
 }
 
 // Returns what is seen of the color below through a pixel of the counters, which can be partly transparent.
@@ -608,39 +695,110 @@ static DWORD MixPixel(DWORD below, DWORD hud)
 	return result;
 }
 
-// Copies the layer of the counters, or of the mouse, to its texture.
+// Copies a part of a picture to a texture: several cores do that, each one takes some rows (see drawjob.h).
 
-BOOL CScreen::UpdateLayer(CSurface* pLayer, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView, POINT* pDim)
+#define COPYROWS		64
+
+typedef struct
 {
-	POINT		dim = { pLayer->GetDx(), pLayer->GetDy() };
-	CSurface	alpha(dim.x, dim.y);
-	DWORD		*d, *s;
-	int			i, part;
+	BYTE*			pDst;
+	int				lineDst;		// in bytes
+	const DWORD*	pSrc;
+	int				lineSrc;		// in pixels
+	int				dx, dy;
+	BOOL			bAlpha;
+}
+CopyJob;
 
-	if ( alpha.GetDx() == 0 )  return FALSE;
-	if ( *ppView == NULL || dim.x != pDim->x || dim.y != pDim->y )
+static DWORD GetAlphaPixel(DWORD pixel)
+{
+	int		part = pixel >> 24;
+
+	if ( part == 0 )    return pixel | 0xFF000000;
+	if ( part == 255 )  return 0;
+	return MixPixel(0, pixel) | ((DWORD)(255 - part) << 24);
+}
+
+// The highest byte of a pixel tells how transparent it is. In a texture with bAlpha, it is the contrary, and what can't be
+// seen is 0: that is most of a layer. The new pixels don't go through the cache, because nobody reads them here.
+
+static void CopyRows(void* pData, int i)
+{
+	const CopyJob*	pJob = (const CopyJob*)pData;
+	const __m128i	empty = _mm_set1_epi32(NOPIXEL), zero = _mm_setzero_si128();
+	const DWORD*	s;
+	DWORD			*d, four[4];
+	__m128i			pixel;
+	int				x, y, k;
+
+	for ( y=i*COPYROWS ; y<min((i+1)*COPYROWS, pJob->dy) ; y++ )
 	{
-		if ( !CreateTexture(dim, TRUE, ppTexture, ppView) )  return FALSE;
-		*pDim = dim;
+		s = pJob->pSrc + y*pJob->lineSrc;
+		d = (DWORD*)(pJob->pDst + y*pJob->lineDst);
+		for ( x=0 ; x<pJob->dx && ((DWORD_PTR)(d+x) & 15)!=0 ; x++ )  d[x] = pJob->bAlpha ? GetAlphaPixel(s[x]) : s[x];
+		for ( ; x+4<=pJob->dx ; x+=4 )
+		{
+			pixel = _mm_loadu_si128((const __m128i*)(s+x));
+			if ( pJob->bAlpha )
+			{
+				if ( _mm_movemask_epi8(_mm_cmpeq_epi32(pixel, empty)) == 0xFFFF )  pixel = zero;
+				else
+				{
+					for ( k=0 ; k<4 ; k++ )  four[k] = GetAlphaPixel(s[x+k]);
+					pixel = _mm_loadu_si128((const __m128i*)four);
+				}
+			}
+			_mm_stream_si128((__m128i*)(d+x), pixel);
+		}
+		for ( ; x<pJob->dx ; x++ )  d[x] = pJob->bAlpha ? GetAlphaPixel(s[x]) : s[x];
 	}
+	_mm_sfence();
+}
 
-	d = alpha.GetRow(0);
-	s = pLayer->GetRow(0);
-	for ( i=0 ; i<dim.x*dim.y ; i++ )
+// Copies the picture, or one of the layers, to its texture. Only rect has changed.
+
+BOOL CScreen::UpdateTexture(ScreenTexture* pTexture, CSurface* pPicture, RECT rect, BOOL bAlpha)
+{
+	POINT						dim = { pPicture->GetDx(), pPicture->GetDy() };
+	RECT						all = { 0, 0, dim.x, dim.y };
+	D3D11_BOX					box;
+	D3D11_MAPPED_SUBRESOURCE	map;
+	ID3D11Texture2D*			pStaging;
+	CopyJob						job;
+
+	if ( pTexture->pView == NULL || dim.x != pTexture->dim.x || dim.y != pTexture->dim.y )
 	{
-		part = s[i] >> 24;
-		if ( part == 0 )         d[i] = s[i] | 0xFF000000;
-		else if ( part == 255 )  d[i] = 0;
-		else                     d[i] = MixPixel(0, s[i]) | ((DWORD)(255 - part) << 24);
+		if ( !CreateTexture(pTexture, dim, bAlpha) )  return FALSE;
+		rect = all;
 	}
+	if ( !IntersectRect(&rect, &rect, &all) )  return TRUE;
 
-	m_pContext->UpdateSubresource(*ppTexture, 0, NULL, d, dim.x * sizeof(DWORD), 0);
+	job.pSrc     = pPicture->GetRow(rect.top) + rect.left;
+	job.lineSrc  = dim.x;
+	job.dx       = rect.right-rect.left;
+	job.dy       = rect.bottom-rect.top;
+	job.bAlpha   = bAlpha;
+	pStaging = pTexture->pStaging[pTexture->staging];
+	if ( FAILED(m_pContext->Map(pStaging, 0, D3D11_MAP_WRITE, 0, &map)) )  return FALSE;
+	job.pDst     = (BYTE*)map.pData + rect.top*map.RowPitch + rect.left*sizeof(DWORD);
+	job.lineDst  = map.RowPitch;
+	DrawParallel(CopyRows, &job, (job.dy + COPYROWS-1) / COPYROWS);
+	m_pContext->Unmap(pStaging, 0);
+
+	box.left   = rect.left;
+	box.top    = rect.top;
+	box.right  = rect.right;
+	box.bottom = rect.bottom;
+	box.front  = 0;
+	box.back   = 1;
+	m_pContext->CopySubresourceRegion(pTexture->pTexture, 0, rect.left, rect.top, 0, pStaging, 0, &box);
+	pTexture->staging = (pTexture->staging+1) % pTexture->nbStaging;
 	return TRUE;
 }
 
 // Draws a texture in a part of the window.
 
-void CScreen::DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest)
+void CScreen::DrawTexture(const ScreenTexture& texture, RECT dest)
 {
 	D3D11_VIEWPORT		view;
 	float				constants[4];
@@ -652,14 +810,14 @@ void CScreen::DrawTexture(ID3D11ShaderResourceView* pView, POINT dim, RECT dest)
 	view.MinDepth = 0;
 	view.MaxDepth = 1;
 
-	constants[0] = (float)dim.x;
-	constants[1] = (float)dim.y;
-	constants[2] = max(view.Width / dim.x, 1.0f);
-	constants[3] = max(view.Height / dim.y, 1.0f);
+	constants[0] = (float)texture.dim.x;
+	constants[1] = (float)texture.dim.y;
+	constants[2] = max(view.Width / texture.dim.x, 1.0f);
+	constants[3] = max(view.Height / texture.dim.y, 1.0f);
 	m_pContext->UpdateSubresource(m_pConstants, 0, NULL, constants, 0, 0);
 
 	m_pContext->RSSetViewports(1, &view);
-	m_pContext->PSSetShaderResources(0, 1, &pView);
+	m_pContext->PSSetShaderResources(0, 1, &texture.pView);
 	m_pContext->Draw(3, 0);
 }
 
@@ -667,14 +825,16 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 {
 	static const float	black[4] = { 0, 0, 0, 1 };
 	RECT				all, dest;
+	BOOL				bTurn = m_bTurn;
 
 	if ( (m_pTarget == NULL || dim.x != m_dimTarget.x || dim.y != m_dimTarget.y) && !CreateTarget(dim) )  return FALSE;
 
 	SetRect(&all, 0, 0, pPicture->GetDx(), pPicture->GetDy());
 	if ( m_bUpdateAll )  rect = all;
-	if ( pHud != NULL && (EqualRect(&rect, &all) || m_pTextureHudView == NULL) && !UpdateLayer(pHud, &m_pTextureHud, &m_pTextureHudView, &m_dimHud) )  return FALSE;
-	if ( m_pMouse != NULL && !UpdateLayer(m_pMouse, &m_pTextureMouse, &m_pTextureMouseView, &m_dimMouse) )  return FALSE;
-	if ( !UpdatePicture(pPicture, rect) )  return FALSE;
+	if ( pHud != NULL && (EqualRect(&rect, &all) || m_hud.pView == NULL) && !UpdateTexture(&m_hud, pHud, RECT(0, 0, pHud->GetDx(), pHud->GetDy()), TRUE) )  return FALSE;
+	if ( m_pMouse != NULL && !UpdateTexture(&m_mouse, m_pMouse, RECT(0, 0, m_pMouse->GetDx(), m_pMouse->GetDy()), TRUE) )  return FALSE;
+	if ( !UpdateTexture(&m_picture, pPicture, rect, FALSE) )  return FALSE;
+	m_bUpdateAll = FALSE;
 	m_pContext->OMSetRenderTargets(1, &m_pTarget, NULL);
 	m_pContext->ClearRenderTargetView(m_pTarget, black);
 	m_pContext->IASetInputLayout(NULL);
@@ -686,19 +846,28 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 
 	dest = FitPicture(dim);
 	m_pContext->OMSetBlendState(NULL, NULL, 0xFFFFFFFF);
-	DrawTexture(m_pTextureView, m_dimTexture, dest);
+	DrawTexture(m_picture, dest);
 	if ( pHud != NULL )
 	{
 		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
-		DrawTexture(m_pTextureHudView, m_dimHud, FitHud(dest));
+		DrawTexture(m_hud, FitHud(dest));
 	}
 	if ( m_pMouse != NULL )
 	{
 		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
-		DrawTexture(m_pTextureMouseView, m_dimMouse, FitMouse(dest));
+		DrawTexture(m_mouse, FitMouse(dest));
 	}
 
-	return SUCCEEDED(m_pSwapChain->Present(0, 0));
+	// A picture for which nobody has waited (see WaitTurn) replaces the last one, if it has not been seen yet.
+	if ( m_hTurn != NULL && !bTurn )  WaitForSingleObjectEx(m_hTurn, 0, FALSE);
+	m_bTurn = FALSE;
+	if ( FAILED(m_pSwapChain->Present(bTurn ? 1 : 0, 0)) )  return FALSE;
+	if ( !m_bShow )  // after a film
+	{
+		if ( m_hWndShow != NULL )  ShowWindow(m_hWndShow, SW_SHOWNA);
+		m_bShow = TRUE;
+	}
+	return TRUE;
 }
 
 // Returns the pixel of a picture with the size dim that is shown at pos, or -1 beside it.

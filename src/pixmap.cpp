@@ -2109,6 +2109,22 @@ BOOL CPixmap::Display()
 	return m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 }
 
+// Not in the original: waits until the screen can take the next picture, if this is possible.
+
+BOOL CPixmap::WaitTurn()
+{
+	return m_pScreen != NULL && m_pScreen->WaitTurn();
+}
+
+// Not in the original: tells the screen that a film begins (before it is opened) or ends.
+
+void CPixmap::SetFilm(BOOL bFilm)
+{
+	if ( m_pScreen == NULL )  return;
+	m_pScreen->SetFilm(bFilm);
+	if ( bFilm )  Redisplay();
+}
+
 // Shows the same picture again, after a change of the window.
 
 BOOL CPixmap::Redisplay()

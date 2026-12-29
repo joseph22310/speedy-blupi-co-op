@@ -93,6 +93,8 @@ public:
 	
 	BOOL	Display();
 	BOOL	Redisplay();
+	BOOL	WaitTurn();
+	void	SetFilm(BOOL bFilm);
 	DWORD	DisplayMouse();
 
 	void	SetMousePosSprite(POINT pos, int sprite, BOOL bDemoPlay);

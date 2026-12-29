@@ -595,7 +595,7 @@ static BOOL WaitPicture()
 	// More pictures than the screen can show would only be work for the processor.
 	if (rate == 0 || rate > screen - 1)
 	{
-		if (WaitScreen()) return TRUE;
+		if (g_pPixmap->WaitTurn() || WaitScreen()) return TRUE;
 		rate = 60;
 	}
 
