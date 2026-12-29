@@ -2,6 +2,7 @@
 //
 
 #include <windows.h>
+#include <math.h>
 #include <d3d11.h>
 #include <dwmapi.h>
 #include "def.h"
@@ -244,6 +245,12 @@ CScreen::CScreen()
 	m_pTextureHud = NULL;
 	m_pTextureHudView = NULL;
 	m_dimHud.x = m_dimHud.y = 0;
+	m_pMouse = NULL;
+	SetRectEmpty(&m_rectMouse);
+	m_dimPicture = m_dim;
+	m_pTextureMouse = NULL;
+	m_pTextureMouseView = NULL;
+	m_dimMouse.x = m_dimMouse.y = 0;
 	m_pBlend = NULL;
 	m_pVertexShader = NULL;
 	m_pPixelShader = NULL;
@@ -402,6 +409,8 @@ void CScreen::ReleaseDevice()
 
 	RELEASE(m_pTextureHudView);
 	RELEASE(m_pTextureHud);
+	RELEASE(m_pTextureMouseView);
+	RELEASE(m_pTextureMouse);
 	RELEASE(m_pBlend);
 	RELEASE(m_pConstants);
 	RELEASE(m_pSampler);
@@ -460,6 +469,29 @@ CSurface* CScreen::Halve(CSurface* pPicture, RECT* pRect, POINT dim)
 	return m_pHalf;
 }
 
+// The next pictures are shown with this mouse above both layers, or without one (NULL). rect is its place in the picture.
+
+void CScreen::SetMouse(CSurface* pMouse, RECT rect)
+{
+	m_pMouse    = (pMouse != NULL && pMouse->GetDx() != 0) ? pMouse : NULL;
+	m_rectMouse = rect;
+}
+
+// Returns where it is in the window. Its size is always the same, whatever its place is.
+
+RECT CScreen::FitMouse(RECT picture)
+{
+	double	zoomX = (double)(picture.right - picture.left) / max(m_dimPicture.x, 1);
+	double	zoomY = (double)(picture.bottom - picture.top) / max(m_dimPicture.y, 1);
+	RECT	rect;
+
+	rect.left   = picture.left + (int)floor(m_rectMouse.left * zoomX + 0.5);
+	rect.top    = picture.top  + (int)floor(m_rectMouse.top  * zoomY + 0.5);
+	rect.right  = rect.left + max((int)floor((m_rectMouse.right - m_rectMouse.left) * zoomX + 0.5), 1);
+	rect.bottom = rect.top  + max((int)floor((m_rectMouse.bottom - m_rectMouse.top) * zoomY + 0.5), 1);
+	return rect;
+}
+
 // Shows the picture in the window. Only the pixels in rect have changed since the last time.
 // pHud is the layer of the counters, or NULL. It only changes with the whole picture.
 
@@ -473,6 +505,8 @@ BOOL CScreen::Display(CSurface* pPicture, RECT rect, CSurface* pHud)
 	dim.x = client.right;
 	dim.y = client.bottom;
 	if ( dim.x <= 0 || dim.y <= 0 )  return TRUE;  // minimized
+	m_dimPicture.x = pPicture->GetDx();
+	m_dimPicture.y = pPicture->GetDy();
 	pPicture = Halve(pPicture, &rect, dim);
 
 	if ( m_pDevice != NULL )
@@ -574,24 +608,24 @@ static DWORD MixPixel(DWORD below, DWORD hud)
 	return result;
 }
 
-// Copies the layer of the counters to its texture.
+// Copies the layer of the counters, or of the mouse, to its texture.
 
-BOOL CScreen::UpdateHud(CSurface* pHud)
+BOOL CScreen::UpdateLayer(CSurface* pLayer, ID3D11Texture2D** ppTexture, ID3D11ShaderResourceView** ppView, POINT* pDim)
 {
-	POINT		dim = { pHud->GetDx(), pHud->GetDy() };
+	POINT		dim = { pLayer->GetDx(), pLayer->GetDy() };
 	CSurface	alpha(dim.x, dim.y);
 	DWORD		*d, *s;
 	int			i, part;
 
 	if ( alpha.GetDx() == 0 )  return FALSE;
-	if ( m_pTextureHudView == NULL || dim.x != m_dimHud.x || dim.y != m_dimHud.y )
+	if ( *ppView == NULL || dim.x != pDim->x || dim.y != pDim->y )
 	{
-		if ( !CreateTexture(dim, TRUE, &m_pTextureHud, &m_pTextureHudView) )  return FALSE;
-		m_dimHud = dim;
+		if ( !CreateTexture(dim, TRUE, ppTexture, ppView) )  return FALSE;
+		*pDim = dim;
 	}
 
 	d = alpha.GetRow(0);
-	s = pHud->GetRow(0);
+	s = pLayer->GetRow(0);
 	for ( i=0 ; i<dim.x*dim.y ; i++ )
 	{
 		part = s[i] >> 24;
@@ -600,7 +634,7 @@ BOOL CScreen::UpdateHud(CSurface* pHud)
 		else                     d[i] = MixPixel(0, s[i]) | ((DWORD)(255 - part) << 24);
 	}
 
-	m_pContext->UpdateSubresource(m_pTextureHud, 0, NULL, d, dim.x * sizeof(DWORD), 0);
+	m_pContext->UpdateSubresource(*ppTexture, 0, NULL, d, dim.x * sizeof(DWORD), 0);
 	return TRUE;
 }
 
@@ -638,7 +672,8 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 
 	SetRect(&all, 0, 0, pPicture->GetDx(), pPicture->GetDy());
 	if ( m_bUpdateAll )  rect = all;
-	if ( pHud != NULL && (EqualRect(&rect, &all) || m_pTextureHudView == NULL) && !UpdateHud(pHud) )  return FALSE;
+	if ( pHud != NULL && (EqualRect(&rect, &all) || m_pTextureHudView == NULL) && !UpdateLayer(pHud, &m_pTextureHud, &m_pTextureHudView, &m_dimHud) )  return FALSE;
+	if ( m_pMouse != NULL && !UpdateLayer(m_pMouse, &m_pTextureMouse, &m_pTextureMouseView, &m_dimMouse) )  return FALSE;
 	if ( !UpdatePicture(pPicture, rect) )  return FALSE;
 	m_pContext->OMSetRenderTargets(1, &m_pTarget, NULL);
 	m_pContext->ClearRenderTargetView(m_pTarget, black);
@@ -657,6 +692,11 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
 		DrawTexture(m_pTextureHudView, m_dimHud, FitHud(dest));
 	}
+	if ( m_pMouse != NULL )
+	{
+		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
+		DrawTexture(m_pTextureMouseView, m_dimMouse, FitMouse(dest));
+	}
 
 	return SUCCEEDED(m_pSwapChain->Present(0, 0));
 }
@@ -669,7 +709,7 @@ static int GetSource(int pos, int start, int end, int dim)
 	return (2*(pos-start)+1) * dim / (2*(end-start));
 }
 
-// Returns a picture of the whole window with both layers, or NULL.
+// Returns a picture of the whole window with all layers, or NULL.
 
 CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 {
@@ -709,6 +749,11 @@ CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 		}
 	}
 	delete [] sx;
+	if ( m_pMouse != NULL )
+	{
+		hud = FitMouse(dest);
+		pMix->DrawZoom(hud.left, hud.top, m_pMouse, (double)(hud.right-hud.left) / m_pMouse->GetDx());
+	}
 	return pMix;
 }
 

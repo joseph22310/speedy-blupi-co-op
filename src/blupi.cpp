@@ -520,7 +520,7 @@ void SetDecor()
 	g_pEvent->DrawButtons();
 	g_bStepPicture = FALSE; // not in the original
 	g_lastPhase = phase;
-	g_pPixmap->SetMouseHud((phase == WM_PHASE_PLAY && RecIsShown()) || (phase == WM_PHASE_BUILD && (BuildIsPanel() || TourIsOn() || GetToolsZoom() != 1))); // not in the original: it is above the bar, or the panel of the editor
+	g_pPixmap->SetMouseHud((phase == WM_PHASE_PLAY && RecIsShown()) || phase == WM_PHASE_BUILD, phase == WM_PHASE_BUILD); // not in the original: it is above the bar, or the panels of the editor
 	g_pPixmap->MouseBackDraw();
 }
 

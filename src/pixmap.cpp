@@ -54,6 +54,8 @@ CPixmap::CPixmap()
 	m_pSurfaceKeep  = NULL;
 	m_bHud         = FALSE;
 	m_bMouseHud    = FALSE;
+	m_bMouseAlone  = FALSE;
+	m_pSurfaceAlone = NULL;
 	m_bMouseBackHud = FALSE;
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay  = 0;
@@ -87,6 +89,8 @@ void CPixmap::ReleaseAll()
 
 	delete m_pSurfaceMouse;
 	m_pSurfaceMouse = NULL;
+	delete m_pSurfaceAlone;
+	m_pSurfaceAlone = NULL;
 
 	delete m_pSurfaceHud;
 	m_pSurfaceHud = NULL;
@@ -2099,6 +2103,7 @@ BOOL CPixmap::Display()
 	m_timeDisplay = timeGetTime();
 
 	SetRect(&rect, 0, 0, m_dim.x, m_dim.y);
+	MouseAlone();
 	return m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 }
 
@@ -2128,6 +2133,7 @@ DWORD CPixmap::DisplayMouse()
 	rect = m_rectMouse;
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay = timeGetTime();
+	MouseAlone();
 	if ( m_bBackDisplayed )  m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 	return INFINITE;
 }
@@ -2212,7 +2218,7 @@ void CPixmap::MouseUpdate()
 	newRect.right  = newRect.left + DIMBLUPIX;
 	newRect.bottom = newRect.top  + DIMBLUPIY;
 
-	BOOL	bHud = (m_bMouseBack && m_bMouseBackHud) || IsMouseHud();
+	BOOL	bHud = (m_bMouseBack && m_bMouseBackHud) || (IsMouseHud() && !IsMouseAlone());
 
 	MouseBackRestore();  // enlève la souris dans m_pSurfaceBack
 	MouseBackDraw();     // dessine la souris dans m_pSurfaceBack
@@ -2220,6 +2226,11 @@ void CPixmap::MouseUpdate()
 	if ( bHud ) // not in the original: this layer is only shown again with the whole picture
 	{
 		SetRect(&m_rectMouse, 0, 0, m_dim.x, m_dim.y);
+	}
+	else if ( IsMouseAlone() ) // nothing in the other layers has changed, but they must be shown again
+	{
+		SetRect(&rcRect, 0, 0, 1, 1);
+		MouseQuickDraw(rcRect);
 	}
 	else if ( m_bBackDisplayed )
 	{
@@ -2262,16 +2273,53 @@ void CPixmap::MouseBackClear()
 }
 
 // Not in the original: the mouse is drawn above the counters and what else is in their layer, if there is one. It has
-// the same size there as in the menus.
+// the same size there as in the menus. In the editor, it has a layer of its own (bAlone). So it is always as large as the
+// buttons: also if the level is smaller, and if there is a box, whose pixels are larger.
 
-void CPixmap::SetMouseHud(BOOL bHud)
+void CPixmap::SetMouseHud(BOOL bHud, BOOL bAlone)
 {
-	m_bMouseHud = bHud;
+	m_bMouseHud   = bHud;
+	m_bMouseAlone = bAlone;
 }
 
 BOOL CPixmap::IsMouseHud()
 {
 	return m_bMouseHud && m_pSurfaceHud != NULL && IsHud();
+}
+
+BOOL CPixmap::IsMouseAlone()
+{
+	return m_bMouseAlone && IsMouseHud();
+}
+
+// Tells the screen where the layer of the mouse is, before a picture is shown.
+
+void CPixmap::MouseAlone()
+{
+	RECT	rect, icon;
+	POINT	pos = { 0, 0 };
+	int		size = GetToolsZoom();
+
+	if ( !IsMouseAlone() || m_pSurface[CHELEMENT] == NULL || m_mouseType != MOUSETYPEGRA || !m_bMouseShow ||
+		 m_mouseSprite == SPRITE_EMPTY || m_mouseSprite == SPRITE_DISABLE || m_mouseSprite == SPRITE_WAIT )
+	{
+		SetRectEmpty(&rect);
+		m_pScreen->SetMouse(NULL, rect);
+		return;
+	}
+
+	if ( m_pSurfaceAlone == NULL )  m_pSurfaceAlone = new CSurface(DIMOBJX, DIMOBJY);
+	if ( m_pSurfaceAlone->GetDx() != 0 )
+	{
+		m_pSurfaceAlone->Clear();
+		MouseRectSprite(&icon, &pos);
+		BltFast(m_pSurfaceAlone, CHELEMENT, pos, icon, 0);
+	}
+	rect.left   = m_mousePos.x - m_mouseHotSpot.x*size;
+	rect.top    = m_mousePos.y - m_mouseHotSpot.y*size;
+	rect.right  = rect.left + DIMOBJX*size;
+	rect.bottom = rect.top  + DIMOBJY*size;
+	m_pScreen->SetMouse(m_pSurfaceAlone, rect);
 }
 
 // Dessine la souris dans m_pSurfaceBack.
@@ -2289,6 +2337,7 @@ void CPixmap::MouseBackDraw()
 	if ( !m_bMouseShow )  return;
 
 	MouseBackSave();  // sauve ce qui sera sous la souris
+	if ( IsMouseAlone() )  return; // not in the original
 
 	dim.x = pDst->GetDx();
 	dim.y = pDst->GetDy();
@@ -2334,6 +2383,11 @@ void CPixmap::MouseBackSave()
 	if ( !m_bMouseShow )  return;
 
 	m_bMouseBackHud = IsMouseHud(); // not in the original
+	if ( IsMouseAlone() ) // nothing is below it
+	{
+		m_bMouseBack = m_bMouseBackHud = FALSE;
+		return;
+	}
 	pSrc = m_bMouseBackHud ? m_pSurfaceHud : m_pSurfaceBack;
 	pos  = m_bMouseBackHud ? ViewToHud(m_mousePos) : m_mousePos;
 

@@ -102,7 +102,7 @@ public:
 	void	MouseInvalidate();
 	void	MouseBackClear();
 	void	MouseBackDraw();
-	void	SetMouseHud(BOOL bHud);
+	void	SetMouseHud(BOOL bHud, BOOL bAlone);
 	void    SetBenchmarkSuccess(BOOL bSuccess);
 	BOOL	GetBenchmarkSuccess();
 	void    SetTrueColorBack(BOOL bTrueColor);
@@ -138,6 +138,8 @@ protected:
 	void	MouseBackSave();
 	void	MouseBackRestore();
 	BOOL	IsMouseHud();
+	BOOL	IsMouseAlone();
+	void	MouseAlone();
 	void	MouseRectSprite(RECT *rect, POINT *offset);
 	void	MouseHotSpot();
 
@@ -171,6 +173,8 @@ protected:
 	CSurface*              m_pSurfaceHud;	// counters above a wide view, or NULL
 	BOOL                   m_bHud;			// TRUE -> draws in m_pSurfaceHud
 	BOOL                   m_bMouseHud;		// the mouse is above the counters
+	BOOL                   m_bMouseAlone;	// and it is not in their layer, but in one of its own
+	CSurface*              m_pSurfaceAlone;	// this one, or NULL
 	BOOL                   m_bMouseBackHud;	// what is in m_pSurfaceMouse comes from m_pSurfaceHud
 	RECT                   m_clipBack;		// m_clipRect outside of m_pSurfaceHud
 	CSurface*              m_pSurfaceTools;	// buttons of the editor that are larger than the level, or NULL
