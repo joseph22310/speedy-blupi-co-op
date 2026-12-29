@@ -260,8 +260,6 @@
 #define TX_AITITLE                      5553
 #define TX_AITIP                        5554
 #define TX_AIABOUT                      5555
-#define TX_AIOFF                        5556
-#define TX_AION                         5557
 #define TX_AICOPYAPP                    5558
 #define TX_AICOPYCODE                   5559
 #define TX_AISTATEOFF                   5560
@@ -277,6 +275,8 @@
 #define TX_AICOPIED                     5570
 #define TX_AINOTCOPIED                  5571
 #define TX_AIBUILT                      5572
+#define TX_AIPLACE                      5573
+#define TX_BUTTON_AI                    5574
 #define TX_TOUREND                      5499
 #define TX_TOURTIP                      5498
 #define TX_BUILDHELP48                  5497

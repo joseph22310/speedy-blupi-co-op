@@ -59,7 +59,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   their pictures and names. There are missions for battles, undo and redo, and it never writes over the game's own levels.
   A tutorial shows you all of it when you open the editor for the first time.
 - **[AI helper for the editor](#ai-helper):** tell an AI app on your PC what level you want, and watch how it builds it in
-  the editor. It is off until you switch it on.
+  the editor. It is off until you switch it on in the settings.
 - **[Any color](#colors):** give blocks, enemies and other things the color that you want, one by one or with a pencil.
 - **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
   more keys with their doors, colored water, bombs on walls, signs, moving saws, timed switches, team doors,
@@ -230,8 +230,8 @@ at every size: enemies, scrolling triggers and demo recordings do not depend on 
 - "Integer scaling" makes every pixel of the game exactly 1, 2, 3... pixels of the screen, in levels and menus. What
   remains of the window is black. Some zooms are then the same, so only those that are different get a number. It is on
   until you turn it off; without it, menus and films fill the whole height of the screen.
-- All of these are in the settings screens, with their keys and a full screen button (Alt+Enter). The title screen has a
-  settings button too.
+- All of these are in the settings, with their keys and a full screen button (Alt+Enter). The settings button is on the
+  player screen and in the pause menu.
 - The button with the keyboard in the settings screens leads to a page for your own keys: moves, jump, action, chat,
   emotes, teleport, idle and pause. Click the button of one of them and press the new key. If something else had this
   key, the two change places. Another button brings the usual keys back. They count for the levels; the menus and the
@@ -695,7 +695,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Item | What it does |
 | --- | --- |
 | Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
-| Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets. Click again to make it solid. |
+| Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |
 | More keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
 | Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
@@ -726,7 +726,8 @@ An AI app on your PC can build in the level that is open in the editor, while yo
 only some more chests. The game is an MCP server for that. Claude Desktop, Claude Code and other apps that can use local MCP
 servers work with it. The AI itself is not part of the game: you need such an app, and usually an account for it.
 
-1. Open a level in the editor, press the button with "AI" at the bottom right, and choose "On".
+1. Switch on "AI helper" in the settings. After that, the editor has a button with "AI" at the bottom right. Open a level
+   there, and press it.
 2. Press "Copy for Claude Desktop" (it is also for the Code tab of this app) or "Copy for Claude Code (terminal)", and
    paste the text where the panel says. This is only necessary once. Most other apps take the text for Claude Desktop.
 3. Tell the app what you want, for example "Build a snowy mountain in my Speedy Blupi level". The level must stay open in
@@ -736,8 +737,9 @@ servers work with it. The AI itself is not part of the game: you need such an ap
   reach. This check is a simple one, so try the level out yourself too.
 - Ctrl+Z takes back what it has built, one step for each time it has built something. The name, the background, the music
   and the size of the level can only be changed back on its page.
-- **It is off at first**, and stays as you leave it. When it is on, only programs on your own PC that run under your name can
-  reach it, nothing from the network or the internet. The app sends what it sees of the level to the company that runs its AI.
+- **It is off at first**, and stays as you leave it. As long as it is off, the editor doesn't show its button either. When it
+  is on, only programs on your own PC that run under your name can reach it, nothing from the network or the internet. The
+  app sends what it sees of the level to the company that runs its AI.
 - It works while you [build together](#building-together) too. The others see what it builds, and don't need anything for it.
 - The app starts the game's program a second time, without a window. If Windows says that the file is in use when you want to
   replace it with a newer version, close the AI app first. If you move the game to another folder, copy the text again.

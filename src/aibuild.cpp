@@ -637,7 +637,6 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	POINT		at;
 	int			i, look, nb, base, old, oldBig, *pLook, now;
 	BOOL		bObject = (pItem->kind == AIKIND_OBJECT || pItem->kind == AIKIND_MOVE);
-	DWORD		paint;
 
 	if (!IsInside(cel))
 	{
@@ -679,11 +678,10 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	pCell  = &m_pDecor->m_decor[cel.x][cel.y];
 	old    = pCell->icon;
 	oldBig = m_pDecor->m_bigDecor[cel.x][cel.y].icon;
-	paint  = CellGetPaint(pCell);
+	if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));	// see BlockIsWall
 	m_pDecor->m_liftEnd = -1;
 	Place(pItem->menu, pItem->index, cel);
 	m_pDecor->m_liftEnd = -1;
-	if (pItem->kind == AIKIND_BLOCK && !(paint & PAINT_GHOST)) paint = 0;
 	m_pDecor->PaintPlaced(cel, pItem->menu, pItem->index, old, oldBig);
 	if (bObject)
 	{
@@ -691,7 +689,8 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 		for (i = 0; i < (int)rank.size(); i++) m_pDecor->m_moveObject[rank[i]].posEnd = end[i];
 		if (now == -1)
 		{
-			Problem("no more objects are possible. %s at (%d, %d) isn't there", pItem->pName, cel.x, cel.y);
+			if (g_build.bFull) Problem("no more objects are possible. %s at (%d, %d) isn't there", pItem->pName, cel.x, cel.y);
+			else Problem("%s can't be together with what is at (%d, %d). It isn't there", pItem->pName, cel.x, cel.y);
 			return FALSE;
 		}
 		g_nbObject++;
@@ -707,7 +706,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pItem->kind == AIKIND_BACK) pCell = &m_pDecor->m_bigDecor[cel.x][cel.y];
 	if (pPut->bPaint && pPut->paint != 0 && pCell->icon != -1 && !(CellGetPaint(pCell) & PAINT_ON)) Problem("%s can't have another color", pItem->pName);
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
-	else if (pItem->kind == AIKIND_BLOCK && pCell->icon != -1) CellSetPaint(pCell, (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
+	else if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (pCell->icon == -1) ? 0 : (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
 	if (pPut->bEnd || pPut->bText || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
 	if (pItem->menu == 5 && pItem->index == 4) PutWind(look, pPut->wind, cel);
 	else if (pPut->wind > 0) Problem("wind is only for a fan");
@@ -718,8 +717,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 
 void AiHelper::FixWater(RECT area)
 {
-	int		x, y, icon, above, deep;
-	BOOL	bSurf;
+	int		x, y, icon, deep;
 
 	for (x = max(area.left, 0); x < min(area.right, g_celX); x++)
 	{
@@ -727,10 +725,8 @@ void AiHelper::FixWater(RECT area)
 		{
 			icon = m_pDecor->m_decor[x][y].icon;
 			if (!WaterIs(icon)) continue;
-			above = (y > 0) ? m_pDecor->m_decor[x][y - 1].icon : 0;
-			bSurf = (y > 0 && !WaterIs(above) && !IsWall(above));
-			deep  = WaterIsSurf(icon) ? icon - 1 : icon;
-			m_pDecor->m_decor[x][y].icon = deep + bSurf;
+			deep = WaterIsSurf(icon) ? icon - 1 : icon;
+			m_pDecor->m_decor[x][y].icon = deep + m_pDecor->WaterHasSurface(POINT(x, y));
 		}
 	}
 }
@@ -977,6 +973,7 @@ void AiHelper::DoSet(const Json& json)
 				if (put.ghost != -1 && i == 0) paint = (paint & ~PAINT_GHOST) | (put.ghost ? PAINT_GHOST : 0);
 				if (paint == CellGetPaint(pCell)) continue;
 				CellSetPaint(pCell, paint);
+				if (i == 0 && put.ghost != -1 && m_pDecor->BlockIsWall(POINT(x, y))) m_pDecor->BlockDelete(POINT(x, y));
 				nb++;
 			}
 		}

@@ -2540,8 +2540,11 @@ void CEvent::BattleNextList()
 			BattleSetOwn(min(g_iOwn, g_nbOwn - 1));
 			return;
 		}
-		LoadString(TX_BATTLENOOWN, text, sizeof(text));
-		CoopPushChat(text);
+		if (!HasFirstGame())		// there is no other list. Otherwise, the first game simply comes next
+		{
+			LoadString(TX_BATTLENOOWN, text, sizeof(text));
+			CoopPushChat(text);
+		}
 	}
 	if (CoopGetGame() == GAME_FIRST && CoopGetMission() < COOP_CUSTOM)
 	{

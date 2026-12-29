@@ -29,17 +29,15 @@
 
 #define COLOREDGE		RGB(255, 210, 60)
 
-enum { BUTTON_OFF, BUTTON_ON, BUTTON_APP, BUTTON_CODE, NBBUTTON };
+enum { BUTTON_APP, BUTTON_CODE, NBBUTTON };
 
 static const RECT	table_button[NBBUTTON] =
 {
-	{ 80, 104, 150, 124 },
-	{ 154, 104, 224, 124 },
 	{ 80, 200, 300, 220 },
 	{ 304, 200, 532, 220 },
 };
 
-static const int	table_buttontext[NBBUTTON] = { TX_AIOFF, TX_AION, TX_AICOPYAPP, TX_AICOPYCODE };
+static const int	table_buttontext[NBBUTTON] = { TX_AICOPYAPP, TX_AICOPYCODE };
 
 static DWORD	g_copied = 0;		// when, or 0
 static BOOL		g_bCopied;			// or it didn't work
@@ -109,12 +107,6 @@ BOOL CEvent::AiPress(POINT pos)
 	for (i = 0; i < NBBUTTON && !BoxIsInside(table_button[i], pos); i++);
 	if (i == NBBUTTON) return FALSE;
 	BuildClick();
-	if (i == BUTTON_OFF || i == BUTTON_ON)
-	{
-		AiSwitch(i == BUTTON_ON, m_hWnd);
-		BuildShow();
-		return TRUE;
-	}
 	text = GetSetupText(i == BUTTON_CODE);
 	g_bCopied = !text.empty() && CopyText(m_hWnd, text);
 	g_copied  = max(GetTickCount(), (DWORD)1);
@@ -142,28 +134,27 @@ void CEvent::AiDraw(POINT origin, POINT mouse)
 	char	client[60], res[200], line[300];
 	RECT	rect;
 	int		i, state = AiPipeGetState(client, sizeof(client)), y;
-	BOOL	bOn = AiIsOn(), bChosen, bOver;
+	BOOL	bOver;
 
 	DrawLines(m_pPixmap, origin + POINT(PANELLEFT, 38), TX_AITITLE, FONTGOLD);
 	DrawLines(m_pPixmap, origin + POINT(PANELLEFT, 56), TX_AIABOUT, FONTWHITE);
 	for (i = 0; i < NBBUTTON; i++)
 	{
-		bChosen = (i == (bOn ? BUTTON_ON : BUTTON_OFF));
-		bOver   = BoxIsInside(table_button[i], mouse);
-		rect    = table_button[i];
+		bOver = BoxIsInside(table_button[i], mouse);
+		rect  = table_button[i];
 		OffsetRect(&rect, origin.x, origin.y);
-		m_pPixmap->FillPart(rect, (bChosen || bOver) ? COLOREDGE : RGB(120, 110, 90));
-		InflateRect(&rect, bChosen ? -2 : -1, bChosen ? -2 : -1);
-		m_pPixmap->FillPart(rect, bChosen ? RGB(78, 70, 54) : RGB(40, 36, 30));
+		m_pPixmap->FillPart(rect, bOver ? COLOREDGE : RGB(120, 110, 90));
+		InflateRect(&rect, -1, -1);
+		m_pPixmap->FillPart(rect, RGB(40, 36, 30));
 		LoadString(table_buttontext[i], res, sizeof(res));
-		BoxDrawMiddle(m_pPixmap, (rect.left + rect.right) / 2, (rect.top + rect.bottom - DIMTEXTY) / 2 + 1, res, bChosen ? FONTGOLD : FONTWHITE);
+		BoxDrawMiddle(m_pPixmap, (rect.left + rect.right) / 2, (rect.top + rect.bottom - DIMTEXTY) / 2 + 1, res, FONTWHITE);
 	}
 
 	LoadString(table_state[state], res, sizeof(res));
 	if (client[0] == 0) strcpy(client, "?");
 	sprintf(line, res, client);
-	while (strlen(line) > 1 && GetTextWidth(line) > PANELLEFT + PANELWIDTH - 236) line[strlen(line) - 1] = 0;
-	DrawText(m_pPixmap, origin + POINT(236, 107), line, (state == AI_THERE || state == AI_WORKS) ? FONTGOLD : FONTWHITE);
+	while (strlen(line) > 1 && GetTextWidth(line) > PANELWIDTH) line[strlen(line) - 1] = 0;
+	DrawText(m_pPixmap, origin + POINT(PANELLEFT, 121), line, (state == AI_THERE || state == AI_WORKS) ? FONTGOLD : FONTWHITE);
 
 	DrawLines(m_pPixmap, origin + POINT(PANELLEFT, 146), TX_AICONNECT, FONTGOLD);
 	DrawLines(m_pPixmap, origin + POINT(PANELLEFT, 164), TX_AISTEP1, FONTWHITE);

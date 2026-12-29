@@ -151,21 +151,41 @@ int CDecor::CustomPlace(POINT cel, int type, int icon)
 	return rank;
 }
 
-#define ISWALL(icon)	((icon) != -1 && !IsPassIcon(icon))
+// A block that stops Blupi. One that nobody touches doesn't: while the level is played, it is only a picture (see paint.h).
+
+BOOL CDecor::BlockIsWall(POINT cel)
+{
+	const Cellule*	pCell;
+
+	if ( !IsValidCel(cel) )  return FALSE;
+	pCell = &m_decor[cel.x][cel.y];
+	return pCell->icon != -1 && !IsPassIcon(pCell->icon) && !(CellGetPaint(pCell) & PAINT_GHOST);
+}
+
+// Is there a surface, if there is water in this cell?
+
+BOOL CDecor::WaterHasSurface(POINT cel)
+{
+	POINT	above = POINT(cel.x, cel.y-1);
+
+	if ( cel.y <= 0 )  return FALSE;
+	if ( CellGetPaint(&m_decor[above.x][above.y]) & PAINT_GHOST )  return TRUE;
+	return !WaterIs(m_decor[above.x][above.y].icon) && !BlockIsWall(above);
+}
 
 // The surface is where nothing or something else is above it. A click on the same water changes that.
 
 void CDecor::PlaceWater(POINT cel, int color, BOOL bMix)
 {
 	short*	pIcon = &m_decor[cel.x][cel.y].icon;
-	int		icon = ICON_WATER + 2*color, above = (cel.y > 0) ? m_decor[cel.x][cel.y-1].icon : 0;
+	int		icon = ICON_WATER + 2*color;
 
 	if ( WaterGetColor(*pIcon) == color )
 	{
 		if ( bMix )  *pIcon = icon + !WaterIsSurf(*pIcon);
 		return;
 	}
-	*pIcon = icon + (!WaterIs(above) && !ISWALL(above) && cel.y > 0);
+	*pIcon = icon + WaterHasSurface(cel);
 	if ( cel.y+1 < g_celY && WaterGetColor(m_decor[cel.x][cel.y+1].icon) != -1 && WaterIsSurf(m_decor[cel.x][cel.y+1].icon) )
 	{
 		m_decor[cel.x][cel.y+1].icon --;
@@ -238,6 +258,7 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 		pCell = &m_decor[cel.x][cel.y];
 		if ( bMix )  g_bBuildGhost = !(CellGetPaint(pCell) & PAINT_GHOST);
 		if ( pCell->icon != -1 )  CellSetPaint(pCell, (CellGetPaint(pCell) & ~PAINT_GHOST) | (g_bBuildGhost ? PAINT_GHOST : 0));
+		if ( BlockIsWall(cel) )  BlockDelete(cel);		// it was in there, and nobody could get it now
 		return;
 	}
 
@@ -269,7 +290,7 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 
 	if ( index == CUSTOM_WALLBOMB )		// a click on it: the other side
 	{
-		bRight = (cel.x+1 < g_celX && ISWALL(m_decor[cel.x+1][cel.y].icon)) && !(cel.x > 0 && ISWALL(m_decor[cel.x-1][cel.y].icon));
+		bRight = BlockIsWall(POINT(cel.x+1, cel.y)) && !BlockIsWall(POINT(cel.x-1, cel.y));
 		if ( CustomFind(cel, TYPE_BOMBELEFT) == -1 && CustomFind(cel, TYPE_BOMBERIGHT) == -1 )  bMix = TRUE;
 		else if ( bMix )  bRight = CustomFind(cel, TYPE_BOMBELEFT) != -1;
 		if ( bMix )  CustomPlace(cel, bRight ? TYPE_BOMBERIGHT : TYPE_BOMBELEFT, ICON_WALLBOMB + (bRight ? 9 : 0));

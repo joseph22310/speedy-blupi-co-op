@@ -43,6 +43,7 @@ extern void ToggleFullScreen(HWND hWnd);
 #include "newversion.h"
 #include "notice.h"
 #include "watch.h"
+#include "aihelp.h"
 
 #define DEF_TIME_DEMO  1000
 
@@ -262,31 +263,25 @@ static Phase table[] =
 			{
 				WM_PHASE_GAMER,
 				0,{ 1, 48 },
-				23, 410,		// original: 86, without the three buttons behind the next one
+				44, 410,		// original: 86, without the two buttons behind the next one
 				{ 1, 109 }
 			},
 			{
 				WM_PHASE_DEMO,
 				0,{ 1, 84 },
-				65, 410,		// original: 128
+				86, 410,		// original: 128
 				{ 1, 212 }
-			},
-			{
-				WM_PHASE_SETUP,		// not in the original
-				0,{ 1, 47 },
-				107, 410,
-				{ 1, 128 }
 			},
 			{
 				WM_PHASE_SERVICE,	// not in the original
 				0,{ 1, 83 },
-				149, 410,
+				128, 410,
 				{ 1, 196 }
 			},
 			{
 				WM_DISCORD,			// not in the original
 				0,{ 1, IC_BT_DISCORD },
-				191, 410,
+				170, 410,
 				{ 1, TX_DISCORD }
 			},
 			{
@@ -1310,6 +1305,12 @@ static Phase table[] =
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
+				WM_BUTTON32,
+				0,{ 1, IC_BT_AI },
+				470, 238,
+				{ 1, TX_BUTTON_AI }
+			},
+			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
 				332, 150,
@@ -1324,49 +1325,49 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				332, 290,
+				332, 299,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				372, 290,
+				372, 299,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				412, 290,
+				412, 299,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				452, 290,
+				452, 299,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				332, 330,
+				332, 339,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				372, 330,
+				372, 339,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				412, 330,
+				412, 339,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				452, 330,
+				452, 339,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
@@ -1511,6 +1512,12 @@ static Phase table[] =
 				{ 1, TX_BUTTON_INTEGERSCALE }
 			},
 			{
+				WM_BUTTON32,
+				0,{ 1, IC_BT_AI },
+				470, 238,
+				{ 1, TX_BUTTON_AI }
+			},
+			{
 				WM_BUTTON21,
 				0,{ 1, 15 },
 				332, 150,
@@ -1525,49 +1532,49 @@ static Phase table[] =
 			{
 				WM_BUTTON22,		// not in the original: the colors, see GetColorButton
 				0,{ 0 },
-				332, 290,
+				332, 299,
 				{ 1, TX_BLUPIYELLOW }
 			},
 			{
 				WM_BUTTON23,
 				0,{ 0 },
-				372, 290,
+				372, 299,
 				{ 1, TX_BLUPIORANGE }
 			},
 			{
 				WM_BUTTON24,
 				0,{ 0 },
-				412, 290,
+				412, 299,
 				{ 1, TX_BLUPIBLUE }
 			},
 			{
 				WM_BUTTON25,
 				0,{ 0 },
-				452, 290,
+				452, 299,
 				{ 1, TX_BLUPIGREEN }
 			},
 			{
 				WM_BUTTON28,
 				0,{ 0 },
-				332, 330,
+				332, 339,
 				{ 1, TX_BLUPIRED }
 			},
 			{
 				WM_BUTTON29,
 				0,{ 0 },
-				372, 330,
+				372, 339,
 				{ 1, TX_BLUPIPURPLE }
 			},
 			{
 				WM_BUTTON30,
 				0,{ 0 },
-				412, 330,
+				412, 339,
 				{ 1, TX_BLUPIPINK }
 			},
 			{
 				WM_BUTTON31,
 				0,{ 0 },
-				452, 330,
+				452, 339,
 				{ 1, TX_BLUPIWHITE }
 			},
 			{
@@ -4558,7 +4565,7 @@ void CEvent::DrawSetup()
 		{ TX_INPUT,		70,  175 },
 		{ TX_COLORDEP,	70,  300 },
 		{ TX_DISPLAY,	332, 80 },
-		{ TX_BLUPICOLOR, 332, 270 }
+		{ TX_BLUPICOLOR, 332, 281 }
 	};
 	static const struct { int text, key, button, nb; } option[] = // nb: buttons before the text
 	{
@@ -4567,7 +4574,8 @@ void CEvent::DrawSetup()
 		{ TX_FULLSCREEN,	TX_KEY_FULLSCREEN,		WM_BUTTON21, 1 },
 		{ TX_FIXEDRATIO,	0,						WM_BUTTON18, 1 },
 		{ TX_FRAMERATE,		TX_RATESCREEN,			WM_BUTTON26, 2 },
-		{ TX_INTEGERSCALE,	0,						WM_BUTTON19, 1 }
+		{ TX_INTEGERSCALE,	0,						WM_BUTTON19, 1 },
+		{ TX_AITITLE,		TX_AIPLACE,				WM_BUTTON32, 1 }
 	};
 
 	for (i = 0; i < sizeof(title) / sizeof(title[0]); i++)
@@ -4878,6 +4886,7 @@ BOOL CEvent::DrawButtons()
 		SetEnable(WM_BUTTON18, !GetOriginalView());
 		SetState(WM_BUTTON18, GetFixedRatio());
 		SetState(WM_BUTTON19, GetIntegerScale());
+		SetState(WM_BUTTON32, AiIsOn());
 		SetState(WM_BUTTON21, m_bFullScreen);
 		for (i = 0; i < MAXCOLOR; ++i) {
 			SetState(GetColorButton(i), GetBlupiColor() == i);
@@ -7255,14 +7264,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	OutputNetDebug(str);
 	if (m_phase == WM_PHASE_BUILD) TourEnd(); // not in the original: the player gets his level back, before it is written
 
-	// Not in the original: the title screen has the settings too. They go back to the screen they
-	// were opened from.
-	static BOOL bSetupFromTitle = FALSE;
-	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_INIT) bSetupFromTitle = TRUE;
-	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_GAMER) bSetupFromTitle = FALSE;
-	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_SETUP && bSetupFromTitle) phase = WM_PHASE_INIT;
-
-	// So does the page with the keys: there are two pages of settings, and one of them is for the level.
+	// Not in the original: the page with the keys goes back to the page it was opened from. There are two
+	// pages of settings, and one of them is for the level.
 	if (phase == WM_PHASE_KEYS && m_phase == WM_PHASE_SETUPp) phase = WM_PHASE_KEYSp;
 	if (phase == WM_PHASE_SETUP && m_phase == WM_PHASE_KEYSp) phase = WM_PHASE_SETUPp;
 
@@ -8022,6 +8025,7 @@ void CEvent::DrawMap()
 void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
 {
 	int old = m_pDecor->GetCell(cel)->icon, oldBig = m_pDecor->GetCell(cel, TRUE)->icon; // not in the original, like the next one
+	BOOL ghost = !m_pDecor->BlockIsWall(cel) && m_pDecor->GetCell(cel)->icon != -1; // a block, but one that nobody touches (or a small one)
 	BOOL bEnd = m_pDecor->BuildIsLift();
 
 	if (fwKeys & MK_RBUTTON)
@@ -8068,7 +8072,11 @@ void CEvent::BuildCel(POINT cel, int fwKeys, BOOL bMix)
 		m_pDecor->PlaceDecor11(cel, GetMenu(WM_DECOR12), fwKeys, bMix);
 		break;
 	}
-	if (!bEnd && BuildHasPaint()) m_pDecor->PaintPlaced(cel, m_menuIndex, BuildGetItem(), old, oldBig); // not in the original
+	if (!bEnd && BuildHasPaint()) // not in the original
+	{
+		m_pDecor->PaintPlaced(cel, m_menuIndex, BuildGetItem(), old, oldBig);
+		if (ghost && m_pDecor->BlockIsWall(cel)) m_pDecor->BlockDelete(cel); // what was in there can't stay
+	}
 }
 
 BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
@@ -9435,6 +9443,7 @@ void CEvent::ChangeButtons(int message)
 		if (message == WM_BUTTON17) SetOriginalView(!GetOriginalView());
 		if (message == WM_BUTTON18) SetFixedRatio(!GetFixedRatio());
 		if (message == WM_BUTTON19) SetIntegerScale(!GetIntegerScale());
+		if (message == WM_BUTTON32) AiSwitch(!AiIsOn(), m_hWnd);
 		if (message == WM_BUTTON21) ToggleFullScreen(m_hWnd);
 		if (message == WM_BUTTON26) StepFrameRate(-1);
 		if (message == WM_BUTTON27) StepFrameRate(1);

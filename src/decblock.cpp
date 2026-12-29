@@ -1001,12 +1001,11 @@ void CDecor::AdaptBorder(POINT cel)
 	AdaptMidBorder(POINT(cel.x - 1, cel.y));
 	AdaptMidBorder(POINT(cel.x, cel.y + 1));
 	AdaptMidBorder(POINT(cel.x, cel.y - 1));
-	int icon = m_decor[cel.x][cel.y].icon;
-	if (icon != -1 && !IsPassIcon(icon))
+	if (BlockIsWall(cel)) // original: icon != -1 && !IsPassIcon(icon)
 	{
 		BlockDelete(cel); // original: MoveObjectDelete
 	}
-	icon = m_decor[cel.x][cel.y].icon;
+	int icon = m_decor[cel.x][cel.y].icon;
 	if (icon == 304)
 	{
 		for (int i = 0; i < 4; i++)

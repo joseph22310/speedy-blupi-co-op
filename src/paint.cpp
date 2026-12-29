@@ -219,13 +219,25 @@ void PaintRead(const void* pPart, int size, Cellule* pDecor, Cellule* pBigDecor,
 
 void CDecor::GhostHide()
 {
-	int		i;
+	int		i, x, y, icon;
 
 	for ( i=0 ; i<m_decor.GetNb() ; i++ )
 	{
 		if ( !(CellGetPaint(&m_decor.cell[i]) & PAINT_GHOST) || m_decor.cell[i].icon == -1 )  continue;
 		m_ghost.cell[i] = m_decor.cell[i].icon;
 		m_decor.cell[i].icon = -1;
+	}
+
+	// Up to version 1.63, water below such a block had no surface, as below any other block: he could not get out there.
+	for ( x=0 ; x<g_celX ; x++ )
+	{
+		for ( y=1 ; y<g_celY ; y++ )
+		{
+			icon = m_decor[x][y].icon;
+			if ( !WaterIsDeep(icon) || m_ghost[x][y-1] == -1 || m_decor[x][y-1].icon != -1 )  continue;
+			m_ghost[x][y] = icon;			// for GhostShow
+			m_decor[x][y].icon = icon+1;
+		}
 	}
 }
 

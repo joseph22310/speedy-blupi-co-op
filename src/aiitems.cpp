@@ -77,7 +77,7 @@ static const AiItem	table_item[] =
 	{ "palace_part",		4, 1,	B, "white marble", "1 table, 2 column, 3 arch" },
 	{ "spider_web",			1, 10,	B, "for the corners of ceilings", "1 whole web, 2 upper right corner, 3 upper left corner" },
 	{ "start_sign",			10, 6,	B, "a small board on a post. It only decorates", "1-8 pictures of themes, 9 key, 10-14 more, 15-22 the numbers 1-8, 23 an arrow back" },
-	{ "gate_post",			10, 5,	B, "a post beside a door. It only decorates", "1 blue, 2 golden" },
+	{ "gate_post",			10, 5,	B, "a post beside a door. It stops Blupi like a wall", "1 blue, 2 golden" },
 	{ "sign",				11, CUSTOM_SIGN,	O, "a board that shows \"text\" (up to 84 letters) when Blupi is near. Good for hints", NULL },
 
 	{ NULL, 0, 0, 0, "DANGERS", NULL },
@@ -251,7 +251,7 @@ const char* AiGetGuide()
 	"- Jump across a gap of 1 empty cell: easy. 2 empty cells: with the high jump, and the other side can be up to 2 cells higher. 3: only just, and only to the same height or down: use it rarely. 4 or 5: only when he lands at least 8 or 12 cells lower. For more, put platforms, lifts, bars or a vehicle.\n"
 	"- Go through a passage that is 1 cell high, but he can't jump in it. Give 3 or 4 empty rows where he should jump.\n"
 	"- Fall from any height without harm. But a deep drop is a one-way road: always give a way back up if something is needed above.\n"
-	"- Swim up, down and sideways in water, and jump out of it at a bank whose top is in the same row as the surface or one higher.\n"
+	"- Swim up, down and sideways in water, and jump out of it at a bank whose top is in the same row as the surface. A bank that is only one row higher is already too high for that.\n"
 	"\n"
 	"RULES THAT MAKE IT LOOK RIGHT AND PLAY WELL:\n"
 	"1. Nothing floats. Trees and other decorations stand on the ground. Ledges grow out of a wall, or have columns down to the ground or ropes up to the ceiling. Only lifts, clouds in a dream level and the like may hang in the air.\n"
@@ -263,7 +263,7 @@ const char* AiGetGuide()
 	"7. Chests lead through the level: 5-15 of them, some easy to see, some at the end of a side way. All must be reachable, and he must be able to come back from each one.\n"
 	"8. Each key is reachable before its door. A door fills a passage that is one cell high, otherwise he jumps over it.\n"
 	"9. Lifts need a free way, also one row above it for Blupi. Let them wait about a second at both ends, close to where he stands (at most 1 cell away).\n"
-	"10. Hollows with lava or water have solid sides and ground. The surface of a lake is in the row of the bank's top or one lower. Water fills all rows down to the ground, lava is one row only. If one can fall into water, there is a way out.\n"
+	"10. Hollows with lava or water have solid sides and ground. The surface of a lake is in the same row as the top of its bank. If it is lower, he can't get out there: then put a step into the water, whose top is in the row of the surface. Water fills all rows down to the ground, lava is one row only. If one can fall into water, there is a way out.\n"
 	"11. Extra lives (eggs) in side ways and secrets: about one for 40 cells of a hard way.\n"
 	"\n"
 	"HOW TO WORK:\n"

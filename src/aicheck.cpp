@@ -482,7 +482,7 @@ void AiHelper::Walk(int cell)
 			else AddNode(cell, Fall(cell, cx, cy));
 		}
 		if (y > 0 && IsFree(x, y - 1) && (g_way.cell[CEL(x, y - 1)] & CELL_WATER)) return;		// not at the surface
-		high = 2;
+		high = 1;			// onto a bank in the same row as the surface, not a higher one
 	}
 	for (h = 0; h <= high; h++)
 	{

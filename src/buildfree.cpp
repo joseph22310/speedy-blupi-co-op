@@ -502,7 +502,7 @@ void CDecor::BuildPlaceEnd(POINT place)
 		Shift(pObject, g_way);
 		ObjectSetDepth(pObject, (JointIsHere() && !JointIsLarge()) ? 0 : depth);
 	}
-	if ( IsValidCel(cel) && m_decor[cel.x][cel.y].icon != -1 && !IsPassIcon(m_decor[cel.x][cel.y].icon) )  BlockDelete(cel);
+	if ( BlockIsWall(cel) )  BlockDelete(cel);
 	for ( i=0 ; i<g_nbAside ; i++ )
 	{
 		j = g_aside[i].rank;

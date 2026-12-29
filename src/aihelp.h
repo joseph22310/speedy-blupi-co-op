@@ -11,7 +11,7 @@ struct Json;
 
 // Not in the original: an AI app can build in the level that is open in the editor. The app talks to the game with MCP, the
 // Model Context Protocol (modelcontextprotocol.io), which many of them know. This is only possible after the player has
-// switched it on in the panel of the editor (aipanel.cpp). It is off at first.
+// switched it on in the settings. It is off at first, and then the editor doesn't show its button (aipanel.cpp) either.
 //
 // - The AI app starts this program once more, with AIOPTION: that one has no window. It reads what the app writes to its
 //   standard input, and answers on its standard output (aiserver.cpp). It knows all tools, but can't do anything alone.

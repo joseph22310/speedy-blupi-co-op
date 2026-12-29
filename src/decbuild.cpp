@@ -591,7 +591,7 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 			if ( !IsValidCel(at) )  continue;
 			icon = pPiece->decor[x][y].icon;
 			if ( icon != -1 || bAll )  m_decor[at.x][at.y] = pPiece->decor[x][y];
-			if ( icon != -1 && !IsPassIcon(icon) )  BlockDelete(at);
+			if ( icon != -1 && BlockIsWall(at) )  BlockDelete(at);
 			icon = pPiece->bigDecor[x][y].icon;
 			if ( icon != -1 || bAll )  m_bigDecor[at.x][at.y] = pPiece->bigDecor[x][y];
 		}

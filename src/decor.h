@@ -433,6 +433,8 @@ public:
 	void	BuildPlaceBegin(POINT place, int grid, int menu, int index);
 	void	BuildPlaceEnd(POINT place);
 	void	BlockDelete(POINT cel);
+	BOOL	BlockIsWall(POINT cel);
+	BOOL	WaterHasSurface(POINT cel);
 	void	ObjectMoveTo(int rank, POINT pos);
 	void	ObjectRemove(int rank);
 	BOOL	BuildDeleteFirst(POINT pos);
