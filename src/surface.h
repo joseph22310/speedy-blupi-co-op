@@ -4,6 +4,7 @@
 #define SURFACE_H
 
 #include <windows.h>
+#include "drawjob.h"
 
 // A pixel where nothing is drawn, in a picture that is shown above another one.
 #define NOPIXEL		0xFF000000
@@ -23,7 +24,13 @@ public:
 
 	int		GetDx()			{ return m_dx; }
 	int		GetDy()			{ return m_dy; }
-	DWORD*	GetRow(int y)	{ return m_pPixels + y * m_dx; }
+	DWORD*	GetRow(int y)	{ Ready(); return m_pPixels + y * m_dx; }
+
+	const DWORD* ReadRow(int y)	{ ReadReady(); return m_pPixels + y * m_dx; }		// its pixels are not changed
+	DWORD*	GetRowNow(int y)	{ return m_pPixels + y * m_dx; }					// no job needs this row (see drawjob.h)
+	void	SetLater()		{ m_bLater = TRUE; }									// what is drawn in this picture is only written down
+	void	Ready()			{ if ( m_batch == g_drawBatch )  DrawFlush(); }			// before the pixels are changed
+	void	ReadReady()		{ if ( m_bLater )  Ready(); }							// before they are read
 
 	void	SetColorKey(COLORREF color);
 	void	SetClear()		{ m_bClear = TRUE; }
@@ -47,6 +54,11 @@ public:
 
 protected:
 	BOOL	IsInside(const RECT& rect);
+	void	Draw(CSurface* pSrc, const DrawJob& job);
+	void	FillRows(DWORD color, int from, int to);
+	void	TakeLayerRows(CSurface* pLayer, int size, int from, int to);
+	void	TakeHalfRows(CSurface* pSrc, RECT rect);
+	static void	RowsWork(void* pData, int i);
 	void	SnapBlue();
 
 protected:
@@ -55,6 +67,8 @@ protected:
 	DWORD*	m_pPixels;
 	DWORD	m_colorKey;
 	BOOL	m_bClear;		// its pixels can be partly transparent, too (BltPart, BltZoom)
+	BOOL	m_bLater;		// see SetLater
+	DWORD	m_batch;		// the last list of jobs that needs it
 };
 
 void ReducePixels(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);

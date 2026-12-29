@@ -122,6 +122,9 @@
     <ClInclude Include="src\ice.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\drawjob.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\deccustom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -414,6 +417,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\ice.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\drawjob.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\solo.cpp">

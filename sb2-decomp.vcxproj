@@ -255,6 +255,7 @@
     <ClCompile Include="src\pixpaint.cpp" />
     <ClCompile Include="src\recolor.cpp" />
     <ClCompile Include="src\ice.cpp" />
+    <ClCompile Include="src\drawjob.cpp" />
     <ClCompile Include="src\solo.cpp" />
     <ClCompile Include="src\ghost.cpp" />
     <ClCompile Include="src\keys.cpp" />
@@ -327,6 +328,7 @@
     <ClInclude Include="src\paint.h" />
     <ClInclude Include="src\recolor.h" />
     <ClInclude Include="src\ice.h" />
+    <ClInclude Include="src\drawjob.h" />
     <ClInclude Include="src\deccustom.h" />
     <ClInclude Include="src\solo.h" />
     <ClInclude Include="src\ghost.h" />

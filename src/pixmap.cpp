@@ -153,6 +153,7 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 
 	// Create the back buffer.
 	m_pSurfaceBack = new CSurface(dim.x, dim.y);
+	m_pSurfaceBack->SetLater();	// not in the original: see drawjob.h
 
 	// Create the mouse buffer.
 	m_pSurfaceMouse = new CSurface(DIMOBJX, DIMOBJY);  // original: 0x428b65, 0x40 x 0x40 (not DIMBLUPIX/DIMBLUPIY)
@@ -181,6 +182,7 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
 	delete m_pSurfaceTools;		// see ToolsBegin
 	m_pSurfaceTools = NULL;
 	m_pSurfaceBack = pSurface;
+	m_pSurfaceBack->SetLater();
 	m_pSurfaceHud  = pHud;
 	m_pScreen->SetDim(dim);
 	HudClear();
@@ -1166,7 +1168,7 @@ BOOL CPixmap::GetPicture(int channel, DWORD* pPixel, POINT dim)
 	int			y;
 
 	if (pSrc == NULL || pSrc->GetDx() < dim.x || pSrc->GetDy() < dim.y) return FALSE;
-	for (y = 0; y < dim.y; y++) memcpy(pPixel + y * dim.x, pSrc->GetRow(y), dim.x * sizeof(DWORD));
+	for (y = 0; y < dim.y; y++) memcpy(pPixel + y * dim.x, pSrc->ReadRow(y), dim.x * sizeof(DWORD));
 	return TRUE;
 }
 

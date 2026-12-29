@@ -3,7 +3,6 @@
 
 #include <windows.h>
 #include <emmintrin.h>
-#include <emmintrin.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,6 +18,8 @@ CSurface::CSurface(int dx, int dy)
 	m_dy = dy;
 	m_colorKey = 0xFFFFFF;
 	m_bClear = FALSE;
+	m_bLater = FALSE;
+	m_batch = 0;
 	m_pPixels = (DWORD*)calloc(dx * dy, sizeof(DWORD));
 	if ( m_pPixels == NULL )  m_dx = m_dy = 0;
 }
@@ -27,6 +28,7 @@ CSurface::CSurface(int dx, int dy)
 
 CSurface::~CSurface()
 {
+	Ready();
 	free(m_pPixels);
 }
 
@@ -136,46 +138,48 @@ BOOL CSurface::IsInside(const RECT& rect)
 BOOL CSurface::BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent)
 {
 	RECT	dest;
-	DWORD	*d, *s, key;
-	int		i, j, dx, dy;
+	DrawJob	job;
 
 	if ( pSrc == NULL || !pSrc->IsInside(rect) )  return FALSE;
 
-	dx = rect.right - rect.left;
-	dy = rect.bottom - rect.top;
+	ZeroMemory(&job, sizeof(job));
+	job.kind = bTransparent ? DRAW_KEY : DRAW_COPY;
+	job.y    = y;
+	job.dx   = rect.right - rect.left;
+	job.dy   = rect.bottom - rect.top;
+	job.key  = pSrc->m_colorKey;
 	dest.left   = x;
 	dest.top    = y;
-	dest.right  = x + dx;
-	dest.bottom = y + dy;
+	dest.right  = x + job.dx;
+	dest.bottom = y + job.dy;
 	if ( !IsInside(dest) )  return FALSE;
 
-	key = pSrc->m_colorKey;
-	for ( j=0 ; j<dy ; j++ )
-	{
-		d = GetRow(y + j) + x;
-		s = pSrc->GetRow(rect.top + j) + rect.left;
-
-		if ( !bTransparent )
-		{
-			memmove(d, s, dx * sizeof(DWORD));
-			continue;
-		}
-
-		i = 0;
-		__m128i keys = _mm_set1_epi32(key);
-		for ( ; i+4<=dx ; i+=4 )
-		{
-			__m128i src  = _mm_loadu_si128((__m128i*)(s + i));
-			__m128i mask = _mm_cmpeq_epi32(src, keys);  // the transparent pixels
-			__m128i dst  = _mm_loadu_si128((__m128i*)(d + i));
-			_mm_storeu_si128((__m128i*)(d + i), _mm_or_si128(_mm_and_si128(mask, dst), _mm_andnot_si128(mask, src)));
-		}
-		for ( ; i<dx ; i++ )
-		{
-			if ( s[i] != key )  d[i] = s[i];
-		}
-	}
+	job.pDst = m_pPixels + y * m_dx + x;
+	job.pSrc = pSrc->m_pPixels + rect.top * pSrc->m_dx + rect.left;
+	Draw(pSrc, job);
 	return TRUE;
+}
+
+// Draws it now, or later.
+
+void CSurface::Draw(CSurface* pSrc, const DrawJob& job)
+{
+	DrawJob	copy = job;
+
+	copy.lineDst = m_dx;
+	if ( pSrc != NULL )
+	{
+		copy.lineSrc = pSrc->m_dx;
+		pSrc->ReadReady();
+	}
+	if ( m_bLater && pSrc != this && DrawAdd(&copy) )
+	{
+		m_batch = g_drawBatch;
+		if ( pSrc != NULL )  pSrc->m_batch = g_drawBatch;
+		return;
+	}
+	Ready();
+	DrawRows(&copy, copy.y, copy.y + copy.dy);
 }
 
 // Fills the picture with another one that is bigger. Each pixel is the average of those that it
@@ -269,11 +273,52 @@ void CSurface::Clear()
 	Fill(NOPIXEL);
 }
 
+// Several cores do something with a large picture (see drawjob.h): each one takes some of its rows.
+
+#define ROWS_FILL		0
+#define ROWS_LAYER		1
+#define ROWS_HALF		2
+#define NBROWS			64
+
+typedef struct
+{
+	int			kind;
+	CSurface*	pDst;
+	CSurface*	pSrc;
+	RECT		rect;		// these rows, all of them
+	DWORD		color;
+	int			size;
+}
+RowsJob;
+
+void CSurface::RowsWork(void* pData, int i)
+{
+	const RowsJob*	pJob = (const RowsJob*)pData;
+	RECT			rect = pJob->rect;
+
+	rect.top    = pJob->rect.top + i*NBROWS;
+	rect.bottom = min(rect.top + NBROWS, pJob->rect.bottom);
+	switch ( pJob->kind )
+	{
+		case ROWS_FILL:		pJob->pDst->FillRows(pJob->color, rect.top, rect.bottom);  break;
+		case ROWS_LAYER:	pJob->pDst->TakeLayerRows(pJob->pSrc, pJob->size, rect.top, rect.bottom);  break;
+		case ROWS_HALF:		pJob->pDst->TakeHalfRows(pJob->pSrc, rect);  break;
+	}
+}
+
 void CSurface::Fill(DWORD color)
 {
-	int		i;
+	RowsJob	job = { ROWS_FILL, this, NULL, { 0, 0, m_dx, m_dy }, color, 0 };
 
-	for ( i=0 ; i<m_dx*m_dy ; i++ )  m_pPixels[i] = color;
+	Ready();
+	DrawParallel(RowsWork, &job, (m_dy + NBROWS-1) / NBROWS);
+}
+
+void CSurface::FillRows(DWORD color, int from, int to)
+{
+	DWORD	*d, *end = m_pPixels + to * m_dx;
+
+	for ( d=m_pPixels+from*m_dx ; d<end ; d++ )  *d = color;
 }
 
 // Draws another picture with another size. Its pixels with NOPIXEL are transparent.
@@ -420,20 +465,77 @@ static int BlendRow(DWORD* d, const DWORD* s, int i, int end, int part, BOOL bCl
 
 void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink, BOOL bTint)
 {
-	DWORD	*d, *s;
-	int		i, j;
+	DrawJob	job;
+	int		left = max(0, -x), top = max(0, -y);
 
 	if ( pSrc == NULL || !pSrc->IsInside(rect) )  return;
-	for ( j=max(0, -y) ; j<rect.bottom-rect.top && y+j<m_dy ; j++ )
+
+	ZeroMemory(&job, sizeof(job));
+	job.kind   = DRAW_PART;
+	job.y      = y + top;
+	job.dx     = min(rect.right-rect.left, m_dx-x) - left;
+	job.dy     = min(rect.bottom-rect.top, m_dy-y) - top;
+	job.part   = part;
+	job.key    = pSrc->m_colorKey;
+	job.ink    = ink;
+	job.bClear = pSrc->m_bClear;
+	job.bTint  = bTint;
+	if ( job.dx <= 0 || job.dy <= 0 )  return;
+
+	job.pDst = m_pPixels + job.y * m_dx + x + left;
+	job.pSrc = pSrc->m_pPixels + (rect.top + top) * pSrc->m_dx + rect.left + left;
+	Draw(pSrc, job);
+}
+
+// Draws the rows of a job that are between these two rows of the picture (without the second one).
+
+void DrawRows(const DrawJob* pJob, int from, int to)
+{
+	const __m128i	keys = _mm_set1_epi32(pJob->key);
+	__m128i			src, dst, mask;
+	DWORD*			d;
+	const DWORD*	s;
+	int				i, y;
+
+	from = max(from, pJob->y);
+	to   = min(to, pJob->y + pJob->dy);
+	for ( y=from ; y<to ; y++ )
 	{
-		d = GetRow(y + j) + x;
-		s = pSrc->GetRow(rect.top + j) + rect.left;
-		i = max(0, -x);
-		if ( ink == NOPIXEL )  i = BlendRow(d, s, i, min(rect.right-rect.left, m_dx-x), part, pSrc->m_bClear, pSrc->m_colorKey);
-		for ( ; i<rect.right-rect.left && x+i<m_dx ; i++ )
+		d = pJob->pDst + (y - pJob->y) * pJob->lineDst;
+		s = pJob->pSrc + (y - pJob->y) * pJob->lineSrc;
+		i = 0;
+		switch ( pJob->kind )
 		{
-			if ( pSrc->m_bClear && s[i] >> 24 != 0 )  Blend(&d[i], s[i] & 0xFFFFFF, part * (255 - (s[i] >> 24)) / 255);
-			else if ( s[i] != pSrc->m_colorKey )  Blend(&d[i], (ink == NOPIXEL) ? s[i] : bTint ? Tint(s[i], ink) : ink, part);
+			case DRAW_COPY:
+				memmove(d, s, pJob->dx * sizeof(DWORD));
+				break;
+
+			case DRAW_KEY:
+				for ( ; i+4<=pJob->dx ; i+=4 )
+				{
+					src  = _mm_loadu_si128((const __m128i*)(s + i));
+					mask = _mm_cmpeq_epi32(src, keys);  // the transparent pixels
+					dst  = _mm_loadu_si128((const __m128i*)(d + i));
+					_mm_storeu_si128((__m128i*)(d + i), _mm_or_si128(_mm_and_si128(mask, dst), _mm_andnot_si128(mask, src)));
+				}
+				for ( ; i<pJob->dx ; i++ )
+				{
+					if ( s[i] != pJob->key )  d[i] = s[i];
+				}
+				break;
+
+			case DRAW_PART:
+				if ( pJob->ink == NOPIXEL )  i = BlendRow(d, s, i, pJob->dx, pJob->part, pJob->bClear, pJob->key);
+				for ( ; i<pJob->dx ; i++ )
+				{
+					if ( pJob->bClear && s[i] >> 24 != 0 )  Blend(&d[i], s[i] & 0xFFFFFF, pJob->part * (int)(255 - (s[i] >> 24)) / 255);
+					else if ( s[i] != pJob->key )  Blend(&d[i], (pJob->ink == NOPIXEL) ? s[i] : pJob->bTint ? Tint(s[i], pJob->ink) : pJob->ink, pJob->part);
+				}
+				break;
+
+			case DRAW_FILL:
+				for ( ; i<pJob->dx ; i++ )  Blend(&d[i], pJob->ink, pJob->part);
+				break;
 		}
 	}
 }
@@ -503,7 +605,7 @@ void CSurface::GetSmall(DWORD* pPixel, int dim, const RECT& rect, POINT offset, 
 				wy = min(sy + 1, top + 1 / zoom) - max(sy, top);
 				for ( sx=max((int)floor(left), 0) ; sx<left + 1 / zoom && sx<dx ; sx++ )
 				{
-					pixel = GetRow(rect.top + sy)[rect.left + sx];
+					pixel = ReadRow(rect.top + sy)[rect.left + sx];
 					if ( pixel == m_colorKey )  continue;
 					wx = min(sx + 1, left + 1 / zoom) - max(sx, left);
 					part = wx * wy;
@@ -541,14 +643,20 @@ void CSurface::DrawSmall(int x, int y, const DWORD* pPixel, int dim)
 
 void CSurface::FillPart(RECT rect, DWORD color, int part)
 {
-	int		x, y;
-	DWORD*	d;
+	DrawJob	job;
 
-	for ( y=max(rect.top, 0) ; y<min(rect.bottom, m_dy) ; y++ )
-	{
-		d = GetRow(y);
-		for ( x=max(rect.left, 0) ; x<min(rect.right, m_dx) ; x++ )  Blend(&d[x], color, part);
-	}
+	ZeroMemory(&job, sizeof(job));
+	rect.left  = max(rect.left, 0);
+	job.kind   = DRAW_FILL;
+	job.y      = max(rect.top, 0);
+	job.dx     = min(rect.right, m_dx) - rect.left;
+	job.dy     = min(rect.bottom, m_dy) - job.y;
+	job.part   = part;
+	job.ink    = color;
+	if ( job.dx <= 0 || job.dy <= 0 )  return;
+
+	job.pDst = m_pPixels + job.y * m_dx + rect.left;
+	Draw(NULL, job);
 }
 
 // Takes everything that is drawn in a layer above this picture. There, its pixels are squares with this size. The layer is
@@ -556,11 +664,20 @@ void CSurface::FillPart(RECT rect, DWORD color, int part)
 
 void CSurface::TakeLayer(CSurface* pLayer, int size)
 {
+	RowsJob	job = { ROWS_LAYER, this, pLayer, { 0, 0, pLayer->m_dx, pLayer->m_dy }, 0, size };
+
+	Ready();
+	pLayer->Ready();
+	DrawParallel(RowsWork, &job, (pLayer->m_dy + NBROWS-1) / NBROWS);
+}
+
+void CSurface::TakeLayerRows(CSurface* pLayer, int size, int from, int to)
+{
 	const __m128i	empty = _mm_set1_epi32(NOPIXEL);
 	int		x, y, i, j;
 	DWORD	*s, *d;
 
-	for ( y=0 ; y<pLayer->m_dy ; y++ )
+	for ( y=from ; y<to ; y++ )
 	{
 		s = pLayer->GetRow(y);
 		for ( x=0 ; x<pLayer->m_dx ; x++ )
@@ -585,6 +702,15 @@ void CSurface::TakeLayer(CSurface* pLayer, int size)
 // Each pixel in rect gets the average of 2 x 2 pixels of a picture that is twice as large.
 
 void CSurface::TakeHalf(CSurface* pSrc, RECT rect)
+{
+	RowsJob	job = { ROWS_HALF, this, pSrc, rect, 0, 0 };
+
+	Ready();
+	pSrc->ReadReady();
+	DrawParallel(RowsWork, &job, (rect.bottom-rect.top + NBROWS-1) / NBROWS);
+}
+
+void CSurface::TakeHalfRows(CSurface* pSrc, RECT rect)
 {
 	__m128i		zero = _mm_setzero_si128(), two = _mm_set1_epi16(2), a, b, low, high;
 	DWORD		*s, *t, *d;

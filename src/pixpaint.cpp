@@ -33,6 +33,7 @@ typedef struct
 {
 	DWORD64	key;			// 0: free
 	DWORD	time;
+	DWORD	batch;			// the last list of jobs that may need it, see drawjob.h
 	BOOL	bClear;			// one sees through a part of it
 }
 StoreCell;
@@ -86,7 +87,7 @@ int CPixmap::PaintGetTop(const PaintRule* pRule)
 		{
 			for ( x=rect.left ; x<min(rect.right, m_pSurface[channel]->GetDx()) ; x++ )
 			{
-				pixel = m_pSurface[channel]->GetRow(y)[x] & 0xFFFFFF;
+				pixel = m_pSurface[channel]->ReadRow(y)[x] & 0xFFFFFF;
 				if ( pixel == NOTHING || !PaintIsPart(pRule, pixel) )  continue;
 				nbLevel[PaintGetLevel(pRule, pixel)] ++;
 				nb ++;
@@ -119,7 +120,7 @@ DWORD CPixmap::PaintGetUsual(int channel, int rank)
 	{
 		for ( x=rect.left ; x<min(rect.right, m_pSurface[channel]->GetDx()) ; x++ )
 		{
-			pixel = m_pSurface[channel]->GetRow(y)[x] & 0xFFFFFF;
+			pixel = m_pSurface[channel]->ReadRow(y)[x] & 0xFFFFFF;
 			if ( pixel == NOTHING || !PaintIsPart(pRule, pixel) || PaintGetLevel(pRule, pixel) < top*2/3 || PaintGetLevel(pRule, pixel) > top )  continue;
 			for ( c=0 ; c<3 ; c++ )  sum[c] += pixel >> 8*c & 0xFF;
 			nb ++;
@@ -202,13 +203,15 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		pCell = &g_cell[store][i];
 		if ( pCell->key == key )
 		{
-			pCell->time = ++g_time;
+			pCell->time  = ++g_time;
+			pCell->batch = g_drawBatch;
 			*pRank = i;
 			return TRUE;
 		}
 		if ( pCell->time < g_cell[store][best].time )  best = i;
 	}
 
+	if ( g_cell[store][best].batch == g_drawBatch )  DrawFlush();
 	if ( bIce )
 	{
 		pIce = IceGet(*pRank-ICON_ICE, shape);
@@ -221,7 +224,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	}
 	for ( y=0 ; y<pStore->dim ; y++ )
 	{
-		pDst = pSurface->GetRow(best/pStore->nbRow*pStore->dim + y) + best%pStore->nbRow*pStore->dim;
+		pDst = pSurface->GetRowNow(best/pStore->nbRow*pStore->dim + y) + best%pStore->nbRow*pStore->dim;
 		if ( bIce )
 		{
 			for ( x=0 ; x<DIMICE ; x++ )
@@ -235,7 +238,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		}
 		for ( x=0 ; x<pStore->dim ; x++ )  pDst[x] = NOTHING;
 		if ( y < offset.y || y >= dy || rect.top+y-offset.y >= m_pSurface[channel]->GetDy() )  continue;
-		pSrc = m_pSurface[channel]->GetRow(rect.top+y-offset.y) + rect.left;
+		pSrc = m_pSurface[channel]->ReadRow(rect.top+y-offset.y) + rect.left;
 		for ( x=offset.x ; x<dx && rect.left+x-offset.x < m_pSurface[channel]->GetDx() ; x++ )
 		{
 			pDst[x] = pSrc[x-offset.x] & 0xFFFFFF;
@@ -244,6 +247,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		}
 	}
 	g_cell[store][best].bClear = bClear;
+	g_cell[store][best].batch = g_drawBatch;
 	g_cell[store][best].key  = key;
 	g_cell[store][best].time = ++g_time;
 	*pRank = best;
@@ -299,7 +303,7 @@ void CPixmap::PaintSmall(int channel, int rank, RECT dest, DWORD paint, int slim
 	{
 		for ( x=rect.left ; x<rect.right ; x++ )
 		{
-			if ( (pSrc->GetRow(y)[x] & 0xFFFFFF) == NOTHING )  continue;
+			if ( (pSrc->ReadRow(y)[x] & 0xFFFFFF) == NOTHING )  continue;
 			part.left   = min(part.left, x);
 			part.right  = max(part.right, x+1);
 			part.top    = min(part.top, y);
