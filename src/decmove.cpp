@@ -632,11 +632,13 @@ void CDecor::MoveObjectStepLine(int i)
 		}
 		else
 		{
+			g_bShareMine = TRUE; // not in the original: the others only see it if they are told
 			ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
 			posCurrent.x -= DIMOBJX / 2 + 2;
 			posCurrent.y -= DIMOBJY / 2 + 2;
 			ObjectStart(posCurrent, TYPE_EXPLO2, 0, TRUE);
 			PlaySound(SOUND_BOUM, posCurrent);
+			g_bShareMine = FALSE;
 			m_decorAction = 1;
 			m_decorPhase = 0;
 		}
