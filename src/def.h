@@ -718,6 +718,8 @@ enum {
 	WM_BUILDGRID,
 	WM_BUILDFREE,
 	WM_DISCORD,				// the players' Discord server in the browser, see newversion.h
+	WM_BUILDPENCIL,			// the color pencil, see buildpencil.cpp
+	WM_BUILDTURN,			// turns the selected area, see buildturn.cpp
 };
 
 // Types de gestion de la souris.
@@ -930,6 +932,8 @@ enum {
 	IC_BT_DISCORD, // UI: the Discord server
 	IC_BT_SHIELDFIRST, // Item: Shield of the first game. Like the next one, it has no picture of its own, see CPixmap::FirstGameIcon
 	IC_BT_SHIELDSECOND, // Item: the usual shield, next to it
+	IC_BT_PENCIL, // UI: the color pencil
+	IC_BT_TURN, // UI: turns the selected area
 	IC_BT_MAX
 };
 

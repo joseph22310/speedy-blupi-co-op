@@ -40,14 +40,12 @@ void NextSetPaint(int menu, int index, DWORD paint)
 	if ( menu >= 0 && menu <= MENUCUSTOM && index >= 0 && index < MAXNEXT )  g_next[menu][index] = paint;
 }
 
-#define BIGMARINE	203			// see decbuild.cpp
-
 int PaintGetChannel(BOOL bBig, int icon)
 {
 	return (bBig && icon != BIGMARINE) ? CHEXPLO : CHOBJECT;
 }
 
-static BOOL HasRule(BOOL bBig, int icon)
+BOOL PaintHasBlock(BOOL bBig, int icon)
 {
 	return icon != -1 && PaintGetRule(PaintGetChannel(bBig, icon), icon) != NULL;
 }
@@ -68,7 +66,7 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		pCell = (i == 0) ? &m_decor[cel.x][cel.y] : &m_bigDecor[cel.x][cel.y];
 		if ( pCell->icon == -1 )  continue;
 		if ( pCell->icon == ((i == 0) ? old : oldBig) && (!BuildFindBlock(i == 1, pCell->icon, &item) || item.menu != menu || item.index != index) )  continue;
-		CellSetPaint(pCell, HasRule(i == 1, pCell->icon) ? paint : 0);
+		CellSetPaint(pCell, PaintHasBlock(i == 1, pCell->icon) ? paint : 0);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
@@ -100,7 +98,8 @@ BOOL CDecor::BoxHasPaint(const BoxItem* pItem)
 {
 	int		rank;
 
-	if ( pItem->kind == BOX_BLOCK )   return HasRule(pItem->bBig, BoxGetCell(pItem)->icon);
+	if ( pItem->kind == BOX_PENCIL )  return TRUE;
+	if ( pItem->kind == BOX_BLOCK )   return PaintHasBlock(pItem->bBig, BoxGetCell(pItem)->icon);
 	if ( pItem->kind != BOX_OBJECT )  return FALSE;
 	rank = BoxFind(pItem);
 	return rank != -1 && (SlimeHas(pItem->type) || PaintGetRule(m_moveObject[rank].channel, m_moveObject[rank].icon) != NULL);
@@ -112,7 +111,8 @@ DWORD CDecor::BoxGetPaint(const BoxItem* pItem)
 {
 	int		rank;
 
-	if ( pItem->kind == BOX_BLOCK )  return CellGetPaint(BoxGetCell(pItem)) & ~PAINT_GHOST;
+	if ( pItem->kind == BOX_PENCIL )  return PencilGetPaint();
+	if ( pItem->kind == BOX_BLOCK )   return CellGetPaint(BoxGetCell(pItem)) & ~PAINT_GHOST;
 	rank = BoxFind(pItem);
 	if ( rank == -1 )  return 0;
 	return SlimeHas(pItem->type) ? SlimeGet(&m_moveObject[rank]) : ObjectGetPaint(&m_moveObject[rank]);
@@ -126,6 +126,11 @@ void CDecor::BoxSetPaint(const BoxItem* pItem, DWORD paint, BOOL bNew)
 	Cellule*	pCell;
 	int			rank;
 
+	if ( pItem->kind == BOX_PENCIL )
+	{
+		PencilSetPaint(paint);
+		return;
+	}
 	if ( !BoxHasPaint(pItem) )  return;
 	rank = (pItem->kind == BOX_BLOCK) ? -1 : BoxFind(pItem);
 	if ( bNew )  UndoStroke();
@@ -235,7 +240,7 @@ POINT ColorGetDim()
 	return POINT(COLORDX, BOXHEAD+2+RESETY+RESETDY);
 }
 
-static RECT GetRect(int x, int y, int dx, int dy)
+RECT ColorGetRect(int x, int y, int dx, int dy)
 {
 	x += g_box.rect.left+BOXEDGE;
 	y += g_box.rect.top+BOXEDGE-2+BOXHEAD+2;
@@ -244,17 +249,17 @@ static RECT GetRect(int x, int y, int dx, int dy)
 
 RECT ColorGetRow(int row)
 {
-	return GetRect(RIGHTX, row*ROWDY, COLORDX-RIGHTX, ROWDY-2);
+	return ColorGetRect(RIGHTX, row*ROWDY, COLORDX-RIGHTX, ROWDY-2);
 }
 
 static RECT GetSwatch(int i)
 {
-	return GetRect(i%NBSWATCH*18, (i < NBSWATCH) ? SWATCHY : LASTY, 16, 16);
+	return ColorGetRect(i%NBSWATCH*18, (i < NBSWATCH) ? SWATCHY : LASTY, 16, 16);
 }
 
 static RECT GetReset()
 {
-	return GetRect(0, RESETY, COLORDX, RESETDY);
+	return ColorGetRect(0, RESETY, COLORDX, RESETDY);
 }
 
 static DWORD GetRgb()
@@ -269,12 +274,11 @@ int ColorGetPart(int row)
 
 // The next box begins with the color that its item has. This one is kept for later.
 
-static void KeepLast()
+void ColorKeep(DWORD paint)
 {
-	DWORD	paint = g_shown;
 	int		i;
 
-	if ( !g_bShown || !(paint & PAINT_ON) )  return;
+	if ( !(paint & PAINT_ON) )  return;
 	for ( i=0 ; i<NBSWATCH ; i++ )
 	{
 		if ( (paint & 0xFFFFFF) == table_swatch[i] )  return;
@@ -282,6 +286,11 @@ static void KeepLast()
 	for ( i=0 ; i<NBSWATCH-1 && g_last[i] != paint ; i++ );
 	memmove(&g_last[1], &g_last[0], i*sizeof(DWORD));
 	g_last[0] = paint;
+}
+
+static void KeepLast()
+{
+	if ( g_bShown )  ColorKeep(g_shown);
 }
 
 void ColorClose()
@@ -311,6 +320,7 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 	const Cellule*	pCell;
 	int				rank;
 
+	if ( pItem->kind == BOX_PENCIL )  return PencilGetLast();
 	if ( pItem->kind == BOX_BLOCK )
 	{
 		pCell = BoxGetCell(pItem);
@@ -348,7 +358,7 @@ static double GetPart(int pos, int from, int to)
 
 static void SetFromMouse(POINT pos)
 {
-	RECT	field = GetRect(0, 0, FIELDDX, FIELDDY);
+	RECT	field = ColorGetRect(0, 0, FIELDDX, FIELDDY);
 
 	if ( g_drag == DRAG_HUE )
 	{
@@ -375,8 +385,8 @@ void CEvent::ColorPress(POINT pos)
 	DWORD	rgb;
 
 	g_box.bTyping = FALSE;
-	if ( BoxIsInside(GetRect(0, 0, FIELDDX, FIELDDY), pos) )  g_drag = DRAG_FIELD;
-	if ( BoxIsInside(GetRect(0, HUEY-2, FIELDDX, HUEDY+4), pos) )  g_drag = DRAG_HUE;
+	if ( BoxIsInside(ColorGetRect(0, 0, FIELDDX, FIELDDY), pos) )  g_drag = DRAG_FIELD;
+	if ( BoxIsInside(ColorGetRect(0, HUEY-2, FIELDDX, HUEDY+4), pos) )  g_drag = DRAG_HUE;
 	if ( g_drag != DRAG_NOTHING )
 	{
 		SetFromMouse(pos);
@@ -460,7 +470,7 @@ void CEvent::ColorDraw(POINT mouse, BOOL bCursor)
 			}
 		}
 	}
-	rect = GetRect(0, 0, FIELDDX, FIELDDY);
+	rect = ColorGetRect(0, 0, FIELDDX, FIELDDY);
 	DrawEdge(m_pPixmap, rect, RGB(12, 10, 8));
 	m_pPixmap->DrawPicture(g_field, POINT(FIELDDX, FIELDDY), rect);
 	DrawSpot(m_pPixmap, rect.left+(int)(g_color.s*(FIELDDX-1)+0.5), rect.top+(int)((1-g_color.v)*(FIELDDY-1)+0.5), ToRef(GetRgb()));
@@ -471,7 +481,7 @@ void CEvent::ColorDraw(POINT mouse, BOOL bCursor)
 		color.h = 5.999*x/(FIELDDX-1);
 		hue[x]  = FromHsv(color);
 	}
-	rect = GetRect(0, HUEY, FIELDDX, HUEDY);
+	rect = ColorGetRect(0, HUEY, FIELDDX, HUEDY);
 	DrawEdge(m_pPixmap, rect, RGB(12, 10, 8));
 	for ( y=rect.top ; y<rect.bottom ; y++ )  m_pPixmap->DrawPicture(hue, POINT(FIELDDX, 1), RECT(rect.left, y, rect.right, y+1));
 	color.h = g_color.h;
@@ -490,7 +500,7 @@ void CEvent::ColorDraw(POINT mouse, BOOL bCursor)
 		else                                       sprintf(text, "%d", ColorGetPart(ROW_RED+i));
 		DrawText(m_pPixmap, POINT(rect.left+3, rect.top), text, FONTWHITE);
 	}
-	rect = GetRect(RIGHTX, 3*ROWDY+4, COLORDX-RIGHTX, HUEY+HUEDY-3*ROWDY-4);
+	rect = ColorGetRect(RIGHTX, 3*ROWDY+4, COLORDX-RIGHTX, HUEY+HUEDY-3*ROWDY-4);
 	DrawEdge(m_pPixmap, rect, RGB(12, 10, 8));
 	m_pPixmap->FillPart(rect, ToRef(GetRgb()));
 

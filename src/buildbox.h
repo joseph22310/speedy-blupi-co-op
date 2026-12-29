@@ -13,10 +13,12 @@
 //   large one next to them
 // - VIEW_CHIP: there is nothing but the color. Then it is only this button, on the item itself
 // - VIEW_COLOR: the player has pressed it, and chooses the color
+//
+// The color pencil has one too (BOX_PENCIL). It is always there as long as he has the pencil, see buildpencil.cpp.
 
 enum { VIEW_ITEM, VIEW_CHIP, VIEW_COLOR };
-enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT };
-enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_RED, ROW_GREEN, ROW_BLUE };
+enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT, BOX_PENCIL };
+enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
 
 #define MAXROW		4
 #define MAXTYPED	6
@@ -64,5 +66,21 @@ extern RECT		ChipGetRect();
 extern void		ChipDraw(CPixmap* pPixmap, POINT mouse);
 extern int		ColorGetPart(int row);					// red, green or blue
 extern void		ColorClose();
+extern RECT		ColorGetRect(int x, int y, int dx, int dy);	// a place in this box
+extern void		ColorKeep(DWORD paint);					// it goes to those that he has chosen before
+extern BOOL		PaintHasBlock(BOOL bBig, int icon);		// can it have another color?
+
+// buildpencil.cpp
+
+extern DWORD	PencilGetPaint();
+extern DWORD	PencilGetLast();						// if that is the original color: the one before
+extern void		PencilSetPaint(DWORD paint);
+extern int		PencilGetRange();
+extern void		PencilSetRange(int range);
+extern int		PencilStepRange(int range, int way);
+extern BOOL		PencilIsOpen();							// are the colors shown?
+extern RECT		PencilGetRow();							// the range
+extern COLORREF	PencilGetColor();						// of its frames
+extern void		PencilLeave();
 
 #endif

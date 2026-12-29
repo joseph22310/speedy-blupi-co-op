@@ -62,6 +62,11 @@ static int			g_room = 0;			// so many bytes are kept
 static int			g_level = -1;		// in which level this was
 static BOOL			g_bStroke = FALSE;	// is this step already in the list?
 static BOOL			g_bLift = FALSE;	// before this click, did a lift still need its end?
+static int			g_step = 0;			// another number after each change that this player has made
+
+static KeptState*	g_pTurnFrom = NULL;	// before the first turn of an area (buildturn.cpp)...
+static KeptState*	g_pTurnTo = NULL;	// ...and after the last one
+static int			g_turnStep = -1;
 
 #define STARTSIZE	(offsetof(BuildState, moveObject)-offsetof(BuildState, blupiStartPos))
 
@@ -305,6 +310,7 @@ void CDecor::UndoKeep(BuildState* pState)
 void CDecor::UndoOpen(int level)
 {
 	g_bStroke = FALSE;
+	g_step ++;
 	if ( JointIsHere() )  return;
 	UndoKeep(&g_now);
 	if ( level != g_level || !IsSameState(&g_now, &g_left) )
@@ -322,6 +328,7 @@ void CDecor::UndoForget()
 	Empty(&g_undo);
 	Empty(&g_redo);
 	g_level = -1;
+	g_turnStep = -1;
 }
 
 void CDecor::UndoClose()
@@ -363,6 +370,7 @@ void CDecor::UndoAfter(BOOL bDelete)
 	PaintClean();
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
+	g_step ++;
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click
 	if ( JointIsHere() )
 	{
@@ -474,6 +482,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	int			i, x, y;
 	BOOL		bMove = FALSE;
 
+	g_step ++;
 	if ( JointIsHere() )
 	{
 		if ( !JointUndo(bRedo, &area) )  return FALSE;
@@ -538,6 +547,97 @@ BOOL CDecor::Undo(BOOL bRedo)
 	g_bStroke = FALSE;
 	UndoLook(area);
 	return TRUE;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// When an area turns again, the last turn is taken back first. If others build here too, what they have changed since then stays.
+
+void CDecor::TurnBegin()
+{
+	free(g_pTurnFrom);
+	UndoKeep(&g_now);
+	g_pTurnFrom = Keep(&g_now);
+}
+
+void CDecor::TurnEnd()
+{
+	free(g_pTurnTo);
+	UndoKeep(&g_now);
+	g_pTurnTo  = Keep(&g_now);
+	g_turnStep = g_step;
+}
+
+// Has he changed nothing else since then?
+
+BOOL CDecor::TurnIsLast()
+{
+	return g_turnStep == g_step && g_pTurnFrom != NULL && g_pTurnTo != NULL && g_pTurnTo->dim.x == g_celX && g_pTurnTo->dim.y == g_celY;
+}
+
+static void MatchObjects(const BuildState* pA, const BuildState* pB, BOOL* pFoundA, BOOL* pFoundB)
+{
+	int		i, j;
+
+	ZeroMemory(pFoundA, MAXMOVEOBJECT*sizeof(BOOL));
+	ZeroMemory(pFoundB, MAXMOVEOBJECT*sizeof(BOOL));
+	for ( i=0 ; i<min(pA->nbPlace, pB->nbPlace) ; i++ )		// most of them have the same place
+	{
+		if ( BuildIsSameObject(&pA->moveObject[i], &pB->moveObject[i]) )  pFoundA[i] = pFoundB[i] = TRUE;
+	}
+	for ( i=0 ; i<pA->nbPlace ; i++ )
+	{
+		if ( pFoundA[i] || pA->moveObject[i].type == 0 )  continue;
+		for ( j=0 ; j<pB->nbPlace && (pFoundB[j] || !BuildIsSameObject(&pA->moveObject[i], &pB->moveObject[j])) ; j++ );
+		if ( j < pB->nbPlace )  pFoundA[i] = pFoundB[j] = TRUE;
+	}
+}
+
+void CDecor::TurnBack()
+{
+	static BOOL	bFrom[MAXMOVEOBJECT], bTo[MAXMOVEOBJECT];
+	const BuildState*	pFrom = &g_now;
+	const BuildState*	pTo   = &g_top;
+	int		i, j, bits;
+
+	g_pTop = NULL;
+	Unkeep(g_pTurnFrom, &g_now);
+	Unkeep(g_pTurnTo, &g_top);
+
+	for ( i=0 ; i<m_decor.GetNb() ; i++ )
+	{
+		if ( !BuildIsSameCell(&pFrom->decor.cell[i], &pTo->decor.cell[i]) && BuildIsSameCell(&m_decor.cell[i], &pTo->decor.cell[i]) )  m_decor.cell[i] = pFrom->decor.cell[i];
+		if ( !CellIsSame(&pFrom->bigDecor.cell[i], &pTo->bigDecor.cell[i]) && CellIsSame(&m_bigDecor.cell[i], &pTo->bigDecor.cell[i]) )  m_bigDecor.cell[i] = pFrom->bigDecor.cell[i];
+	}
+	MatchObjects(pFrom, pTo, bFrom, bTo);
+	for ( i=0 ; i<pTo->nbPlace ; i++ )
+	{
+		if ( bTo[i] || pTo->moveObject[i].type == 0 )  continue;
+		for ( j=0 ; j<g_nbPlace && !BuildIsSameObject(&m_moveObject[j], &pTo->moveObject[i]) ; j++ );
+		if ( j < g_nbPlace )  ZeroMemory(&m_moveObject[j], sizeof(MoveObject));
+	}
+	for ( i=0 ; i<pFrom->nbPlace ; i++ )
+	{
+		if ( bFrom[i] || pFrom->moveObject[i].type == 0 )  continue;
+		j = MoveObjectFree();
+		if ( j == -1 )  break;
+		m_moveObject[j] = pFrom->moveObject[i];
+		m_moveObject[j].posCurrent = m_moveObject[j].posStart;
+		m_moveObject[j].step  = STEP_STOPSTART;
+		m_moveObject[j].time  = 0;
+		m_moveObject[j].phase = 0;
+	}
+	AscenseurSynchro(0);
+	for ( i=0 ; i<NBTEAM ; i++ )
+	{
+		if ( IsSameStart(pFrom, pTo, i) )  continue;
+		m_blupiStartPos[i] = pFrom->blupiStartPos[i];
+		m_blupiStartDir[i] = pFrom->blupiStartDir[i];
+	}
+	bits = pFrom->startTeams^pTo->startTeams;
+	m_startTeams = (m_startTeams & ~bits) | (pFrom->startTeams & bits);
+	bits = pFrom->startCoop^pTo->startCoop;
+	m_startCoop = (m_startCoop & ~bits) | (pFrom->startCoop & bits);
+	m_liftEnd = -1;
 }
 
 // The player must see what has changed.

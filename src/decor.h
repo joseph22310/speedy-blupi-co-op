@@ -393,6 +393,10 @@ public:
 	BOOL	UndoIsPossible(BOOL bRedo);
 	BOOL	Undo(BOOL bRedo);
 	void	UndoCancel();
+	void	TurnBegin();		// for CEvent::BuildTurn
+	void	TurnEnd();
+	BOOL	TurnIsLast();
+	void	TurnBack();
 	BOOL	BuildPick(POINT pos, BuildItem* pItem);	// decbuild.cpp, not in the original
 	void	BuildUse(const BuildItem* pItem);
 	BOOL	BuildHasStart(int team);
@@ -709,6 +713,7 @@ public:
 	void	PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix);
 	int		BoxFind(const BoxItem* pItem);
 	BOOL	BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT* pAnchor);
+	BOOL	BoxGetBlockAt(POINT cel, BOOL bPaint, BoxItem* pItem, POINT* pAnchor);
 	int		BoxGetRows(const BoxItem* pItem, int* pRow);
 	BOOL	BoxHasSlime(const BoxItem* pItem, BOOL bSlime);
 	int		BoxGetValue(const BoxItem* pItem, int row);
@@ -721,6 +726,13 @@ public:
 	DWORD	BoxGetPaint(const BoxItem* pItem);
 	void	BoxSetPaint(const BoxItem* pItem, DWORD paint, BOOL bNew);
 	DWORD	BoxGetUsual(const BoxItem* pItem);
+	BOOL	PencilGetAt(POINT pos, BoxItem* pItem, POINT* pAnchor);	// buildpencil.cpp
+	void	PencilPut(const BoxItem* pItem, DWORD paint);
+	BOOL	PencilIsIn(const BoxItem* pItem, void* pKind, POINT cel);
+	void	PencilConnect(const BoxItem* pItem, int range, BOOL bNow);
+	void	PencilPutAll(DWORD paint);
+	void	PencilFill(RECT area, DWORD paint);
+	void	PencilDraw();
 	void	SignDrawText(POINT cel, int part);
 	void	SignDraw();
 

@@ -44,6 +44,9 @@ enum
 	SET_BUILDFREE,		// how the editor places items, see buildfree.cpp
 	SET_BUILDGRID,
 	SET_BUILDSTACK,
+	SET_PENCILCOLOR,	// the color pencil of the editor, see buildpencil.cpp
+	SET_PENCILALL,
+	SET_PENCILRANGE,
 	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
 	SET_PAD = SET_KEY + 11,
 	SET_PADLAST = SET_PAD + 9,

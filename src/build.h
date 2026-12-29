@@ -77,9 +77,13 @@ struct BuildPiece
 	int			starts;			// one bit for each start place in it
 	POINT		startPos[NBTEAM];
 	int			startDir[NBTEAM];
+	BOOL		bTurned;		// all of its blocks must take their look from each other again
 };
 
+#define BIGMARINE		203		// it is in bigDecor, but it isn't larger than a cell
+
 extern void		PieceMirror(BuildPiece* pPiece);
+extern BOOL		PieceTurn(BuildPiece* pPiece, BOOL bCustom);	// buildturn.cpp
 extern BOOL		PieceCheck(BuildPiece* pPiece);
 extern BOOL		PieceWrite(int number, const BuildPiece* pPiece);
 extern BOOL		PieceRead(int number, BuildPiece* pPiece);
@@ -112,7 +116,7 @@ extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildSt
 
 // What the player is doing.
 
-enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE };
+enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL };		// TOOL_PENCIL: see buildpencil.cpp
 enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
 enum { PART_ALL, PART_START, PART_END };	// of an object
 enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS };		// PANEL_ITEMS: see builditem.cpp
@@ -151,6 +155,7 @@ extern BOOL		BuildIsStack();					// an item goes behind what is already there
 extern BOOL		BuildFindObject(const MoveObject* pObject, BuildItem* pItem);	// decbuild.cpp: which item of the menus is it?
 extern BOOL		BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem);		// the same for a block of m_bigDecor or m_decor
 extern BOOL		IsMovingType(int type);			// decbuild.cpp: it always has a way
+extern BOOL		BuildIsHidden();				// evbuild.cpp: has the player hidden the buttons at the lower right?
 extern BOOL		BuildHasSnap();					// evbuild.cpp: is the current item one that the grid is for?
 
 extern RECT		BuildGetRect(POINT cel);		// from where he has pressed the button up to here

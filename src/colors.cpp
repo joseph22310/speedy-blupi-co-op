@@ -1714,6 +1714,54 @@ static const char* table_disco[DIMSYMBOL] = // the ball under the ceiling
 	".......######.......",
 };
 
+static const char* table_buildturn[DIMSYMBOL] =
+{
+	"....................",
+	"........###.........",
+	".....###bbb###......",
+	"....#bbbbbbbbb#.....",
+	"...#bbbbbbbbbbb#....",
+	"..#bbbb#####bbbb#...",
+	".#bbb##.....##bbb#..",
+	".#bb#.........#bb#..",
+	"#bbb#.........#bbb#.",
+	"#bb#.#######...#bb#.",
+	"#bb##ooooooo####bb##",
+	"#bb##ooooooobbbbbbbb",
+	".##.#ooooooo#bbbbbbb",
+	"....#ooooooo##bbbbb#",
+	"....#ooooooo#.#bbb#.",
+	"....#ooooooo#..#b#..",
+	"....#ooooooo#...#...",
+	".....#######........",
+	"....................",
+	"....................",
+};
+
+static const char* table_pencil[DIMSYMBOL] =
+{
+	"................#...",
+	"..............##r#..",
+	".............#rrrr#.",
+	"............#rrrrrr#",
+	"...........#orrrrr#.",
+	"..........#yoorrrr#.",
+	".........#yyyoorr#..",
+	"........#yyyyyoo#...",
+	".......#yyyyyyy#....",
+	"......#yyyyyyy#.....",
+	".....#yyyyyyy#......",
+	"....#yyyyyyy#.......",
+	"...#yyyyyyy#........",
+	"...#oyyyyy#.........",
+	"..#oooyyy#..........",
+	"..#ooooy#...........",
+	".###oo##............",
+	".#####..............",
+	"..##................",
+	"....................",
+};
+
 // Draws icons of the picture again, with another size: all of them in the same place.
 
 typedef struct
@@ -1794,6 +1842,8 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_GRID16,	table_grid16,	0x000000 },
 		{ IC_BT_GRID8,	table_grid8,	0x000000 },
 		{ IC_BT_FREE,	table_free,		0x000000 },
+		{ IC_BT_PENCIL,	table_pencil,	0x000000 },
+		{ IC_BT_TURN,	table_buildturn,	0x000000 },
 		{ IC_BT_FOLDER,	table_folder,	0x000000 },
 		{ IC_BT_OPEN,	table_open,		0x000000 },
 		{ IC_BT_FILES,	table_files,	0x000000 },

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "def.h"
-#include "build.h"
+#include "buildbox.h"
 #include "custom.h"
 #include "event.h"
 #include "joint.h"
@@ -33,7 +33,7 @@
 #define LIFTWAY			20			// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
-#define NBTOOLPANEL		4			// see BuildShow
+#define NBTOOLPANEL		5			// see BuildShow
 
 struct Recent
 {
@@ -68,7 +68,7 @@ static const RECT	table_panel[] =
 	{ 0, 0, 0, 0 },
 	{ 100, 28, 540, 458 },		// map
 	{ 60, 28, 540, 458 },		// pieces
-	{ 60, 28, 636, 401 },		// help
+	{ 60, 28, 636, 410 },		// help
 };
 
 #define MAPLEFT			120
@@ -145,6 +145,7 @@ void CEvent::BuildInit()
 	g_bIgnore = FALSE;
 	g_wheel   = 0;
 	BoxClose();
+	PencilLeave();
 }
 
 // The player has come here. If he has hidden the buttons the last time, he sees how to get them back.
@@ -168,6 +169,11 @@ void CEvent::BuildFlush()
 {
 	g_bSpace = FALSE;
 	if ( m_phase == WM_PHASE_BUILD )  BuildDragStop();
+}
+
+BOOL BuildIsHidden()
+{
+	return g_bHideTools;
 }
 
 void CEvent::BuildSetMouse(POINT pos)
@@ -213,10 +219,10 @@ void CEvent::BuildShow()
 	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
 	static const int	table_tool[] =		// those at the lower right. A panel hides the first ones
 	{
-		WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
+		WM_BUILDPENCIL, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
 		WM_BUILDAREA, WM_BUILDPIECES, WM_BUILDMAP, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO
 	};
-	static const int	table_area[5] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDMIRROR, WM_BUILDERASE, WM_BUILDKEEP };
+	static const int	table_area[6] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDERASE, WM_BUILDMIRROR, WM_BUILDTURN, WM_BUILDKEEP };
 	CButton*	pMenu;
 	CButton*	pButton;
 	BOOL		bArea  = (g_build.tool == TOOL_AREA && g_build.bArea);
@@ -224,10 +230,11 @@ void CEvent::BuildShow()
 	BOOL		bPanel = (g_build.panel != PANEL_NONE), bShow;
 	int			i, place, icon, tip;
 
+	if ( g_build.tool == TOOL_PENCIL && !BuildHasPaint() )  g_build.tool = TOOL_ITEM;
 	SetHide(WM_DECOR12, !BuildHasCustom());
-	for ( i=0 ; i<5 ; i++ )
+	for ( i=0 ; i<6 ; i++ )
 	{
-		bShow = bArea || (bPaste && (table_area[i] == WM_BUILDMIRROR || table_area[i] == WM_BUILDKEEP));
+		bShow = bArea || (bPaste && i >= 3);
 		SetHide(table_area[i], !bShow || bPanel);
 	}
 	for ( i=0 ; i<NBRECENT ; i++ )
@@ -248,6 +255,8 @@ void CEvent::BuildShow()
 	{
 		SetHide(table_tool[i], g_bHideTools || g_build.panel == PANEL_ITEMS || (bPanel && i < NBTOOLPANEL));
 	}
+	if ( !BuildHasPaint() )  SetHide(WM_BUILDPENCIL, TRUE);
+	BuildSetState(WM_BUILDPENCIL, g_build.tool == TOOL_PENCIL);
 	BuildSetState(WM_BUILDFREE,   BuildIsFree());
 	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
 	pButton = BuildGetButton(WM_BUILDGRID);
@@ -295,6 +304,7 @@ void CEvent::BuildSetTool(int tool)
 	if ( tool == TOOL_AREA )   ShowNote(TX_BUILDASKAREA);
 	if ( tool == TOOL_PASTE )  ShowNote(TX_BUILDASKPASTE);
 	if ( tool == TOOL_HERE )   ShowNote(TX_BUILDASKHERE);
+	if ( tool == TOOL_PENCIL )  ShowNote(TX_PENCILASK);
 	BuildShow();
 }
 
@@ -334,6 +344,10 @@ void CEvent::BuildButton(int message)
 			if ( g_build.tool == TOOL_HERE )  BuildEnd();
 			else                              BuildSetTool(TOOL_HERE);
 			break;
+		case WM_BUILDPENCIL:
+			if ( g_build.tool == TOOL_PENCIL )  BuildEnd();
+			else if ( BuildHasPaint() )         BuildSetTool(TOOL_PENCIL);
+			break;
 		case WM_BUILDFREE:
 			SetSetting(SET_BUILDFREE, !BuildIsFree());
 			if ( BuildIsFree() )  ShowNote(TX_BUILDASKFREE);
@@ -365,6 +379,9 @@ void CEvent::BuildButton(int message)
 			break;
 		case WM_BUILDMIRROR:
 			BuildMirror();
+			break;
+		case WM_BUILDTURN:
+			BuildTurn();
 			break;
 		case WM_BUILDERASE:
 			BuildEraseArea();
@@ -570,6 +587,13 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 	if ( !IntersectRect(&area, &area, &all) )  return;
 	m_pDecor->UndoStroke();
 	m_pDecor->UndoBefore();
+	if ( BuildIsPencil() )
+	{
+		m_pDecor->PencilFill(area, g_build.bErase ? 0 : PencilGetPaint());
+		m_pDecor->UndoAfter(FALSE);
+		BuildButtons();
+		return;
+	}
 	if ( BuildIsGhost() )  GhostBegin(!g_build.bErase);
 	if ( g_build.bErase && !BuildIsGhost() )  m_pDecor->BuildErase(area, TRUE);
 	else
@@ -749,7 +773,9 @@ void CEvent::BuildDragEnd(POINT pos)
 	switch ( drag )
 	{
 		case DRAG_VIEW:
-			if ( !g_build.bMoved && g_dragKey == MK_MBUTTON )  BuildPickItem(pos);
+			if ( g_build.bMoved || g_dragKey != MK_MBUTTON )  break;
+			if ( BuildIsPencil() )  PencilPick(pos);
+			else                    BuildPickItem(pos);
 			break;
 
 		case DRAG_OBJECT:
@@ -841,6 +867,16 @@ BOOL CEvent::BuildPress(POINT pos, int fwKeys)
 		case TOOL_HERE:
 			BuildTest(cel);
 			return TRUE;
+
+		case TOOL_PENCIL:
+			if ( !(fwKeys & MK_SHIFT) )
+			{
+				PencilPress(pos, FALSE);
+				return TRUE;
+			}
+			BuildDragStart(DRAG_FILL, MK_LBUTTON, pos, fwKeys);
+			g_build.bErase = FALSE;
+			return TRUE;
 	}
 
 	if ( (fwKeys & MK_SHIFT) && IsFillItem(m_menuIndex, BuildGetItem()) )
@@ -890,7 +926,12 @@ BOOL CEvent::BuildPressRight(POINT pos, int fwKeys)
 		BuildShow();
 		return TRUE;
 	}
-	if ( g_build.tool != TOOL_ITEM )
+	if ( BuildIsPencil() && !(fwKeys & MK_SHIFT) )
+	{
+		PencilPress(pos, TRUE);
+		return TRUE;
+	}
+	if ( g_build.tool != TOOL_ITEM && g_build.tool != TOOL_PENCIL )
 	{
 		BuildEnd();
 		return TRUE;
@@ -1010,6 +1051,7 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 	BoxUpdate(FALSE);
 	if ( message == WM_MOUSEMOVE )
 	{
+		if ( BuildIsPencil() )  PencilMove(pos, fwKeys, BoxHasMouse(pos));
 		if ( BoxHasMouse(pos) )
 		{
 			m_pDecor->SetCelHiliFromScreenPos(POINT(-1, -1));
@@ -1139,7 +1181,18 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 
 	if ( key == 'C' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('C')) )
 	{
-		if ( !bRepeat && BoxPaint() )  BuildClick();
+		if ( !bRepeat && BuildIsPencil() )  PencilTurn();
+		else if ( !bRepeat && BoxPaint() )  BuildClick();
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'P' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('P')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE && BuildHasPaint() )
+		{
+			BuildButton(WM_BUILDPENCIL);
+			BuildClick();
+		}
 		return FALSE;	// it can be the first letter of a cheat
 	}
 
@@ -1155,7 +1208,7 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		return FALSE;	// it can be the first letter of a cheat
 	}
 
-	if ( !bCtrl || (key != 'A' && key != 'C' && key != 'X' && key != 'V' && key != 'M' && key != 'T') )  return FALSE;
+	if ( !bCtrl || (key != 'A' && key != 'C' && key != 'X' && key != 'V' && key != 'M' && key != 'R' && key != 'T') )  return FALSE;
 	m_posCheat = 0;
 	if ( bRepeat || g_build.drag != DRAG_NONE )  return TRUE;
 	switch ( key )
@@ -1176,6 +1229,9 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 			break;
 		case 'M':
 			BuildMirror();
+			break;
+		case 'R':
+			BuildTurn();
 			break;
 		case 'T':
 			BuildClick();
@@ -1432,10 +1488,11 @@ static const int	table_help[] =		// the text behind each one is next to it
 {
 	TX_BUILDHELP1, TX_BUILDHELP3, TX_BUILDHELP5, TX_BUILDHELP7, TX_BUILDHELP9, TX_BUILDHELP11, TX_BUILDHELP31, TX_BUILDHELP29,
 	TX_BUILDHELP13, TX_BUILDHELP15, TX_BUILDHELP17, TX_BUILDHELP33, TX_BUILDHELP19, TX_BUILDHELP21, TX_BUILDHELP23, TX_BUILDHELP25,
+	TX_BUILDHELP45,
 	TX_BUILDHELP27, TX_BUILDHELP35, TX_BUILDHELP37, TX_BUILDHELP39,
-	TX_BUILDHELP41
+	TX_BUILDHELP41, TX_BUILDHELP43
 };
-#define HELPDY		16
+#define HELPDY		15
 #define NBHELP		(sizeof(table_help)/sizeof(table_help[0]))
 
 void CEvent::BuildDrawHelp(POINT origin)

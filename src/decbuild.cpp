@@ -27,7 +27,6 @@ int			g_buildKey     = TYPE_CLE1;
 int			g_buildChannel = CHBLUPI2;
 BOOL		g_buildBelt    = FALSE;
 
-#define BIGMARINE		203						// it is in m_bigDecor, but it isn't larger than a cell
 #define COLORFRAME		RGB(255, 220, 48)
 #define COLORERASE		RGB(255, 80, 64)
 #define COLORTHUMB		RGB(56, 84, 132)
@@ -619,6 +618,14 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 	}
 	SameStarts();
 
+	for ( x=0 ; x<pPiece->dim.x && pPiece->bTurned ; x++ )
+	{
+		for ( y=0 ; y<pPiece->dim.y ; y++ )
+		{
+			at = POINT(cel.x+x, cel.y+y);
+			if ( pPiece->decor[x][y].icon != -1 || GetCell(at)->icon == -1 )  AdaptMidBorder(at);
+		}
+	}
 	BuildEdges(RECT(cel.x, cel.y, cel.x+pPiece->dim.x, cel.y+pPiece->dim.y));
 	AscenseurSynchro(0);
 	m_liftEnd = -1;
@@ -1145,7 +1152,7 @@ BOOL CDecor::BuildDraw()
 	if ( bRect )
 	{
 		area = BuildGetRect(cel);
-		m_pPixmap->DrawFrame(BuildToScreen(area), g_build.bErase ? COLORERASE : COLORFRAME);
+		m_pPixmap->DrawFrame(BuildToScreen(area), (g_build.tool == TOOL_PENCIL) ? (g_build.bErase ? RGB(255, 255, 255) : PencilGetColor()) : g_build.bErase ? COLORERASE : COLORFRAME);
 		sprintf(text, "%d x %d", (int)(area.right-area.left), (int)(area.bottom-area.top));
 		pos = POINT(g_build.mouse.x+20, g_build.mouse.y-20);
 		pos.x = min(max(pos.x, 4), g_viewDim.x-GetTextWidth(text)-4);
@@ -1167,6 +1174,11 @@ BOOL CDecor::BuildDraw()
 		area = BuildToScreen(area);
 		BuildDrawPiece(g_build.pPiece, POINT(area.left, area.top), FALSE);
 		m_pPixmap->DrawFrame(area, COLORFRAME);
+		return TRUE;
+	}
+	if ( g_build.tool == TOOL_PENCIL )
+	{
+		PencilDraw();
 		return TRUE;
 	}
 	if ( g_build.tool == TOOL_HERE && cel.x != -1 && m_posCelHili.x != -1 )

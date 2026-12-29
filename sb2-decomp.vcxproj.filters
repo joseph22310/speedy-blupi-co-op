@@ -380,6 +380,12 @@
     <ClCompile Include="src\builditem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildpencil.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildturn.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildpaint.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

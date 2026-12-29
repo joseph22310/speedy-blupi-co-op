@@ -244,6 +244,8 @@
     <ClCompile Include="src\custom.cpp" />
     <ClCompile Include="src\buildcustom.cpp" />
     <ClCompile Include="src\builditem.cpp" />
+    <ClCompile Include="src\buildpencil.cpp" />
+    <ClCompile Include="src\buildturn.cpp" />
     <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
     <ClCompile Include="src\deccustom.cpp" />

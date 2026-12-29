@@ -211,6 +211,7 @@ protected:
 	void	BuildTakePiece(BuildPiece* pPiece);
 	void	BuildCopyArea(BOOL bCut);
 	void	BuildMirror();
+	void	BuildTurn();			// buildturn.cpp
 	void	BuildEraseArea();
 	void	BuildKeep();
 	void	BuildTest(POINT cel);
@@ -270,6 +271,16 @@ protected:
 	void	ColorPress(POINT pos);
 	BOOL	ColorDrag(POINT pos, BOOL bPressed);
 	void	ColorDraw(POINT mouse, BOOL bCursor);
+	BOOL	BuildIsPencil();		// buildpencil.cpp
+	void	PencilLine(POINT to);
+	void	PencilPress(POINT pos, BOOL bRight);
+	void	PencilMove(POINT pos, int fwKeys, BOOL bOutside);
+	void	PencilPick(POINT pos);
+	void	PencilPlace();
+	BOOL	PencilUpdate();
+	void	PencilTurn();
+	BOOL	PencilPanelPress(POINT pos);
+	void	PencilPanelDraw(POINT mouse, BOOL bCursor);
 
 	BOOL	PlayDown(POINT pos, int fwKeys);
 	BOOL	PlayMove(POINT pos, int fwKeys);

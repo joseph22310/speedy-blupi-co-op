@@ -1803,6 +1803,12 @@ static Phase table[] =
 				{ 1, TX_BUILDSTACK }
 			},
 			{
+				WM_BUILDPENCIL,
+				0,{ 1, IC_BT_PENCIL },
+				586, 263,
+				{ 1, TX_PENCILTIP }
+			},
+			{
 				WM_BUILDMAP,
 				0,{ 1, IC_BT_MAP },
 				544, 347,
@@ -1845,15 +1851,21 @@ static Phase table[] =
 				{ 1, TX_BUILDMIRROR }
 			},
 			{
+				WM_BUILDTURN,
+				0,{ 1, IC_BT_TURN },
+				186, 11,
+				{ 1, TX_BUILDTURN }
+			},
+			{
 				WM_BUILDERASE,
 				0,{ 1, IC_BT_DELETE },
-				186, 11,
+				228, 11,
 				{ 1, TX_BUILDERASE }
 			},
 			{
 				WM_BUILDKEEP,
 				0,{ 1, IC_BT_WRITE },
-				228, 11,
+				270, 11,
 				{ 1, TX_BUILDKEEP }
 			},
 			{
@@ -6468,9 +6480,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDFREE:
 	case WM_BUILDGRID:
 	case WM_BUILDSTACK:
+	case WM_BUILDPENCIL:
 	case WM_BUILDCOPY:
 	case WM_BUILDCUT:
 	case WM_BUILDMIRROR:
+	case WM_BUILDTURN:
 	case WM_BUILDERASE:
 	case WM_BUILDKEEP:
 	case WM_BUILDITEM1:

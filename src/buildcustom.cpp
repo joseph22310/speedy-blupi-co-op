@@ -340,7 +340,7 @@ BOOL CDecor::BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT
 {
 	POINT		view = GetPosView(), cel;
 	MoveObject*	pObject;
-	int			i, rank, part;
+	int			rank, part;
 
 	if ( pos.x < 0 || pos.y < 0 || pos.x >= g_viewDim.x || pos.y >= g_viewDim.y )  return FALSE;
 	ZeroMemory(pItem, sizeof(*pItem));
@@ -358,6 +358,15 @@ BOOL CDecor::BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT
 		pItem->kind = BOX_OBJECT;
 		if ( bPaint && BoxHasPaint(pItem) )  return TRUE;
 	}
+	return BoxGetBlockAt(cel, bPaint, pItem, pAnchor);
+}
+
+// The block in this cell
+
+BOOL CDecor::BoxGetBlockAt(POINT cel, BOOL bPaint, BoxItem* pItem, POINT* pAnchor)
+{
+	int		i;
+
 	if ( !IsValidCel(cel) )  return FALSE;
 	ZeroMemory(pItem, sizeof(*pItem));
 	*pAnchor = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
@@ -439,7 +448,8 @@ int CDecor::BoxGetValue(const BoxItem* pItem, int row)
 	const BlockKind*	pKind;
 	int					rank;
 
-	if ( row >= ROW_RED )  return ColorGetPart(row);
+	if ( row >= ROW_RED )     return ColorGetPart(row);
+	if ( row == ROW_RANGE )   return PencilGetRange();
 	if ( pItem->kind == BOX_BLOCK )
 	{
 		pKind = KindFind(m_decor[pItem->cel.x][pItem->cel.y].icon);
@@ -463,7 +473,8 @@ void CDecor::BoxGetTitle(const BoxItem* pItem, char* pText)
 {
 	int		row[MAXROW], text = TX_BOXTIMES, icon;
 
-	if ( g_box.view == VIEW_COLOR )           text = TX_BOXPAINT;
+	if ( pItem->kind == BOX_PENCIL )          text = TX_PENCIL;
+	else if ( g_box.view == VIEW_COLOR )      text = TX_BOXPAINT;
 	else if ( pItem->kind == BOX_BLOCK )
 	{
 		icon = m_decor[pItem->cel.x][pItem->cel.y].icon;
@@ -760,7 +771,7 @@ static int GetRowAt(POINT pos)
 	{
 		if ( g_box.view == VIEW_COLOR )
 		{
-			if ( BoxIsInside(ColorGetRow(i), pos) )  return i;
+			if ( BoxIsInside((g_box.row[i] == ROW_RANGE) ? PencilGetRow() : ColorGetRow(i), pos) )  return i;
 			continue;
 		}
 		if ( pos.y >= GetRowTop(i) && pos.y < GetRowTop(i)+ROWDIM )  return i;
@@ -790,6 +801,11 @@ void CEvent::BoxUpdate(BOOL bNow)
 	last = pos;
 	if ( bMoved )  moved = GetTickCount();
 	if ( !m_bMousePress )  g_box.bPress = FALSE;
+	if ( PencilUpdate() )
+	{
+		if ( bMoved && !m_bMousePress && BoxHasMouse(pos) )  SelectRow(GetRowAt(mouse));
+		return;
+	}
 	if ( m_phase != WM_PHASE_BUILD || g_build.panel != PANEL_NONE || g_build.tool != TOOL_ITEM || g_build.drag != DRAG_NONE ||
 		 m_pDecor->BuildIsLift() || (m_bMousePress && !g_box.bPress) )
 	{
@@ -874,6 +890,11 @@ void CEvent::BoxSet(int row, int value, const char* pText)
 		ColorSetPart(row, value, bNew);
 		return;
 	}
+	if ( row == ROW_RANGE )
+	{
+		PencilSetRange(value);
+		return;
+	}
 
 	m_pDecor->BoxSetValue(&g_box.item, row, value, pText, bNew);
 	BuildButtons();
@@ -902,6 +923,7 @@ void CEvent::BoxStep(int row, int way)
 
 	if ( g_box.row[row] == ROW_TIME )      value += way;
 	else if ( g_box.row[row] >= ROW_RED )  value += 5*way;
+	else if ( g_box.row[row] == ROW_RANGE )  value = PencilStepRange(value, way);
 	else
 	{
 		step = (value+way <= 2*STEPSECOND) ? STEPSECOND/10 : (value+way <= 10*STEPSECOND) ? STEPSECOND/2 : STEPSECOND;
@@ -938,6 +960,7 @@ BOOL CEvent::BoxPress(POINT pos, int key)
 	if ( g_box.view == VIEW_COLOR )
 	{
 		SelectRow(GetRowAt(pos));
+		if ( g_box.item.kind == BOX_PENCIL && PencilPanelPress(pos) )  return TRUE;
 		ColorPress(pos);
 		return TRUE;
 	}
@@ -984,7 +1007,7 @@ static BOOL IsLetter(WPARAM key)
 
 static BOOL IsWhole(int row)
 {
-	return row == ROW_TIME || row >= ROW_RED;
+	return row == ROW_TIME || row >= ROW_RANGE;
 }
 
 static void WriteValue(char* pText, int row, int value)
@@ -1066,6 +1089,16 @@ BOOL CEvent::BoxKey(WPARAM key, LPARAM lParam)
 	if ( (IsLetter(key) || key == VK_BACK) && m_pDecor->BoxGetAt(BuildGetMouse(), FALSE, FALSE, &item, &anchor) && IsBox(m_pDecor, &item, bSlime) && m_pDecor->BoxGetRows(&item, row) < 2 )  BoxUpdate(TRUE);
 	if ( g_box.item.kind == BOX_NONE || g_box.view == VIEW_CHIP )  return FALSE;
 
+	if ( g_box.item.kind == BOX_PENCIL )
+	{
+		if ( !g_box.bTyping && !BoxHasMouse(BuildGetMouse()) )  return FALSE;		// 1 to 8 are for the last items
+		if ( key == VK_RETURN || key == VK_ESCAPE )
+		{
+			if ( !g_box.bTyping )  return FALSE;
+			g_box.bTyping = FALSE;
+			return TRUE;
+		}
+	}
 	if ( key == VK_RETURN || (key == VK_ESCAPE && (g_box.bTyping || g_box.view == VIEW_COLOR || BoxHasMouse(BuildGetMouse()))) )
 	{
 		item = g_box.item;
@@ -1177,7 +1210,8 @@ void CEvent::BoxDraw()
 	BoxDrawMiddle(m_pPixmap, center.x, center.y, res, FONTLITTLE);
 	if ( g_box.view == VIEW_COLOR )
 	{
-		ColorDraw(mouse, bCursor);
+		if ( g_box.item.kind != BOX_PENCIL || PencilIsOpen() )  ColorDraw(mouse, bCursor);
+		if ( g_box.item.kind == BOX_PENCIL )  PencilPanelDraw(mouse, bCursor);
 		m_pPixmap->HudEnd();
 		return;
 	}
