@@ -841,6 +841,7 @@ void CDecor::AdaptMidBorder(POINT cel)
 {
 	if (!IsValidCel(cel)) return;
 
+	int old = m_decor[cel.x][cel.y].icon; // not in the original
 	int num = 15;
 	if (!IsRightBorder(cel.x, cel.y + 1, 0, -1 ))
 	{
@@ -990,6 +991,7 @@ void CDecor::AdaptMidBorder(POINT cel)
 		}
 		m_decor[cel.x][cel.y].icon = num2;
 	}
+	EdgeAppears(cel, old); // not in the original
 }
 
 void CDecor::AdaptBorder(POINT cel)

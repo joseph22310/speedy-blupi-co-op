@@ -364,10 +364,11 @@ void CDecor::PaintClean()
 	}
 }
 
-void CDecor::UndoAfter(BOOL bDelete)
+void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 {
 	if ( JointIsHere() && !JointIsNew() )  CustomRemoveAll(JointIsLarge());
 	PaintClean();
+	if ( bEdges )  EdgeFollow(&g_before);
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
 	g_step ++;

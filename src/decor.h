@@ -389,7 +389,7 @@ public:
 	void	UndoLook(RECT area);
 	void	UndoStroke();
 	void	UndoBefore();
-	void	UndoAfter(BOOL bDelete);
+	void	UndoAfter(BOOL bDelete, BOOL bEdges = TRUE);	// bEdges: see EdgeFollow
 	BOOL	UndoIsPossible(BOOL bRedo);
 	BOOL	Undo(BOOL bRedo);
 	void	UndoCancel();
@@ -721,6 +721,9 @@ public:
 	void	BoxGetTitle(const BoxItem* pItem, char* pText);
 	void	BoxSetValue(const BoxItem* pItem, int row, int value, const char* pText, BOOL bNew);
 	void	PaintPlaced(POINT cel, int menu, int index, int old, int oldBig);	// buildpaint.cpp
+	void	EdgeAppears(POINT cel, int old);
+	void	EdgeSet(POINT cel, DWORD paint);
+	void	EdgeFollow(const BuildState* pBefore);
 	const Cellule*	GetCell(POINT cel, BOOL bBig = FALSE);	// an empty one if it is outside
 	Cellule*	BoxGetCell(const BoxItem* pItem);
 	BOOL	BoxHasPaint(const BoxItem* pItem);

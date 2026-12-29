@@ -505,7 +505,7 @@ void CEvent::PencilLine(POINT to)
 		pos = POINT(g_from.x+(to.x-g_from.x)*i/nb, g_from.y+(to.y-g_from.y)*i/nb);
 		if ( m_pDecor->PencilGetAt(pos, &item, &anchor) )  m_pDecor->PencilPut(&item, paint);
 	}
-	m_pDecor->UndoAfter(FALSE);
+	m_pDecor->UndoAfter(FALSE, FALSE);
 	g_from = to;
 	BuildButtons();
 }
@@ -535,7 +535,7 @@ void CEvent::PencilPress(POINT pos, BOOL bRight)
 	m_pDecor->UndoBefore();
 	m_pDecor->PencilConnect(&item, g_range, TRUE);
 	m_pDecor->PencilPutAll(paint);
-	m_pDecor->UndoAfter(FALSE);
+	m_pDecor->UndoAfter(FALSE, FALSE);
 	BuildButtons();
 }
 

@@ -50,23 +50,137 @@ BOOL PaintHasBlock(BOOL bBig, int icon)
 	return icon != -1 && PaintGetRule(PaintGetChannel(bBig, icon), icon) != NULL;
 }
 
+/////////////////////////////////////////////////////////////////////////////
+// The edges of cheese and of caves. The editor puts them next to these blocks by itself (CDecor::AdaptMidBorder), so they have
+// the color of the block that they belong to. The pencil can give them another one.
+
+#define NBNEXT		4
+
+static const POINT	table_next[NBNEXT] = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
+
+enum { EDGE_NONE, EDGE_CHEESE, EDGE_CAVE };
+
+static int GetEdge(int icon)
+{
+	if ( icon >= 264 && icon <= 282 )                 return EDGE_CHEESE;
+	if ( icon >= 285 && icon <= 303 && icon != 301 )  return EDGE_CAVE;
+	return EDGE_NONE;
+}
+
+static BOOL HasEdge(int edge, int icon)		// see CDecor::IsFromage and CDecor::IsGrotte
+{
+	if ( edge == EDGE_CHEESE )  return (icon >= 246 && icon <= 249) || icon == 339;
+	if ( edge == EDGE_CAVE )    return icon == 284 || icon == 301 || icon == 337;
+	return FALSE;
+}
+
+static DWORD GetColor(const Cellule* pCell)
+{
+	return CellGetPaint(pCell) & ~PAINT_GHOST;
+}
+
+static void SetColor(Cellule* pCell, DWORD paint)
+{
+	CellSetPaint(pCell, (paint & ~PAINT_GHOST) | (CellGetPaint(pCell) & PAINT_GHOST));
+}
+
+// The block that an edge belongs to: the one with this color, otherwise the first one. NULL: there is none.
+
+static const Cellule* FindOwner(const Grid<Cellule>& decor, int x, int y, DWORD paint)
+{
+	const Cellule	*pFirst = NULL, *pCell;
+	int				i, edge = GetEdge(decor[x][y].icon);
+
+	for ( i=0 ; i<NBNEXT ; i++ )
+	{
+		if ( x+table_next[i].x < 0 || x+table_next[i].x >= decor.dimX || y+table_next[i].y < 0 || y+table_next[i].y >= decor.dimY )  continue;
+		pCell = &decor[x+table_next[i].x][y+table_next[i].y];
+		if ( !HasEdge(edge, pCell->icon) )  continue;
+		if ( GetColor(pCell) == paint )  return pCell;
+		if ( pFirst == NULL )  pFirst = pCell;
+	}
+	return pFirst;
+}
+
+// AdaptMidBorder has chosen the block of this cell. old: what was there before.
+
+void CDecor::EdgeAppears(POINT cel, int old)
+{
+	Cellule*		pCell = &m_decor[cel.x][cel.y];
+	const Cellule*	pOwner;
+
+	if ( pCell->icon == -1 )  CellSetPaint(pCell, 0);
+	if ( GetEdge(pCell->icon) == EDGE_NONE || GetEdge(pCell->icon) == GetEdge(old) )  return;
+	pOwner = FindOwner(m_decor, cel.x, cel.y, PAINT_GHOST);		// that is no color: always the first one
+	CellSetPaint(pCell, (pOwner == NULL) ? 0 : GetColor(pOwner));
+}
+
+// A block has been placed in this cell: its edges get its color.
+
+void CDecor::EdgeSet(POINT cel, DWORD paint)
+{
+	POINT	next;
+	int		i;
+
+	for ( i=0 ; i<NBNEXT ; i++ )
+	{
+		next = cel+table_next[i];
+		if ( IsValidCel(next) && HasEdge(GetEdge(m_decor[next.x][next.y].icon), m_decor[cel.x][cel.y].icon) )  SetColor(&m_decor[next.x][next.y], paint);
+	}
+}
+
+// The level was like this before. An edge that had the color of its block, but this block is gone now or has another color: then
+// the edge has another one, too.
+
+void CDecor::EdgeFollow(const BuildState* pBefore)
+{
+	const Cellule	*pOld, *pOwner;
+	Cellule*		pCell;
+	int				x, y, edge;
+
+	if ( !pBefore->decor.IsSameDim(m_decor) )  return;
+	for ( x=0 ; x<g_celX ; x++ )
+	{
+		for ( y=0 ; y<g_celY ; y++ )
+		{
+			pCell = &m_decor[x][y];
+			edge = GetEdge(pCell->icon);
+			if ( edge == EDGE_NONE )  continue;
+			pOld = &pBefore->decor[x][y];
+			if ( GetEdge(pOld->icon) != edge || GetColor(pOld) != GetColor(pCell) )  continue;
+			pOwner = FindOwner(m_decor, x, y, GetColor(pCell));
+			if ( pOwner == NULL || GetColor(pOwner) == GetColor(pCell) )  continue;
+			pOld = FindOwner(pBefore->decor, x, y, GetColor(pCell));
+			if ( pOld != NULL && GetColor(pOld) == GetColor(pCell) )  SetColor(pCell, GetColor(pOwner));
+		}
+	}
+}
+
 // An item has just been placed in this cell. old, oldBig: the blocks that were there before.
 
 void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 {
 	DWORD		paint = NextGetPaint(menu, index);
-	BuildItem	item;
+	BuildItem	item, was;
 	Cellule*	pCell;
 	MoveObject*	pObject;
-	int			i;
+	BOOL		bItem;
+	int			i, before;
 
 	if ( !IsValidCel(cel) || (menu == MENUCUSTOM && (index == CUSTOM_SLIME || index == CUSTOM_GHOST)) )  return;
 	for ( i=0 ; i<2 ; i++ )
 	{
 		pCell = (i == 0) ? &m_decor[cel.x][cel.y] : &m_bigDecor[cel.x][cel.y];
 		if ( pCell->icon == -1 )  continue;
-		if ( pCell->icon == ((i == 0) ? old : oldBig) && (!BuildFindBlock(i == 1, pCell->icon, &item) || item.menu != menu || item.index != index) )  continue;
+		before = (i == 0) ? old : oldBig;
+		bItem = BuildFindBlock(i == 1, pCell->icon, &item) && item.menu == menu && item.index == index;
+		if ( !bItem )		// it was there before, maybe it only has another look now. Or it is an edge
+		{
+			if ( pCell->icon == before || (i == 0 && GetEdge(pCell->icon) != EDGE_NONE) )  continue;
+			if ( before != -1 && BuildFindBlock(i == 1, before, &was) && BuildFindBlock(i == 1, pCell->icon, &item) && was.menu == item.menu && was.index == item.index )  continue;
+		}
 		CellSetPaint(pCell, PaintHasBlock(i == 1, pCell->icon) ? paint : 0);
+		if ( i == 0 && bItem )  EdgeSet(cel, paint);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{

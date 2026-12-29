@@ -599,7 +599,7 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 	if ( BuildIsPencil() )
 	{
 		m_pDecor->PencilFill(area, g_build.bErase ? 0 : PencilGetPaint());
-		m_pDecor->UndoAfter(FALSE);
+		m_pDecor->UndoAfter(FALSE, FALSE);
 		BuildButtons();
 		return;
 	}
