@@ -821,6 +821,7 @@ public:
 	BOOL	BackIsSaw(POINT pos);
 	BOOL	BackIsPlace(POINT pos, BOOL bSafe);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
+	BOOL	BackOutOfWall(POINT* pPos);
 	void	BackPlace(BOOL bValid);
 	void	JoinAgain();
 	void	IdleStates(BOOL** pList);

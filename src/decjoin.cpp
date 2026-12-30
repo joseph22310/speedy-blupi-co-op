@@ -726,6 +726,33 @@ BOOL CDecor::BackFind(POINT from, BOOL bSafe, POINT* pPos)
 	return FALSE;
 }
 
+// On his feet, he is taller than when he swims. If it was right under a ceiling, he would come back with his head in it: he
+// is not in the water there, and can't move. In the second game, BlupiAdjust brings him out again, but the first game
+// doesn't have that, and he was stuck for ever. So he comes back a little lower, in the water if possible. The way is so
+// short that he always stays on the same side of a wall.
+
+#define BACKMOVE	20
+
+BOOL CDecor::BackOutOfWall(POINT* pPos)
+{
+	POINT	pos = *pPos;
+	int		detectIcon = m_detectIcon;
+	int		i, k;
+	BOOL	bFree = FlyIsGhost() || IsDeepWater(pos) || IsSurfWater(pos) || !DecorDetect(BlupiRect(pos), FALSE);
+
+	for (k = 0; k < 2 && !bFree; k++) // at first, only the places where he swims at once
+	{
+		for (i = 1; i <= BACKMOVE * 2 && !bFree; i++)
+		{
+			pos.y = pPos->y + ((i % 2) ? (i + 1) / 2 : -i / 2);
+			bFree = !DecorDetect(BlupiRect(pos)) && (k == 1 || IsDeepWater(pos) || IsSurfWater(pos));
+		}
+	}
+	if (bFree) *pPos = pos;
+	m_detectIcon = detectIcon;
+	return bFree;
+}
+
 // bValid: he goes to his last safe place. Otherwise, he comes back where the accident was.
 
 void CDecor::BackPlace(BOOL bValid)
@@ -735,7 +762,12 @@ void CDecor::BackPlace(BOOL bValid)
 	int		i;
 
 	if (bValid || BackIsSaw(m_blupiPos)) m_blupiPos = m_blupiValidPos;
-	if (!BackIsSaw(m_blupiPos)) return;
+	if (!BackIsSaw(m_blupiPos))
+	{
+		pos = m_blupiValidPos;
+		if (HasFirstRules() && !BackOutOfWall(&m_blupiPos) && BackOutOfWall(&pos) && !BackIsSaw(pos)) m_blupiPos = pos;
+		return;
+	}
 
 	if (!BackFind(m_blupiPos, TRUE, &pos) && !BackFind(m_blupiPos, FALSE, &pos))
 	{
