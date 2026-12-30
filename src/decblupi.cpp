@@ -3667,9 +3667,18 @@ void CDecor::BlupiStep()
 			!m_bSuperBlupi &&
 			(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)))
 		{
+			// Not in the original: a slime bomb and an electric bomb have their own sound, which SlimeDie and ElectricDie play.
+			// But if he is in a vehicle, the electric one explodes like a usual one.
+			int		sound = BombGetSound(BombGetKind(&m_moveObject[num]), m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate);
+			BOOL	bHeard = FALSE;
+
 			if (BombGetKind(&m_moveObject[num]) == BOMB_SLIME) // not in the original
 			{
-				if (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE) SlimeDie();
+				if (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE)
+				{
+					SlimeDie();
+					bHeard = TRUE;
+				}
 			}
 			else if (!m_blupiJeep &&
 				!m_blupiTank &&
@@ -3678,6 +3687,7 @@ void CDecor::BlupiStep()
 				BombGetKind(&m_moveObject[num]) == BOMB_ELECTRIC) // not in the original
 			{
 				ElectricDie(TRUE);
+				bHeard = (sound != SOUND_BOUM);
 			}
 			else if (!m_blupiJeep &&
 				!m_blupiTank &&
@@ -3716,7 +3726,7 @@ void CDecor::BlupiStep()
 			{
 				StopVehicleSound();
 			}
-			PlaySound(SOUND_BOUM, m_moveObject[num].posCurrent);
+			if (!bHeard) PlaySound(sound, m_moveObject[num].posCurrent); // original: always SOUND_BOUM
 		}
 		if (m_moveObject[num].type == TYPE_GUEPE &&
 			m_blupiFocus &&

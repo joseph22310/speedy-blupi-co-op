@@ -49,6 +49,12 @@ void BombSetKind(MoveObject* pObject, int kind)
 	ObjectSetRaw(pObject, kind);
 }
 
+int BombGetSound(int kind, BOOL bVehicle)
+{
+	if ( kind == BOMB_SLIME )  return SOUND_GLU;
+	return (kind == BOMB_ELECTRIC && !bVehicle) ? SOUND_ELECTRO : SOUND_BOUM;
+}
+
 int ObjectGetChannel(const MoveObject* pObject)
 {
 	if ( BodyGet(pObject) != 0 )  return CHBLUPI;		// this color is made from the yellow pictures, see BodyMakeShades

@@ -25,6 +25,7 @@ enum
 
 extern int		BombGetKind(const MoveObject* pObject);
 extern void		BombSetKind(MoveObject* pObject, int kind);
+extern int		BombGetSound(int kind, BOOL bVehicle);	// when it goes off
 extern BOOL		FieldIs(int icon);					// of a block: on or off
 extern int		ObjectGetChannel(const MoveObject* pObject);	// for its picture, with ObjectGetIcon
 extern int		ObjectGetIcon(const MoveObject* pObject);

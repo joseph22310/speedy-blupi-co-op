@@ -1888,7 +1888,7 @@ void CDecor::SetAllMissions(BOOL bAllMissions)
 void CDecor::CheatAction(int cheat)
 {
 	MoveObject* mob;
-	int i;
+	int i, sound;
 
 	switch (cheat)
 	{
@@ -1915,6 +1915,7 @@ void CDecor::CheatAction(int cheat)
 			case TYPE_SAWMOVE:
 			case TYPE_NESTBIRD:
 			case TYPE_NESTWASP:
+				sound = BombGetSound(BombGetKind(mob), FALSE); // not in the original
 				m_decorAction = 1;
 				m_decorPhase = 0;
 				mob->type = TYPE_EXPLO1;
@@ -1924,7 +1925,7 @@ void CDecor::CheatAction(int cheat)
 				mob->posStart = mob->posCurrent;
 				mob->posEnd = mob->posCurrent;
 				MoveObjectStepIcon(i);
-				PlaySound(SOUND_BOUM, mob->posCurrent, FALSE);
+				PlaySound(sound, mob->posCurrent, FALSE); // original: SOUND_BOUM
 			}
 		}
 		break;
