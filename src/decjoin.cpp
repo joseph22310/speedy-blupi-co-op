@@ -3,12 +3,15 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "chestdoor.h"
+#include "deccustom.h"
 #include "paint.h"
 #include "misc.h"
 #include "cheats.h"
 #include "coop.h"
 #include "custom.h"
 #include "decor.h"
+#include "electric.h"
 #include "emote.h"
 #include "resource.h"
 #include "watch.h"
@@ -18,7 +21,7 @@
 // Not in the original: a player comes into a level that is already running. See coop.h.
 
 #define JOINVERSION		1			// of what JoinState writes
-#define MAXSTATE		(IsBig() ? 2900000 : 780000)	// it has to fit into a message (LINK_MAXSURE)
+#define MAXSTATE		((IsBig() || g_nbPlace > OLDMOVEOBJECT) ? 2900000 : 780000)	// it has to fit into a message (LINK_MAXSURE)
 #define SAMECELL		-2			// in a large level: this block is like at the beginning
 #define JOINNEARX		LXIMAGE		// all players are near each other if they fit into this
 #define JOINNEARY		LYIMAGE
@@ -141,16 +144,17 @@ void CDecor::JoinObjects(CState* pState)
 		// Older versions don't know the depth, but they can't play such a level.
 		icon = (pObject->icon == -1) ? -1 : pObject->icon | (ObjectGetDepth(pObject) << ICONBITS);
 		pState->Num(icon, -1, SHRT_MAX);
-		if (pState->IsLoad())
+		if (pState->IsLoad() && pObject->type == TYPE_DOOR) pObject->icon = icon;		// a number up to MAXCHESTDOOR
+		else if (pState->IsLoad())
 		{
 			pObject->icon  = (icon == -1) ? -1 : icon & ((1 << ICONBITS) - 1);
 			ObjectSetDepth(pObject, (icon == -1) ? 0 : icon >> ICONBITS);
 		}
 		if (bPaint)
 		{
-			paint = ObjectGetPaint(pObject);
-			pState->Num(paint, 0, PAINT_ON | 0xFFFFFF);
-			ObjectSetPaint(pObject, paint);
+			paint = ObjectGetRaw(pObject);
+			pState->Num(paint, 0, BodyHas(pObject->type) ? PAINT_MOST : PAINT_ON | 0xFFFFFF);
+			ObjectSetRaw(pObject, paint);
 		}
 
 		// Behind its end, it would never stop.
@@ -204,8 +208,8 @@ void CDecor::JoinState(CState* pState)
 	if (IsBig() && (pLevel == NULL || LevelGetNbCell(pLevel) != m_decor.GetNb())) pState->Fail();
 	if (!pState->IsOK()) return;
 	for (i = 0; i < m_decor.GetNb(); i++) list[i] = (IsBig() && m_decor.cell[i].icon == pCell[i].icon) ? SAMECELL : m_decor.cell[i].icon;
-	pState->List(list, m_decor.GetNb(), IsBig() ? SAMECELL : -1, MAXQUART - 1);
-	for (i = 0; i < m_decor.GetNb() && pState->IsLoad(); i++) m_decor.cell[i].icon = (list[i] == SAMECELL) ? pCell[i].icon : (short)list[i];
+	pState->List(list, m_decor.GetNb(), IsBig() ? SAMECELL : -1, ICON_CHESTDOOR + MAXCHESTDOOR);
+	for (i = 0; i < m_decor.GetNb() && pState->IsLoad(); i++) m_decor.cell[i].icon = (list[i] == SAMECELL) ? pCell[i].icon : BlockIsKnown(list[i]) ? (short)list[i] : -1;
 
 	for (i = 0; i < nbTraj; i++) list[i] = m_balleTraj[i];
 	pState->List(list, nbTraj, 0, 0xFF);
@@ -304,7 +308,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	if (safe == 0) return TRUE;
 
 	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos)) return FALSE;
-	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos) != -1) return FALSE;
+	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos) != -1 || ElectricIsNear(pos)) return FALSE;
 	if (safe == 2 && (IsBalleTraj(pos) || IsMoveTraj(pos))) return FALSE;
 	if (IsDeepWater(pos) || IsSurfWater(pos)) return TRUE;
 	rect.top = pos.y + DIMBLUPIY - 2;
@@ -492,7 +496,7 @@ BOOL CDecor::IdleIsPlace(POINT* pPos, BOOL bAir)
 		pos.y++;
 		if (i == IDLEDOWN || !GoalIsPlace(pos, FALSE)) return FALSE;
 	}
-	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos)) return FALSE;
+	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos) || ElectricIsNear(pos)) return FALSE;
 	*pPos = pos;
 	return TRUE;
 }
@@ -671,10 +675,11 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 #define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him
 #define BACKSIZE	(2 * BACKFAR + 1)
 
-// Is he in a saw that runs, or between two of them?
+// Is he in a saw that runs, or between two of them? It is the same with electric fields, and electric bombs (electric.h).
 
-BOOL CDecor::BackIsSaw(POINT pos)
+BOOL CDecor::BackIsBad(POINT pos)
 {
+	if (IsField(pos, FALSE) || (!IsField(pos, TRUE) && ElectricIsNear(pos))) return TRUE;
 	return IsScie(pos) || (IsScie(POINT(pos.x - 8, pos.y)) && IsScie(POINT(pos.x + 8, pos.y)));
 }
 
@@ -684,7 +689,7 @@ BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe)
 {
 	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
 
-	if (icon == 378 || icon == 379 || icon == 317) return FALSE; // a saw, also one that is off at the moment, or a crusher
+	if (icon == 378 || icon == 379 || icon == 317 || ElectricIsNear(pos)) return FALSE; // a saw, also one that is off at the moment, or a crusher
 	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, -1) >= 0);
 }
 
@@ -761,11 +766,11 @@ void CDecor::BackPlace(BOOL bValid)
 	BOOL	bSafe[MAXPLACE];
 	int		i;
 
-	if (bValid || BackIsSaw(m_blupiPos)) m_blupiPos = m_blupiValidPos;
-	if (!BackIsSaw(m_blupiPos))
+	if (bValid || BackIsBad(m_blupiPos)) m_blupiPos = m_blupiValidPos;
+	if (!BackIsBad(m_blupiPos))
 	{
 		pos = m_blupiValidPos;
-		if (HasFirstRules() && !BackOutOfWall(&m_blupiPos) && BackOutOfWall(&pos) && !BackIsSaw(pos)) m_blupiPos = pos;
+		if (HasFirstRules() && !BackOutOfWall(&m_blupiPos) && BackOutOfWall(&pos) && !BackIsBad(pos)) m_blupiPos = pos;
 		return;
 	}
 
@@ -785,9 +790,9 @@ void CDecor::BackPlace(BOOL bValid)
 // The player who comes in
 
 // The level is loaded, but no step was made. Returns FALSE if something is wrong with the state: the level can't be
-// used any more then.
+// used any more then. bKeep: Blupi is already where he should be, see CDecor::CoopSaveTake.
 
-BOOL CDecor::JoinLoad(const BYTE* pData, int size)
+BOOL CDecor::JoinLoad(const BYTE* pData, int size, BOOL bKeep)
 {
 	CState	state((BYTE*)pData, size, TRUE);
 	POINT	place[MAXPLACE], pos;
@@ -811,6 +816,7 @@ BOOL CDecor::JoinLoad(const BYTE* pData, int size)
 	{
 		if (!CoopIsBattle() && ShareGetNb(KeyGetType(i)) > 0) m_blupiCle |= 1 << i;
 	}
+	if (bKeep) return TRUE;
 
 	start = GetStart(&bOwn);
 	if (bOwn && JoinIsPlace(m_blupiStartPos[start], 1)) pos = m_blupiStartPos[start]; // the level needs somebody there

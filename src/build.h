@@ -27,7 +27,33 @@ struct BuildItem
 	int		color;		// of the last menu: which one of several blocks (see BlockKind), or g_buildSlime
 	int		time;		// the seconds of a timed switch or of a nest
 	DWORD	paint;		// what the player has chosen instead of its color, see NextGetPaint
+	DWORD	slime;		// the color of its slime, if it also has its own color
+	int		length;		// of lightning, see lightning.h
 };
+
+// One of the looks of an item, see buildlook.cpp.
+
+#define MAXLOOKS		160
+
+struct BuildLook
+{
+	BuildItem	item;
+	int			channel, icon;	// its picture
+	int			number;			// what is written on it, or 0
+	int			text;			// and below it
+	BOOL		bNow;			// the next one looks like this
+};
+
+// The pipette, see buildpick.cpp.
+
+extern BOOL		PickIsColor();			// the next click in the level is for the open box with the colors, or for the pencil
+extern BOOL		PickIsOn();
+extern void		PickEnd();
+extern void		PickClose();
+extern void		PickSee(CPixmap* pPixmap);
+
+extern int		LooksGetMenu();			// of the item whose looks are shown
+extern int		ItemsGetMenu();			// builditem.cpp: the menu that is open
 
 // Some blocks of the last menu are one item: an item with several colors, or one with several sides.
 
@@ -54,6 +80,7 @@ extern int		g_buildChannel;
 extern BOOL		g_buildBelt;
 extern int		g_buildSlime;	// these two stay for the next items
 extern int		g_buildKeyMore;
+extern int		g_buildChest;	// the next connected chest gets this number+1, see chest.h
 extern int		g_buildTime;
 extern BOOL		CustomHasWay(int index);		// buildcustom.cpp
 extern BOOL		CustomIsObjectItem(int index);
@@ -61,9 +88,25 @@ extern BOOL		BoxIsOpen();					// the box above an item
 extern BOOL		BoxIsText();
 extern BOOL		BoxIsTyping();
 extern BOOL		ColorIsDrag();
+extern BOOL		BuildShowsChests();				// does he have connected chests? Then he sees all lines between them
 extern void		GhostBegin(BOOL bGhost);		// the next blocks for CUSTOM_GHOST become walk-through, or solid again
 extern void		BoxClose();
 extern void		BuildReset();
+
+// In the original, a click on an item that is already there gives it its next look: another block of the same kind, another
+// color, or another side. The player can lock the look (BuildIsLock). Then all of them get the one that he has chosen, also if
+// he chooses another item in the meantime. g_bBuildKeep is only TRUE while the level gets such a click: the tutorial and the AI
+// helper build in their own way.
+//
+// g_lastKey and the next two are what the last click has made of it. The next item doesn't get that, but if he locks it, it
+// is what he wants to keep.
+
+extern BOOL		BuildIsLock();
+extern BOOL		g_bBuildKeep;
+extern int		g_lastKey;
+extern int		g_lastChannel;
+extern BOOL		g_lastBelt;
+extern void		BuildSetLast();					// the last ones are like the next ones
 extern int*		GetLiftTable(int iconLift);		// decdesign.cpp: what a lift can look like
 
 // A part of a level.
@@ -117,10 +160,10 @@ extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildSt
 
 // What the player is doing.
 
-enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL };		// TOOL_PENCIL: see buildpencil.cpp
+enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL, TOOL_FILL, TOOL_PICK };	// see buildpencil.cpp, buildfill.cpp and buildpick.cpp
 enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
 enum { PART_ALL, PART_START, PART_END };	// of an object
-enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS, PANEL_AI };	// see builditem.cpp and aipanel.cpp
+enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS, PANEL_AI, PANEL_LOOKS, PANEL_TOOLS, PANEL_OPTIONS };	// see builditem.cpp, aipanel.cpp, buildlook.cpp and buildtool.cpp
 
 struct BuildTool
 {
@@ -150,6 +193,10 @@ extern BuildTool	g_build;
 // How items are placed: buildfree.cpp.
 
 extern int		BuildGetGrid();					// pixels
+extern int		BuildGetSpeed();				// how fast the view moves: 0 to 4
+extern int		BuildGetPercent();
+extern void		BuildNextSpeed();
+extern int		BuildGetWay(int way);
 extern void		BuildNextGrid();
 extern BOOL		BuildIsFree();					// the middle button moves an item to any place
 extern BOOL		BuildIsStack();					// an item goes behind what is already there
@@ -158,7 +205,11 @@ extern BOOL		BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem);		// the same
 extern int		BuildGetSlot(int menu, int index, int** ppTable);			// where CDecor keeps which one of its looks was the last, or -1
 extern BOOL		IsMovingType(int type);			// decbuild.cpp: it always has a way
 extern BOOL		BuildIsHidden();				// evbuild.cpp: has the player hidden the buttons at the lower right?
+extern BOOL		BuildIsMenu();					// evbuild.cpp: is a menu open? It has the size of the buttons
 extern BOOL		BuildHasSnap();					// evbuild.cpp: is the current item one that the grid is for?
+extern BOOL		BuildHasFill(BOOL bEmpty);		// evbuild.cpp: can it fill an area? bEmpty: one without blocks
+extern POINT	FillGet(int rank);				// buildfill.cpp: the cells that FillFind has found
+extern BOOL		FillIsIn(int x, int y);
 
 extern RECT		BuildGetRect(POINT cel);		// from where he has pressed the button up to here
 extern RECT		BuildGetPlace(POINT cel);		// where the piece on the mouse will be

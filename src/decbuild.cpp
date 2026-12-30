@@ -7,10 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <io.h>
+#include "chestdoor.h"
+#include "lightning.h"
 #include "paint.h"
 #include "def.h"
 #include "build.h"
 #include "buildbox.h"
+#include "chest.h"
+#include "electric.h"
 #include "colors.h"
 #include "deccustom.h"
 #include "dectables.h"
@@ -26,17 +30,30 @@ BuildTool	g_build = { 0 };
 int			g_buildKey     = TYPE_CLE1;
 int			g_buildChannel = CHBLUPI2;
 BOOL		g_buildBelt    = FALSE;
+int			g_lastKey      = TYPE_CLE1;
+int			g_lastChannel  = CHBLUPI2;
+BOOL		g_lastBelt     = FALSE;
+BOOL		g_bBuildKeep   = FALSE;
 
 #define COLORFRAME		RGB(255, 220, 48)
 #define COLORERASE		RGB(255, 80, 64)
 #define COLORTHUMB		RGB(56, 84, 132)
 
+void BuildSetLast()
+{
+	g_lastKey     = g_buildKey;
+	g_lastChannel = g_buildChannel;
+	g_lastBelt    = g_buildBelt;
+}
+
 void BuildReset()
 {
+	g_buildTime = TIMEDUSUAL;
+	if ( BuildIsLock() )  return;
 	g_buildKey     = TYPE_CLE1;
 	g_buildChannel = CHBLUPI2;
 	g_buildBelt    = FALSE;
-	g_buildTime    = TIMEDUSUAL;
+	BuildSetLast();
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -143,6 +160,7 @@ static const ItemFamily table_family[] =
 	{ ICON_ICE, ICON_ICE+NBICE-1,				MENUCUSTOM, CUSTOM_ICE, -1, 0 },
 	{ ICON_ONEWAY, ICON_ONEWAY+NBONEWAY-1,		MENUCUSTOM, CUSTOM_ONEWAY, -1, 0 },
 	{ ICON_KEYDOOR, ICON_KEYDOOR+NBKEYMORE-1,	MENUCUSTOM, CUSTOM_KEYDOOR, -1, 0 },
+	{ ICON_FIELD, ICON_FIELDOFF,				MENUCUSTOM, CUSTOM_FIELD, -1, 0 },
 };
 
 static const int table_objectitem[][3] =	// type, menu, index
@@ -231,6 +249,11 @@ BOOL BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem)
 		if ( KindFind(icon) != NULL )  pItem->color = icon-KindFind(icon)->first;
 		return TRUE;
 	}
+	if ( ChestDoorGet(icon) != 0 && !bBig )
+	{
+		SetItem(pItem, 8, 2, SLOTCHESTDOOR, ChestDoorGet(icon)-1);
+		return TRUE;
+	}
 	for ( i=0 ; i<sizeof(table_item)/sizeof(table_item[0]) ; i++ )
 	{
 		if ( table_item[i].bBig != bBig )  continue;
@@ -275,6 +298,17 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 	if ( type == TYPE_CAISSE && pObject->icon == ICON_HEAVY )
 	{
 		SetItem(pItem, MENUCUSTOM, CUSTOM_HEAVY, -1, 0);
+		return TRUE;
+	}
+	if ( BombGetKind(pObject) != BOMB_USUAL )
+	{
+		SetItem(pItem, MENUCUSTOM, ((BombGetKind(pObject) == BOMB_SLIME) ? CUSTOM_SLIMEBOMB : CUSTOM_ELECBOMB) + (pObject->type == TYPE_BOMBEMOVE), -1, 0);
+		return TRUE;
+	}
+	if ( ChestGetGroup(pObject) != 0 )
+	{
+		SetItem(pItem, MENUCUSTOM, CUSTOM_CHEST, -1, 0);
+		pItem->color = ChestGetGroup(pObject)-1;
 		return TRUE;
 	}
 	if ( ShieldIsFirst(pObject) )
@@ -344,14 +378,16 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 	i = BuildFindAt(pos, &part);
 	if ( i != -1 && BuildFindObject(&m_moveObject[i], pItem) )
 	{
-		pItem->paint = SlimeHas(m_moveObject[i].type) ? SlimeGet(&m_moveObject[i]) : ObjectGetPaint(&m_moveObject[i]);
+		pItem->paint = (SlimeHas(m_moveObject[i].type) && !BodyHas(m_moveObject[i].type)) ? SlimeGet(&m_moveObject[i]) : ObjectGetPaint(&m_moveObject[i]);
+		if ( BodyHas(m_moveObject[i].type) )  pItem->slime = SlimeGet(&m_moveObject[i]);
 		return TRUE;
 	}
 
 	icon = m_decor[cel.x][cel.y].icon;
 	if ( icon != -1 && BuildFindBlock(FALSE, icon, pItem) )
 	{
-		pItem->paint = CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_GHOST;
+		pItem->paint = CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_KEEP;
+		if ( icon == ICON_LIGHTNINGMAKER )  pItem->length = LightningGetLength(cel);
 		return TRUE;
 	}
 
@@ -368,19 +404,52 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 	return FALSE;
 }
 
+// How the next one of this item will look.
+
+void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
+{
+	int*	pTable;
+	int		slot = BuildGetSlot(menu, index, &pTable);
+
+	if ( menu == 6 && index < 4 )  slot = 50;
+	if ( menu == 7 && index == 7 )  slot = 60;
+	if ( menu == 8 && index >= 8 && index <= 9 )
+	{
+		slot   = 73;
+		pTable = (index == 8) ? table_36a08 : table_36a18;
+		if ( m_lastDecorIndexes[slot] >= pTable[0] )  m_lastDecorIndexes[slot] = 0;		// it was that of the other crate
+	}
+	SetItem(pItem, menu, index, slot, (slot != -1) ? m_lastDecorIndexes[slot] : 0);
+	if ( slot == 50 )  pItem->lift = m_iconLift;
+	pItem->key     = g_buildKey;
+	pItem->channel = g_buildChannel;
+	pItem->bBelt   = g_buildBelt;
+	pItem->time    = g_buildTime;
+	pItem->paint   = NextGetPaint(menu, index);
+	if ( menu == 6 && (index == 11 || index == 12) )  pItem->slime = NextGetPaint(menu, index+NEXTSLIME);
+	if ( menu != MENUCUSTOM )  return;
+	if ( index == CUSTOM_KEY )              pItem->color = g_buildKeyMore;
+	else if ( index == CUSTOM_CHEST )       pItem->color = g_buildChest;
+	else if ( KindGet(index) != NULL )      pItem->color = *KindGet(index)->pLast;
+}
+
 // The menu already has the right item. Now it also gets the same look.
 
 void CDecor::BuildUse(const BuildItem* pItem)
 {
 	if ( pItem->slot != -1 )  m_lastDecorIndexes[pItem->slot] = pItem->variant;
 	if ( pItem->lift != -1 )  m_iconLift = pItem->lift;
-	g_buildKey     = pItem->key;
-	g_buildChannel = pItem->channel;
-	g_buildBelt    = pItem->bBelt;
-	g_buildTime    = pItem->time;
+	g_buildTime = pItem->time;
+	if ( pItem->menu == 8 && pItem->index == 0 )  g_buildKey = pItem->key;		// the other ones stay locked
+	if ( pItem->menu == 6 && pItem->index == 4 )  g_buildBelt = pItem->bBelt;
+	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  g_buildChannel = pItem->channel;
+	BuildSetLast();
 	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
+	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  NextSetPaint(pItem->menu, pItem->index+NEXTSLIME, pItem->slime);
+	if ( pItem->length != 0 )  g_buildLightning = pItem->length;
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
 	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;
+	else if ( pItem->index == CUSTOM_CHEST )      g_buildChest = pItem->color;
 	else if ( KindGet(pItem->index) != NULL )     *KindGet(pItem->index)->pLast = pItem->color;
 }
 
@@ -490,29 +559,6 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 	}
 }
 
-// Lightning: it goes down from its machine, up to four cells. Nothing of it stays without the machine.
-
-void CDecor::BuildLightning(RECT area)
-{
-	int		i, x, y, icon;
-
-	for ( x=max(area.left, 0) ; x<min(area.right, g_celX) ; x++ )
-	{
-		for ( y=max(area.top-4, 0) ; y<min(area.bottom+4, g_celY) ; y++ )
-		{
-			icon = m_decor[x][y].icon;
-			if ( icon == 305 && (y == 0 || (m_decor[x][y-1].icon != 304 && m_decor[x][y-1].icon != 305)) )  m_decor[x][y].icon = -1;
-			if ( icon != 304 )  continue;
-			for ( i=1 ; i<=4 && y+i<g_celY ; i++ )
-			{
-				if ( m_decor[x][y+i].icon == 305 )  continue;
-				if ( m_decor[x][y+i].icon != -1 )  break;
-				m_decor[x][y+i].icon = 305;
-			}
-		}
-	}
-}
-
 // The blocks at the edge of this area, and those next to them, take their look from each other again.
 
 void CDecor::BuildEdges(RECT area)
@@ -573,7 +619,6 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 {
 	POINT	origin = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY), at;
 	int		i, x, y, icon, rank, way;
-	BOOL	bGoal = FALSE;
 
 	for ( i=0 ; i<g_nbPlace && bAll ; i++ )
 	{
@@ -602,19 +647,10 @@ BOOL CDecor::BuildPaste(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bSt
 		at = ObjectGetCel(pPiece->object[i].posStart)+cel;
 		if ( IsValidCel(at) && !BuildIsStack() )  MoveObjectDelete(at);
 	}
-	for ( i=0 ; i<g_nbPlace ; i++ )
-	{
-		if ( m_moveObject[i].type == TYPE_GOAL || m_moveObject[i].type == TYPE_CLE )  bGoal = TRUE;
-	}
 	for ( i=0 ; i<pPiece->nbObject ; i++ )
 	{
 		at = ObjectGetCel(pPiece->object[i].posStart)+cel;
 		if ( !IsValidCel(at) )  continue;
-		if ( pPiece->object[i].type == TYPE_GOAL || pPiece->object[i].type == TYPE_CLE )
-		{
-			if ( bGoal )  continue;		// there is only one in a level
-			bGoal = TRUE;
-		}
 		rank = MoveObjectFree();
 		if ( rank == -1 )  return FALSE;
 		MoveObject* pObject = &m_moveObject[rank];
@@ -821,7 +857,7 @@ BOOL PieceCheck(BuildPiece* pPiece)
 	{
 		for ( y=0 ; y<pPiece->dim.y ; y++ )
 		{
-			if ( pPiece->decor[x][y].icon < -1 || pPiece->decor[x][y].icon >= MAXQUART )  pPiece->decor[x][y].icon = -1;
+			if ( !BlockIsKnown(pPiece->decor[x][y].icon) )  pPiece->decor[x][y].icon = -1;
 			if ( pPiece->bigDecor[x][y].icon < -1 || pPiece->bigDecor[x][y].icon >= MAXQUART )  pPiece->bigDecor[x][y].icon = -1;
 			if ( pPiece->decor[x][y].icon == -1 )     CellClear(&pPiece->decor[x][y], 1);
 			if ( pPiece->bigDecor[x][y].icon == -1 )  CellClear(&pPiece->bigDecor[x][y], 1);
@@ -1170,8 +1206,8 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 			if ( CustomIsText(pPiece->object[i].type) || ObjectGetDepth(&pPiece->object[i]) != pass )  continue;
 			pos = pPiece->object[i].posStart+origin;
 			paint = ObjectGetPaint(&pPiece->object[i]);
-			if ( bThumb )  m_pPixmap->ThumbIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos, paint);
-			else           m_pPixmap->PaintIcon(pPiece->object[i].channel, pPiece->object[i].icon, pos, paint);
+			if ( bThumb )  m_pPixmap->ThumbIcon(ObjectGetChannel(&pPiece->object[i]), ObjectGetIcon(&pPiece->object[i]), pos, paint);
+			else           m_pPixmap->PaintIcon(ObjectGetChannel(&pPiece->object[i]), ObjectGetIcon(&pPiece->object[i]), pos, paint);
 		}
 	}
 	for ( i=NBTEAM-1 ; i>=0 ; i-- )
@@ -1239,9 +1275,20 @@ BOOL CDecor::BuildDraw()
 		m_pPixmap->DrawFrame(area, COLORFRAME);
 		return TRUE;
 	}
+	if ( PickIsColor() )  return TRUE;		// no frame: it is about a single place
+	if ( g_build.tool == TOOL_PICK )
+	{
+		PickDraw();
+		return TRUE;
+	}
 	if ( g_build.tool == TOOL_PENCIL )
 	{
 		PencilDraw();
+		return TRUE;
+	}
+	if ( g_build.tool == TOOL_FILL )
+	{
+		FillDraw();
 		return TRUE;
 	}
 	if ( g_build.tool == TOOL_HERE && cel.x != -1 && m_posCelHili.x != -1 )

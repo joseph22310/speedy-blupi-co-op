@@ -2,6 +2,7 @@
 #ifndef DECOR_H
 #define DECOR_H
 
+#include <vector>
 #include "DEF.H"
 #include "coop.h"
 #include "jauge.h"
@@ -14,7 +15,7 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#define MAXQUART		555 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
+#define MAXQUART		582 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
 #define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
@@ -353,10 +354,12 @@ struct BoxItem
 	BOOL	bBig;			// in m_bigDecor
 	int		type;			// or this object, which begins there
 	POINT	pos;
+	BOOL	bSlime;			// the color is that of its slime, for what also has its own one
 };
 
 struct BuildState;
-struct BuildItem; // not in the original, see build.h, like the next one
+struct BuildItem; // not in the original, see build.h, like the next ones
+struct BuildLook;
 struct BuildPiece;
 
 struct NestSwarm;	// deccustom.h
@@ -403,8 +406,23 @@ public:
 	BOOL	LevelTour(int what);	// for the tutorial, see buildtour.h
 	BOOL	BuildPick(POINT pos, BuildItem* pItem);	// decbuild.cpp, not in the original
 	void	BuildUse(const BuildItem* pItem);
+	void	BuildGetNext(int menu, int index, BuildItem* pItem);
+	int		BuildGetLooks(int menu, int index, BuildLook* pLook);	// buildlook.cpp
 	BOOL	BuildHasStart(int team);
 	int		BuildCount();
+	int		ChestCount();						// chest.cpp, like the next ones
+	void	ChestTakeOthers(int rank);
+	void	ChestDrawLines();
+	BOOL	IsField(POINT pos, BOOL bAlways);	// electric.cpp, like the next ones. bAlways: also if it is off
+	void	FieldGetArea(POINT cel, std::vector<POINT>* pList, std::vector<BYTE>* pSeen);
+	BOOL	FieldIsHeld(const std::vector<POINT>* pList);
+	void	FieldSwitch(BOOL bOn, POINT cel, BOOL bTimed);
+	void	FieldDraw(int x, int y, POINT pos);
+	void	FieldAdapt(POINT cel);
+	void	PlaceBomb(POINT cel, int kind, BOOL bMix);
+	void	ElectricDie();
+	void	SlimeDie();
+	BOOL	ElectricIsNear(POINT pos);
 	int		BuildCellDim();
 	BOOL	BuildIsLift();
 	void	BuildNoLift();
@@ -413,7 +431,13 @@ public:
 	void	BuildLookAt(POINT cel);
 	BOOL	BuildCanScroll(BOOL bVertical);
 	void	BuildCopy(RECT area, BuildPiece* pPiece);
-	void	BuildLightning(RECT area);
+	void	BuildLightning(RECT area);		// lightning.cpp, like the next ones
+	int		LightningGetLength(POINT cel);
+	void	LightningSetLength(POINT cel, int length);
+	void	LightningPlace(POINT cel, int length);
+	void	LightningRemove(POINT cel);
+	void	LightningAdapt(POINT cel);
+	BOOL	LightningIsNear(POINT cel, POINT blupi, BOOL* pbSound);
 	void	BuildEdges(RECT area);
 	void	BuildErase(RECT area, BOOL bEnds);
 	void	BuildClear(RECT area);
@@ -423,6 +447,9 @@ public:
 	void	BuildMoveLift(int rank, BOOL bEnd, POINT place);
 	int		BuildFindAt(POINT pos, int* pPart);	// buildfree.cpp, like the next ones
 	int		BuildFindStart(POINT pos);
+	BOOL	PickGetOwn(POINT pos, DWORD* pRgb);		// buildpick.cpp
+	BOOL	PickGetRect(POINT pos, RECT* pRect);
+	void	PickDraw();
 	int		BuildFindStill(POINT pos);
 	BOOL	BuildIsCrate(POINT pos);
 	int		BuildFindSlime(POINT pos);
@@ -458,7 +485,11 @@ public:
 	void	MoveStepDemo();
 	void	MoveStepSolo();			// solo.cpp, not in the original, like the next ones
 	void	StateList(StateMove move);
+	void	StateHold();
+	void	StateRelease();
 	void	StateLimit();
+	void*	StateTake(int* pNb);
+	BOOL	StatePut(const void* pData, int nb);
 	void	SoloBegin();
 	void	SoloCount();
 	void	PutLevel(int gamer, int mission);
@@ -508,6 +539,8 @@ public:
 	void	SetRegion(int region);
 	int		GetMusic();
 	void	SetMusic(int music);
+	int		GetTune();			// not in the original: what is really played, also an own one (tune.h)
+	void	SetTune(int tune);
 	POINT	GetDim();
 	void	SetDim(POINT dim);
 	int		GetNbVies();
@@ -598,6 +631,10 @@ public:
 	POINT	GetPosDecor(POINT pos);
 	POINT	GetPosView();
 	POINT	GetPosView(POINT pos);
+	POINT	GetPosExact(POINT pos);
+	BOOL	ViewHasPos(POINT pos);
+	POINT	ViewLimitPos(POINT pos);
+	void	ViewDrawEdges(POINT posDecor);
 	void	VoyageDrawView(int phase);
 	void	ScrollView(int x, int y);
 	POINT	GetPosSound(POINT pos);
@@ -701,6 +738,7 @@ public:
 	void	SwarmPut(int id, int type, POINT pos, const NestSwarm* pSwarm, int late);
 	void	SignGetText(POINT place, char* pText);
 	BOOL	SignSetText(POINT place, const char* pText);
+	void	CustomRemoveNewest();
 	void	CustomRemoveAll(BOOL bNew);
 	void	GhostHide();
 	void	GhostShow();
@@ -710,7 +748,9 @@ public:
 	DWORD	GetPaintOf(const MoveObject* pObject);
 	void	DrawBlock(int x, int y, int icon, POINT pos);
 	void	GhostDrawFrames(POINT posDecor);
-	BOOL	EnterHasExit(int icon);
+	BOOL	EnterHasExit(POINT cel);
+	BOOL	TeleportIs(POINT cel);	// buildjump.cpp
+	BOOL	TeleportGetOther(POINT cel, POINT* pOther);
 	int		CustomFind(POINT cel, int type);	// buildcustom.cpp: the editor
 	int		CustomPlace(POINT cel, int type, int icon);
 	int		SlimeFind(POINT cel);
@@ -721,8 +761,10 @@ public:
 	BOOL	BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT* pAnchor);
 	BOOL	BoxGetBlockAt(POINT cel, BOOL bPaint, BoxItem* pItem, POINT* pAnchor);
 	int		BoxGetRows(const BoxItem* pItem, int* pRow);
+	int		BoxGetCycle(const BoxItem* pItem);
 	BOOL	BoxHasSlime(const BoxItem* pItem, BOOL bSlime);
 	int		BoxGetValue(const BoxItem* pItem, int row);
+	int		BoxGetSwatch(const BoxItem* pItem);
 	void	BoxGetTitle(const BoxItem* pItem, char* pText);
 	void	BoxSetValue(const BoxItem* pItem, int row, int value, const char* pText, BOOL bNew);
 	void	PaintPlaced(POINT cel, int menu, int index, int old, int oldBig);	// buildpaint.cpp
@@ -742,6 +784,13 @@ public:
 	void	PencilPutAll(DWORD paint);
 	void	PencilFill(RECT area, DWORD paint);
 	void	PencilDraw();
+	void	DrawAround(BOOL (*pIsIn)(int x, int y), COLORREF color);
+	POINT	FillGetCel(POINT pos);			// buildfill.cpp
+	int		FillFind(POINT cel, BOOL bNow);
+	void	FillEmpty();
+	void	FillDraw();
+	void	BuildDropGoal(POINT place);		// buildfree.cpp
+	int		BuildCountGoals();
 	void	SignDrawText(POINT cel, int part);
 	void	SignDraw();
 
@@ -782,6 +831,8 @@ public:
 	BYTE*	MakeLevel(int* pSize);
 	BOOL	WriteBigGame(FILE* file);
 	BOOL	WritePaintGame(FILE* file);
+	BOOL	WriteTuneGame(FILE* file);
+	void	ReadTuneGame(FILE* file);
 	void	ReadPaintGame(FILE* file);
 	BOOL	ReadBigGame(FILE* file);
 	void	SetBuildBattle(BOOL bBattle);
@@ -808,17 +859,23 @@ public:
 	BOOL	BattleFind(POINT start, int bomb, int gap, POINT* pPos);
 	void	BattleDrawBomb(int rank, POINT pos);
 
+	// CoopSave.cpp (not in the original)
+	void	CoopSaveStep();
+	BOOL	CoopSaveTake(BOOL bArea);
+	BOOL	CoopSaveDraw(int gamer, int rank);
+	void	ShareAlone();
+
 	// DecJoin.cpp (not in the original)
 	void	JoinStep();
 	BYTE*	JoinSave(int player, int* pSize);
-	BOOL	JoinLoad(const BYTE* pData, int size);
+	BOOL	JoinLoad(const BYTE* pData, int size, BOOL bKeep = FALSE);
 	void	JoinState(CState* pState);
 	void	JoinObjects(CState* pState);
 	int		JoinPlaces(POINT* pList, BOOL* pValid);
 	BOOL	JoinIsPlace(POINT pos, int safe);
 	void	JoinAppear();
 	POINT	JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos);
-	BOOL	BackIsSaw(POINT pos);
+	BOOL	BackIsBad(POINT pos);
 	BOOL	BackIsPlace(POINT pos, BOOL bSafe);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
 	BOOL	BackOutOfWall(POINT* pPos);
@@ -1129,6 +1186,7 @@ protected:
 	BOOL		m_bSuperBlupi;		// megablupi
 	BOOL        m_bDrawSecret;  	// showsecret
 	BOOL        m_bBuildOfficialMissions; 	// xmission/xnjttjpo
+	int			m_tune;						// not in the original: the own music of this level, or 0. See tune.h
 	BOOL		m_bBattleLevel;				// not in the original: this level of the player is one for battles, see FILE_BATTLE
 	BOOL		m_bBuildBattle;				// not in the original: the editor has a level for battles, with NBTEAM teams
 	int			m_startCoop;				// not in the original: the same for co-op, but from the second color on
@@ -1191,7 +1249,7 @@ extern int		g_nbPlace;				// so many places of m_moveObject are in use for this 
 extern int		ObjectsPack(MoveObject* pObject);
 extern int		ObjectsPlaces(int nbMore);
 extern int		LevelGetSize(const void* pLevel, int size);
-extern BYTE*	LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int* pSize);
+extern BYTE*	LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int tune, int* pSize);
 extern POINT	LevelGetDim(const void* pLevel);		// levelbig.cpp: the size of its tables. Also for a DescFile
 extern void		LevelSetDim(DescFile* pDesc, POINT dim);
 extern BOOL		LevelIsDim(POINT dim);					// is this a possible size?
@@ -1204,6 +1262,7 @@ extern BYTE*	LevelReadFile(const char* pFilename, int max, int* pSize);
 extern BOOL		LevelWriteFile(const char* pFilename, const void* pLevel, int size);
 #define MAXLEVELFILE	4000000		// no file of a level is larger
 extern int		LevelGetPaint(const void* pLevel, int size);	// where the colors of its blocks begin, or 0: see paint.h
+extern int		LevelGetTune(const void* pLevel, int size);	// so many bytes at its end are its own music: see tune.h. Its packed form ends with them too
 extern BOOL		LevelIsLarge(const void* pLevel, int size);
 extern int		LevelGetPlaces(const void* pLevel, int size);
 extern int		LevelGetNbObject(const void* pLevel, int size);

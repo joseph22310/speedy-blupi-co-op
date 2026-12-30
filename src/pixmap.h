@@ -21,7 +21,8 @@ public:
 	void    SetDebug(BOOL bDebug);
 
 	BOOL    Create(HWND hwnd, POINT dim, BOOL bFullScreen, int mouseType, BOOL bTrueColor, BOOL bTrueColorDecor);
-	BOOL    SetDim(POINT dim, POINT dimHud);
+	BOOL    SetDim(POINT dim, POINT dimHud, int shrink = 1);
+	int     GetShrink();
 	POINT   GetDim();
 	void    SetFullScreen(BOOL bFullScreen);
 	BOOL    Flush();
@@ -58,6 +59,9 @@ public:
 	void    DrawPanel(RECT rect, COLORREF color, int part);
 	void    FillPart(RECT rect, COLORREF color, int part = 256);	// for the editor, like the next ones
 	void    DrawFrame(RECT rect, COLORREF color);
+	BOOL    GetSeen(POINT pos, DWORD* pRgb);
+	int     GetLineSize();
+	void    FarBlt(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint, BOOL bKey);
 	void    DrawPath(POINT from, POINT to, COLORREF color);
 	void    DrawCross(RECT rect);
 	BOOL    ThumbBegin(int thumb, POINT dim, int cell, COLORREF color);
@@ -128,6 +132,8 @@ public:
 	DWORD	PaintGetUsual(int channel, int rank);
 protected:
 	BOOL	PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape);
+	BOOL	ChestDoorRead(int icon, DWORD* pPixel);		// see chestdoor.h
+	void	ChestDoorMake(DWORD* pPixel, int nb);
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int* pRank, RECT* pRect, POINT* pPos);
 	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);
@@ -159,6 +165,7 @@ protected:
 	BOOL                   m_bDebug;
 	HWND                   m_hWnd;
 	POINT                  m_dim;
+	int                  m_shrink;	// so many pixels of the level are one of the picture in memory, see farview.h
 	RECT                   m_clipRect;
 
 	POINT                  m_mousePos;

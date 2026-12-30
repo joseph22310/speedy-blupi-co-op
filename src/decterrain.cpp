@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include "cheats.h"
+#include "chestdoor.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "decor.h"
@@ -35,6 +36,7 @@ static BOOL IsSolid(int icon)
 {
 	int		i;
 
+	icon = BlockGetRule(icon);
 	if (icon < 0 || icon >= MAXQUART) return FALSE;
 	for (i = 0; i < 4; i++)
 	{

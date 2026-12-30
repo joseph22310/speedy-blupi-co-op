@@ -10,6 +10,7 @@
 #include "sound.h"
 #include "misc.h"
 #include "resource.h"
+#include "tune.h"
 #include "bass.h"
 #include "bassmidi.h"
 #include "winfont.h"
@@ -257,7 +258,9 @@ void InitMidiVolume(int volume)
 // the volume of the whole program: turning the music down would also turn down the sounds.
 // The copy also avoids long paths, MCI refuses those of more than about 128 characters.
 
-static BOOL WriteMusicMCI(const char *pSrc, const char *pDst, int volume)
+static BYTE* ReadMusic(int music, long *pSize);
+
+static BOOL WriteMusicMCI(int music, const char *pDst, int volume)
 {
 	FILE*			file;
 	BYTE*			pData;
@@ -270,19 +273,12 @@ static BOOL WriteMusicMCI(const char *pSrc, const char *pDst, int volume)
 	if (volume > MAXVOLUME)  volume = MAXVOLUME;
 	message[8] = (BYTE)(127.0 * sqrt((double)table[volume]) + 0.5);  // the synthesizer squares it
 
-	file = fopen(pSrc, "rb");
-	if (file == NULL)  return FALSE;
-	fseek(file, 0, SEEK_END);
-	size = ftell(file);
-	fseek(file, 0, SEEK_SET);
-	pData = (size >= 22) ? (BYTE*)malloc(size) : NULL;
-	if (pData != NULL && fread(pData, 1, size, file) != (size_t)size)
+	pData = ReadMusic(music, &size);
+	if (pData == NULL || size < 22)
 	{
 		free(pData);
-		pData = NULL;
+		return FALSE;
 	}
-	fclose(file);
-	if (pData == NULL)  return FALSE;
 
 	pTrack = pData + 14;  // the first track follows the 14 bytes of the header
 	if (memcmp(pData, "MThd", 4) == 0 && memcmp(pTrack, "MTrk", 4) == 0)
@@ -411,31 +407,58 @@ static void FixMusicEnd(BYTE *pData, DWORD size)
 	}
 }
 
+static void GetMusicName(int music, char *pName)
+{
+	GetCurrentDir(pName, MAX_PATH - 30);
+	sprintf(pName + strlen(pName), "sound\\music%.3d.blp", music - 1);
+}
+
+// One of the game, or the own music of a level (tune.h). It must be freed with free.
+
+static BYTE* ReadMusic(int music, long *pSize)
+{
+	char	name[MAX_PATH];
+	const BYTE*	pTune;
+	BYTE*	pData = NULL;
+	FILE*	file;
+	int		size;
+
+	if (music >= TUNE_FIRST)
+	{
+		pTune = TuneGet(music, &size);
+		if (pTune != NULL)  pData = (BYTE*)malloc(size);
+		if (pData != NULL)  memcpy(pData, pTune, size);
+		*pSize = size;
+		return pData;
+	}
+	GetMusicName(music, name);
+	file = fopen(name, "rb");
+	if (file == NULL)  return NULL;
+	fseek(file, 0, SEEK_END);
+	*pSize = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	if (*pSize > 0)  pData = (BYTE*)malloc(*pSize);
+	if (pData != NULL && fread(pData, 1, *pSize, file) != (size_t)*pSize)
+	{
+		free(pData);
+		pData = NULL;
+	}
+	fclose(file);
+	return pData;
+}
+
 // Opens a music, without starting it.
 
-static HSTREAM OpenMusic(const char *pFilename)
+static HSTREAM OpenMusic(int music)
 {
 	DWORD	flags = BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP;
-	FILE*	file;
 	long	size;
 
 	free(g_pMusic);
-	g_pMusic = NULL;
-
-	file = fopen(pFilename, "rb");
-	if (file == NULL)  return 0;
-	fseek(file, 0, SEEK_END);
-	size = ftell(file);
-	fseek(file, 0, SEEK_SET);
-	if (size > 0 && (g_pMusic = (BYTE*)malloc(size)) != NULL && fread(g_pMusic, 1, size, file) != (size_t)size)
-	{
-		free(g_pMusic);
-		g_pMusic = NULL;
-	}
-	fclose(file);
+	g_pMusic = ReadMusic(music, &size);
 	if (g_pMusic == NULL)  return 0;
 
-	FixMusicEnd(g_pMusic, size);
+	if (music < TUNE_FIRST)  FixMusicEnd(g_pMusic, size);
 	return BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
 }
 
@@ -1021,7 +1044,7 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	char			buf[100];
 
 
-	if (m_bCDAudio)
+	if (m_bCDAudio && music < TUNE_FIRST)
 	{
 		return PlayCDAudio(hWnd, music);
 	}
@@ -1035,11 +1058,7 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	{
 		if (m_hBassStream) BASS_ChannelFree(m_hBassStream);
 
-		GetCurrentDir(string, MAX_PATH - 30);
-		sprintf(buf, "sound\\music%.3d.blp", music - 1);
-		strcat(string, buf);
-
-		m_hBassStream = OpenMusic(string);
+		m_hBassStream = OpenMusic(music);
 		BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_MIDI_REVERB, 0);
 	}
 
@@ -1070,14 +1089,12 @@ BOOL CSound::PlayMusicMCI(HWND hWnd, int music)
 	CloseMusicMCI();
 	m_lastMidiVolume = m_midiVolume;
 
-	GetCurrentDir(string, MAX_PATH - 30);
-	sprintf(buf, "sound\\music%.3d.blp", music - 1);
-	strcat(string, buf);
+	GetMusicName(music, string);
 
 	ZeroMemory(&mciOpenParms, sizeof(mciOpenParms));
 	mciOpenParms.lpstrDeviceType = "sequencer";
 	mciOpenParms.lpstrElementName = string;
-	if (GetMusicNameMCI(temp) && WriteMusicMCI(string, temp, m_midiVolume))
+	if (GetMusicNameMCI(temp) && WriteMusicMCI(music, temp, m_midiVolume))
 	{
 		mciOpenParms.lpstrElementName = temp;
 	}

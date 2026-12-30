@@ -228,18 +228,18 @@ static BOOL IsSameObjectKind(const MoveObject* pA, const MoveObject* pB)
 
 static BOOL HasPaint(const MoveObject* pObject)
 {
-	return SlimeHas(pObject->type) || PaintGetRule(pObject->channel, pObject->icon) != NULL;
+	return PaintHasObject(pObject);
 }
 
 static void PutPaint(MoveObject* pObject, DWORD paint)
 {
-	if ( SlimeHas(pObject->type) )  SlimeSet(pObject, paint);
+	if ( SlimeHas(pObject->type) && !BodyHas(pObject->type) )  SlimeSet(pObject, paint);
 	else                            ObjectSetPaint(pObject, paint);
 }
 
 static void PutPaint(Cellule* pCell, DWORD paint)
 {
-	CellSetPaint(pCell, paint | (CellGetPaint(pCell) & PAINT_GHOST));
+	CellSetPaint(pCell, paint | (CellGetPaint(pCell) & PAINT_KEEP));
 }
 
 // What is under the mouse. If the first thing there can't have another color, it is the block behind it.
@@ -249,7 +249,7 @@ BOOL CDecor::PencilGetAt(POINT pos, BoxItem* pItem, POINT* pAnchor)
 	POINT	view = GetPosView();
 
 	if ( BoxGetAt(pos, FALSE, TRUE, pItem, pAnchor) && BoxHasPaint(pItem) )  return TRUE;
-	if ( pos.x < 0 || pos.y < 0 || pos.x >= g_viewDim.x || pos.y >= g_viewDim.y )  return FALSE;
+	if ( !ViewHasPos(pos) )  return FALSE;
 	return BoxGetBlockAt(POINT((view.x+pos.x)/DIMOBJX, (view.y+pos.y)/DIMOBJY), TRUE, pItem, pAnchor) && BoxHasPaint(pItem);
 }
 
@@ -400,11 +400,13 @@ COLORREF PencilGetColor()
 
 // Does this cell show something of it? A large picture is also in the cells next to its own.
 
-static BOOL IsShown(int x, int y, BOOL bLarge)
+static BOOL		g_bLarge;
+
+static BOOL IsShown(int x, int y)
 {
 	int		i;
 
-	for ( i=0 ; i<(bLarge ? 4 : 1) ; i++ )
+	for ( i=0 ; i<(g_bLarge ? 4 : 1) ; i++ )
 	{
 		if ( x-i%2 < g_reach.left || x-i%2 >= g_reach.right || y-i/2 < g_reach.top || y-i/2 >= g_reach.bottom )  continue;
 		if ( g_found[x-i%2][y-i/2] )  return TRUE;
@@ -412,14 +414,55 @@ static BOOL IsShown(int x, int y, BOOL bLarge)
 	return FALSE;
 }
 
+// Draws a line around these cells.
+
+void CDecor::DrawAround(BOOL (*pIsIn)(int x, int y), COLORREF color)
+{
+	POINT	view = GetPosView();
+	RECT	rect, side;
+	int		i, x, y, pass, edge, dim, size = GetViewShrink();
+	BOOL	bSide[4];
+
+	for ( pass=0 ; pass<2 ; pass++ )		// first the black edge
+	{
+		for ( x=view.x/DIMOBJX ; x<=(view.x+g_viewDim.x)/DIMOBJX ; x++ )
+		{
+			for ( y=view.y/DIMOBJY ; y<=(view.y+g_viewDim.y)/DIMOBJY ; y++ )
+			{
+				if ( !pIsIn(x, y) )  continue;
+				rect = BuildToScreen(RECT(x, y, x+1, y+1));
+				bSide[0] = !pIsIn(x, y-1);
+				bSide[1] = !pIsIn(x, y+1);
+				bSide[2] = !pIsIn(x-1, y);
+				bSide[3] = !pIsIn(x+1, y);
+				edge = (pass == 0) ? 0 : size;
+				dim  = (pass == 0) ? 4*size : 2*size;
+				if ( bSide[0] )  rect.top    += edge;
+				if ( bSide[1] )  rect.bottom -= edge;
+				if ( bSide[2] )  rect.left   += edge;
+				if ( bSide[3] )  rect.right  -= edge;
+				for ( i=0 ; i<4 ; i++ )
+				{
+					if ( !bSide[i] )  continue;
+					side = rect;
+					if ( i == 0 )  side.bottom = side.top+dim;
+					if ( i == 1 )  side.top    = side.bottom-dim;
+					if ( i == 2 )  side.right  = side.left+dim;
+					if ( i == 3 )  side.left   = side.right-dim;
+					m_pPixmap->FillPart(side, (pass == 0) ? RGB(0, 0, 0) : color);
+				}
+			}
+		}
+	}
+}
+
 void CDecor::PencilDraw()
 {
 	POINT		view = GetPosView(), cel = ScreenPosToCelPos(g_build.mouse), pos, anchor;
 	COLORREF	color = PencilGetColor();
 	BoxItem		item;
-	RECT		rect, side;
-	int			i, x, y, rank, pass, edge, dim;
-	BOOL		bLarge, bSide[4];
+	int			i, rank, dim;
+	BOOL		bLarge;
 
 	if ( m_posCelHili.x == -1 || cel.x == -1 )  return;
 	if ( !PencilGetAt(g_build.mouse, &item, &anchor) )
@@ -449,37 +492,8 @@ void CDecor::PencilDraw()
 		}
 		return;
 	}
-	for ( pass=0 ; pass<2 ; pass++ )		// first the black edge
-	{
-		for ( x=view.x/DIMOBJX ; x<=(view.x+g_viewDim.x)/DIMOBJX ; x++ )
-		{
-			for ( y=view.y/DIMOBJY ; y<=(view.y+g_viewDim.y)/DIMOBJY ; y++ )
-			{
-				if ( !IsShown(x, y, bLarge) )  continue;
-				rect = BuildToScreen(RECT(x, y, x+1, y+1));
-				bSide[0] = !IsShown(x, y-1, bLarge);
-				bSide[1] = !IsShown(x, y+1, bLarge);
-				bSide[2] = !IsShown(x-1, y, bLarge);
-				bSide[3] = !IsShown(x+1, y, bLarge);
-				edge = (pass == 0) ? 0 : 1;
-				dim  = (pass == 0) ? 4 : 2;
-				if ( bSide[0] )  rect.top    += edge;
-				if ( bSide[1] )  rect.bottom -= edge;
-				if ( bSide[2] )  rect.left   += edge;
-				if ( bSide[3] )  rect.right  -= edge;
-				for ( i=0 ; i<4 ; i++ )
-				{
-					if ( !bSide[i] )  continue;
-					side = rect;
-					if ( i == 0 )  side.bottom = side.top+dim;
-					if ( i == 1 )  side.top    = side.bottom-dim;
-					if ( i == 2 )  side.right  = side.left+dim;
-					if ( i == 3 )  side.left   = side.right-dim;
-					m_pPixmap->FillPart(side, (pass == 0) ? RGB(0, 0, 0) : color);
-				}
-			}
-		}
-	}
+	g_bLarge = bLarge;
+	DrawAround(IsShown, color);
 }
 
 /////////////////////////////////////////////////////////////////////////////

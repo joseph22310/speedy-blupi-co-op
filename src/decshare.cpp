@@ -6,8 +6,10 @@
 #include <stdlib.h>
 #include <math.h>
 #include "cheats.h"
+#include "chestdoor.h"
 #include "dectables.h"
 #include "decor.h"
+#include "chest.h"
 #include "deccustom.h"
 #include "misc.h"
 #include "notice.h"
@@ -85,7 +87,8 @@ enum // g_out
 BOOL			g_bShareMine = FALSE;
 
 // The numbers of the objects depend on the level: all players must use the same ones, also in a message that comes before
-// the level is there. With not more than OLDOBJECT places, they are like in the older versions.
+// the level is there. With not more than OLDOBJECT places, they are like in the older versions, and with not more than
+// OLDMOVEOBJECT like in those up to 1.64.
 static int		g_nbLevel = OLDOBJECT + 1;		// the objects of the level have the numbers 1..g_nbLevel - 1
 static int		g_firstId = NBPLAYER;			// behind them, those of the players
 
@@ -100,6 +103,7 @@ static int		g_nestGone = 0;					// a nest that this player has just destroyed, s
 static int		g_type[MAXMOVEOBJECT];			// what they were at the last look
 static int		g_nextId;
 static int		g_levelType[MAXLEVEL];
+static BYTE		g_levelChest[MAXLEVEL];	// see chest.h
 static BOOL		g_bGone[MAXLEVEL];
 static int		g_keyUsed[NBKEY], g_keyCheat[NBKEY];
 static BOOL		g_bKeyMore;						// does this level have more than the usual keys?
@@ -189,7 +193,7 @@ void ShareReset(int nbPlace)
 	int		i;
 
 	g_nbLevel = nbPlace + 1;
-	g_firstId = (nbPlace > OLDOBJECT) ? (MAXMOVEOBJECT / NBPLAYER + 1) * NBPLAYER : NBPLAYER;
+	g_firstId = (nbPlace > OLDOBJECT) ? (((nbPlace > OLDMOVEOBJECT) ? MAXMOVEOBJECT : OLDMOVEOBJECT) / NBPLAYER + 1) * NBPLAYER : NBPLAYER;
 	g_bShare = FALSE;
 	g_bShareMine = FALSE;
 	g_bCancel = FALSE;
@@ -411,11 +415,23 @@ static void ActNest(int id, int type)
 	CoopAct(&action);
 }
 
+// Is one of the chests that are connected with this one gone already? Then all have been told about it.
+
+static BOOL IsRest(int id, int type)
+{
+	int		i;
+
+	if (type != TYPE_TRESOR || !IsLevelId(id) || g_levelChest[id] == 0) return FALSE;
+	for (i = 1; i < g_nbLevel && !(i != id && g_bGone[i] && g_levelChest[i] == g_levelChest[id]); i++);
+	return i < g_nbLevel;
+}
+
 // An object has disappeared on this computer.
 
 static void Gone(int id, int type)
 {
 	CoopAction	own;
+	BOOL		bRest;
 
 	if (id <= 0) return;
 	if (!IsShared(id, type))
@@ -429,6 +445,7 @@ static void Gone(int id, int type)
 		CoopKeep(&own);
 		return;
 	}
+	bRest = IsRest(id, type);
 	if (IsLevelId(id))
 	{
 		if (g_bGone[id]) return;
@@ -441,7 +458,7 @@ static void Gone(int id, int type)
 		g_nestGone = id;
 	}
 	else Act(SHARE_REMOVE, id, type, 0, 0);
-	if (IsLevelId(id)) ShareTell(CoopGetSelf(), type, CoopGetStep());
+	if (IsLevelId(id) && !bRest) ShareTell(CoopGetSelf(), type, CoopGetStep());
 }
 
 void ShareFree(int rank)
@@ -624,12 +641,9 @@ void CDecor::SawCorrect(int index)
 	}
 }
 
-#define DOOR_TRESOR1	421
-#define DOOR_TRESOR2	439
-
 static BOOL IsDoorIcon(int icon)
 {
-	return DoorGetKey(icon) != -1 || (icon >= DOOR_TRESOR1 && icon <= DOOR_TRESOR2) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + NBCUSTOMCOLOR);
+	return DoorGetKey(icon) != -1 || ChestDoorGet(icon) != 0 || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + NBCUSTOMCOLOR);
 }
 
 void ShareOpen(int x, int y, int icon)
@@ -2207,6 +2221,7 @@ void CDecor::ShareInit()
 	ZeroMemory(g_shift, sizeof(g_shift));
 	memset(g_atId, -1, sizeof(g_atId));
 	ZeroMemory(g_levelType, sizeof(g_levelType));
+	ZeroMemory(g_levelChest, sizeof(g_levelChest));
 	g_nextId = 0;
 	g_serial = 0;
 	g_nbSwitch = 0;
@@ -2225,6 +2240,7 @@ void CDecor::ShareInit()
 		g_type[i] = m_moveObject[i].type;
 		g_id[i] = (g_type[i] == 0) ? ID_NONE : i + 1;
 		g_levelType[i + 1] = g_type[i];
+		g_levelChest[i + 1] = ChestGetGroup(&m_moveObject[i]);
 		g_bSawOn[i + 1] = (m_moveObject[i].icon != ICON_SAWSTILL);
 		if (NestIs(g_type[i])) g_nestPos[i + 1] = m_moveObject[i].posStart;
 	}
@@ -2336,6 +2352,22 @@ void CDecor::ShareState(CState* pState)
 	{
 		if (g_holder[i] == CoopGetSelf()) g_holder[i] = -1;
 	}
+}
+
+// After CDecor::JoinLoad, with a level that was saved: other players come into it now. What the ones from then had in their
+// hands is free, and nobody is at a door or at the goal.
+
+void CDecor::ShareAlone()
+{
+	int		i, id;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		id = g_id[i];
+		if (IsLevelId(id) && g_holder[id] != -1 && g_levelType[id] == TYPE_CAISSE) g_truth[id] = min(max(m_moveObject[i].posCurrent.x, 0), MAXLEVELX);
+	}
+	for (i = 1; i < g_nbLevel; i++) g_holder[i] = -1;
+	for (i = 0; i < MAXCOOP; i++) ShareEnter(i);
 }
 
 // The number of the first thing that comes out of a nest, or -1
@@ -2557,7 +2589,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 	Grab*	pGrab = &g_grab[pAction->player];
 	POINT	pos = { pAction->x, pAction->y };
 	int		i, icon, rank, type, id = pAction->id;
-	BOOL	bOld;
+	BOOL	bOld, bRest = FALSE;
 	char	res[100], text[200];
 
 	switch (pAction->kind)
@@ -2574,7 +2606,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		i = (id != 0) ? Find(id) : -1; // the numbers begin again after a while
 		if (i == -1) i = ShareFindPlace(id != 0 || type == TYPE_BRIDGE);
 		if (i == -1) break;
-		ObjectSetPaint(&m_moveObject[i], 0); // of what was there before
+		ObjectSetRaw(&m_moveObject[i], 0); // of what was there before
 		m_moveObject[i].type = type;
 		m_moveObject[i].posCurrent = pos;
 		m_moveObject[i].posStart = pos;
@@ -2599,6 +2631,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 				m_moveObject[i].type = 0;
 				break;
 			}
+			bRest = IsRest(id, g_levelType[id]);
 			g_bGone[id] = TRUE;
 		}
 		else if (i == -1)
@@ -2613,13 +2646,13 @@ void CDecor::ShareApply(const CoopAction* pAction)
 			ShareSwarm(pAction);
 		}
 		if (i == -1 || !IsShared(id, g_type[i])) break;
-		if (g_type[i] == TYPE_TRESOR && IsLevelId(id))
+		if (g_type[i] == TYPE_TRESOR && IsLevelId(id) && !bRest)
 		{
 			// Everybody hears it like the one who has it, wherever he is.
-			for (icon = 0, rank = 0; rank < g_nbPlace; rank++) icon += (m_moveObject[rank].type == TYPE_TRESOR);
+			icon = ChestCount();
 			m_pSound->PlayOther(pAction->player, (icon == 1) ? SOUND_LASTTRESOR : SOUND_TRESOR, POINT(LXIMAGE / 2, LYIMAGE / 2));
 		}
-		if (IsLevelId(id)) ShareTell(pAction->player, g_type[i], pAction->step);
+		if (IsLevelId(id) && !bRest) ShareTell(pAction->player, g_type[i], pAction->step);
 		if (KeyGetRank(g_type[i]) != -1)
 		{
 			m_pSound->PlayOther(pAction->player, SOUND_TRESOR, GetPosSound(m_moveObject[i].posCurrent));
@@ -2869,10 +2902,13 @@ void CDecor::ShareStepBegin()
 int CDecor::ShareGetNb(int type)
 {
 	int		i, nb = 0, icon = 6, channel = CHELEMENT; // see VoyageStep
+	BYTE	bSeen[MAXCHESTGROUP + 1] = { 0 };
 
 	for (i = 1; i < g_nbLevel; i++)
 	{
-		if (g_bGone[i] && g_levelType[i] == type) nb++;
+		if (!g_bGone[i] || g_levelType[i] != type) continue;
+		if (g_levelChest[i] == 0 || !bSeen[g_levelChest[i]]) nb++;
+		bSeen[g_levelChest[i]] = TRUE;
 	}
 	if (type != TYPE_TRESOR)
 	{
@@ -3002,7 +3038,7 @@ BOOL ShareCheck(CoopAction* pAction)
 		return IsLevelId(id) || IsNestId(id) || (id >= g_firstId && GetMaker(id) < MAXCOOP);
 
 	case SHARE_BLOCK:
-		if (pAction->type < -1 || pAction->type >= MAXQUART) return FALSE;
+		if (!BlockIsKnown(pAction->type)) return FALSE;
 	case SHARE_SWITCH:
 	case SHARE_OPEN:
 		return pAction->x >= 0 && pAction->x < g_placeDim.x && pAction->y >= 0 && pAction->y < g_placeDim.y;

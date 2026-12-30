@@ -1,14 +1,17 @@
 // DecBlock.cpp
 //
 
+#include "chestdoor.h"
 #include "def.h"
 #include "decor.h"
 #include "misc.h"
 #include "obstacle.h"
 #include "dectables.h"
 #include "game.h"
+#include "lightning.h"
 #include "coop.h"
 #include "deccustom.h"
+#include "teleport.h"
 #include "watch.h"
 
 BOOL CDecor::BlitzActif(POINT cel)
@@ -21,11 +24,13 @@ BOOL CDecor::BlitzActif(POINT cel)
 
 	// not in the original: who has no life left sees it like the one that he looks at
 	POINT blupi = CoopIsWatching() ? WatchGetPlace() : m_blupiPos;
+	BOOL bSound = (cel.y > 0 && m_decor[cel.x][cel.y - 1].icon == 0x130);
 
 	if (blupi.x >= pos.x - 80 && blupi.x <= pos.x + 80 &&
-		blupi.y >= pos.y - 500 && blupi.y <= pos.y + 500)
+		(LightningIsNear(cel, blupi, &bSound) || // not in the original
+		(blupi.y >= pos.y - 500 && blupi.y <= pos.y + 500)))
 	{
-		if (m_time % 100 < 70 && cel.y > 0 && m_decor[cel.x][cel.y - 1].icon == 0x130)
+		if (m_time % 100 < 70 && bSound)
 		{
 			if (StepSound()) PlaySound(SOUND_BLITZ, pos, 0);
 		}
@@ -373,13 +378,15 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 
 // Not in the original: one without an exit does nothing.
 
-BOOL CDecor::EnterHasExit(int icon)
+BOOL CDecor::EnterHasExit(POINT cel)
 {
-	for (int i = 0; i < g_celX * g_celY; i++)
-	{
-		if (m_decor[i / g_celY][i % g_celY].icon == icon + ICON_EXIT - ICON_ENTER) return TRUE;
-	}
-	return FALSE;
+	TelePlace*	list;
+	int			i, nb = TeleCollect(m_decor.cell, m_decor.GetNb(), &list);
+
+	for (i = 0; i < nb && list[i].cell != cel.x * g_celY + cel.y; i++);
+	i = (i < nb) ? TeleGetGoal(list, nb, i) : -1;
+	free(list);
+	return i != -1;
 }
 
 int CDecor::IsTeleporte(POINT pos)
@@ -398,7 +405,7 @@ int CDecor::IsTeleporte(POINT pos)
 	{
 		return m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
 	}
-	if (m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= ICON_ENTER && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon < ICON_EXIT && EnterHasExit(m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon)) // not in the original
+	if (m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon >= ICON_ENTER && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon < ICON_EXIT && EnterHasExit(POINT(pos.x / DIMOBJX, pos.y / DIMOBJY))) // not in the original
 	{
 		return m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
 	}
@@ -412,23 +419,40 @@ BOOL CDecor::SearchTeleporte(POINT pos, POINT *newpos)
 	{
 		return FALSE;
 	}
-	if (num >= ICON_ENTER) num += ICON_EXIT - ICON_ENTER; // not in the original: this one only goes to an exit
-	for (int i = 0; i < g_celX; i++)
+	// Not in the original: these can be linked by their color, or go to an exit. The usual ones only look for the others that
+	// aren't linked by their color, like before.
+	TelePlace*	list;
+	int			i, j, goal, nb = TeleCollect(m_decor.cell, m_decor.GetNb(), &list);
+	BOOL		bFound = FALSE;
+
+	for (i = 0; i < nb && list[i].cell != (pos.x + 30) / DIMOBJX * g_celY + (pos.y - 60) / DIMOBJY; i++);
+	if (i < nb && (list[i].bLinked || num >= ICON_ENTER))
 	{
-		for (int j = 0; j < g_celY; j++)
+		goal = TeleGetGoal(list, nb, i);
+		if (goal != -1)
 		{
-			if (num == m_decor[i][j].icon)
+			newpos->x = list[goal].cell / g_celY * 64;
+			newpos->y = list[goal].cell % g_celY * 64 + 60;
+			bFound = TRUE;
+		}
+	}
+	else
+	{
+		for (j = 0; j < nb && !bFound; j++) // original: all cells, from the left to the right
+		{
+			if (num == list[j].icon && !list[j].bLinked)
 			{
-				newpos->x = i * 64;
-				newpos->y = j * 64 + 60;
+				newpos->x = list[j].cell / g_celY * 64;
+				newpos->y = list[j].cell % g_celY * 64 + 60;
 				if (newpos->x < pos.x - 40 || newpos->x > pos.x + 40 || newpos->y < pos.y - 40 || newpos->y > pos.y + 40)
 				{
-					return TRUE;
+					bFound = TRUE;
 				}
 			}
 		}
 	}
-	return FALSE;
+	free(list);
+	return bFound;
 }
 
 BOOL CDecor::IsSurfWater(POINT pos)
@@ -464,6 +488,7 @@ BOOL CDecor::IsPassIcon(int icon)
 	{
 		return TRUE;
 	}
+	icon = BlockGetRule(icon); // not in the original
 	if (icon >= 0 && icon < MAXQUART)
 	{
 		for (int i = 0; i < 16; i++)
@@ -479,6 +504,7 @@ BOOL CDecor::IsPassIcon(int icon)
 
 BOOL CDecor::IsBlocIcon(int icon)
 {
+	icon = BlockGetRule(icon); // not in the original
 	if (icon < 0 || icon >= MAXQUART)
 	{
 		return FALSE;
@@ -616,6 +642,8 @@ BOOL CDecor::IsRightBorder(int x, int y, int dx, int dy)
 			if (icon >= ICON_KEYDOOR && icon < ICON_KEYDOOR + NBKEYMORE) return (dy != 0);
 			if (icon >= ICON_ONEWAY && icon < ICON_ONEWAY + NBONEWAY) return (icon < ICON_ONEWAY + ONEWAY_UP) ? (dy != 0) : (dx != 0);
 			if (icon == ICON_ICE + NBICE - 1) return (dx != 0);
+			if (icon == ICON_FIELD || icon == ICON_FIELDOFF) return FALSE;
+			if (ChestDoorIs(icon)) return (dy != 0);
 			switch (icon)
 			{
 			case -1:
@@ -1005,39 +1033,5 @@ void CDecor::AdaptBorder(POINT cel)
 	{
 		BlockDelete(cel); // original: MoveObjectDelete
 	}
-	int icon = m_decor[cel.x][cel.y].icon;
-	if (icon == 304)
-	{
-		for (int i = 0; i < 4; i++)
-		{
-			cel.y++;
-			if (cel.y >= g_celY)
-			{
-				break;
-			}
-			icon = m_decor[cel.x][cel.y].icon;
-			if (icon != -1)
-			{
-				break;
-			}
-			m_decor[cel.x][cel.y].icon = 305;
-		}
-	}
-	if (icon == -1)
-	{
-		for (int i = 0; i < 4; i++)
-		{
-			cel.y++;
-			if (cel.y >= g_celY)
-			{
-				return;
-			}
-			icon = m_decor[cel.x][cel.y].icon;
-			if (icon != 305)
-			{
-				return;
-			}
-			m_decor[cel.x][cel.y].icon = -1;
-		}
-	}
+	LightningAdapt(cel); // original: 304 gets up to 4 cells of lightning, and below an empty cell, up to 4 ones go away
 }

@@ -50,6 +50,7 @@ enum // how large a Blupi is drawn. SHARE_SIZE tells it to the others
 };
 
 extern BOOL		CheatGet(int cheat);			// has the player switched it on?
+extern DWORD	g_cheatTime;					// when the last letter of a word was typed, see CEvent::IsCheatKey
 extern void		CheatSet(int cheat, BOOL bOn);
 extern BOOL		CheatIsOn(int cheat);			// does it do something at the moment?
 extern void		CheatsClear();
@@ -81,6 +82,6 @@ private:
 
 // Who stands on the head of a player has this in m_blupiTransport, plus the number of this player. Up to there, it is a lift.
 
-#define HEADFIRST		MAXMOVEOBJECT
+#define HEADFIRST		((g_nbPlace > OLDMOVEOBJECT) ? MAXMOVEOBJECT : OLDMOVEOBJECT)	// the same as in version 1.64, for the recordings
 
 #endif

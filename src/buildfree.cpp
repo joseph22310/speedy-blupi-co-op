@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
+#include "electric.h"
 #include "colors.h"
 #include "def.h"
 #include "deccustom.h"
@@ -37,6 +38,34 @@ void BuildNextGrid()
 	SetSetting(SET_BUILDGRID, (min(max(GetSetting(SET_BUILDGRID), 0), NBGRID-1)+1)%NBGRID);
 }
 
+// How fast the arrow keys and the wheel move the view, in percent. With the zooms that show more, it goes over the screen just
+// as fast.
+
+#define NBSPEED		5
+#define SPEEDUSUAL	1
+
+static const int	table_speed[NBSPEED] = { 50, 100, 200, 300, 400 };
+
+int BuildGetSpeed()
+{
+	return (GetSetting(SET_BUILDSPEED) == NOSETTING) ? SPEEDUSUAL : min(max(GetSetting(SET_BUILDSPEED), 0), NBSPEED-1);
+}
+
+int BuildGetPercent()
+{
+	return table_speed[BuildGetSpeed()];
+}
+
+void BuildNextSpeed()
+{
+	SetSetting(SET_BUILDSPEED, (BuildGetSpeed()+1)%NBSPEED);
+}
+
+int BuildGetWay(int way)
+{
+	return way*BuildGetPercent()/100*GetViewShrink();
+}
+
 BOOL BuildIsFree()
 {
 	return GetSetting(SET_BUILDFREE) == TRUE;
@@ -45,6 +74,11 @@ BOOL BuildIsFree()
 BOOL BuildIsStack()
 {
 	return GetSetting(SET_BUILDSTACK) == TRUE;
+}
+
+BOOL BuildIsLock()
+{
+	return GetSetting(SET_BUILDLOCK) == TRUE;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -310,7 +344,7 @@ void CDecor::BuildDrawDrag()
 
 	if ( !g_build.bMoved || (rank == -1 && g_build.start == -1) )  return;
 	if ( g_build.start != -1 )            m_pPixmap->QuickIcon(GetBlupiChannel(g_build.start), (m_blupiStartDir[g_build.start] == DIR_LEFT) ? 4 : 0, pos);
-	else if ( g_build.part == PART_ALL )  m_pPixmap->PaintIcon(m_moveObject[rank].channel, m_moveObject[rank].icon, pos, ObjectGetPaint(&m_moveObject[rank]));
+	else if ( g_build.part == PART_ALL )  m_pPixmap->PaintIcon(ObjectGetChannel(&m_moveObject[rank]), ObjectGetIcon(&m_moveObject[rank]), pos, ObjectGetPaint(&m_moveObject[rank]));
 	m_pPixmap->DrawFrame(RECT(pos.x, pos.y, pos.x+DIMOBJX, pos.y+DIMOBJY), RGB(255, 220, 110));
 }
 
@@ -375,7 +409,7 @@ POINT CDecor::BuildSnap(POINT pos, int grid)
 {
 	POINT	place;
 
-	if ( pos.x < 0 || pos.y < 0 || pos.x >= g_viewDim.x || pos.y >= g_viewDim.y )  return POINT(-1, -1);
+	if ( !ViewHasPos(pos) )  return POINT(-1, -1);
 	place = GetPosView()+pos;
 	place.x = Floor(place.x-DIMOBJX/2+grid/2, grid)*grid;
 	place.y = Floor(place.y-DIMOBJY/2+grid/2, grid)*grid;
@@ -401,6 +435,8 @@ static int			g_startTeam;
 static BOOL			g_bThere[NBTEAM];		// these start places too
 static POINT		g_way;					// from the cell to the place in the grid
 static BOOL			g_bPlace = FALSE;		// the blocks don't matter now, see BlockDelete
+
+#define ISGOAL(type)	((type) == TYPE_GOAL || (type) == TYPE_CLE)
 
 // Something will be put there by BuildCel. menu, index: what.
 
@@ -433,7 +469,7 @@ void CDecor::BuildPlaceBegin(POINT place, int grid, int menu, int index)
 	for ( i=0 ; i<g_nbPlace && g_nbAside<MAXASIDE ; i++ )
 	{
 		pObject = &m_moveObject[i];
-		if ( pObject->type == 0 || (bGoal && (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE)) )  continue;
+		if ( pObject->type == 0 )  continue;
 		bIn = IsSame(ObjectGetCel(pObject->posStart), cel);
 		if ( !bIn && !IsSame(ObjectGetCel(pObject->posEnd), cel) )  continue;
 		if ( bIn && (grid == DIMOBJX || IsNear(GetBase(pObject), place, grid)) )
@@ -453,6 +489,27 @@ void CDecor::BuildPlaceBegin(POINT place, int grid, int menu, int index)
 		g_nbAside ++;
 		pObject->type = 0;
 	}
+}
+
+// A level can have several goals and golden keys: the first one that he touches is the end. A click places one. While the
+// button of the mouse is pressed, it moves along: it goes from its last place.
+
+void CDecor::BuildDropGoal(POINT place)
+{
+	int		i;
+
+	for ( i=0 ; i<g_nbPlace ; i++ )
+	{
+		if ( ISGOAL(m_moveObject[i].type) && IsSame(GetBase(&m_moveObject[i]), place) )  m_moveObject[i].type = 0;
+	}
+}
+
+int CDecor::BuildCountGoals()
+{
+	int		i, nb = 0;
+
+	for ( i=0 ; i<g_nbPlace ; i++ )  nb += ISGOAL(m_moveObject[i].type);
+	return nb;
 }
 
 // What is there now goes to its place, and the others come back.
@@ -576,6 +633,7 @@ BOOL CDecor::BuildPlaceWay(POINT place, int menu, int index)
 			m_liftEnd = -1;
 			return TRUE;
 		}
+		if ( g_bBuildKeep )  return TRUE;
 		g_old = *pObject;		// the next picture
 		Shift(pObject, CelToPos(cel)-pObject->posStart);
 		PlaceDecor6(cel, index, MK_LBUTTON, TRUE);

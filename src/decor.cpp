@@ -5,12 +5,15 @@
 //#include <stdlib.h>
 //#include <stdio.h>
 //#include <math.h>
+#include "chestdoor.h"
 #include "paint.h"
 #include "def.h"
 #include "resource.h"
 #include "pixmap.h"
 #include "sound.h"
 #include "decor.h"
+#include "chest.h"
+#include "electric.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "joint.h"
@@ -18,6 +21,7 @@
 #include "keys.h"
 #include "cheats.h"
 #include "text.h"
+#include "tune.h"
 #include "mapfile.h"
 #include "misc.h"
 #include "event.h"
@@ -25,6 +29,7 @@
 #include "emote.h"
 #include "jauge.h"
 #include "view.h"
+#include "farview.h"
 #include "watch.h"
 #include "record.h"
 #include "solo.h"
@@ -141,6 +146,7 @@ void CDecor::InitDecor()
 	m_dimDecor = POINT( OLDCELX, OLDCELY );
 	SetCells(m_dimDecor); // not in the original
 	m_music = 1;
+	m_tune = 0; // not in the original
 	m_region = 2;
 	m_missionTitle[0] = '\0';
 	m_decorAction = 0;
@@ -309,12 +315,9 @@ void CDecor::PlayPrepare(BOOL bTest)
 	m_blupiDynamite = 0;
 	m_nbTresor = 0;
 	m_totalTresor = 0;
+	m_totalTresor = ChestCount(); // original: each one, in the next loop
 	for (int i = 0; i < g_nbPlace; i++) // original: 0x403b06, entries 0..199
 	{
-		if (m_moveObject[i].type == TYPE_TRESOR)
-		{
-			m_totalTresor++;
-		}
 		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
 		m_moveObject[i].step = STEP_STOPSTART;
 		m_moveObject[i].phase = 0;
@@ -450,13 +453,14 @@ void CDecor::MoveStep()
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original, like the next one
 		if (g_bStepEnd && CoopIsPlaying()) JoinStep();
+		if (g_bStepEnd && CoopIsPlaying()) CoopSaveStep();
 		if (CoopIsWatching()) WatchMove();
 		if (FreeIsOn()) FreeMove();
 	}
 
 	if (m_phase == WM_PHASE_BUILD)
 	{
-		int way = (m_keyPress & KEY_FIRE) ? 150 : 50; // not in the original: with Shift, it is faster
+		int way = BuildGetWay((m_keyPress & KEY_FIRE) ? 150 : 50); // not in the original: with Shift, it is faster
 		if (m_keyPress & KEY_RIGHT)
 		{
 			ScrollView(StepPart(way), 0);
@@ -565,6 +569,22 @@ POINT CDecor::GetPosView()
 
 POINT CDecor::GetPosView(POINT pos)
 {
+	int shrink = GetViewShrink();
+
+	pos = GetPosExact(pos);
+	if (shrink == 1) return pos;
+
+	// In the editor, all of a level can be smaller than the view: it is in the middle then. The view always begins with a whole
+	// pixel of the picture.
+	if (m_dimDecor.x != 0 && g_celX * DIMOBJX < g_viewDim.x) pos.x = (g_celX * DIMOBJX - g_viewDim.x) / 2;
+	if (m_dimDecor.y != 0 && g_celY * DIMOBJY < g_viewDim.y) pos.y = (g_celY * DIMOBJY - g_viewDim.y) / 2;
+	return POINT(FarDiv(pos.x, shrink) * shrink, FarDiv(pos.y, shrink) * shrink);
+}
+
+// The same, but not only whole pixels of the picture.
+
+POINT CDecor::GetPosExact(POINT pos)
+{
 	if (g_viewDim.x != LXIMAGE)
 	{
 		pos.x = ViewLimit(pos.x + LXIMAGE / 2 - g_viewDim.x / 2, m_dimDecor.x, g_celX * DIMOBJX, g_viewDim.x);
@@ -576,13 +596,48 @@ POINT CDecor::GetPosView(POINT pos)
 	return pos;
 }
 
+// Is this place of the view in the level?
+
+BOOL CDecor::ViewHasPos(POINT pos)
+{
+	if (pos.x < 0 || pos.y < 0 || pos.x >= g_viewDim.x || pos.y >= g_viewDim.y) return FALSE;
+	pos = pos + GetPosView();
+	return pos.x >= 0 && pos.y >= 0 && pos.x < g_celX * DIMOBJX && pos.y < g_celY * DIMOBJY;
+}
+
+// The nearest one that is.
+
+POINT CDecor::ViewLimitPos(POINT pos)
+{
+	POINT view = GetPosView();
+
+	pos.x = min(max(pos.x, max(0, -view.x)), min(g_viewDim.x, g_celX * DIMOBJX - view.x) - 1);
+	pos.y = min(max(pos.y, max(0, -view.y)), min(g_viewDim.y, g_celY * DIMOBJY - view.y) - 1);
+	return pos;
+}
+
+// There is nothing around a level that is smaller than the view.
+
+void CDecor::ViewDrawEdges(POINT posDecor)
+{
+	RECT level = RECT(-posDecor.x, -posDecor.y, g_celX * DIMOBJX - posDecor.x, g_celY * DIMOBJY - posDecor.y);
+
+	if (level.left > 0) m_pPixmap->FillPart(RECT(0, 0, level.left, g_viewDim.y), RGB(0, 0, 0));
+	if (level.right < g_viewDim.x) m_pPixmap->FillPart(RECT(level.right, 0, g_viewDim.x, g_viewDim.y), RGB(0, 0, 0));
+	if (level.top > 0) m_pPixmap->FillPart(RECT(0, 0, g_viewDim.x, level.top), RGB(0, 0, 0));
+	if (level.bottom < g_viewDim.y) m_pPixmap->FillPart(RECT(0, level.bottom, g_viewDim.x, g_viewDim.y), RGB(0, 0, 0));
+}
+
 // Moves the view in the editor.
 
 void CDecor::ScrollView(int x, int y)
 {
-	POINT pos = GetPosView();
+	POINT pos = GetPosExact(m_posDecor);
 	int limitX = (m_dimDecor.x != 0) ? (g_celX * DIMOBJX - g_viewDim.x) : 0;
 	int limitY = (m_dimDecor.y > 0) ? (g_celY * DIMOBJY - g_viewDim.y) : 0;
+
+	if (limitX < 0) x = 0; // all of it can be seen
+	if (limitY < 0) y = 0;
 
 	pos.x += x;
 	pos.y += y;
@@ -755,6 +810,19 @@ void CDecor::Build(RECT rect)
 	POINT pos = { posDecor.x * 2 / 3 % DIMDECORX, posDecor.y * 2 / 3 % DIMDECORY };
 	if (g_bMap) pos = POINT(posDecor.x % DIMDECORX, posDecor.y % DIMDECORY); // not in the original, see mapfile.cpp
 
+	if (GetViewShrink() != 1) // not in the original: always the whole picture, so that it is made smaller only once
+	{
+		pos.x = FarDiv(((pos.x + DIMDECORX) % DIMDECORX), GetViewShrink()) * GetViewShrink();
+		pos.y = FarDiv(((pos.y + DIMDECORY) % DIMDECORY), GetViewShrink()) * GetViewShrink();
+		for (i = 0; i < (g_viewDim.x - 1) / DIMDECORX + 2; i++)
+		{
+			for (j = 0; j < (g_viewDim.y - 1) / DIMDECORY + 2; j++)
+			{
+				m_pPixmap->DrawPart(-1, CHDECOR, POINT(i * DIMDECORX - pos.x, j * DIMDECORY - pos.y), RECT(0, 0, DIMDECORX, DIMDECORY), 1, FALSE);
+			}
+		}
+	}
+	else
 	for (i = 0; i < (g_viewDim.x - 1) / DIMDECORX + 2; i++)
 	{
 		tinyPoint.y = 0;
@@ -890,7 +958,7 @@ void CDecor::Build(RECT rect)
 	{
 		if (MapHasStart(i)) m_pPixmap->QuickIcon(GetBlupiChannel(i), (m_blupiStartDir[i] == DIR_RIGHT) ? 0 : 4, m_blupiStartPos[i] - posDecor);
 	}
-	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, FALSE); // not in the original, like the next one
+	if (m_phase == WM_PHASE_PLAY && !g_bQuiet) CoopDraw(posDecor, FALSE); // not in the original, like the next one. Not in the picture of another level
 	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, FALSE);
 
 	if (m_phase != WM_PHASE_BUILD) m_blupiSec = 0; // original: 0x4045a2
@@ -1068,6 +1136,8 @@ void CDecor::Build(RECT rect)
 				case 305:
 				case 317:
 				case 324:
+				case ICON_FIELD: // not in the original, like the next one
+				case ICON_FIELDOFF:
 				case 373:
 				case 378:
 				case 384:
@@ -1095,7 +1165,7 @@ void CDecor::Build(RECT rect)
 		{
 			tinyPoint.x = 0 + m_moveObject[num3].posCurrent.x - posDecor.x;
 			tinyPoint.y = 0 + m_moveObject[num3].posCurrent.y - posDecor.y;
-			m_pPixmap->PaintIcon(m_moveObject[num3].channel, m_moveObject[num3].icon, tinyPoint, ObjectGetPaint(&m_moveObject[num3])); // original: QuickIcon
+			m_pPixmap->PaintIcon(ObjectGetChannel(&m_moveObject[num3]), ObjectGetIcon(&m_moveObject[num3]), tinyPoint, ObjectGetPaint(&m_moveObject[num3])); // original: QuickIcon
 		}
 		// original: 0x404afc, end (31) and start (30) markers of moving objects in the editor
 		// original: the types are here, now see IsMovingType. Now other ones can also have a way.
@@ -1139,6 +1209,7 @@ void CDecor::Build(RECT rect)
 					num2 = HasFirstLook() ? table_first_decor_lave[(i * 13 + j * 7 + m_time / 3) % 5] : table_decor_lave[(i * 13 + j * 7 + m_time / 3) % 8]; // original: 0x404cd9
 					DrawBlock(i, j, num2, pos);
 				}
+				if (FieldIs(num2)) FieldDraw(i, j, pos); // not in the original
 				if (num2 == 373)
 				{
 					num2 = ((!m_blupiFocus) ? table_decor_piege2[(i * 13 + j * 7 + m_time / 2) % 4] : table_decor_piege1[(i * 13 + j * 7 + m_time / 4) % 16]);
@@ -1264,7 +1335,7 @@ void CDecor::Build(RECT rect)
 		}
 #endif
 	}
-	if (m_phase == WM_PHASE_PLAY) CoopDraw(posDecor, TRUE); // not in the original, like the next one
+	if (m_phase == WM_PHASE_PLAY && !g_bQuiet) CoopDraw(posDecor, TRUE); // not in the original, like the next one
 	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, TRUE);
 	if (BlupiIsFront() && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
 	{
@@ -1274,6 +1345,7 @@ void CDecor::Build(RECT rect)
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
+	if (GetViewShrink() != 1) ViewDrawEdges(posDecor); // not in the original
 	if (!g_bMap) DrawInfo(); // original: always
 	if (m_phase == WM_PHASE_PLAY) AngelDraw(posDecor); // not in the original
 	VoyageDraw();
@@ -1402,8 +1474,9 @@ void CDecor::DrawInfo()
 	POINT iPos;
 	if (m_phase == WM_PHASE_BUILD)
 	{
+		if (PickIsOn()) PickSee(m_pPixmap); // not in the original, like CustomDrawInfo
 		m_pPixmap->HudBegin();
-		CustomDrawInfo(); // not in the original
+		CustomDrawInfo();
 		m_pPixmap->HudEnd();
 		if (!BuildDraw() && m_posCelHili.x != -1) // original: without BuildDraw
 		{
@@ -1419,11 +1492,12 @@ void CDecor::DrawInfo()
 				{
 					iPos.x = pos.x + x * DIMOBJX;
 					iPos.y = pos.y + y * DIMOBJY;
-					m_pPixmap->QuickIcon(CHOBJECT, icon, iPos); // original: 0x405340
+					if (GetViewShrink() != 1) m_pPixmap->DrawFrame(RECT(iPos.x, iPos.y, iPos.x + DIMOBJX, iPos.y + DIMOBJY), RGB(255, 40, 40)); // not in the original: the lines of the icon would be too thin
+					else m_pPixmap->QuickIcon(CHOBJECT, icon, iPos); // original: 0x405340
 				}
 			}
 		}
-		if (m_phase == WM_PHASE_BUILD && g_build.panel != PANEL_ITEMS) // again??? original: without PANEL_ITEMS
+		if (m_phase == WM_PHASE_BUILD && (!BuildIsMenu() || g_build.panel >= PANEL_TOOLS)) // again??? original: only the first condition
 		{
 			LoadString(0x66, text, 100);
 			m_pPixmap->HudBegin();
@@ -1691,6 +1765,19 @@ int CDecor::GetMusic()
 void CDecor::SetMusic(int music)
 {
 	m_music = music;
+	m_tune = 0; // not in the original
+}
+
+// Not in the original.
+
+int CDecor::GetTune()
+{
+	return TuneIs(m_tune) ? m_tune : m_music;
+}
+
+void CDecor::SetTune(int tune)
+{
+	m_tune = tune;
 }
 
 POINT CDecor::GetDim()
@@ -1838,6 +1925,7 @@ void CDecor::CheatAction(int cheat)
 		{
 			if (m_moveObject[i].type == TYPE_TRESOR)
 			{
+				ChestTakeOthers(i); // not in the original
 				m_moveObject[i].type = 0;
 				m_nbTresor++;
 				OpenDoorsTresor();
@@ -1892,6 +1980,7 @@ void CDecor::CheatAction(int cheat)
 					PlaySound(SOUND_ENDKO, mob->posCurrent, FALSE);
 				}
 				m_goalPhase = 50;
+				break; // not in the original, where there was only one
 			}
 		}
 		break;
@@ -2733,12 +2822,9 @@ void CDecor::OpenDoorsTresor()
 	{
 		for (int y = 0; y < g_celY; y++)
 		{
-			int icon = m_decor[x][y].icon;
-#ifdef LEGACY_CODE
-			if (icon >= 0x1a5 && icon <= 0x1a5 + m_nbTresor - 1)
-#else
-			if (icon >= 0x1a5 && icon <= 0x1b7 && icon <= 0x1a5 + m_nbTresor - 1)
-#endif
+			// original: icon >= 421 && icon <= 421 + m_nbTresor - 1. With more than 20 chests, that are other blocks, too: those of custom.h
+			int nb = ChestDoorGet(m_decor[x][y].icon);
+			if (nb != 0 && nb <= m_nbTresor)
 			{
 				OpenDoor(POINT( x, y ));
 			}

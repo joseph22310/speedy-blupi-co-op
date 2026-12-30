@@ -1,8 +1,10 @@
 // DecBlupi.cpp
 //
 
+#include "chestdoor.h"
 #include "misc.h"
 #include "decor.h"
+#include "electric.h"
 #include "deccustom.h"
 #include "cheats.h"
 #include "game.h"
@@ -3345,6 +3347,7 @@ void CDecor::BlupiStep()
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
 			PlaySound(SOUND_FALL, m_blupiPos);
 		}
+		if (IsField(m_blupiPos, FALSE) && !m_blupiShield && !m_bSuperBlupi && (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE)) ElectricDie(); // not in the original
 		if (IsPiege(m_blupiPos) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_GLU, -1);
@@ -3662,9 +3665,30 @@ void CDecor::BlupiStep()
 			m_moveObject[num].type == TYPE_OISEAU) &&
 			!m_blupiShield &&
 			!m_bSuperBlupi &&
+			(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)) &&
+			BombGetKind(&m_moveObject[num]) == BOMB_ELECTRIC && !m_blupiJeep && !m_blupiTank && !m_blupiSkate) // not in the original: the bomb stays
+		{
+			if (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE) ElectricDie();
+		}
+		else if ((m_moveObject[num].type == TYPE_BOMBEDOWN ||
+			m_moveObject[num].type == TYPE_BOMBEUP ||
+			m_moveObject[num].type == TYPE_BOMBELEFT || // not in the original, like the next one
+			m_moveObject[num].type == TYPE_BOMBERIGHT ||
+			m_moveObject[num].type == TYPE_BOMBEFOLLOW1 ||
+			m_moveObject[num].type == TYPE_BOMBEFOLLOW2 ||
+			m_moveObject[num].type == TYPE_BOMBEMOVE ||
+			m_moveObject[num].type == TYPE_BULLDOZER ||
+			m_moveObject[num].type == TYPE_POISSON ||
+			m_moveObject[num].type == TYPE_OISEAU) &&
+			!m_blupiShield &&
+			!m_bSuperBlupi &&
 			(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)))
 		{
-			if (!m_blupiJeep &&
+			if (BombGetKind(&m_moveObject[num]) == BOMB_SLIME) // not in the original
+			{
+				if (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE) SlimeDie();
+			}
+			else if (!m_blupiJeep &&
 				!m_blupiTank &&
 				!m_blupiSkate &&
 				(m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE))
@@ -3860,6 +3884,7 @@ void CDecor::BlupiStep()
 		}
 		if (m_moveObject[num].type == TYPE_TRESOR)
 		{
+			ChestTakeOthers(num); // not in the original
 			ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
 			tinyPoint.x = m_moveObject[num].posCurrent.x - m_posDecor.x;
 			tinyPoint.y = m_moveObject[num].posCurrent.y - m_posDecor.y;
@@ -4562,7 +4587,7 @@ void CDecor::BlupiStep()
 	{
 		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
 			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
-			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && // what the first game doesn't have
+			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && !ElectricIsNear(m_blupiPos) && // what the first game doesn't have
 			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
 		{
 			if (m_blupiFifoNb > 0)
@@ -4594,6 +4619,7 @@ void CDecor::BlupiStep()
 		!IsTemp(m_blupiPos) &&
 		!IsBalleTraj(m_blupiPos) &&
 		!IsMoveTraj(m_blupiPos) &&
+		!ElectricIsNear(m_blupiPos) && // not in the original, like the next one
 		(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
 	{
 		if (m_blupiFifoNb > 0)
@@ -4813,7 +4839,7 @@ BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 			int num7 = i / 4;
 			if (num6 >= 0 && num6 < g_celX && num7 >= 0 && num7 < g_celY)
 			{
-				int icon = m_decor[num6][num7].icon;
+				int icon = BlockGetRule(m_decor[num6][num7].icon); // original: without BlockGetRule
 				if (icon >= 0 && icon < MAXQUART && (!m_blupiHelico || icon != 214) && (!m_blupiOver || icon != 214) && (icon != 324 || m_time / 4 % 20 < 18))
 				{
 					num6 = j % 4;

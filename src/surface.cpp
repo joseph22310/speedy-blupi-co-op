@@ -8,6 +8,8 @@
 #include <string.h>
 #include "surface.h"
 
+DWORD	CSurface::g_version = 0;
+
 /////////////////////////////////////////////////////////////////////////////
 
 // Constructor. The picture is black.
@@ -20,6 +22,7 @@ CSurface::CSurface(int dx, int dy)
 	m_bClear = FALSE;
 	m_bLater = FALSE;
 	m_batch = 0;
+	m_version = ++ g_version;
 	m_pPixels = (DWORD*)calloc(dx * dy, sizeof(DWORD));
 	if ( m_pPixels == NULL )  m_dx = m_dy = 0;
 }
@@ -472,6 +475,7 @@ void CSurface::BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part,
 
 	ZeroMemory(&job, sizeof(job));
 	job.kind   = DRAW_PART;
+	if ( part >= 256 && ink == NOPIXEL && !pSrc->m_bClear )  job.kind = (pSrc->m_colorKey == NOPIXEL) ? DRAW_COPY : DRAW_KEY;	// the same, but faster
 	job.y      = y + top;
 	job.dx     = min(rect.right-rect.left, m_dx-x) - left;
 	job.dy     = min(rect.bottom-rect.top, m_dy-y) - top;
@@ -528,7 +532,7 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 				if ( pJob->ink == NOPIXEL )  i = BlendRow(d, s, i, pJob->dx, pJob->part, pJob->bClear, pJob->key);
 				for ( ; i<pJob->dx ; i++ )
 				{
-					if ( pJob->bClear && s[i] >> 24 != 0 )  Blend(&d[i], s[i] & 0xFFFFFF, pJob->part * (int)(255 - (s[i] >> 24)) / 255);
+					if ( pJob->bClear && s[i] >> 24 != 0 )  Blend(&d[i], (pJob->ink == NOPIXEL) ? s[i] & 0xFFFFFF : pJob->bTint ? Tint(s[i] & 0xFFFFFF, pJob->ink) : pJob->ink, pJob->part * (int)(255 - (s[i] >> 24)) / 255);
 					else if ( s[i] != pJob->key )  Blend(&d[i], (pJob->ink == NOPIXEL) ? s[i] : pJob->bTint ? Tint(s[i], pJob->ink) : pJob->ink, pJob->part);
 				}
 				break;
@@ -546,7 +550,8 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
 {
 	int		i, j, c, sx, sy, left, top, right, bottom, nb, clear, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
-	DWORD	*s, color;
+	const DWORD*	s;
+	DWORD	color;
 
 	if ( pSrc == NULL || !pSrc->IsInside(rect) || zoom <= 0 )  return;
 	for ( j=max(y, max(clip.top, 0)) ; j<min(clip.bottom, m_dy) ; j++ )
@@ -563,7 +568,7 @@ void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zo
 			nb = clear = sum[0] = sum[1] = sum[2] = 0;
 			for ( sy=top ; sy<bottom ; sy++ )
 			{
-				s = pSrc->GetRow(rect.top + sy) + rect.left;
+				s = pSrc->ReadRow(rect.top + sy) + rect.left;
 				for ( sx=left ; sx<right ; sx++ )
 				{
 					if ( s[sx] == pSrc->m_colorKey )  continue;

@@ -37,7 +37,9 @@
 #define MAXSESSION		100 // maximum multiplayer sessions
 #define OLDOBJECT		200 // not in the original: so many objects are in the file of a level, see MoreObjects
 #define MOREPLACES		200 // and so many places are free in a larger level, for shots, explosions...
-#define MAXMOVEOBJECT	(OLDCELX * OLDCELY + MOREPLACES) // original: 200. With the usual size, a level doesn't need more: there is one object in a cell
+#define FULLOBJECT		10000 // up to version 1.64, a level had not more objects than this
+#define OLDMOVEOBJECT	(FULLOBJECT + MOREPLACES)
+#define MAXMOVEOBJECT	(20000 + MOREPLACES) // original: 200
 #define MAXNOTIF		4 // maximum text notifications
 #define MAXFIFOPOS		10
 #define MAXCHAT			6
@@ -722,6 +724,14 @@ enum {
 	WM_BUILDTURN,			// turns the selected area, see buildturn.cpp
 	WM_BUILDTOUR,			// plays the tutorial of the editor, see buildtour.cpp
 	WM_BUILDAI,				// the AI helper of the editor, see aihelp.h
+	WM_BUILDFILL,			// fills everything that is connected, see buildfill.cpp
+	WM_PHASE_COOPREAD,		// the lobby: goes on with a saved level, see coopsave.h
+	WM_BUILDSPEED,			// how fast the view of the editor moves, see buildfree.cpp
+	WM_BUILDLOCK,			// a click on an item keeps its look, see BuildIsLock
+	WM_BUILDLOOKS,			// all looks of an item, see buildlook.cpp
+	WM_BUILDPICK,			// takes an item or a color from the level, see buildpick.cpp
+	WM_BUILDTOOLS,			// a menu with the tools, see buildtool.cpp
+	WM_BUILDOPTIONS,		// a menu with the options
 };
 
 // Types de gestion de la souris.
@@ -938,6 +948,18 @@ enum {
 	IC_BT_TURN, // UI: turns the selected area
 	IC_BT_TOUR, // UI: the tutorial of the editor
 	IC_BT_AI, // UI: the AI helper of the editor
+	IC_BT_FILL, // UI: fills a part of the level
+	IC_BT_SPEED0, // UI: how fast the view of the editor moves
+	IC_BT_SPEED1,
+	IC_BT_SPEED2,
+	IC_BT_SPEED3,
+	IC_BT_SPEED4,
+	IC_BT_UNLOCK, // UI: a click on an item changes its look...
+	IC_BT_LOCK, // UI: ...or not
+	IC_BT_LOOKS, // UI: all looks of an item
+	IC_BT_PICK, // UI: the pipette
+	IC_BT_TOOLS, // UI: the menu with the tools
+	IC_BT_OPTIONS, // UI: the one with the options
 	IC_BT_MAX
 };
 

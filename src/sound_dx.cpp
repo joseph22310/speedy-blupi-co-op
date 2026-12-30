@@ -8,6 +8,7 @@
 #include "sound.h"
 #include "misc.h"
 #include "resource.h"
+#include "tune.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -604,7 +605,7 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	char			buf[100];
 
 
-	if (m_bCDAudio)
+	if (m_bCDAudio && music < TUNE_FIRST)
 	{
 		return PlayCDAudio(hWnd, music);
 	}
@@ -617,6 +618,20 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	GetCurrentDir(string, MAX_PATH - 30);
 	sprintf(buf, "sound\\music%.3d.blp", music - 1);
 	strcat(string, buf);
+	if (music >= TUNE_FIRST) // not in the original: the own music of a level
+	{
+		int			size;
+		const BYTE*	pData = TuneGet(music, &size);
+		FILE*		file;
+		BOOL		bOK;
+
+		if (pData == NULL || GetTempPathA(MAX_PATH - 30, string) == 0) return FALSE;
+		sprintf(string + strlen(string), "blupi%lu.mid", GetCurrentProcessId());
+		file = fopen(string, "wb");
+		if (file == NULL) return FALSE;
+		bOK = (fwrite(pData, size, 1, file) == 1);
+		if (fclose(file) != 0 || !bOK) return FALSE;
+	}
 
 	// Open the device by specifying the device and filename.
 	// MCI will attempt to choose the MIDI mapper as the output port.

@@ -4,6 +4,7 @@
 #define SOUND_H
 
 #include "dsound.h"
+#include "tune.h"
 #include <stdio.h>
 
 #if USE_BASS && !LEGACY_CODE
@@ -56,6 +57,7 @@ public:
 	void SuspendMusic();
 	void StopMusic();
 	BOOL IsPlayingMusic();
+	BOOL IsOtherTune(int music) { return m_music != 0 && m_music != music && (m_music >= TUNE_FIRST || music >= TUNE_FIRST); }	// not in the original: the own music of another level is still heard, or not yet the one of this level
 	void AdaptVolumeMusic();
 	void SetSuspendSkip(int nb);
 

@@ -39,8 +39,12 @@ extern BOOL		CustomIsObject(const MoveObject* pObject);
 extern BOOL		CustomIsNewBlock(int icon);					// version 1.5 doesn't know it yet
 extern BOOL		ShieldIsFirst(const MoveObject* pObject);	// see ICON_SHIELDFIRST
 extern BOOL		CustomIsNewObject(const MoveObject* pObject);
+extern BOOL		CustomIsNewestBlock(int icon);
+extern BOOL		CustomIsNewestObject(const MoveObject* pObject);		// version 1.64 doesn't know it yet
+extern BOOL		CustomIsNewestFile(const void* pLevel, int size);	// is there something that is newer than version 1.64?
 extern BOOL		CustomIsNewFile(const void* pLevel, int size);	// or its colors, and the blocks that nobody touches
 extern BOOL		CustomIsFile(const void* pLevel, int size);	// a level as it is in a file: does it have them?
+extern void		CustomRemoveNewest(void* pLevel, int size);
 extern void		CustomRemove(void* pLevel);					// for an older version: only the first OLDOBJECT objects
 extern BOOL		CustomIsStill(const MoveObject* pObject);	// it doesn't go its way (now)
 extern BOOL		CustomIsBehind(int type);					// Blupi doesn't touch it
@@ -60,10 +64,18 @@ private:
 	int		m_before;
 };
 
+// Enemies in a helicopter or in a tank have a color of their own, and one for their slime.
+
+extern BOOL		BodyHas(int type);
+extern BOOL		BodyCan();									// not in the editor of a host with an older version
+extern DWORD	BodyGet(const MoveObject* pObject);			// PAINT_ON | color, or 0: one of the usual ones (its channel)
+extern void		BodySet(MoveObject* pObject, DWORD paint);
+
 extern BOOL		SlimeHas(int type);
 extern int		SlimeGet(const MoveObject* pObject);
 extern void		SlimeSet(MoveObject* pObject, int slime);
 extern void		SlimeStart(MoveObject* pObject);
+extern int		ObjectGetCycle(const MoveObject* pObject);		// the steps of its way, there and back
 extern int		SlimeGetStop(const MoveObject* pObject);	// timeStopEnd without the color
 extern void		SlimeSetStop(MoveObject* pObject, int stop);
 

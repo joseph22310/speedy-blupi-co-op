@@ -4,6 +4,8 @@
 #include <windows.h>
 #include <math.h>
 #include <stdlib.h>
+#include "chestdoor.h"
+#include "colors.h"
 #include "custom.h"
 #include "def.h"
 #include "ice.h"
@@ -11,6 +13,7 @@
 #include "pixmap.h"
 #include "recolor.h"
 #include "surface.h"
+#include "teleport.h"
 
 // Not in the original: pictures that are in no file. They are made when they are needed, and kept as long as there is a place
 // for them: blocks and objects with another color (paint.h), slime with another color (SlimeGetColor), and ice (ice.h).
@@ -107,6 +110,7 @@ int CPixmap::PaintGetTop(const PaintRule* pRule)
 DWORD CPixmap::PaintGetUsual(int channel, int rank)
 {
 	const PaintRule*	pRule = PaintGetRule(channel, rank);
+	COLORREF	color;
 	RECT		rect;
 	POINT		offset;
 	DWORD		pixel;
@@ -114,8 +118,13 @@ DWORD CPixmap::PaintGetUsual(int channel, int rank)
 
 	if ( pRule == NULL )  return 0;
 	if ( channel == CHOBJECT && pRule->sample == ICON_ICE )  return 0x98C8EC;
+	if ( channel == CHOBJECT && TeleIsOneWay(rank) )
+	{
+		color = CustomGetColor((rank-ICON_ENTER)%NBCUSTOMCOLOR);
+		return (DWORD)GetRValue(color)<<16 | (DWORD)GetGValue(color)<<8 | (DWORD)GetBValue(color);
+	}
 	top = PaintGetTop(pRule);
-	if ( !FindIcon(&channel, rank, &rect, &offset) )  return 0;
+	if ( !FindIcon(&channel, (channel == CHOBJECT) ? BlockGetRule(rank) : rank, &rect, &offset) )  return 0;
 	for ( y=rect.top ; y<min(rect.bottom, m_pSurface[channel]->GetDy()) ; y++ )
 	{
 		for ( x=rect.left ; x<min(rect.right, m_pSurface[channel]->GetDx()) ; x++ )
@@ -141,7 +150,7 @@ BOOL CPixmap::PaintIsClear(int rank)
 
 BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape)
 {
-	static DWORD		ice[DIMICE*DIMICE], color[256];
+	static DWORD		ice[DIMICE*DIMICE], door[DIMDOOR*DIMDOOR], color[256], body[NBBODYSHADE];
 	const DWORD*		pIce = NULL;
 	const PaintRule*	pRule = NULL;
 	const StoreKind*	pStore;
@@ -150,25 +159,32 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	RECT				rect;
 	POINT				offset;
 	DWORD64				key;
-	const DWORD*		pSrc;
+	const DWORD			*pSrc, *pOther = NULL;
 	DWORD				*pDst, pixel;
 	int					channel = *pChannel, i, best, first, store, x, y, dx, dy, top = 0;
 	BOOL				bIce = (channel == CHOBJECT && *pRank >= ICON_ICE && *pRank < ICON_ICE+NBICE), bClear = FALSE;
+	BOOL				bDoor = (channel == CHOBJECT && ChestDoorIs(*pRank)), bBody = (channel == CHBLUPI && (paint & PAINT_ON) && slime == 0 && m_pSurface[CHBLUPI4] != NULL);
 
 	if ( paint & PAINT_ON )
 	{
 		pRule = PaintGetRule(channel, *pRank);
 		if ( pRule != NULL )  top = PaintGetTop(pRule);
 	}
-	if ( pRule == NULL )  paint = 0;
+	if ( pRule == NULL && !bBody )  paint = 0;
 	if ( slime != 0 )  paint = 0;
-	if ( paint == 0 && slime == 0 && !bIce )  return FALSE;
+	if ( paint != 0 && channel == CHOBJECT && TeleIsOneWay(*pRank) )  *pRank += 2-(*pRank-ICON_ENTER)%NBCUSTOMCOLOR;	// they are all made of the blue one
+	if ( paint == 0 && slime == 0 && !bIce && !bDoor )  return FALSE;
 
 	if ( bIce )
 	{
 		SetRect(&rect, 0, 0, DIMICE, DIMICE);
 		offset = POINT(0, 0);
 		shape  = IceSimplify(*pRank-ICON_ICE, shape);
+	}
+	else if ( bDoor )
+	{
+		SetRect(&rect, 0, 0, DIMDOOR, DIMDOOR);
+		offset = POINT(0, 0);
 	}
 	else if ( !FindIcon(&channel, *pRank, &rect, &offset) || offset.x < 0 || offset.y < 0 )  return FALSE;
 	dx = offset.x + rect.right-rect.left;
@@ -194,7 +210,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	}
 	pSurface = m_pSurface[pStore->channel];
 
-	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)(bIce ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33;
+	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)(bIce ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33 | (DWORD64)(bDoor != FALSE) << 63;
 	key |= (slime != 0) ? (DWORD)slime : paint & (PAINT_ON|0xFFFFFF);
 	first = best = GetHash(key, pStore->nb);
 	*pChannel = pStore->channel;
@@ -222,6 +238,8 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		}
 		for ( i=0 ; i<256 ; i++ )  color[i] = (pRule != NULL) ? PaintChange(i<<16, pRule, top, paint & 0xFFFFFF) : 0;	// only this byte counts, see PaintGetLevel
 	}
+	if ( bDoor )  ChestDoorMake(door, ChestDoorGet(*pRank));
+	if ( bBody )  BodyMakeShades(paint & 0xFFFFFF, body);
 	for ( y=0 ; y<pStore->dim ; y++ )
 	{
 		pDst = pSurface->GetRowNow(best/pStore->nbRow*pStore->dim + y) + best%pStore->nbRow*pStore->dim;
@@ -236,13 +254,20 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 			}
 			continue;
 		}
+		if ( bDoor )
+		{
+			for ( x=0 ; x<DIMDOOR ; x++ )  pDst[x] = (pRule != NULL) ? PaintChange(door[y*DIMDOOR+x], pRule, top, paint & 0xFFFFFF) : door[y*DIMDOOR+x];
+			continue;
+		}
 		for ( x=0 ; x<pStore->dim ; x++ )  pDst[x] = NOTHING;
 		if ( y < offset.y || y >= dy || rect.top+y-offset.y >= m_pSurface[channel]->GetDy() )  continue;
 		pSrc = m_pSurface[channel]->ReadRow(rect.top+y-offset.y) + rect.left;
+		if ( bBody )  pOther = m_pSurface[CHBLUPI4]->ReadRow(rect.top+y-offset.y) + rect.left;
 		for ( x=offset.x ; x<dx && rect.left+x-offset.x < m_pSurface[channel]->GetDx() ; x++ )
 		{
 			pDst[x] = pSrc[x-offset.x] & 0xFFFFFF;
 			if ( slime != 0 )            pDst[x] = SlimeChange(pDst[x], slime);
+			else if ( bBody )          pDst[x] = BodyChange(pDst[x], pOther[x-offset.x], body);
 			else if ( pRule != NULL )  pDst[x] = PaintChange(pDst[x], pRule, top, paint & 0xFFFFFF);
 		}
 	}

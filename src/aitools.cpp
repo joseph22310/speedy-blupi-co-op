@@ -13,6 +13,7 @@
 #include "game.h"
 #include "joint.h"
 #include "paint.h"
+#include "tune.h"
 #include "pixmap.h"
 #include "view.h"
 
@@ -86,11 +87,13 @@ static std::string GetPaintText(DWORD paint)
 /////////////////////////////////////////////////////////////////////////////
 // get_level
 
+#define MAXGOALTEXT		10
+
 void AiHelper::GetLevel(AiAnswer* pAnswer)
 {
 	RECT	all = m_pDecor->BuildGetAll(), view = m_pDecor->BuildGetView();
 	POINT	dim = m_pDecor->GetDim(), cel;
-	int		i, x, y, nbBlock = 0, nbBig = 0, nbChest = 0, nbObject = 0, goal = -1, region = m_pDecor->GetRegion(), music = m_pDecor->GetMusic();
+	int		i, x, y, nbBlock = 0, nbBig = 0, nbChest = 0, nbObject = 0, nbGoal = 0, region = m_pDecor->GetRegion(), music = m_pDecor->GetMusic();
 	std::string	text;
 
 	for (x = 0; x < all.right; x++)
@@ -105,15 +108,15 @@ void AiHelper::GetLevel(AiAnswer* pAnswer)
 	{
 		if (m_pDecor->m_moveObject[i].type == 0 || CustomIsText(m_pDecor->m_moveObject[i].type)) continue;
 		nbObject++;
-		nbChest += (m_pDecor->m_moveObject[i].type == TYPE_TRESOR);
-		if (m_pDecor->m_moveObject[i].type == TYPE_GOAL || m_pDecor->m_moveObject[i].type == TYPE_CLE) goal = i;
 	}
+	nbChest = m_pDecor->ChestCount();		// connected ones count as one
 	text  = "The level that is open in the editor:\n";
 	text += "- name: " + JsonText(JsonUtf8(m_pDecor->GetMissionTitle())) + "\n";
 	text += AiFormat("- size: %d x %d cells. x goes from 0 to %d, y from 0 (top) to %d (bottom)%s\n", all.right, all.bottom, all.right - 1, all.bottom - 1,
 		(dim.x == 0 || dim.y == 0) ? ". That is only one screen: set_level with width and height makes it larger" : "");
 	text += AiFormat("- background: %d (%s)\n", region, (AiGetRegion(region) != NULL) ? AiGetRegion(region) : "?");
-	text += AiFormat("- music: %d (%s)\n", music, (AiGetMusic(music) != NULL) ? AiGetMusic(music) : "?");
+	if (m_pDecor->GetTune() >= TUNE_FIRST) text += "- music: a MIDI file of the player. Setting another music removes it, so ask first\n";
+	else text += AiFormat("- music: %d (%s)\n", music, (AiGetMusic(music) != NULL) ? AiGetMusic(music) : "?");
 	text += AiFormat("- in it: %d blocks, %d background pictures, %d objects, %d of them chests\n", nbBlock, nbBig, nbObject, nbChest);
 	for (i = 0; i < NBTEAM; i++)
 	{
@@ -121,12 +124,14 @@ void AiHelper::GetLevel(AiAnswer* pAnswer)
 		cel = ObjectGetCel(m_pDecor->m_blupiStartPos[i]);
 		text += AiFormat("- start of player %d: (%d, %d), he looks to the %s\n", i + 1, cel.x, cel.y, (m_pDecor->m_blupiStartDir[i] == DIR_LEFT) ? "left" : "right");
 	}
-	if (goal != -1)
+	for (i = 0; i < g_nbPlace; i++)
 	{
-		cel = ObjectGetCel(m_pDecor->m_moveObject[goal].posStart);
-		text += AiFormat("- goal: (%d, %d)\n", cel.x, cel.y);
+		if (m_pDecor->m_moveObject[i].type != TYPE_GOAL && m_pDecor->m_moveObject[i].type != TYPE_CLE) continue;
+		cel = ObjectGetCel(m_pDecor->m_moveObject[i].posStart);
+		if (nbGoal++ < MAXGOALTEXT) text += AiFormat("- %s: (%d, %d)\n", (m_pDecor->m_moveObject[i].type == TYPE_GOAL) ? "goal" : "golden key", cel.x, cel.y);
 	}
-	else text += "- there is no goal yet\n";
+	if (nbGoal > MAXGOALTEXT) text += AiFormat("- and %d more goals\n", nbGoal - MAXGOALTEXT);
+	if (nbGoal == 0)           text += "- there is no goal yet\n";
 	text += AiFormat("- the player sees x %d to %d, y %d to %d at this moment\n", max(view.left, 0) / DIMOBJX, min((view.right - 1) / DIMOBJX, all.right - 1), max(view.top, 0) / DIMOBJY, min((view.bottom - 1) / DIMOBJY, all.bottom - 1));
 	if (!m_pEvent->BuildHasCustom()) text += "- it can't have the items that the original games don't have (see list_items)\n";
 	if (!m_pEvent->BuildHasPaint()) text += "- nothing in it can have another color, and no block can be walk_through\n";
@@ -205,6 +210,7 @@ std::string AiHelper::Describe(int rank)
 		text += " text " + JsonText(JsonUtf8(sign));
 	}
 	text += GetPaintText(ObjectGetPaint(pObject));
+	if (BodyHas(pObject->type) && (SlimeGet(pObject) & PAINT_ON)) text += AiFormat(" slime_color #%06x", SlimeGet(pObject) & 0xFFFFFF);
 	return text;
 }
 

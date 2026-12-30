@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include "chestdoor.h"
 #include "coop.h"
 #include "custom.h"
 #include "decor.h"
@@ -273,6 +274,52 @@ static void StateLoad(DWORD* state)
 	g_pDecor->StateList(MoveLoad);
 }
 
+// For a moment, there is another level here: the one in the small picture of a saved game, see CEvent::ReadAll. Then the first one
+// comes back from a file, and here is what such a file doesn't have, like the cheats.
+
+static DWORD*	g_pHeld = NULL;
+static int		g_nbHeld;
+
+void CDecor::StateHold()
+{
+	StateInit();
+	g_nbHeld = g_nbUnit;
+	g_pHeld = (DWORD*)malloc(STATESIZE);
+	if (g_pHeld != NULL) StateSave(g_pHeld);
+}
+
+void CDecor::StateRelease()
+{
+	StateInit();
+	if (g_pHeld != NULL && g_nbHeld == g_nbUnit) StateLoad(g_pHeld);
+	free(g_pHeld);
+	g_pHeld = NULL;
+}
+
+// All of it, for a file (coopsave.h). pNb: so many numbers. Free it.
+
+void* CDecor::StateTake(int* pNb)
+{
+	DWORD*	pData;
+
+	StateInit();
+	*pNb = g_nbUnit;
+	pData = (DWORD*)malloc(STATESIZE);
+	if (pData != NULL) StateSave(pData);
+	return pData;
+}
+
+// Returns FALSE if it comes from a version that had something else in it.
+
+BOOL CDecor::StatePut(const void* pData, int nb)
+{
+	StateInit();
+	if (nb != g_nbUnit) return FALSE;
+	StateLoad((DWORD*)pData);
+	StateLimit();
+	return TRUE;
+}
+
 // A file can come from somebody else. What isn't possible could lead out of a table.
 
 #define LIMIT(value, from, to)	value = min(max(value, from), to)
@@ -298,7 +345,7 @@ void CDecor::StateLimit()
 
 	for (i = 0; i < g_celX * g_celY; i++)
 	{
-		LIMIT(m_decor[i / g_celY][i % g_celY].icon, -1, MAXQUART - 1);
+		if (!BlockIsKnown(m_decor[i / g_celY][i % g_celY].icon)) m_decor[i / g_celY][i % g_celY].icon = -1;
 		LIMIT(m_bigDecor[i / g_celY][i % g_celY].icon, -1, MAXQUART - 1);
 	}
 	for (i = 0; i < g_nbPlace; i++)

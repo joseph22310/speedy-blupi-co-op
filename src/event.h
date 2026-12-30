@@ -142,6 +142,7 @@ public:
 	void	LevelsStep();
 	void	MapsStep();
 	void	AiStep();				// aipanel.cpp
+	void	DropFiles(void* hDrop);	// see evdrop.cpp
 	void	TourStep();				// buildtour.cpp, like the next ones
 	void	TourAsk();
 	void	TourPlay();
@@ -188,6 +189,9 @@ public:
 	// not in the original
 	void	SetupJoysticks();
 	void	ReplayStep();
+	BOOL	BuildCanFill(BOOL bEmpty);
+	BOOL	BuildIsChest();
+	int		BuildFindMenu(int menu, int index);
 	BOOL	BuildIsSnap();			// not in the original, see evbuild.cpp
 
 protected:
@@ -207,7 +211,6 @@ protected:
 	void	BuildUndo(BOOL bRedo);
 	void	BuildCel(POINT cel, int fwKeys, BOOL bMix);	// not in the original, like the next ones
 	int		BuildGetItem();
-	int		BuildFindMenu(int menu, int index);
 	void	BuildInit();
 	void	BuildEnter();			// evbuild.cpp
 	void	BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix);
@@ -218,8 +221,9 @@ protected:
 	CButton*	BuildGetButton(int message);
 	void	BuildSetState(int message, int state);
 	void	BuildClick();
+	BOOL	BuildIsCovered(int message);
 	void	BuildShow();
-	void	BuildEnd();
+	void	BuildEnd(BOOL bItem = FALSE);
 	void	BuildSetTool(int tool);
 	void	BuildPanel(int panel);
 	void	BuildButton(int message);
@@ -259,10 +263,12 @@ protected:
 	void	BuildDrawPanel();
 	BOOL	BuildHasCustom();
 	BOOL	BuildHasPaint();
+	BOOL	BuildHasNewest();
 	BOOL	BuildIsGhost();
 	void	BuildGhost(POINT cel, int fwKeys, BOOL bMix);
 	int		ItemsGetName(int menu, int item, BOOL bShort);	// builditem.cpp
 	void	ItemsShow();
+	void	BuildNoButton();
 	int		ItemsGetGroupAt(POINT pos);
 	void	ItemsPlace();
 	int		ItemsGetItem(CButton* pButton, int place);
@@ -273,7 +279,30 @@ protected:
 	BOOL	ItemsMouse(UINT message, POINT pos, int fwKeys);
 	BOOL	ItemsKey(WPARAM key);
 	void	ItemsDrawPicture(int item, RECT rect);
+	int		ItemsGetShown();
 	void	ItemsDraw();
+	int		LooksCount(int menu, int index);	// buildlook.cpp
+	void	LooksPlace();
+	void	LooksOpen(int menu, int index, BOOL bBack);
+	void	LooksClose();
+	void	LooksTurn();
+	void	LooksChoose(int i);
+	BOOL	LooksMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	LooksKey(WPARAM key);
+	void	LooksDraw();
+	void	ToolsShow();			// buildtool.cpp
+	void	ToolsPlace();
+	void	ToolsTurn(int panel);
+	void	ToolsChoose(int tile);
+	BOOL	ToolsMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	ToolsKey(WPARAM key);
+	void	ToolsDraw();
+	void	PickTurn();				// buildpick.cpp
+	void	PickAsk(POINT pos, BOOL bPencil);
+	BOOL	PickPress(POINT pos, int key);
+	void	PickItem(POINT pos);
+	void	PickTake(DWORD rgb);
+	void	PickUpdate();
 	void	BuildIgnore();
 	void	BoxPlace();				// buildcustom.cpp
 	void	ChipPlace();
@@ -288,12 +317,19 @@ protected:
 	BOOL	BoxKey(WPARAM key, LPARAM lParam);
 	BOOL	BoxChar(WPARAM letter);
 	void	BoxDraw();
+	void	JumpUpdate();			// buildjump.cpp
+	BOOL	JumpPress(POINT pos, int key);
+	void	JumpDraw();
 	void	ColorUpdate();			// buildpaint.cpp
 	void	ColorSet(DWORD paint, BOOL bNew);
 	void	ColorSetPart(int row, int value, BOOL bNew);
 	void	ColorPress(POINT pos);
+	void	ColorTake(DWORD rgb);
 	BOOL	ColorDrag(POINT pos, BOOL bPressed);
 	void	ColorDraw(POINT mouse, BOOL bCursor);
+	void	BuildFillCel(POINT cel, int fwKeys, BOOL bMix);
+	void	FillPress(POINT pos, int fwKeys, BOOL bErase);
+	void	BuildTellGoals(int before);
 	BOOL	BuildIsPencil();		// buildpencil.cpp
 	void	PencilLine(POINT to);
 	void	PencilPress(POINT pos, BOOL bRight);
@@ -478,7 +514,11 @@ protected:
 	BOOL	IsCheatKey(char key);
 	void	CoopButton(int message);
 	BOOL	HasAllMissions();
-	void	CoopTakeSave();
+	void	CoopTakeSave(int game);
+	BOOL	CoopCanSave();
+	BOOL	CoopReadSaved(int rank);
+	void	CoopTakeSaved();
+	BOOL	CoopReadAll();
 	BOOL	CoopGo(int mission, BOOL bRefill);
 	void	TalkClear();
 	BOOL	LevelsAreMine();	// the page of all own levels, see evlevels.cpp
@@ -507,7 +547,16 @@ protected:
 	void	LevelsDrawLarge();
 	void	LevelsDrawPanel();
 	BOOL	ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, BOOL* pbTitle);	// many levels at once, see evimport.cpp
-	void	ImportAll();
+	void	ImportAll(BOOL bStay = FALSE);
+	int		ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue);
+	BOOL	DropIsPossible();	// see evdrop.cpp
+	void	DropAccept();
+	void	DropLevels(WCHAR** ppPath, int nb);
+	void	TuneTake(const WCHAR* pPath);
+	void	TunePick();
+	void	TuneInit(UINT oldPhase);
+	void	TuneButton(UINT message);
+	void	TuneDraw();
 	void	ImportSource(const struct ImportFrom* pSource, struct ImportState* p);
 	void	ImportPick(BOOL bFolder);
 	void	ImportInit();

@@ -29,6 +29,13 @@ extern int		GetArrowIcon(int color, double dx, double dy);
 
 // These are for CPixmap. They return FALSE or NULL if it is not possible to make the pictures.
 
+// An enemy can have any color (0xRRGGBB). pixel: one of the yellow pictures, other: the same one of another sheet that was made here.
+
+#define NBBODYSHADE			511
+
+extern void			BodyMakeShades(DWORD color, DWORD* pShade);
+extern DWORD		BodyChange(DWORD pixel, DWORD other, const DWORD* pShade);
+
 extern BOOL			MakeColorSheets(CSurface** ppSheet, CSurface** ppColor);
 extern CSurface*	MakeColorIcons(CSurface* pButton);
 extern CSurface*	MakeColorArrows();

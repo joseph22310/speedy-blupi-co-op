@@ -325,7 +325,9 @@ extern int		CoopFindOldJoint();		// host: somebody whose version doesn't know it
 extern int		CoopFindOldLarge();		// host: the same for a level with more than OLDOBJECT objects
 extern BOOL		CoopKnowsSwarm();		// does everybody know what comes out of a nest that is destroyed?
 extern int		CoopFindOldPaint();		// host: the same for a level with something that is newer than version 1.5 (CustomIsNewFile)
-extern BOOL		CoopKnowsPaint(int player);	// like the next one
+extern int		CoopFindOldNewest();	// host: the same for what is newer than version 1.64 (CustomIsNewestFile)
+extern BOOL		CoopKnowsNewest(int player);	// like the next ones
+extern BOOL		CoopKnowsPaint(int player);
 extern BOOL		CoopKnowsLarge(int player);	// does his version know it? A player who isn't the host only knows it of the host and of himself
 extern void		CoopSendJoint(int player, const void* pData, int size, BOOL bSure);	// player: only for the host, -1 = all
 extern void		CoopTellJoint(int what, int player = 0);
@@ -352,6 +354,8 @@ extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
 extern void		CoopSetSave(int gamer);		// host: the save that a game from the hub is played with, before CoopStart
 extern const BYTE*	CoopGetHubDoors(int* pGame, int* pSave);	// for the others: those of the host, and the number of his save. Also after the game. NULL if it doesn't begin at the hub
+extern BOOL		CoopStartSaved(int game, int mission, BOOL bHub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors);	// host
+extern void		CoopReadySaved(int step, const void* pState, int size);	// instead of CoopReady
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door
 extern void		CoopFinishFor(int player, int way, int number);	// host: the same for a player who has gone idle at this moment

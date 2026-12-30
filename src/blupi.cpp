@@ -6,6 +6,7 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <WTypes.h>
+#include <shellapi.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <mmsystem.h>
@@ -469,6 +470,7 @@ void UpdateView()
 
 	ZeroMemory(&view, sizeof(view));
 	view.dim = POINT(LXIMAGE, LYIMAGE);
+	view.shrink = 1;
 	SetEditorView(g_pEvent->GetPhase() == WM_PHASE_BUILD);
 	if (IsLevel(g_pEvent->GetPhase()))
 	{
@@ -478,8 +480,8 @@ void UpdateView()
 		GetView(dimWindow, g_pDecor->GetDim(), &view);
 	}
 
-	bChange = (dim.x != view.dim.x || dim.y != view.dim.y || dimHud.x != view.dimHud.x || dimHud.y != view.dimHud.y);
-	if (bChange && !g_pPixmap->SetDim(view.dim, view.dimHud)) return; // not enough memory
+	bChange = (dim.x != view.dim.x || dim.y != view.dim.y || g_pPixmap->GetShrink() != view.shrink || dimHud.x != view.dimHud.x || dimHud.y != view.dimHud.y);
+	if (bChange && !g_pPixmap->SetDim(view.dim, view.dimHud, view.shrink)) return; // not enough memory
 	SetPictureRect(dimWindow, view.rect, view.rectHud);
 	SetView(&view);
 	g_viewDim = view.dim;
@@ -874,6 +876,14 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		SetDecor(); // the player can also see it while another window is in front
 		g_pPixmap->Display();
 		break;
+	case WM_DROPFILES: // not in the original: see evdrop.cpp
+		SetForegroundWindow(hWnd);
+		if (g_pEvent != NULL && !g_pEvent->IsMovie()) g_pEvent->DropFiles((HDROP)wParam);
+		DragFinish((HDROP)wParam);
+		if (g_pEvent == NULL || g_bActive || g_bNetwork || g_pEvent->IsMovie()) return 0;
+		SetDecor(); // the other window is still in front, but he sees what has happened
+		g_pPixmap->Display();
+		return 0;
 	case WM_CREATE:
 		hInstance = ((LPCREATESTRUCT)lParam)->hInstance;
 		return 0;

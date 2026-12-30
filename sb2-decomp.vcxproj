@@ -245,6 +245,18 @@
     <ClCompile Include="src\buildcustom.cpp" />
     <ClCompile Include="src\builditem.cpp" />
     <ClCompile Include="src\buildpencil.cpp" />
+    <ClCompile Include="src\buildfill.cpp" />
+    <ClCompile Include="src\buildjump.cpp" />
+    <ClCompile Include="src\buildlook.cpp" />
+    <ClCompile Include="src\buildpick.cpp" />
+    <ClCompile Include="src\buildtool.cpp" />
+    <ClCompile Include="src\teleport.cpp" />
+    <ClCompile Include="src\chest.cpp" />
+    <ClCompile Include="src\farview.cpp" />
+    <ClCompile Include="src\chestdoor.cpp" />
+    <ClCompile Include="src\coopsave.cpp" />
+    <ClCompile Include="src\electric.cpp" />
+    <ClCompile Include="src\lightning.cpp" />
     <ClCompile Include="src\buildtour.cpp" />
     <ClCompile Include="src\aibuild.cpp" />
     <ClCompile Include="src\aicheck.cpp" />
@@ -271,6 +283,8 @@
     <ClCompile Include="src\evbest.cpp" />
     <ClCompile Include="src\evlevels.cpp" />
     <ClCompile Include="src\evimport.cpp" />
+    <ClCompile Include="src\evdrop.cpp" />
+    <ClCompile Include="src\tune.cpp" />
     <ClCompile Include="src\evmaps.cpp" />
     <ClCompile Include="src\folders.cpp" />
     <ClCompile Include="src\mapfile.cpp" />

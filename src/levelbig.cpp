@@ -6,6 +6,7 @@
 #include <string.h>
 #include "decor.h"
 #include "paint.h"
+#include "tune.h"
 #include "unzip.h"
 
 // Not in the original: levels that are larger than OLDCELX x OLDCELY cells.
@@ -15,7 +16,8 @@
 // recording, it has another form: first a level of the usual size, with the blocks of its upper left part and without objects.
 // This is what the original and the older versions see. All of it comes behind that, packed (BigLevel).
 //
-// The colors of its blocks (paint.h) come behind that, packed too (BigPaint). An older version doesn't look for them.
+// The colors of its blocks (paint.h) come behind that, packed too (BigPaint). An older version doesn't look for them. The last
+// thing is its own music (tune.h), which is the same in both forms.
 //
 // A level with the usual size is exactly the same in both forms.
 
@@ -153,13 +155,15 @@ static BYTE* AddPaint(BYTE* pData, const BYTE* pPaint, int size, int* pSize)
 
 // The other direction. Without it, or if it is damaged, the level only has its usual colors.
 
-static BYTE* TakePaint(BYTE* pLevel, int* pSize, const BYTE* pData, int size, int nbCell)
+static BYTE* TakePaint(BYTE* pLevel, int* pSize, const BYTE* pData, int size, int nbCell, int* pUsed)
 {
 	BigPaint	paint = { 0 };
 	BYTE*		pNew;
 
+	*pUsed = 0;
 	if ( size >= (int)sizeof(paint) )  memcpy(&paint, pData, sizeof(paint));
 	if ( paint.magic != BIGPAINT_MAGIC || paint.packed > (DWORD)(size-(int)sizeof(paint)) || paint.size == 0 || paint.size > (DWORD)nbCell*12+16 )  return pLevel;
+	*pUsed = sizeof(paint)+paint.packed;
 	pNew = (BYTE*)malloc(*pSize+paint.size);
 	if ( pNew == NULL )  return pLevel;
 	if ( !Inflate(pData+sizeof(paint), paint.packed, pNew+*pSize, paint.size) || GetSum(pNew+*pSize, paint.size) != paint.sum || PaintGetSize(pNew+*pSize, paint.size) != (int)paint.size )
@@ -170,6 +174,20 @@ static BYTE* TakePaint(BYTE* pLevel, int* pSize, const BYTE* pData, int size, in
 	memcpy(pNew, pLevel, *pSize);
 	free(pLevel);
 	*pSize += paint.size;
+	return pNew;
+}
+
+// Frees pData too. A level without its music is better than none.
+
+static BYTE* AddTune(BYTE* pData, int* pSize, const BYTE* pTune, int size)
+{
+	BYTE*	pNew;
+
+	if ( pData == NULL || size == 0 )  return pData;
+	pNew = (BYTE*)realloc(pData, *pSize+size);
+	if ( pNew == NULL )  return pData;
+	memcpy(pNew+*pSize, pTune, size);
+	*pSize += size;
 	return pNew;
 }
 
@@ -189,7 +207,7 @@ BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 	BYTE*		pPacked;
 	BYTE*		pResult;
 	BYTE*		p;
-	int			paint = LevelGetPaint(pLevel, size);
+	int			paint = LevelGetPaint(pLevel, size), tune = LevelGetTune(pLevel, size), end = LevelGetSize(pLevel, size);
 
 	*pSize = size;
 	if ( nbCell == OLDCELX*OLDCELY )  return Copy(pLevel, size);
@@ -236,7 +254,8 @@ BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 		memcpy(pResult+OLDSIZE+sizeof(big), pPacked, big.packed);
 	}
 	free(pPacked);
-	return (paint == 0 || pResult == NULL) ? pResult : AddPaint(pResult, (const BYTE*)pLevel+paint, size-paint, pSize);
+	if ( paint != 0 && pResult != NULL )  pResult = AddPaint(pResult, (const BYTE*)pLevel+paint, end-tune-paint, pSize);
+	return AddTune(pResult, pSize, (const BYTE*)pLevel+end-tune, tune);
 }
 
 // From a file to the memory. Everything that isn't such a level stays as it is. Returns NULL if it is damaged. The result must
@@ -253,7 +272,7 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 	BYTE*		pLevel;
 	BYTE*		p;
 	const BYTE*	pFrom;
-	int			nbCell, end = size;
+	int			nbCell, end = size, used;
 
 	*pSize = size;
 	if ( size >= OLDSIZE+(int)sizeof(big) && pOld->majRev == 1 && pOld->minRev >= 2 )  memcpy(&big, (const BYTE*)pData+OLDSIZE, sizeof(big));
@@ -306,7 +325,10 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 		memcpy(p+sizeof(more), pFrom, head.nbMore*sizeof(MoveObject));
 	}
 	free(pAll);
-	return TakePaint(pLevel, pSize, (const BYTE*)pData+OLDSIZE+sizeof(big)+big.packed, end-OLDSIZE-(int)sizeof(big)-(int)big.packed, nbCell);
+	pFrom  = (const BYTE*)pData+OLDSIZE+sizeof(big)+big.packed;
+	end   -= OLDSIZE+(int)sizeof(big)+(int)big.packed;
+	pLevel = TakePaint(pLevel, pSize, pFrom, end, nbCell, &used);
+	return AddTune(pLevel, pSize, pFrom+used, TuneCheck(pFrom+used, end-used));
 }
 
 // Reads a whole file. Returns NULL if there is none, or if it is empty. More than max bytes are never a part of a level.

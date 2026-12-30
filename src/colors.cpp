@@ -111,6 +111,22 @@ static void MakeShades(int color, DWORD* pShade)
 	}
 }
 
+// The same for any color: like the colors above, on average.
+
+void BodyMakeShades(DWORD color, DWORD* pShade)
+{
+	static const int	dark[NBSHADE]  = { 44, 78, 120, 190, 256, 256, 256, 256 };	// of 256
+	static const int	white[NBSHADE] = { 0, 0, 0, 0, 0, 50, 124, 248 };
+	DWORD	shade[NBSHADE];
+	int		i, j;
+
+	for ( i=0 ; i<NBSHADE ; i++ )  shade[i] = Mix(Mix(0, color, dark[i]), 0xFFFFFF, white[i]);
+	for ( i=0 ; i<NBSHADE-1 ; i++ )
+	{
+		for ( j=table_shade[i] ; j<=table_shade[i+1] ; j++ )  pShade[j] = Mix(shade[i], shade[i+1], (j-table_shade[i])*256/(table_shade[i+1]-table_shade[i]));
+	}
+}
+
 // Finds out how light a yellow pixel is, and how much of it is yellow (from 0 to 256). The rest is
 // the grey or white of something next to Blupi, for the smooth edges of his eyes for example.
 
@@ -210,6 +226,17 @@ static BOOL IsBlupi(DWORD color, const BYTE* pMark, int n)
 	// His arms are so thin that they are only dots, but these are always pure yellow. Any other dot
 	// that is far from him is in a propeller or so.
 	return pMark[-1] == 2 || pMark[1] == 2 || IsYellow(color, 8) || CountMarks(pMark, n, 2) > 0;
+}
+
+DWORD BodyChange(DWORD pixel, DWORD other, const DWORD* pShade)
+{
+	int		shade, part;
+
+	pixel &= 0xFFFFFF;
+	if ( pixel == (other & 0xFFFFFF) || pixel == TRANSPARENT_PIXEL )  return pixel;		// it isn't a part of him
+	shade = min(GetShade(pixel, &part), NBBODYSHADE-1);
+	pixel = (part == 256) ? pShade[shade] : Mix(pixel, pShade[shade], part);
+	return (pixel == TRANSPARENT_PIXEL) ? TRANSPARENT_PIXEL+0x000100 : pixel;
 }
 
 // Makes the sheets of the other colors. ppSheet are the four ones of the game, ppColor receives the
@@ -1786,6 +1813,294 @@ static const char* table_ai[DIMSYMBOL] =
 	"....................",
 };
 
+static const char* table_fill[DIMSYMBOL] =
+{
+	"....................",
+	".#############......",
+	".#############......",
+	".##ooooooooo##......",
+	".##ooooooooo##......",
+	".##ooooooooo##......",
+	".##ooooooooo#######.",
+	".##ooooo###########.",
+	".##oooo#bbbb#bbbb##.",
+	".##oooo#bbbb#bbbb##.",
+	".##oooo#bbbb#bbbb##.",
+	".##oooo#bbbb#bbbb##.",
+	".##################.",
+	".##bbbb#bbbb#bbbb##.",
+	".##bbbb#bbbb#bbbb##.",
+	".##bbbb#bbbb#bbbb##.",
+	".##bbbb#bbbb#bbbb##.",
+	".##################.",
+	".##################.",
+	"....................",
+};
+
+static const char* table_unlock[DIMSYMBOL] =
+{
+	"....................",
+	".......#####........",
+	".....###ooo###......",
+	"....##oo###oo##.....",
+	"....#oo##.##oo#.....",
+	"....#oo#...#oo#.....",
+	"....####...#oo#.....",
+	"...........#oo#.....",
+	"...........#oo#.....",
+	"...##############...",
+	"...#yyyyyyyyyyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyy####yyyy#...",
+	"...#yyyy####yyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyyyyyyyyyy#...",
+	"...##############...",
+	"....................",
+	"....................",
+};
+
+static const char* table_lock[DIMSYMBOL] =
+{
+	"....................",
+	".......######.......",
+	".....###oooo###.....",
+	"....##oo####oo##....",
+	"....#oo##..##oo#....",
+	"....#oo#....#oo#....",
+	"....#oo#....#oo#....",
+	"....#oo#....#oo#....",
+	"...##############...",
+	"...#yyyyyyyyyyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyy####yyyy#...",
+	"...#yyyy####yyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyyy##yyyyy#...",
+	"...#yyyyyyyyyyyy#...",
+	"...##############...",
+	"....................",
+	"....................",
+	"....................",
+};
+
+static const char* table_looks[DIMSYMBOL] =		// the same block in four colors
+{
+	"....................",
+	".########..########.",
+	".#rrrrrr#..#bbbbbb#.",
+	".#rooorr#..#booobb#.",
+	".#rorrrr#..#bobbbb#.",
+	".#rorrrr#..#bobbbb#.",
+	".#rrrrrr#..#bbbbbb#.",
+	".#rrrrrr#..#bbbbbb#.",
+	".########..########.",
+	"....................",
+	"....................",
+	".########..########.",
+	".#yyyyyy#..#gggggg#.",
+	".#yoooyy#..#gooogg#.",
+	".#yoyyyy#..#gogggg#.",
+	".#yoyyyy#..#gogggg#.",
+	".#yyyyyy#..#gggggg#.",
+	".#yyyyyy#..#gggggg#.",
+	".########..########.",
+	"....................",
+};
+
+static const char* table_tools[DIMSYMBOL] =		// a box for tools
+{
+	"....................",
+	"......########......",
+	".....#oooooooo#.....",
+	".....#oo####oo#.....",
+	".....#oo#..#oo#.....",
+	"..################..",
+	".#rrrrrrrrrrrrrrrr#.",
+	".#rrrrrrrrrrrrrrrr#.",
+	".#rrrrrrrrrrrrrrrr#.",
+	".#######oooo#######.",
+	".######ooyyoo######.",
+	".#rrrr#ooyyoo#rrrr#.",
+	".#rrrr##oooo##rrrr#.",
+	".#rrrrr######rrrrr#.",
+	".#rrrrrrrrrrrrrrrr#.",
+	".#rrrrrrrrrrrrrrrr#.",
+	".#rrrrrrrrrrrrrrrr#.",
+	"..################..",
+	"....................",
+	"....................",
+};
+
+static const char* table_options[DIMSYMBOL] =		// sliders
+{
+	"....................",
+	"...#####............",
+	"...#yyy#............",
+	".###yyy############.",
+	".#y#yyy#oooooooooo#.",
+	".###yyy############.",
+	"...#yyy#....#####...",
+	"...#####....#bbb#...",
+	".############bbb###.",
+	".#bbbbbbbbbb#bbb#o#.",
+	".############bbb###.",
+	"............#bbb#...",
+	"......#####.#####...",
+	"......#ggg#.........",
+	".######ggg#########.",
+	".#gggg#ggg#ooooooo#.",
+	".######ggg#########.",
+	"......#ggg#.........",
+	"......#####.........",
+	"....................",
+};
+
+static const char* table_pick[DIMSYMBOL] =		// a pipette
+{
+	"..............####..",
+	".............######.",
+	"............#######.",
+	"..........#########.",
+	"..........########..",
+	"...........######...",
+	"..........#o####....",
+	".........#ooo###....",
+	"........#oooo##.....",
+	".......#oooo#.......",
+	"......#oooo#........",
+	".....#rrro#.........",
+	"....#rrrr#..........",
+	"...#rrrr#...........",
+	"...#rrr#............",
+	"..##rr#.............",
+	"..#r##..............",
+	"..##................",
+	"....................",
+	"....................",
+};
+
+static const char* table_speed0[DIMSYMBOL] =
+{
+	"....................",
+	"..###########..###..",
+	"..#bbbbbbbbb#.##b#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbbbbbbb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb#.##b#..",
+	"..###########..###..",
+	"....................",
+	"....###..#######....",
+	"...##o#..#o#ooo#....",
+	"...#oo#.##o###o#....",
+	"...##o###o##ooo#....",
+	"...##o##o###o###....",
+	"...#ooo#o#.#ooo#....",
+	"...#######.#####....",
+	"....................",
+	"....................",
+};
+
+static const char* table_speed1[DIMSYMBOL] =
+{
+	"....................",
+	"..###########..###..",
+	"..#bbbbbbbbb#.##b#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbbbbbbb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb#.##b#..",
+	"..###########..###..",
+	"....................",
+	".....########.......",
+	".....#o#o##o#.......",
+	".....#o#o#oo#.......",
+	".....##o###o#.......",
+	".....#o#o##o##......",
+	".....#o#o#ooo#......",
+	".....#########......",
+	"....................",
+	"....................",
+};
+
+static const char* table_speed2[DIMSYMBOL] =
+{
+	"....................",
+	"..###########..###..",
+	"..#bbbbbbbbb#.##b#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbbbbbbb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb#.##b#..",
+	"..###########..###..",
+	"....................",
+	".....#########......",
+	".....#o#o#ooo#......",
+	".....#o#o###o#......",
+	".....##o##ooo#......",
+	".....#o#o#o###......",
+	".....#o#o#ooo#......",
+	".....#########......",
+	"....................",
+	"....................",
+};
+
+static const char* table_speed3[DIMSYMBOL] =
+{
+	"....................",
+	"..###########..###..",
+	"..#bbbbbbbbb#.##b#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbbbbbbb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb#.##b#..",
+	"..###########..###..",
+	"....................",
+	".....#########......",
+	".....#o#o#ooo#......",
+	".....#o#o###o#......",
+	".....##o###oo#......",
+	".....#o#o###o#......",
+	".....#o#o#ooo#......",
+	".....#########......",
+	"....................",
+	"....................",
+};
+
+static const char* table_speed4[DIMSYMBOL] =
+{
+	"....................",
+	"..###########..###..",
+	"..#bbbbbbbbb#.##b#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbbbbbbb#..",
+	"..#bbbbbbbbb##bbb#..",
+	"..#bbbbbbbbb###bb#..",
+	"..#bbbbbbbbb#.##b#..",
+	"..###########..###..",
+	"....................",
+	".....#########......",
+	".....#o#o#o#o#......",
+	".....#o#o#o#o#......",
+	".....##o##ooo#......",
+	".....#o#o###o#......",
+	".....#o#o#.#o#......",
+	".....#####.###......",
+	"....................",
+	"....................",
+};
+
 static const char* table_pencil[DIMSYMBOL] =
 {
 	"................#...",
@@ -1894,6 +2209,18 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_TURN,	table_buildturn,	0x000000 },
 		{ IC_BT_TOUR,	table_tour,		0x000000 },
 		{ IC_BT_AI,		table_ai,		0x000000 },
+		{ IC_BT_FILL,	table_fill,		0x000000 },
+		{ IC_BT_UNLOCK,	table_unlock,	0x000000 },
+		{ IC_BT_LOCK,	table_lock,		0x000000 },
+		{ IC_BT_LOOKS,	table_looks,	0x000000 },
+		{ IC_BT_PICK,	table_pick,		0x000000 },
+		{ IC_BT_TOOLS,	table_tools,	0x000000 },
+		{ IC_BT_OPTIONS,	table_options,	0x000000 },
+		{ IC_BT_SPEED0,	table_speed0,	0x000000 },
+		{ IC_BT_SPEED1,	table_speed1,	0x000000 },
+		{ IC_BT_SPEED2,	table_speed2,	0x000000 },
+		{ IC_BT_SPEED3,	table_speed3,	0x000000 },
+		{ IC_BT_SPEED4,	table_speed4,	0x000000 },
 		{ IC_BT_FOLDER,	table_folder,	0x000000 },
 		{ IC_BT_OPEN,	table_open,		0x000000 },
 		{ IC_BT_FILES,	table_files,	0x000000 },
@@ -1953,6 +2280,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 				if ( c == 'r' )  pRow[x] = 0xFF0000;
 				if ( c == 'y' )  pRow[x] = 0xFFDC30;
 				if ( c == 'b' )  pRow[x] = 0x60B0FF;
+				if ( c == 'g' )  pRow[x] = 0x58C838;
 			}
 		}
 	}

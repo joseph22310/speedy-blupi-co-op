@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
+#include "chest.h"
 #include "decor.h"
 #include "game.h"
 #include "joint.h"
@@ -224,7 +225,8 @@ BOOL BuildIsSameObject(const MoveObject* pA, const MoveObject* pB)
 	if ( pA->type == 0 )  return TRUE;
 	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
 	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
-	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) || ObjectGetPaint(pA) != ObjectGetPaint(pB) )  return FALSE;
+	if ( ChestGetGroup(pA) != ChestGetGroup(pB) )  return FALSE;
+	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) || ObjectGetRaw(pA) != ObjectGetRaw(pB) )  return FALSE;
 	return pA->stepAdvance == pB->stepAdvance && pA->stepRecede == pB->stepRecede &&
 		pA->timeStopStart == pB->timeStopStart && pA->timeStopEnd == pB->timeStopEnd &&
 		pA->posStart.x == pB->posStart.x && pA->posStart.y == pB->posStart.y &&
@@ -366,7 +368,8 @@ void CDecor::PaintClean()
 
 void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 {
-	if ( JointIsHere() && !JointIsNew() )  CustomRemoveAll(JointIsLarge());
+	if ( JointIsHere() && !JointIsNew() )          CustomRemoveAll(JointIsLarge());
+	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
 	PaintClean();
 	if ( bEdges )  EdgeFollow(&g_before);
 	UndoKeep(&g_now);

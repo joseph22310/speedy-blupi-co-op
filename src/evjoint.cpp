@@ -113,7 +113,7 @@ BOOL CEvent::JointBegin()
 	if (!bOK) return FALSE;
 	m_pDecor->FillDesc(&desc);
 	m_pDecor->UndoKeep(&state);
-	if (!JointHost(&desc, &state, CoopGetGame(), CoopGetMission())) return FALSE;
+	if (!JointHost(&desc, &state, CoopGetGame(), CoopGetMission(), m_pDecor->GetTune())) return FALSE;
 
 	g_bBackup = g_bFailed = FALSE;
 	if (!JointOpen()) return FALSE;
@@ -296,7 +296,7 @@ void CEvent::JointStep()
 		m_pDecor->UndoTake(JointGetLevel());
 		BuildButtons();
 	}
-	if (!BuildIsPanel() || BoxIsOpen()) JointSetMouse(m_pDecor->GetPosView() + BuildGetMouse());
+	if (!BuildIsPanel() || BoxIsOpen()) JointSetMouse(m_pDecor->GetPosView() + m_pDecor->ViewLimitPos(BuildGetMouse()));
 }
 
 // See COOPEVENT_JOINT.

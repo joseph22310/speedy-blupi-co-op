@@ -8,6 +8,7 @@
 #include "cheats.h"
 #include "colors.h"
 #include "coop.h"
+#include "coopsave.h"
 #include "keys.h"
 #include "deccustom.h"
 #include "decor.h"
@@ -69,7 +70,9 @@ static BOOL IsLevelPhase(UINT phase)
 		phase == WM_PHASE_KEYSp ||
 		phase == WM_PHASE_HELP ||
 		phase == WM_PHASE_CHEAT ||
-		phase == WM_PHASE_PLAYERS;
+		phase == WM_PHASE_PLAYERS ||
+		phase == WM_PHASE_GAMEWRITE || // the host saves it, see coopsave.h
+		phase == WM_PHASE_GAMEREADp;
 }
 
 BOOL CEvent::IsLevelRunning()
@@ -1056,6 +1059,7 @@ void CEvent::CoopChange()
 	}
 	SetHide(WM_PHASE_COOPSET, !bHost);
 	SetHide(WM_PHASE_PLAYERS, !bHost);
+	SetHide(WM_PHASE_COOPREAD, !bHost || !CoopSaveIsThere(m_gamer));
 	CopyLobby();
 	EnterLobby();
 	SetHide(WM_PHASE_COOPSTART, !bHost);
@@ -1162,6 +1166,7 @@ void CEvent::CoopDrawMap()
 	m_buttons[GetButtonIndex(WM_NEXT)].Draw();
 	m_buttons[GetButtonIndex(WM_BUTTON30)].Draw();
 	m_buttons[GetButtonIndex(WM_BUTTON39)].Draw();
+	m_buttons[GetButtonIndex(WM_PHASE_COOPREAD)].Draw();
 
 	text[0][0] = text[1][0] = text[2][0] = 0;
 	if (CoopGetMission() > COOP_CUSTOM)
@@ -2847,7 +2852,7 @@ BOOL CEvent::CoopBegin()
 		if (!CustomCheck()) return FALSE;
 		memset(g_doors, 1, sizeof(g_doors)); // no door leads out of it
 	}
-	else if (CoopGetMission() == COOP_HUB) CoopTakeSave();
+	else if (CoopGetMission() == COOP_HUB) CoopTakeSave(CoopGetGame());
 	else if (!ReadDoors(m_gamer, CoopGetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors));
 	return CoopGo(CoopGetMission(), TRUE);
 }
@@ -2855,10 +2860,10 @@ BOOL CEvent::CoopBegin()
 // The game that begins at the hub goes on where the host is in his save (the one that is chosen in the
 // lobby). After each level that they win, its doors are written: CoopNext.
 
-void CEvent::CoopTakeSave()
+void CEvent::CoopTakeSave(int game)
 {
 	ReadInfo(m_gamer);
-	ChooseGame(CoopGetGame());
+	ChooseGame(game);
 	m_pDecor->GetDoors(g_doors);
 	WriteInfo(m_gamer); // a new save has no file yet
 	CoopSetSave(GetSaveNumber(m_gamer));
@@ -2905,6 +2910,13 @@ static BOOL ChooseLarge(int mission, const BYTE* pLevel, int* pSize, char* pText
 	if (player != -1 && CustomIsNewFile(pLevel, *pSize))
 	{
 		LoadString(TX_COOPOLDCUSTOM, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player));
+		return FALSE;
+	}
+	player = CoopFindOldNewest();
+	if (player != -1 && CustomIsNewestFile(pLevel, *pSize))
+	{
+		LoadString((LevelGetNbObject(pLevel, *pSize) > FULLOBJECT && CoopFindOldLarge() == -1) ? TX_COOPOLDMANY : TX_COOPOLDCUSTOM, res, sizeof(res));
 		sprintf(pText, res, CoopGetName(player));
 		return FALSE;
 	}
@@ -2960,6 +2972,102 @@ BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 	}
 	if (text[0] != 0) CoopPushChat(text);
 	free(pLevel);
+	return bOK;
+}
+
+// The host can save a level in the middle, and go on with it later: coopsave.h. The pages for it are those for one player, and
+// WM_PHASE_COOPREAD in the lobby.
+
+BOOL CEvent::CoopCanSave()
+{
+	return CoopIsHost() && CoopIsTogether() && !CoopIsReplay();
+}
+
+// He goes on with this one: COOPEVENT_LEVEL comes next. If it isn't possible, he is told why where he comes from.
+
+BOOL CEvent::CoopReadSaved(int rank)
+{
+	const CoopSaveHead*	pHead;
+	BYTE*	pLevel = NULL;
+	char	text[200] = "";
+	int		size, game = GetGame();
+	BOOL	bOK = FALSE;
+
+	pHead = CoopSaveOpen(m_gamer, rank);
+	if (pHead != NULL && CoopIsHost() && !CoopIsBattle())
+	{
+		if (pHead->game == GAME_FIRST && !CoopHasFirstGame()) LoadString(TX_COOPREADFIRST, text, 100);
+		else pLevel = CoopSaveGetLevel(FALSE, &size);
+		if (pLevel != NULL && CoopCheckLevel(pLevel, size))
+		{
+			SetGame(pHead->game);
+			if (ChooseLarge(pHead->mission, pLevel, &size, text))
+			{
+				ChooseTeams((DescFile*)pLevel);
+				if (pHead->bHub) CoopTakeSave(pHead->game);
+				else if (pHead->mission > COOP_CUSTOM || !ReadDoors(m_gamer, pHead->game, g_doors)) memset(g_doors, 1, sizeof(g_doors));
+				bOK = CoopStartSaved(pHead->game, pHead->mission, pHead->bHub, pLevel, size, pHead->bOriginal, g_doors, pHead->bAllDoors);
+			}
+			if (!bOK) SetGame(game);
+		}
+		free(pLevel);
+	}
+	if (bOK) return TRUE;
+
+	CoopSaveClose();
+	if (text[0] == 0) LoadString(TX_COOPREADBAD, text, 100);
+	if (CoopIsPlaying())
+	{
+		m_pDecor->NotifPush(text);
+		ChangePhase(WM_PHASE_PLAY);
+	}
+	else
+	{
+		ChangePhase(WM_PHASE_COOP);
+		CoopPushChat(text);
+	}
+	return FALSE;
+}
+
+// The level is loaded: now it is as it was then.
+
+void CEvent::CoopTakeSaved()
+{
+	const CoopSaveHead*	pHead = CoopSaveGet();
+	int		mission = CoopGetMission(), step = pHead->step, size;
+	BYTE*	pState = NULL;
+	char	text[100];
+
+	if (m_pDecor->CoopSaveTake(mission == COOP_HUB || (mission < COOP_CUSTOM && mission % 10 == 0 && mission != 10))) pState = m_pDecor->JoinSave(CoopGetSelf(), &size);
+	CoopSaveClose();
+	if (pState != NULL)
+	{
+		CoopReadySaved(step, pState, size);
+		free(pState);
+		return;
+	}
+	CoopStop();
+	LoadString(TX_COOPREADBAD, text, 100);
+	CoopPushChat(text);
+}
+
+// The small picture of the one that is chosen, see CEvent::ReadAll. The level that is played is still there: the others don't
+// wait.
+
+BOOL CEvent::CoopReadAll()
+{
+	BOOL	bOK, bPlay = CoopIsPlaying();
+	int		game = GetGame();
+
+	if (bPlay) m_pDecor->StateHold();
+	bOK = m_pDecor->CoopSaveDraw(m_gamer, m_fileIndex);
+	SetGame(game);
+	if (bPlay)
+	{
+		m_pDecor->Read(m_gamer, CoopGetMission(), FALSE);
+		m_pDecor->StateRelease();
+	}
+	g_map = 0; // the lobby has another one
 	return bOK;
 }
 
@@ -3140,7 +3248,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			DemoCoopLevel();
 			return;
 		}
-		bGoesOn = (!IsCoopLobby() && m_phase != WM_PHASE_WIN && !CoopIsBattle()); // what is said and typed stays
+		bGoesOn = (!IsCoopLobby() && m_phase != WM_PHASE_COOPREAD && m_phase != WM_PHASE_WIN && !CoopIsBattle()); // what is said and typed stays
 		SetGame(CoopGetGame());
 		m_bPrivate = (CoopGetMission() > COOP_CUSTOM);
 		if (m_bPrivate) m_private = CoopGetMission() - COOP_CUSTOM;
@@ -3180,6 +3288,11 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		}
 		if (m_phase == WM_PHASE_PLAY)
 		{
+			if (CoopIsHost() && CoopSaveGet() != NULL)
+			{
+				CoopTakeSaved();
+				return;
+			}
 			if (CoopIsIdle(CoopGetSelf())) m_pDecor->IdleBegin(FALSE);
 			CoopReady();
 			CopySave();
@@ -3213,11 +3326,17 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			CoopPushChat(text);
 			return;
 		}
-		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : m_pDecor->CustomIsLevel() ? TX_COOPOLDCUSTOM : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
+		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : (g_nbPlace > OLDMOVEOBJECT) ? TX_COOPOLDMANY : m_pDecor->CustomIsLevel() ? TX_COOPOLDCUSTOM : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
 		return;
 	case COOPEVENT_ENTER:
 		CheatsEnter();
 		ShareGoalEnter();
+		if (CoopIsHost() && pEvent->player == CoopGetSelf()) // he goes on with a saved level
+		{
+			LoadString(TX_COOPREADGO, text, 100);
+			m_pDecor->NotifPush(text);
+			return;
+		}
 		if (CoopIsPlaying()) NoticeJoin(pEvent->player, CoopIsBattle()); // in a battle, he can only look at the others
 		return;
 

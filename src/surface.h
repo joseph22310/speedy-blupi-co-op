@@ -29,11 +29,15 @@ public:
 	const DWORD* ReadRow(int y)	{ ReadReady(); return m_pPixels + y * m_dx; }		// its pixels are not changed
 	DWORD*	GetRowNow(int y)	{ return m_pPixels + y * m_dx; }					// no job needs this row (see drawjob.h)
 	void	SetLater()		{ m_bLater = TRUE; }									// what is drawn in this picture is only written down
-	void	Ready()			{ if ( m_batch == g_drawBatch )  DrawFlush(); }			// before the pixels are changed
-	void	ReadReady()		{ if ( m_bLater )  Ready(); }							// before they are read
+	void	Ready()			{ m_version = ++ g_version; if ( m_batch == g_drawBatch )  DrawFlush(); }	// before the pixels are changed
+	void	ReadReady()		{ if ( m_bLater && m_batch == g_drawBatch )  DrawFlush(); }	// before they are read
 
 	void	SetColorKey(COLORREF color);
+	void	SetNoKey()		{ m_colorKey = NOPIXEL; }								// all colors can be seen
+	DWORD	GetKey()		{ return m_colorKey; }
 	void	SetClear()		{ m_bClear = TRUE; }
+	BOOL	IsClear()		{ return m_bClear; }
+	DWORD	GetVersion()	{ return m_version; }									// another one as soon as its pixels can have changed
 	BOOL	BltFast(int x, int y, CSurface* pSrc, const RECT& rect, BOOL bTransparent);
 	BOOL	Shrink(const RECT& dest, CSurface* pSrc, const RECT& src);
 	void	Reduce(CSurface* pSrc);
@@ -69,6 +73,9 @@ protected:
 	BOOL	m_bClear;		// its pixels can be partly transparent, too (BltPart, BltZoom)
 	BOOL	m_bLater;		// see SetLater
 	DWORD	m_batch;		// the last list of jobs that needs it
+	DWORD	m_version;		// see GetVersion
+
+	static DWORD	g_version;
 };
 
 void ReducePixels(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);

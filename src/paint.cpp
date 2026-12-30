@@ -6,12 +6,16 @@
 #include "build.h"
 #include "coop.h"
 #include "custom.h"
+#include "deccustom.h"
 #include "ice.h"
 #include "mapfile.h"
 #include "misc.h"
 #include "paint.h"
+#include "electric.h"
+#include "lightning.h"
 #include "pixmap.h"
 #include "recolor.h"
+#include "view.h"
 
 // Not in the original, see paint.h.
 
@@ -24,7 +28,7 @@ DWORD CellGetPaint(const Cellule* pCell)
 
 static DWORD Usual(DWORD paint)
 {
-	return (paint & PAINT_ON) ? paint & PAINT_ALL : paint & PAINT_GHOST;
+	return (paint & PAINT_ON) ? paint : paint & PAINT_KEEP;
 }
 
 void CellSetPaint(Cellule* pCell, DWORD paint)
@@ -63,44 +67,83 @@ void CellWrite(FileCell* pTo, const Cellule* pCell, int nb)
 // An object. The files of the original have 0 or 0xCDCD in both numbers.
 
 #define DEPTHPAINT		0x5000		// MoveObject::depth: this, the red part above 4 bits, and the depth
+#define DEPTHKIND		0x6000		// the same for a kind of bomb in the place of a color (electric.h), above 4 bits
+#define DEPTHBODY		0x7000		// the same for PAINT_BODY
 #define DEPTHMASK		0xF008
+#define DEPTHBOTH		0x8000		// for PAINT_BOTH: above 3 bits, there are 11 bits of it
+#define DEPTHBOTHMASK	0xC000
 
 static BOOL HasPaint(const MoveObject* pObject)
 {
 	return (pObject->depth & DEPTHMASK) == DEPTHPAINT;
 }
 
-DWORD ObjectGetPaint(const MoveObject* pObject)
+static BOOL HasKind(const MoveObject* pObject)
 {
+	return (pObject->depth & DEPTHMASK) == DEPTHKIND;
+}
+
+static BOOL HasBody(const MoveObject* pObject)
+{
+	return (pObject->depth & DEPTHMASK) == DEPTHBODY && BodyHas(pObject->type);
+}
+
+static BOOL HasBoth(const MoveObject* pObject)
+{
+	return (pObject->depth & DEPTHBOTHMASK) == DEPTHBOTH && BodyHas(pObject->type);
+}
+
+DWORD ObjectGetRaw(const MoveObject* pObject)
+{
+	if ( HasKind(pObject) )  return pObject->depth>>4 & 0xFF;
+	if ( HasBody(pObject) )  return PAINT_BODY | (pObject->depth>>4 & 0xFF)<<16 | (WORD)pObject->unknown2;
+	if ( HasBoth(pObject) )  return PAINT_BOTH | (pObject->depth>>3 & 0x7FF)<<16 | (WORD)pObject->unknown2;
 	return HasPaint(pObject) ? PAINT_ON | (pObject->depth>>4 & 0xFF)<<16 | (WORD)pObject->unknown2 : 0;
 }
 
 static void Set(MoveObject* pObject, int depth, DWORD paint)
 {
-	if ( paint & PAINT_ON )
+	if ( paint & PAINT_BOTH )
 	{
-		pObject->depth    = (short)(DEPTHPAINT | (paint>>16 & 0xFF)<<4 | depth);
+		pObject->depth    = (short)(DEPTHBOTH | (paint>>16 & 0x7FF)<<3 | depth);
 		pObject->unknown2 = (short)paint;
 		return;
 	}
-	if ( HasPaint(pObject) )  pObject->unknown2 = 0;
-	pObject->depth = (short)depth;
+	if ( paint & (PAINT_ON|PAINT_BODY) )
+	{
+		pObject->depth    = (short)(((paint & PAINT_BODY) ? DEPTHBODY : DEPTHPAINT) | (paint>>16 & 0xFF)<<4 | depth);
+		pObject->unknown2 = (short)paint;
+		return;
+	}
+	if ( HasPaint(pObject) || HasBody(pObject) || HasBoth(pObject) )  pObject->unknown2 = 0;
+	pObject->depth = (short)((paint != 0 && paint < BOMBKINDS) ? DEPTHKIND | paint<<4 | depth : depth);
+}
+
+void ObjectSetRaw(MoveObject* pObject, DWORD raw)
+{
+	Set(pObject, ObjectGetDepth(pObject), raw);
+}
+
+DWORD ObjectGetPaint(const MoveObject* pObject)
+{
+	return BodyHas(pObject->type) ? BodyGet(pObject) : ObjectGetRaw(pObject);
 }
 
 void ObjectSetPaint(MoveObject* pObject, DWORD paint)
 {
-	Set(pObject, ObjectGetDepth(pObject), paint);
+	if ( BodyHas(pObject->type) )  BodySet(pObject, paint);
+	else                           ObjectSetRaw(pObject, paint);
 }
 
 int ObjectGetDepth(const MoveObject* pObject)
 {
-	if ( HasPaint(pObject) )  return pObject->depth & MAXDEPTH;
+	if ( HasPaint(pObject) || HasKind(pObject) || HasBody(pObject) || HasBoth(pObject) )  return pObject->depth & MAXDEPTH;
 	return (pObject->depth > 0 && pObject->depth <= MAXDEPTH) ? pObject->depth : 0;		// in old files, there can be anything
 }
 
 void ObjectSetDepth(MoveObject* pObject, int depth)
 {
-	Set(pObject, min(max(depth, 0), MAXDEPTH), ObjectGetPaint(pObject));
+	Set(pObject, min(max(depth, 0), MAXDEPTH), ObjectGetRaw(pObject));
 }
 
 BOOL LevelHasObjectPaint(const void* pLevel, int size)
@@ -111,7 +154,7 @@ BOOL LevelHasObjectPaint(const void* pLevel, int size)
 	for ( i=0 ; pLevel!=NULL && i<LevelGetNbObject(pLevel, size) ; i++ )
 	{
 		pObject = LevelGetObject((void*)pLevel, i);
-		if ( pObject->type != 0 && ObjectGetPaint(pObject) != 0 )  return TRUE;
+		if ( pObject->type != 0 && ObjectGetRaw(pObject) != 0 )  return TRUE;
 	}
 	return FALSE;
 }
@@ -203,14 +246,35 @@ void PaintRead(const void* pPart, int size, Cellule* pDecor, Cellule* pBigDecor,
 		for ( j=0 ; j<pRun->nb && i<2*nb ; j++, i++ )
 		{
 			if ( pRun->paint == 0 )  continue;
-			if ( i >= nb )                     CellSetPaint(&pBigDecor[i-nb], pRun->paint & ~PAINT_GHOST);
-			else                               CellSetPaint(&pDecor[i], pRun->paint);
+			if ( i >= nb )                                                     CellSetPaint(&pBigDecor[i-nb], pRun->paint & ~PAINT_KEEP);
+			else if ( pDecor[i].icon == ICON_LIGHTNINGMAKER || bPlay )  CellSetPaint(&pDecor[i], pRun->paint);
+			else                                                               CellSetPaint(&pDecor[i], pRun->paint & ~PAINT_LENGTH);
 		}
 	}
 	for ( i=0 ; i<nb && !bPlay ; i++ )
 	{
 		if ( pDecor[i].icon == -1 )     CellSetPaint(&pDecor[i], 0);
 		if ( pBigDecor[i].icon == -1 )  CellSetPaint(&pBigDecor[i], 0);
+	}
+}
+
+void PaintFindSome(const void* pPart, int size, const int* pCell, DWORD* pPaint, int step, int nb)
+{
+	const PaintRun*	pRun = (const PaintRun*)((const BYTE*)pPart+sizeof(PaintPart));
+	int		end = 0, nbRun;
+
+	size = PaintGetSize(pPart, size);
+	if ( size == 0 )  return;
+	nbRun = (size-(int)sizeof(PaintPart))/(int)sizeof(PaintRun);
+	for ( ; nbRun>0 && nb>0 ; nbRun--, pRun++ )
+	{
+		end += pRun->nb;
+		for ( ; nb>0 && *pCell<end ; nb-- )
+		{
+			*pPaint = pRun->paint;
+			pCell   = (const int*)((const BYTE*)pCell+step);
+			pPaint  = (DWORD*)((BYTE*)pPaint+step);
+		}
 	}
 }
 
@@ -324,6 +388,11 @@ void CDecor::GhostDrawFrames(POINT posDecor)
 		{
 			if ( !(CellGetPaint(&m_decor[x][y]) & PAINT_GHOST) || GetShownCell(x, y) == -1 )  continue;
 			pos = POINT(x*DIMOBJX-posDecor.x, y*DIMOBJY-posDecor.y);
+			if ( GetViewShrink() != 1 )		// too small for the dots
+			{
+				m_pPixmap->FillPart(RECT(pos.x, pos.y, pos.x+DIMOBJX, pos.y+DIMOBJY), color, 70);
+				continue;
+			}
 			for ( i=2 ; i<DIMOBJX ; i+=DOTSTEP )
 			{
 				m_pPixmap->FillPart(RECT(pos.x+i, pos.y+1, pos.x+i+DOTLONG, pos.y+3), color);
@@ -348,7 +417,7 @@ BOOL CDecor::PaintIsLevel()
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
-		if ( m_moveObject[i].type != 0 && ObjectGetPaint(&m_moveObject[i]) != 0 )  return TRUE;
+		if ( m_moveObject[i].type != 0 && ObjectGetRaw(&m_moveObject[i]) != 0 )  return TRUE;
 	}
 	return FALSE;
 }

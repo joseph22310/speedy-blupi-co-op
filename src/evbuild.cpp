@@ -8,6 +8,7 @@
 #include "def.h"
 #include "aihelp.h"
 #include "buildbox.h"
+#include "cheats.h"
 #include "custom.h"
 #include "event.h"
 #include "joint.h"
@@ -22,7 +23,7 @@
 //
 // - The middle button picks the item that is under the mouse, or moves the level. The space bar and the left button do the
 //   same. The wheel scrolls.
-// - With Shift, the mouse fills a rectangle. With the lifts, it moves the ends of their ways.
+// - With Shift, the mouse fills a rectangle. TOOL_FILL fills everything that is connected: see buildfill.cpp. With the lifts, it moves the ends of their ways.
 // - A selected area can be moved, copied, mirrored, emptied or kept as a piece (data\piece001.blp...).
 // - The map, the pieces and the help are panels above the level. They are in the layer of the counters, so they always have
 //   the same size.
@@ -35,7 +36,7 @@
 #define LIFTWAY			(20*GetToolsZoom())	// the same for the way of a new lift
 #define NBLIFTITEM		4			// the first ones of MENULIFT: usual lifts
 #define KEYREPEAT		0x40000000
-#define NBTOOLPANEL		7			// see BuildShow
+#define CHEATPAUSE		1200		// between two letters of a cheat (ms). After it, the next one is a key of the editor
 
 struct Recent
 {
@@ -60,6 +61,7 @@ static int			g_dragKeys;				// Ctrl, when it was pressed
 static BOOL			g_bIgnore = FALSE;		// this click doesn't change the level
 static POINT		g_placed;				// while the button is pressed: here is the last item that it has placed
 static POINT		g_erased;				// and here it has deleted one (a cell)
+static POINT		g_goal = { -1, -1 };	// the goal that it has placed is here
 static int			g_wheel = 0;
 static BOOL			g_bHideTools = FALSE;	// the buttons at the lower right are out of the way (the key H)
 
@@ -70,9 +72,12 @@ static const RECT	table_panel[] =
 	{ 0, 0, 0, 0 },
 	{ 100, 28, 540, 458 },		// map
 	{ 60, 28, 540, 458 },		// pieces
-	{ 60, 28, 636, 426 },		// help
+	{ 60, 28, 636, 446 },		// help
 	{ 0, 0, 0, 0 },				// items: see builditem.cpp
 	{ 68, 28, 540, 396 },		// AI helper
+	{ 0, 0, 0, 0 },				// looks: see buildlook.cpp
+	{ 0, 0, 0, 0 },				// tools and options: see buildtool.cpp
+	{ 0, 0, 0, 0 },
 };
 
 #define MAPLEFT			120
@@ -209,6 +214,8 @@ void CEvent::BuildClick()
 
 // The levels of the games don't get the items of custom.h, and an older version of the host doesn't know them.
 
+extern CEvent*	g_pEvent;
+
 BOOL CEvent::BuildHasCustom()
 {
 	if ( TourIsOn() )  return TRUE;
@@ -222,14 +229,46 @@ BOOL CEvent::BuildHasPaint()
 	return BuildHasCustom() && (!JointIsHere() || JointIsNew());
 }
 
+// The same for what is newer than version 1.64: connected chests, electric fields, slime bombs and electric bombs.
+
+BOOL CEvent::BuildHasNewest()
+{
+	return BuildHasPaint() && (!JointIsHere() || JointIsNewest());
+}
+
+BOOL BuildIsMenu()
+{
+	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS;
+}
+
+// The menus at the left need the whole width of a small window. The other panels are in the middle.
+
+BOOL CEvent::BuildIsCovered(int message)
+{
+	POINT	pos, end;
+	RECT	rect, panel = table_panel[g_build.panel];
+
+	if ( g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS )  return TRUE;
+	pos  = GetButtonPos(GetButtonIndex(message));
+	end  = GetPanelPos(ToolsToView(pos+POINT(DIMBUTTONX, DIMBUTTONY)));
+	pos  = GetPanelPos(ToolsToView(pos));
+	rect = RECT(pos.x, pos.y, end.x, end.y);
+	return IntersectRect(&rect, &rect, &panel);
+}
+
+BOOL BuildShowsChests()
+{
+	return g_pEvent->BuildIsChest();
+}
+
+BOOL CEvent::BuildIsChest()
+{
+	return m_menuIndex == MENUCUSTOM && BuildGetItem() == CUSTOM_CHEST;
+}
+
 void CEvent::BuildShow()
 {
-	static const int	table_gridtext[4] = { TX_BUILDGRID64, TX_BUILDGRID32, TX_BUILDGRID16, TX_BUILDGRID8 };
-	static const int	table_tool[] =		// those at the lower right. A panel hides the first ones
-	{
-		WM_BUILDPENCIL, WM_BUILDTOUR, WM_BUILDAI, WM_BUILDHERE, WM_BUILDFREE, WM_BUILDGRID, WM_BUILDSTACK,
-		WM_BUILDAREA, WM_BUILDPIECES, WM_BUILDMAP, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO
-	};
+	static const int	table_tool[] = { WM_BUILDTOOLS, WM_BUILDOPTIONS, WM_BUILDHELP, WM_BUILDUNDO, WM_BUILDREDO, WM_PHASE_PLAYTEST, WM_PHASE_INFO };	// at the lower right
 	static const int	table_area[6] = { WM_BUILDCOPY, WM_BUILDCUT, WM_BUILDERASE, WM_BUILDMIRROR, WM_BUILDTURN, WM_BUILDKEEP };
 	CButton*	pMenu;
 	CButton*	pButton;
@@ -257,49 +296,29 @@ void CEvent::BuildShow()
 		tip  = pMenu->GetTip(place);
 		pButton->SetIconMenu(&icon, 1);
 		pButton->SetToolTips(&tip, 1);
-		BuildSetState(WM_BUILDITEM1+i, g_build.tool == TOOL_ITEM && m_menuIndex == g_recent[i].menu && BuildGetItem() == g_recent[i].index);
+		BuildSetState(WM_BUILDITEM1+i, (g_build.tool == TOOL_ITEM || g_build.tool == TOOL_FILL) && m_menuIndex == g_recent[i].menu && BuildGetItem() == g_recent[i].index);
 	}
 	for ( i=0 ; i<sizeof(table_tool)/sizeof(table_tool[0]) ; i++ )
 	{
-		SetHide(table_tool[i], g_bHideTools || g_build.panel == PANEL_ITEMS || (bPanel && i < NBTOOLPANEL));
+		SetHide(table_tool[i], g_bHideTools || (bPanel && BuildIsCovered(table_tool[i])));
 	}
-	if ( !BuildHasPaint() )  SetHide(WM_BUILDPENCIL, TRUE);
-	if ( JointIsHere() )      SetHide(WM_BUILDTOUR, TRUE);		// the others would see it
-	if ( !AiIsOn() )          SetHide(WM_BUILDAI, TRUE);		// see aihelp.h
-	BuildSetState(WM_BUILDPENCIL, g_build.tool == TOOL_PENCIL);
-	BuildSetState(WM_BUILDFREE,   BuildIsFree());
-	BuildSetState(WM_BUILDSTACK,  BuildIsStack());
-	pButton = BuildGetButton(WM_BUILDGRID);
-	for ( i=0 ; i<3 && DIMOBJX>>i != BuildGetGrid() ; i++ );
-	icon = IC_BT_GRID64+i;
-	tip  = table_gridtext[i];
-	if ( pButton != NULL )
-	{
-		pButton->SetIconMenu(&icon, 1);
-		pButton->SetToolTips(&tip, 1);
-	}
-	BuildSetState(WM_BUILDGRID,   i > 0);
-	BuildSetState(WM_BUILDHERE,   g_build.tool == TOOL_HERE);
-	BuildSetState(WM_BUILDAREA,   g_build.tool == TOOL_AREA);
-	BuildSetState(WM_BUILDPIECES, g_build.panel == PANEL_PIECES);
-	BuildSetState(WM_BUILDMAP,    g_build.panel == PANEL_MAP);
-	BuildSetState(WM_BUILDHELP,   g_build.panel == PANEL_HELP);
-	BuildSetState(WM_BUILDAI,     g_build.panel == PANEL_AI);
+	BuildSetState(WM_BUILDHELP, g_build.panel == PANEL_HELP);
+	ToolsShow();
 	ItemsShow();
 
 	if ( g_build.bFull )
 	{
 		g_build.bFull = FALSE;
-		ShowNote(TX_BUILDFULL);
+		ShowNote((g_nbPlace > OLDOBJECT) ? TX_BUILDALLFULL : TX_BUILDFULL);
 	}
 }
 
-// Back to the items of the menus.
+// Back to the items of the menus. bItem: he has chosen one of them. TOOL_FILL stays: it fills with this one now.
 
-void CEvent::BuildEnd()
+void CEvent::BuildEnd(BOOL bItem)
 {
 	BuildDragStop();
-	g_build.tool  = TOOL_ITEM;
+	if ( !bItem || g_build.tool != TOOL_FILL )  g_build.tool = TOOL_ITEM;
 	g_build.bArea = FALSE;
 	g_build.panel = PANEL_NONE;
 	BuildShow();
@@ -309,6 +328,7 @@ void CEvent::BuildSetTool(int tool)
 {
 	BuildDragStop();
 	m_pDecor->BuildNoLift();
+	PickEnd();
 	g_build.panel = PANEL_NONE;
 	g_build.tool  = tool;
 	if ( tool != TOOL_AREA )  g_build.bArea = FALSE;
@@ -316,6 +336,8 @@ void CEvent::BuildSetTool(int tool)
 	if ( tool == TOOL_PASTE )  ShowNote(TX_BUILDASKPASTE);
 	if ( tool == TOOL_HERE )   ShowNote(TX_BUILDASKHERE);
 	if ( tool == TOOL_PENCIL )  ShowNote(TX_PENCILASK);
+	if ( tool == TOOL_FILL )   ShowNote(TX_FILLASK);
+	if ( tool == TOOL_PICK )   ShowNote(BuildHasPaint() ? TX_PICKASK : TX_PICKITEM);
 	BuildShow();
 }
 
@@ -359,6 +381,10 @@ void CEvent::BuildButton(int message)
 			if ( g_build.tool == TOOL_PENCIL )  BuildEnd();
 			else if ( BuildHasPaint() )         BuildSetTool(TOOL_PENCIL);
 			break;
+		case WM_BUILDFILL:
+			if ( g_build.tool == TOOL_FILL )  BuildEnd();
+			else                              BuildSetTool(TOOL_FILL);
+			break;
 		case WM_BUILDTOUR:
 			TourPlay();
 			break;
@@ -371,10 +397,38 @@ void CEvent::BuildButton(int message)
 			BuildNextGrid();
 			BuildShow();
 			break;
+		case WM_BUILDSPEED:
+			BuildNextSpeed();
+			ShowNote(TX_BUILDSPEEDNOW, BuildGetPercent());
+			BuildShow();
+			break;
 		case WM_BUILDSTACK:
 			SetSetting(SET_BUILDSTACK, !BuildIsStack());
 			if ( BuildIsStack() )  ShowNote(TX_BUILDASKSTACK);
 			BuildShow();
+			break;
+		case WM_BUILDLOCK:
+			SetSetting(SET_BUILDLOCK, !BuildIsLock());
+			if ( BuildIsLock() )		// what he sees now is what he wants to keep
+			{
+				g_buildKey     = g_lastKey;
+				g_buildChannel = g_lastChannel;
+				g_buildBelt    = g_lastBelt;
+			}
+			ShowNote(BuildIsLock() ? TX_LOCKON : TX_LOCKOFF);
+			BuildShow();
+			break;
+		case WM_BUILDLOOKS:
+			LooksTurn();
+			break;
+		case WM_BUILDPICK:
+			PickTurn();
+			break;
+		case WM_BUILDTOOLS:
+			ToolsTurn(PANEL_TOOLS);
+			break;
+		case WM_BUILDOPTIONS:
+			ToolsTurn(PANEL_OPTIONS);
 			break;
 		case WM_BUILDPIECES:
 			BuildPanel((g_build.panel == PANEL_PIECES) ? PANEL_NONE : PANEL_PIECES);
@@ -524,11 +578,14 @@ BOOL CEvent::BuildIsSnap()
 	return IsObjectItem(m_menuIndex, index) || IsWayItem(m_menuIndex, index);
 }
 
-extern CEvent*	g_pEvent;
-
 BOOL BuildHasSnap()
 {
 	return g_pEvent->BuildIsSnap();
+}
+
+BOOL BuildHasFill(BOOL bEmpty)
+{
+	return g_pEvent->BuildCanFill(bEmpty);
 }
 
 // The item that lets everybody through a block. The left button changes a block, and the next ones become like it as long as it
@@ -554,10 +611,17 @@ void CEvent::BuildGhost(POINT cel, int fwKeys, BOOL bMix)
 
 void CEvent::BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix)
 {
-	int		index = BuildGetItem(), rank;
+	int		index = BuildGetItem(), rank, nb = m_pDecor->BuildCountGoals();
+	BOOL	bGoal = (m_menuIndex == MENUPLACE && (index == 0 || index == 7));
 
 	if ( place.x == -1 )  return;
 	if ( IsWayItem(m_menuIndex, index) && (!bMix || m_pDecor->BuildPlaceWay(place, m_menuIndex, index)) )  return;
+	if ( bGoal && !bMix )
+	{
+		if ( g_goal.x == -1 || IsSameCel(place, g_goal) )  return;
+		m_pDecor->BuildDropGoal(g_goal);
+	}
+	if ( bGoal )  g_goal = place;
 	if ( m_menuIndex == MENUCUSTOM && index == CUSTOM_SLIME )
 	{
 		rank = m_pDecor->BuildFindSlime(g_build.mouse);
@@ -570,13 +634,24 @@ void CEvent::BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix)
 	if ( grid == DIMOBJX && !BuildIsStack() )
 	{
 		BuildCel(ObjectGetCel(place), fwKeys, bMix);
+		if ( bGoal && bMix )  BuildTellGoals(nb);
 		return;
 	}
-	if ( !bMix && abs(place.x-g_placed.x) < DIMOBJX && abs(place.y-g_placed.y) < DIMOBJY )  return;		// not one above the other
+	if ( !bMix && !bGoal && abs(place.x-g_placed.x) < DIMOBJX && abs(place.y-g_placed.y) < DIMOBJY )  return;		// not one above the other
 	g_placed = place;
 	m_pDecor->BuildPlaceBegin(place, grid, m_menuIndex, index);
 	BuildCel(ObjectGetCel(place), fwKeys, bMix);
 	m_pDecor->BuildPlaceEnd(place);
+	if ( bGoal && bMix )  BuildTellGoals(nb);
+}
+
+// There were so many goals before. A second one can also be a mistake, so he gets to know it.
+
+void CEvent::BuildTellGoals(int before)
+{
+	int		nb = m_pDecor->BuildCountGoals();
+
+	if ( nb > 1 && nb > before )  ShowNote(TX_BUILDGOALS, nb);
 }
 
 // When things can be one behind the other or between two cells, only the first one goes, and the next one with the next click.
@@ -594,6 +669,21 @@ void CEvent::BuildDelete(POINT pos, BOOL bMix)
 	if ( !bMix && IsSameCel(cel, g_erased) )  return;
 	g_erased = cel;
 	if ( !m_pDecor->BuildDeleteFirst(pos) )  m_pDecor->DeleteCel(cel);
+}
+
+// One of many cells gets the current item.
+
+void CEvent::BuildFillCel(POINT cel, int fwKeys, BOOL bMix)
+{
+	int		index = BuildGetItem();
+
+	fwKeys = MK_LBUTTON|(fwKeys & MK_CONTROL);
+	if ( BuildIsStack() && (IsObjectItem(m_menuIndex, index) || (m_menuIndex == MENUCUSTOM && index == CUSTOM_SLIME)) )
+	{
+		BuildPlace(POINT(cel.x*DIMOBJX, cel.y*DIMOBJY), DIMOBJX, fwKeys, bMix);
+		return;
+	}
+	BuildCel(cel, fwKeys, bMix);
 }
 
 void CEvent::BuildFill(RECT area, int fwKeys)
@@ -622,8 +712,7 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 		{
 			for ( x=area.left ; x<area.right && !g_build.bFull ; x+=g_build.step )
 			{
-				if ( BuildIsStack() && BuildIsSnap() )  BuildPlace(POINT(x*DIMOBJX, y*DIMOBJY), DIMOBJX, MK_LBUTTON|(fwKeys & MK_CONTROL), FALSE);
-				else                                    BuildCel(POINT(x, y), MK_LBUTTON|(fwKeys & MK_CONTROL), FALSE);
+				BuildFillCel(POINT(x, y), fwKeys, FALSE);
 			}
 		}
 	}
@@ -631,10 +720,60 @@ void CEvent::BuildFill(RECT area, int fwKeys)
 	BuildButtons();
 }
 
+// A click with TOOL_FILL: see buildfill.cpp. bEmpty: is there no block under the mouse? A walk-through block needs one.
+
+BOOL CEvent::BuildCanFill(BOOL bEmpty)
+{
+	if ( m_menuIndex == 0 || BuildIsGhost() )  return !bEmpty;
+	return IsFillItem(m_menuIndex, BuildGetItem());
+}
+
+void CEvent::FillPress(POINT pos, int fwKeys, BOOL bErase)
+{
+	POINT	cel = m_pDecor->FillGetCel(pos), at;
+	int		i, nb, step;
+	BOOL	bEmpty, bGhost = BuildIsGhost();
+
+	if ( cel.x == -1 )  return;
+	if ( m_menuIndex == 0 )  bErase = TRUE;
+	bEmpty = (m_pDecor->GetCell(cel)->icon == -1);
+	if ( bErase ? bEmpty : !BuildCanFill(bEmpty) )
+	{
+		ShowNote((bErase || bGhost) ? TX_FILLNOTHING : TX_FILLNO);
+		return;
+	}
+	nb = m_pDecor->FillFind(cel, TRUE);
+	m_pDecor->SetCelHiliFromScreenPos(pos);
+	step = m_pDecor->BuildCellDim();
+	m_pDecor->UndoStroke();
+	m_pDecor->UndoBefore();
+	if ( bGhost )  GhostBegin(!bErase);
+	g_bBuildKeep = BuildIsLock();
+	if ( bErase && !bGhost )  m_pDecor->FillEmpty();
+	else
+	{
+		g_placed = POINT(-DIMOBJX, -DIMOBJY);
+		g_build.bFull = FALSE;
+		for ( i=0 ; i<nb && !g_build.bFull ; i++ )
+		{
+			at = FillGet(i);
+			if ( i > 0 && step > 1 && (abs(at.x-cel.x)%step != 0 || abs(at.y-cel.y)%step != 0 || !FillIsIn(at.x+1, at.y) || !FillIsIn(at.x, at.y+1) || !FillIsIn(at.x+1, at.y+1)) )  continue;
+			BuildFillCel(at, fwKeys, i == 0 && !bGhost);		// a click on the same item again: the next look for all of them
+		}
+	}
+	g_bBuildKeep = FALSE;
+	m_pDecor->UndoAfter(bErase && !bGhost);
+	if ( !bErase )  BuildRemember(m_menuIndex, BuildGetItem());
+	BuildClick();
+	BuildButtons();
+}
+
 // Puts a piece there. pErase: this area is emptied before.
 
 BOOL CEvent::BuildPut(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bStarts, const RECT* pErase)
 {
+	int		nb = m_pDecor->BuildCountGoals();
+
 	m_pDecor->UndoStroke();
 	m_pDecor->UndoBefore();
 	if ( pErase != NULL )  m_pDecor->BuildErase(*pErase, FALSE);
@@ -642,12 +781,13 @@ BOOL CEvent::BuildPut(const BuildPiece* pPiece, POINT cel, BOOL bAll, BOOL bStar
 	{
 		m_pDecor->UndoCancel();
 		g_build.bFull = FALSE;
-		ShowNote(TX_BUILDNOFIT);
+		ShowNote((g_nbPlace > OLDOBJECT) ? TX_BUILDALLFULL : TX_BUILDNOFIT);
 		BuildButtons();
 		return FALSE;
 	}
 	m_pDecor->UndoAfter(FALSE);
 	BuildButtons();
+	BuildTellGoals(nb);
 	return TRUE;
 }
 
@@ -750,13 +890,6 @@ void CEvent::BuildTest(POINT cel)
 /////////////////////////////////////////////////////////////////////////////
 // The mouse
 
-static POINT Limit(POINT pos)
-{
-	pos.x = min(max(pos.x, 0), g_viewDim.x-1);
-	pos.y = min(max(pos.y, 0), g_viewDim.y-1);
-	return pos;
-}
-
 void CEvent::BuildDragStart(int drag, int key, POINT pos, int fwKeys)
 {
 	g_build.drag = drag;
@@ -781,7 +914,7 @@ void CEvent::BuildDragStop()
 void CEvent::BuildDragEnd(POINT pos)
 {
 	int		drag = g_build.drag, way;
-	POINT	cel = m_pDecor->ScreenPosToCelPos(Limit(pos)), place = m_pDecor->BuildSnap(Limit(pos), BuildGetGrid());
+	POINT	cel = m_pDecor->ScreenPosToCelPos(m_pDecor->ViewLimitPos(pos)), place = m_pDecor->BuildSnap(m_pDecor->ViewLimitPos(pos), BuildGetGrid());
 	RECT	area, all = RECT(0, 0, g_celX, g_celY);
 
 	way = max(abs(pos.x-g_dragPos.x), abs(pos.y-g_dragPos.y));
@@ -841,7 +974,7 @@ void CEvent::BuildDragEnd(POINT pos)
 
 		case DRAG_NEWLIFT:
 			if ( way < LIFTWAY || IsSameCel(place, m_pDecor->BuildSnap(g_dragPos, BuildGetGrid())) || !m_pDecor->BuildIsLift() )  break;
-			BuildDown(Limit(pos), MK_LBUTTON);				// its end
+			BuildDown(m_pDecor->ViewLimitPos(pos), MK_LBUTTON);				// its end
 			break;
 	}
 	m_pDecor->SetCelHiliFromScreenPos(pos);
@@ -885,6 +1018,10 @@ BOOL CEvent::BuildPress(POINT pos, int fwKeys)
 			BuildTest(cel);
 			return TRUE;
 
+		case TOOL_PICK:
+			PickItem(pos);
+			return TRUE;
+
 		case TOOL_PENCIL:
 			if ( !(fwKeys & MK_SHIFT) )
 			{
@@ -893,6 +1030,11 @@ BOOL CEvent::BuildPress(POINT pos, int fwKeys)
 			}
 			BuildDragStart(DRAG_FILL, MK_LBUTTON, pos, fwKeys);
 			g_build.bErase = FALSE;
+			return TRUE;
+
+		case TOOL_FILL:
+			if ( (fwKeys & MK_SHIFT) && IsFillItem(m_menuIndex, BuildGetItem()) )  break;		// a rectangle
+			FillPress(pos, fwKeys, FALSE);
 			return TRUE;
 	}
 
@@ -943,12 +1085,23 @@ BOOL CEvent::BuildPressRight(POINT pos, int fwKeys)
 		BuildShow();
 		return TRUE;
 	}
+	if ( g_build.tool == TOOL_PICK )
+	{
+		if ( BuildHasPaint() )  PickAsk(pos, TRUE);
+		else                    BuildEnd();
+		return TRUE;
+	}
 	if ( BuildIsPencil() && !(fwKeys & MK_SHIFT) )
 	{
 		PencilPress(pos, TRUE);
 		return TRUE;
 	}
-	if ( g_build.tool != TOOL_ITEM && g_build.tool != TOOL_PENCIL )
+	if ( g_build.tool == TOOL_FILL && !(fwKeys & MK_SHIFT) )
+	{
+		FillPress(pos, fwKeys, TRUE);
+		return TRUE;
+	}
+	if ( g_build.tool != TOOL_ITEM && g_build.tool != TOOL_PENCIL && g_build.tool != TOOL_FILL )
 	{
 		BuildEnd();
 		return TRUE;
@@ -985,7 +1138,8 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 	int		key;
 
 	key = (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) ? MK_LBUTTON : (message == WM_RBUTTONDOWN || message == WM_RBUTTONUP) ? MK_RBUTTON : MK_MBUTTON;
-	g_build.mouse = (g_build.drag == DRAG_NONE) ? pos : Limit(pos);
+	g_build.mouse = (g_build.drag == DRAG_NONE) ? pos : m_pDecor->ViewLimitPos(pos);
+	if ( bUp )  g_goal = POINT(-1, -1);
 	// The button can be pressed outside of the picture: then only the movements arrive.
 	if ( message == WM_MOUSEMOVE && !(fwKeys & (MK_LBUTTON|MK_RBUTTON|MK_MBUTTON)) && !BoxIsTyping() )  m_pDecor->UndoStroke();
 
@@ -1037,7 +1191,7 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 			BuildMapGo(GetPanelPos(pos));
 			return TRUE;
 		}
-		m_pDecor->SetCelHiliFromScreenPos(Limit(pos));
+		m_pDecor->SetCelHiliFromScreenPos(m_pDecor->ViewLimitPos(pos));
 		return TRUE;
 	}
 
@@ -1048,7 +1202,7 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 		g_bIgnore = FALSE;
 		return TRUE;
 	}
-	if ( g_build.panel == PANEL_ITEMS )  return TRUE;		// see ItemsMouse
+	if ( BuildIsMenu() )  return TRUE;		// see ItemsMouse
 	if ( g_build.panel != PANEL_NONE )
 	{
 		g_panelMouse = GetPanelPos(pos);
@@ -1057,6 +1211,11 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 			g_bIgnore = TRUE;
 			BuildPanelPress(g_panelMouse, key);
 		}
+		return TRUE;
+	}
+	if ( bDown && PickPress(pos, key) )
+	{
+		g_bIgnore = TRUE;
 		return TRUE;
 	}
 	if ( message == WM_MOUSEMOVE && ColorDrag(pos, (fwKeys & MK_LBUTTON) != 0) )  return TRUE;
@@ -1069,7 +1228,7 @@ BOOL CEvent::BuildMouse(UINT message, LPARAM lParam, int fwKeys)
 	if ( message == WM_MOUSEMOVE )
 	{
 		if ( BuildIsPencil() )  PencilMove(pos, fwKeys, BoxHasMouse(pos));
-		if ( BoxHasMouse(pos) )
+		if ( BoxHasMouse(pos) || JumpHasMouse(pos) )
 		{
 			m_pDecor->SetCelHiliFromScreenPos(POINT(-1, -1));
 			return TRUE;
@@ -1116,7 +1275,7 @@ BOOL CEvent::BuildWheel(int turn, int fwKeys)
 		return TRUE;
 	}
 
-	way = -g_wheel*WHEELWAY/WHEEL_DELTA;
+	way = BuildGetWay(-g_wheel*WHEELWAY/WHEEL_DELTA);
 	g_wheel = 0;
 	if ( (fwKeys & MK_SHIFT) || !m_pDecor->BuildCanScroll(TRUE) )  m_pDecor->ScrollView(way, 0);
 	else                                                           m_pDecor->ScrollView(0, way);
@@ -1180,6 +1339,8 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 			return TRUE;
 	}
 
+	if ( m_posCheat > 0 && GetTickCount()-g_cheatTime > CHEATPAUSE )  m_posCheat = 0;
+
 	number = (key >= '1' && key < '1'+NBRECENT) ? key-'1' : (key >= VK_NUMPAD1 && key < VK_NUMPAD1+NBRECENT) ? key-VK_NUMPAD1 : -1;
 	if ( number != -1 && !bCtrl && !(m_posCheat > 0 && IsCheatKey((char)('1'+number))) )
 	{
@@ -1192,6 +1353,7 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 	{
 		if ( bRepeat || g_build.drag != DRAG_NONE )  return FALSE;
 		if ( g_build.panel == PANEL_ITEMS )  BuildPanel(PANEL_NONE), BuildClick();
+		else if ( g_build.panel == PANEL_LOOKS )  ItemsOpen(LooksGetMenu());
 		else                                 ItemsOpen(max(m_menuIndex, 1));
 		return FALSE;	// it can be the first letter of a cheat
 	}
@@ -1217,6 +1379,42 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		if ( !bRepeat && g_build.drag == DRAG_NONE && BuildHasPaint() )
 		{
 			BuildButton(WM_BUILDPENCIL);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'F' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('F')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDFILL);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'V' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('V')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )  LooksTurn();
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'L' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('L')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDLOCK);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'I' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('I')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDPICK);
 			BuildClick();
 		}
 		return FALSE;	// it can be the first letter of a cheat
@@ -1573,9 +1771,9 @@ static const int	table_help[] =		// the text behind each one is next to it
 	TX_BUILDHELP13, TX_BUILDHELP15, TX_BUILDHELP17, TX_BUILDHELP33, TX_BUILDHELP19, TX_BUILDHELP21, TX_BUILDHELP23, TX_BUILDHELP25,
 	TX_BUILDHELP45,
 	TX_BUILDHELP27, TX_BUILDHELP35, TX_BUILDHELP37, TX_BUILDHELP39,
-	TX_BUILDHELP41, TX_BUILDHELP43, TX_BUILDHELP47
+	TX_BUILDHELP41, TX_BUILDHELP49, TX_BUILDHELP51, TX_BUILDHELP53, TX_BUILDHELP43, TX_BUILDHELP47
 };
-#define HELPDY		15
+#define HELPDY		14
 #define NBHELP		(sizeof(table_help)/sizeof(table_help[0]))
 
 void CEvent::BuildDrawHelp(POINT origin)
@@ -1597,11 +1795,14 @@ void CEvent::BuildDrawPanel()
 
 	if ( m_phase != WM_PHASE_BUILD )  return;
 	BoxDraw();
+	PickUpdate();
 	if ( g_build.panel == PANEL_NONE )  return;
-	if ( g_build.panel == PANEL_ITEMS )
+	if ( BuildIsMenu() )
 	{
 		m_pPixmap->ToolsBegin();
-		ItemsDraw();
+		if ( g_build.panel == PANEL_ITEMS )       ItemsDraw();
+		else if ( g_build.panel == PANEL_LOOKS )  LooksDraw();
+		else                                      ToolsDraw();
 		m_pPixmap->ToolsEnd();
 		return;
 	}

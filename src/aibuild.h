@@ -66,6 +66,9 @@ struct AiPut
 	std::string	text;			// of a sign
 	BOOL		bPaint;
 	DWORD		paint;			// see paint.h
+	BOOL		bSlime;
+	DWORD		slime;			// the color of its slime
+	int			length;			// of lightning, or 0
 	int			ghost;			// 0, 1, or -1: as it is
 };
 
@@ -75,7 +78,7 @@ struct Chosen
 {
 	int			look[200];
 	int			lift;
-	int			key, channel, slime, keyMore, time;
+	int			key, channel, slime, keyMore, chest, time, lightning;
 	BOOL		bBelt;
 	int			kind[NBCUSTOMITEM];
 	DWORD		paint[MENUCUSTOM + 1][MAXNEXT];
@@ -144,10 +147,12 @@ protected:
 	// aicheck.cpp
 	static void		Check(AiAnswer* pAnswer);
 	static void		Hint(int kind, const char* pText, ...);
+	static BOOL		HasSwitch(int x, int y);
 	static BOOL		IsGround(int x, int y);
 	static void		CheckBig();
 	static void		CheckBlocks();
 	static void		CheckIslands();
+	static void		CheckTeleporters();
 	static void		CheckObjects();
 	static BOOL		IsFree(int x, int y);
 	static int		Fall(int from, int x, int y);

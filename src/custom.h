@@ -36,7 +36,9 @@ class CSurface;
 #define ICON_ICE		544		// 3 blocks and a thin one: Blupi slides on it
 #define ICON_ONEWAY		548		// doors that only let him through to the right, to the left, up, down (see ONEWAY_RIGHT...)
 #define ICON_KEYDOOR	552		// the doors for the keys TYPE_CLE4...
-#define ICON_BLOCKEND	555		// after the last block, like MAXQUART
+#define ICON_FIELD		580		// an electric field, see electric.h
+#define ICON_FIELDOFF	581
+#define ICON_BLOCKEND	582		// after the last block, like MAXQUART. Those from 555 to 579 are only pictures
 
 // These are only pictures.
 
@@ -53,7 +55,11 @@ class CSurface;
 #define ICON_SAWSTILL	531		// no picture: a moving saw that a switch has stopped
 #define ICON_ONEWAYOPEN	555		// somebody is in it
 #define ICON_KEYMORE	559		// the keys TYPE_CLE4...: 7 pictures for each one
-#define ICON_CUSTOMEND	580
+#define ICON_FIELDFLASH	582		// for each half of a cell (up, down, left, right) 8 pictures: 4 go on, 4 end there
+#define ICON_FIELDRAIL	614		// at each side: off and on
+#define ICON_BOMBMORE	622		// slime bombs and electric bombs: for each place 9 pictures, like the usual ones
+#define NBBOMBPLACE		5			// on the ground, below a ceiling, on a way, at a wall on the left, on the right
+#define ICON_CUSTOMEND	712
 
 enum // the kinds of water: how long the air of Blupi lasts in it
 {
@@ -104,6 +110,12 @@ typedef enum
 	CUSTOM_KEY,
 	CUSTOM_KEYDOOR,
 	CUSTOM_GHOST,						// no item: a tool, see CDecor::GhostSet
+	CUSTOM_CHEST,						// a usual chest with a number, see chest.h
+	CUSTOM_FIELD,						// see electric.h, like the next ones
+	CUSTOM_SLIMEBOMB,
+	CUSTOM_SLIMEMOVE,
+	CUSTOM_ELECBOMB,
+	CUSTOM_ELECMOVE,
 	NBCUSTOMITEM
 }
 CustomItem;
@@ -129,6 +141,6 @@ extern COLORREF		SlimeGetColor(int slime);
 extern DWORD		SlimeChange(DWORD pixel, int slime);	// the slime in a picture gets this color
 
 extern CSurface*	MakeCustomIcons(CSurface* pObject, CSurface* pElement);
-extern CSurface*	MakeCustomMenu(CSurface* pCustom, CSurface* pObject);
+extern CSurface*	MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement);
 
 #endif

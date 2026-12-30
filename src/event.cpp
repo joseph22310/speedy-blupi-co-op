@@ -34,6 +34,7 @@ extern void ToggleFullScreen(HWND hWnd);
 //#include "menu.h"
 //#include "jauge.h"
 #include "event.h"
+#include "coopsave.h"
 #include "build.h"
 #include "custom.h"
 #include "emote.h"
@@ -58,6 +59,8 @@ typedef struct
 Progress;
 
 static Progress g_otherGame;
+
+static int g_coopIndex = -1; // like m_saveIndex, for the levels with others that the host has saved
 
 // Not in the original: this number in the reserve of a save makes its speed x1.5 instead of x1. The original doesn't look
 // there, and can leave anything in it.
@@ -91,6 +94,7 @@ static int g_savePage = 0;
 static char g_saveDoors[SAVEPAGE][100];
 static int g_saves[MAXGAMER];		// what the list shows, see SaveList
 static int g_nbSaves = 0;
+static BOOL g_bSavedMap = FALSE;		// is the small picture that of the saved game that is chosen? See ReadAll
 
 // With more saves than in the original, the list has two columns. Otherwise it looks like there.
 
@@ -1064,6 +1068,63 @@ static Phase table[] =
 		},
 	},
 	{
+		WM_PHASE_COOPREAD, // not in the original
+		"gread.blp",
+		FALSE,
+		TRUE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 0 },
+				280, 110,
+				{ 0 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 0 },
+				280, 150,
+				{ 0 }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 0 },
+				280, 190,
+				{ 0 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 0 },
+				280, 230,
+				{ 0 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 0 },
+				280, 270,
+				{ 0 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 0 },
+				280, 310,
+				{ 0 }
+			},
+			{
+				WM_BUTTON20,
+				0,{ 1, 18 },
+				330, 387,
+				{ 1, 174 }
+			},
+			{
+				WM_PHASE_COOP,
+				0,{ 1, 36 },
+				458, 387,
+				{ 1, 175 }
+			},
+			{ 0 }
+		},
+	},
+	{
 		WM_PHASE_GAMEREADp,
 		"gread.blp",
 		FALSE,
@@ -1773,70 +1834,22 @@ static Phase table[] =
 			},
 			// not in the original, like all the next ones: see evbuild.cpp
 			{
-				WM_BUILDHERE,
-				0,{ 1, IC_BT_TESTHERE },
+				WM_BUILDTOOLS,
+				0,{ 1, IC_BT_TOOLS },
+				460, 431,
+				{ 1, TX_TOOLSTIP }
+			},
+			{
+				WM_BUILDOPTIONS,
+				0,{ 1, IC_BT_OPTIONS },
 				502, 431,
-				{ 1, TX_BUILDHERE }
-			},
-			{
-				WM_BUILDFREE,
-				0,{ 1, IC_BT_FREE },
-				502, 389,
-				{ 1, TX_BUILDFREE }
-			},
-			{
-				WM_BUILDGRID,
-				0,{ 1, IC_BT_GRID64 },
-				502, 347,
-				{ 1, TX_BUILDGRID64 }
-			},
-			{
-				WM_BUILDSTACK,
-				0,{ 1, IC_BT_STACK },
-				502, 305,
-				{ 1, TX_BUILDSTACK }
-			},
-			{
-				WM_BUILDPENCIL,
-				0,{ 1, IC_BT_PENCIL },
-				586, 263,
-				{ 1, TX_PENCILTIP }
-			},
-			{
-				WM_BUILDTOUR,
-				0,{ 1, IC_BT_TOUR },
-				544, 263,
-				{ 1, TX_TOURTIP }
-			},
-			{
-				WM_BUILDAI,
-				0,{ 1, IC_BT_AI },
-				502, 263,
-				{ 1, TX_AITIP }
-			},
-			{
-				WM_BUILDMAP,
-				0,{ 1, IC_BT_MAP },
-				544, 347,
-				{ 1, TX_BUILDMAP }
+				{ 1, TX_OPTIONSTIP }
 			},
 			{
 				WM_BUILDHELP,
 				0,{ 1, IC_BT_HELP },
-				586, 347,
+				502, 389,
 				{ 1, TX_BUILDHELP }
-			},
-			{
-				WM_BUILDAREA,
-				0,{ 1, IC_BT_AREA },
-				544, 305,
-				{ 1, TX_BUILDAREA }
-			},
-			{
-				WM_BUILDPIECES,
-				0,{ 1, IC_BT_PIECES },
-				586, 305,
-				{ 1, TX_BUILDPIECES }
 			},
 			{
 				WM_BUILDCOPY,
@@ -1996,6 +2009,12 @@ static Phase table[] =
 				0,{ 1, 44 },
 				350, 290,
 				{ 1, 171 }
+			},
+			{
+				WM_BUTTON12, // not in the original, see TunePick
+				0,{ 1, IC_BT_FILES },
+				200, 290,
+				{ 1, TX_TUNETIP }
 			},
 			{
 				WM_PHASE_INFO,
@@ -3066,6 +3085,12 @@ static Phase table[] =
 				{ 1, 262 }
 			},
 			{
+				WM_PHASE_COOPREAD,		// a level that he has saved: on the small picture too, see coopsave.h
+				0,{ 1, 52 },
+				541, 135,
+				{ 1, TX_COOPREADTIP }
+			},
+			{
 				WM_PHASE_COOPSTART,
 				0,{ 1, 48 },
 				508, 389,
@@ -4056,7 +4081,7 @@ POINT CEvent::GetButtonPos(int i)
 	int player;
 
 	// not in the original: with a wide view, the last buttons of the editor stay in the corner
-	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2 && pos.y > LYIMAGE / 2)
+	if (m_phase == WM_PHASE_BUILD && pos.x > LXIMAGE / 2 && pos.y > LYIMAGE / 4)
 	{
 		pos.x += GetToolsDim().x - LXIMAGE;
 		pos.y += GetToolsDim().y - LYIMAGE;
@@ -4079,6 +4104,7 @@ void CEvent::AdaptView()
 	{
 		m_buttons[i].SetPos(GetButtonPos(i));
 	}
+	if (m_phase == WM_PHASE_BUILD) BuildShow(); // which buttons are below a panel?
 	m_textToolTips[0] = 0;
 	m_posToolTips.x = -1;
 	m_oldMousePos = GetMousePos();
@@ -4172,6 +4198,7 @@ int CEvent::BuildFindMenu(int menu, int index)
 
 	if (pButton == NULL || index < 0) return -1;
 	if (menu == MENUCUSTOM && index >= CUSTOM_ICE && !BuildHasPaint()) return -1;
+	if (menu == MENUCUSTOM && index >= CUSTOM_CHEST && !BuildHasNewest()) return -1;
 	if (menu == MENUCUSTOM && index == CUSTOM_SLIME && BuildHasPaint()) return -1; // the box for the colors does it, see buildpaint.cpp
 	if (menu == 7 && index == ITEM_SHIELDFIRST) place = HasFirstShield() ? PLACESHIELD : -1;
 	else if (menu == 7 && HasFirstShield() && index >= PLACESHIELD) place = index + 1;
@@ -4979,6 +5006,7 @@ BOOL CEvent::DrawButtons()
 		pos.x = LXIMAGE / 2 - lg / 2; // original: 0x41e3bd
 		pos.y = 84;
 		DrawTextLeft(m_pPixmap, pos, res, FONTGOLD);
+		TuneDraw(); // not in the original
 	}
 	if (m_phase == WM_PHASE_GAME) // not in the original
 	{
@@ -5159,6 +5187,7 @@ BOOL CEvent::DrawButtons()
 	}
 	if (m_phase == WM_PHASE_GAMEREAD ||
 		m_phase == WM_PHASE_GAMEREADp ||
+		m_phase == WM_PHASE_COOPREAD || // not in the original
 		m_phase == WM_PHASE_GAMEWRITE)
 	{
 		if (m_phase == WM_PHASE_GAMEWRITE)
@@ -5203,7 +5232,7 @@ BOOL CEvent::DrawButtons()
 
 		if (m_fileIndex >= 0)
 		{
-			if (m_bNamesExist[m_fileIndex])
+			if (m_bNamesExist[m_fileIndex] && g_bSavedMap)
 			{
 				m_pPixmap->DrawIcon(-1, CHMAP, 0, POINT(19, 149));
 			}
@@ -5450,6 +5479,7 @@ POINT CEvent::GetLastMousePos()
 // Not in the original: the word of a cheat, letter by letter. The first one is not the one in the table.
 
 static char		g_cheatTyped[15];		// m_posCheat letters
+DWORD			g_cheatTime = 0;		// when the last one was typed
 
 static char GetCheatChar(int cheat, int pos)
 {
@@ -5851,7 +5881,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	fwKeys = wParam;
 	if (message >= WM_DECOR1 && message <= WM_DECOR12) // not in the original
 	{
-		BuildEnd();
+		BuildEnd(TRUE);
 		SetState(WM_DECOR12, message == WM_DECOR12);
 	}
 
@@ -5937,6 +5967,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			// Blupi's moves go on.
 			bEnable = wParam != key && (m_posCheat == 0 || KeysIsMove(wParam));
 			g_cheatTyped[m_posCheat++] = c;
+			g_cheatTime = GetTickCount();
 			for (i = 0; i < NBCHEAT; i++)
 			{
 				if (!IsCheatBegin(i, m_posCheat) || cheat_code[i][m_posCheat] != 0) continue;
@@ -5989,6 +6020,9 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 					return TRUE;
 				case WM_PHASE_IMPORT: // not in the original
 					ChangePhase(WM_PHASE_LEVELS);
+					return TRUE;
+				case WM_PHASE_COOPREAD:
+					ChangePhase(WM_PHASE_COOP);
 					return TRUE;
 				case WM_PHASE_SETUPp:
 				case WM_PHASE_HELP:
@@ -6113,6 +6147,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				return PlayersKey(TRUE);
 			case WM_PHASE_GAMEREAD:
 			case WM_PHASE_GAMEREADp:
+			case WM_PHASE_COOPREAD: // not in the original
 				if (m_fileIndex >= 0 && CurrentRead(m_fileIndex))
 				{
 					ChangePhase(WM_PHASE_PLAY);
@@ -6186,13 +6221,13 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			}
 			return TRUE;
 		case VK_F3:
-			if (m_phase == WM_PHASE_PLAY && !CoopIsPlaying())
+			if (m_phase == WM_PHASE_PLAY && (!CoopIsPlaying() || CoopCanSave())) // original: without CoopIsPlaying, like the next one
 			{
 				ChangePhase(WM_PHASE_GAMEWRITE);
 			}
 			return TRUE;
 		case VK_F4:
-			if (m_phase == WM_PHASE_PLAY && !CoopIsPlaying())
+			if (m_phase == WM_PHASE_PLAY && (!CoopIsPlaying() || CoopCanSave()))
 			{
 				ChangePhase(WM_PHASE_GAMEREADp);
 			}
@@ -6426,6 +6461,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_COOP:
 	case WM_PHASE_COOPSET:
 	case WM_PHASE_PLAYERS:
+	case WM_PHASE_COOPREAD:
 	case WM_PHASE_RECORDS:
 	case WM_PHASE_BEST:
 	case WM_PHASE_LEVELS:
@@ -6493,6 +6529,13 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDGRID:
 	case WM_BUILDSTACK:
 	case WM_BUILDPENCIL:
+	case WM_BUILDFILL:
+	case WM_BUILDSPEED:
+	case WM_BUILDLOCK:
+	case WM_BUILDLOOKS:
+	case WM_BUILDPICK:
+	case WM_BUILDTOOLS:
+	case WM_BUILDOPTIONS:
 	case WM_BUILDTOUR:
 	case WM_BUILDAI:
 	case WM_BUILDCOPY:
@@ -7194,37 +7237,47 @@ void CEvent::TryInsert()
 	}
 }
 
+// The small picture of the saved game that is chosen. The level that is played is in a file in the meantime.
+
 void CEvent::ReadAll()
 {
-	BOOL mission;
-	BOOL read;
-	BOOL bUser;
+	int mission, game = GetGame();
 	BOOL bPrivate;
-	BOOL bMission;
 
-	bUser = FALSE;
-
-	if ((-1 < m_fileIndex) && (*(int*)((int)(m_filenameBuffer + -1) + m_fileIndex * 4 + 216) != 0))
+	g_bSavedMap = FALSE;
+	if (m_fileIndex < 0 || !m_bNamesExist[m_fileIndex]) return;
+	if (CoopIsOn()) // not in the original
 	{
-		mission = m_pDecor->CurrentWrite(m_gamer, 999, bUser);
-		
-		if (mission != FALSE)
-		{
-			read = m_pDecor->CurrentRead(m_gamer, m_fileIndex, &bMission, &bPrivate);
-			
-			if (read != FALSE)
-			{
-				m_pDecor->DrawMap(FALSE, -1);
-			}
-			m_pDecor->CurrentRead(m_gamer, 999, &bMission, &bPrivate);
-		}
+		g_bSavedMap = CoopReadAll();
+		return;
 	}
+	if (!m_pDecor->CurrentWrite(m_gamer, 999)) return;
+
+	// Not in the original, like StateHold and StateRelease: it can be a level of the other game. Not with ChooseGame, which
+	// also changes how far the player is in both of them.
+	m_pDecor->StateHold();
+	SetGame(m_pDecor->GetSavedGame(m_gamer, m_fileIndex));
+	if (m_pDecor->CurrentRead(m_gamer, m_fileIndex, &mission, &bPrivate))
+	{
+		m_pDecor->DrawMap(FALSE, -1);
+		g_bSavedMap = TRUE;
+	}
+	SetGame(game);
+	m_pDecor->CurrentRead(m_gamer, 999, &mission, &bPrivate);
+	m_pDecor->StateRelease();
 }
 
 BOOL CEvent::CurrentWrite(int rank)
 {
 	char str[100];
 
+	if (CoopIsOn()) // not in the original: at the end of the next step
+	{
+		if (!CoopCanSave()) return FALSE;
+		CoopSaveAsk(m_gamer, rank);
+		g_coopIndex = rank;
+		return TRUE;
+	}
 	if (!m_pDecor->CurrentWrite(m_gamer, rank)) return FALSE;
 
 	LoadString(TX_GAMESAVED, str, 100);
@@ -7482,7 +7535,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	
 	m_phase = phase;
-	SoloPhase(oldPhase); // not in the original
+	DropAccept(); // not in the original, like the next one
+	SoloPhase(oldPhase);
 	m_index = SearchPhase(phase);
 	if (table[m_index].bLocked && !CheckWorld1())
 	{
@@ -7734,14 +7788,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_textCursorIndex = 0;
 		m_textHiliEnd = strlen(m_textInput);
 	}
-	if (m_phase == WM_PHASE_MUSIC)
-	{
-		int music = m_pDecor->GetMusic();
-		for (int i = 0; i < 11; i++)
-		{
-			SetState(WM_BUTTON1 + i, i == music);
-		}
-	}
+	if (m_phase == WM_PHASE_MUSIC) TuneInit(oldPhase); // original: also chosen by m_pDecor->GetMusic, here
 	if (m_phase == WM_PHASE_GAMER) // not in the original
 	{
 		SetHide(WM_LOOK1, !HasFirstGame() || GetLook() != GAME_FIRST);
@@ -7820,7 +7867,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		RaceMenu();
 		TakeMenu();
 		SetHide(WM_PHASE_PLAYERS, !CoopIsPlaying() || !CoopIsHost());
-		if (m_bMulti || CoopIsPlaying())
+		if (m_bMulti || (CoopIsPlaying() && !CoopCanSave())) // original: without CoopIsPlaying
 		{
 			SetEnable(WM_PHASE_GAMEWRITE, FALSE);
 			SetEnable(WM_PHASE_GAMEREADp, FALSE);
@@ -7870,14 +7917,14 @@ BOOL CEvent::ChangePhase(UINT phase)
 		memcpy(&m_textInput[strlen(m_textInput)], ".xch", strlen(".xch") + 1);
 		m_textCursorIndex = 0;
 	}
-	if (m_phase == WM_PHASE_GAMEWRITE || m_phase == WM_PHASE_GAMEREADp || m_phase == WM_PHASE_GAMEREAD)
+	if (m_phase == WM_PHASE_GAMEWRITE || m_phase == WM_PHASE_GAMEREADp || m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_COOPREAD) // original: without the last one
 	{
-		m_fileIndex = m_saveIndex;
+		m_fileIndex = CoopIsOn() ? g_coopIndex : m_saveIndex; // original: m_saveIndex
 
 		for (i = 0; i < MAXSAVE; i++)
 		{
 			SetState(WM_BUTTON1 + i, i == m_fileIndex);
-			if (m_pDecor->FileExist(m_gamer, i, m_filenameBuffer[i]))
+			if (CoopIsOn() ? CoopSaveGetText(m_gamer, i, m_filenameBuffer[i]) : m_pDecor->FileExist(m_gamer, i, m_filenameBuffer[i])) // original: only FileExist
 			{
 				m_bNamesExist[i] = TRUE;
 			}
@@ -7885,7 +7932,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 			{
 				m_bNamesExist[i] = FALSE;
 				LoadString(TX_MISSIONFREE, m_filenameBuffer[i], 50);
-				if (m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_GAMEREADp)
+				if (m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_GAMEREADp || m_phase == WM_PHASE_COOPREAD)
 				{
 					SetEnable(WM_BUTTON1 + i, FALSE);
 				}
@@ -7907,13 +7954,15 @@ BOOL CEvent::ChangePhase(UINT phase)
 	}
 	if ((m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_MUSIC) && !m_bDemoPlay)
 	{
+		// not in the original: after opening a saved game, the music of the level before goes on. Not with an own one
+		if (m_pSound->IsOtherTune(m_pDecor->GetTune())) m_pSound->StopMusic();
 		if (m_pSound->IsPlayingMusic())
 		{
 			m_pSound->AdaptVolumeMusic();
 		}
 		else
 		{
-			int music = m_pDecor->GetMusic();
+			int music = m_pDecor->GetTune(); // original: GetMusic, like the next ones
 			if (music > 0)
 			{
 				m_pSound->PlayMusic(m_hWnd, music);
@@ -8072,11 +8121,13 @@ BOOL CEvent::BuildDown(POINT pos, int fwKeys, BOOL bMix)
 		pos.y < 0 || pos.y > g_viewDim.y) return FALSE;
 
 	m_pDecor->UndoBefore(); // not in the original
+	g_bBuildKeep = BuildIsLock(); // not in the original
 	cel = m_pDecor->ScreenPosToCelPos(pos);
 	if (BuildIsGhost()) BuildGhost(cel, fwKeys, bMix); // not in the original, like the next two
 	else if ((fwKeys & MK_RBUTTON) || m_menuIndex == 0) BuildDelete(pos, bMix);
 	else if (BuildIsSnap()) BuildPlace(m_pDecor->BuildSnap(pos, BuildGetGrid()), BuildGetGrid(), fwKeys, bMix);
 	else BuildCel(cel, fwKeys, bMix);
+	g_bBuildKeep = FALSE; // not in the original
 	m_pDecor->UndoAfter((fwKeys & MK_RBUTTON) != 0 && !BuildIsGhost()); // not in the original
 	BuildButtons();
 	return TRUE;
@@ -8374,7 +8425,7 @@ BOOL CEvent::DemoPlayStart()
 	m_bDemoPlay = TRUE;
 	if (DemoCoopStart(mission))
 	{
-		music = m_pDecor->GetMusic();
+		music = m_pDecor->GetTune();
 		if (bFirst && music > 0) m_pSound->PlayMusic(m_hWnd, music);
 		m_bDemoRec = FALSE;
 		m_demoTime = 0;
@@ -8418,7 +8469,7 @@ BOOL CEvent::DemoPlayStart()
 	}
 	if (!m_bDemoPlay)
 	{
-		music = m_pDecor->GetMusic();
+		music = m_pDecor->GetTune();
 		if (music > 0) m_pSound->PlayMusic(m_hWnd, music);
 	}
 	m_demoTime = 0;
@@ -9217,8 +9268,7 @@ void CEvent::ChangeButtons(int message)
 	}
 	if (m_phase == WM_PHASE_MUSIC)
 	{
-		m_pDecor->SetMusic(message - WM_BUTTON1);
-		ChangePhase(m_phase);
+		TuneButton(message); // original: SetMusic, then ChangePhase
 	}
 	if (m_phase == WM_PHASE_REGION || m_phase == WM_PHASE_REGIONFIRST)
 	{
@@ -9328,7 +9378,7 @@ void CEvent::ChangeButtons(int message)
 		SetHide(WM_BUTTON10, m_filePageOffset == 0);
 		SetHide(WM_BUTTON11, m_filePageOffset + 12 >= 12 * ((m_nbFiles + 11) / 12));
 	}
-	if (m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_GAMEREADp)
+	if (m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_GAMEREADp || m_phase == WM_PHASE_COOPREAD) // original: without the last one
 	{
 		if (message >= WM_BUTTON1 && message <= WM_BUTTON6)
 		{
@@ -9612,6 +9662,11 @@ BOOL CEvent::CurrentRead(int rank)
 	BOOL bPrivate;
 	
 	// not in the original
+	if (CoopIsOn())
+	{
+		if (CoopReadSaved(rank)) g_coopIndex = rank;
+		return FALSE; // the page changes when the level is there: COOPEVENT_LEVEL
+	}
 	int game = GetGame();
 	ChooseGame(m_pDecor->GetSavedGame(m_gamer, rank));
 

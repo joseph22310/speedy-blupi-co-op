@@ -6,16 +6,21 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "chestdoor.h"
+#include "joint.h"
 #include "paint.h"
+#include "chest.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "decor.h"
+#include "electric.h"
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
 #include "record.h"
 #include "share.h"
 #include "step.h"
+#include "teleport.h"
 #include "text.h"
 #include "view.h"
 #include "watch.h"
@@ -32,7 +37,7 @@
 
 BOOL CustomIsBlock(int icon)
 {
-	return icon >= ICON_CUSTOM && icon < MAXQUART;
+	return (icon >= ICON_CUSTOM && icon < MAXQUART) || ChestDoorIs(icon);
 }
 
 BOOL ShieldIsFirst(const MoveObject* pObject)
@@ -45,19 +50,32 @@ BOOL CustomIsObject(const MoveObject* pObject)
 	if (ShieldIsFirst(pObject)) return TRUE;
 	if (pObject->type >= TYPE_CUSTOM && pObject->type <= TYPE_CLE6) return TRUE;
 	if (pObject->type == TYPE_CAISSE && pObject->icon == ICON_HEAVY) return TRUE;
+	if (CustomIsNewestObject(pObject)) return TRUE;
 	return SlimeGet(pObject) != 0;
+}
+
+// Only the versions after 1.64 know these.
+
+BOOL CustomIsNewestBlock(int icon)
+{
+	return FieldIs(icon) || ChestDoorIs(icon);
+}
+
+BOOL CustomIsNewestObject(const MoveObject* pObject)
+{
+	return ChestGetGroup(pObject) != 0 || BombGetKind(pObject) != BOMB_USUAL || BodyGet(pObject) != 0;
 }
 
 // The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
 
 BOOL CustomIsNewBlock(int icon)
 {
-	return icon >= ICON_ICE && icon < MAXQUART;
+	return (icon >= ICON_ICE && icon < MAXQUART) || ChestDoorIs(icon);
 }
 
 BOOL CustomIsNewObject(const MoveObject* pObject)
 {
-	return (pObject->type >= TYPE_CLE4 && pObject->type <= TYPE_CLE6) || ShieldIsFirst(pObject) || ObjectGetPaint(pObject) != 0;
+	return (pObject->type >= TYPE_CLE4 && pObject->type <= TYPE_CLE6) || ShieldIsFirst(pObject) || ObjectGetRaw(pObject) != 0 || CustomIsNewestObject(pObject);
 }
 
 BOOL CDecor::CustomIsLevel()
@@ -113,12 +131,43 @@ BOOL CustomIsNewFile(const void* pLevel, int size)
 	return FALSE;
 }
 
+BOOL CustomIsNewestFile(const void* pLevel, int size)
+{
+	const FileCell*	pCell = (const FileCell*)((const BYTE*)pLevel + sizeof(DescFile));
+	TelePlace*		pList;
+	int				i, nb;
+	BOOL			bNewest;
+
+	if (LevelGetNbObject(pLevel, size) > FULLOBJECT) return TRUE;
+	nb = TeleCollectFile(pLevel, size, &pList);
+	bNewest = TeleIsNewest(pList, nb);
+	free(pList);
+	if (bNewest) return TRUE;
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsNewestBlock(pCell[i].icon)) return TRUE;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (LevelGetObject((void*)pLevel, i)->type != 0 && CustomIsNewestObject(LevelGetObject((void*)pLevel, i))) return TRUE;
+	}
+	return FALSE;
+}
+
+// What an older version gets instead: nothing, or the door for 20 chests.
+
+static short GetUsual(int icon)
+{
+	return ChestDoorIs(icon) ? DOORCHEST + NBDOORCHEST - 1 : -1;
+}
+
 static void RemoveObject(MoveObject* pObject)
 {
-	ObjectSetPaint(pObject, 0);
+	ObjectSetRaw(pObject, 0);
 	ObjectSetDepth(pObject, 0);
 	if (!CustomIsObject(pObject)) return;
 	if (SlimeGet(pObject) != 0) SlimeSet(pObject, 0);
+	else if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
 	else if (ShieldIsFirst(pObject)) pObject->icon -= ICON_SHIELDFIRST - 144; // the usual one
 	else pObject->type = 0;
 }
@@ -130,18 +179,61 @@ void CustomRemove(void* pLevel)
 
 	for (i = 0; i < NBFILECELL; i++)
 	{
-		if (CustomIsBlock(pCell[i].icon)) pCell[i].icon = -1;
+		if (CustomIsBlock(pCell[i].icon)) pCell[i].icon = GetUsual(pCell[i].icon);
 	}
 	for (i = 0; i < OLDOBJECT; i++) RemoveObject(LevelGetObject(pLevel, i));
 }
 
+static void MakeUsual(MoveObject* pObject)
+{
+	if (pObject->type == 0) return;
+	if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
+	if (BombGetKind(pObject) != BOMB_USUAL) BombSetKind(pObject, BOMB_USUAL);
+	if (BodyGet(pObject) != 0) BodySet(pObject, 0);
+}
+
+// The same for a version up to 1.64.
+
+void CustomRemoveNewest(void* pLevel, int size)
+{
+	FileCell*	pCell = (FileCell*)((BYTE*)pLevel + sizeof(DescFile));
+	int			i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsNewestBlock(pCell[i].icon)) pCell[i].icon = GetUsual(pCell[i].icon);
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++) MakeUsual(LevelGetObject(pLevel, i));
+}
+
 // In the editor, together with a host who has an older version. There is no menu for them then, but a piece can have some.
 
-// bNew: his version is 1.5, so only the newer ones go.
+// bNew: his version is 1.5, so only the newer ones go. The other one is for a version up to 1.64.
+
+void CDecor::CustomRemoveNewest()
+{
+	TelePlace*	pList;
+	int			i, nb = TeleCollect(m_decor.cell, m_decor.GetNb(), &pList);
+
+	if (TeleIsNewest(pList, nb))
+	{
+		for (i = 0; i < nb; i++) CellSetPaint(&m_decor.cell[pList[i].cell], 0);
+	}
+	free(pList);
+
+	for (i = 0; i < m_decor.GetNb(); i++)
+	{
+		if (CustomIsNewestBlock(m_decor.cell[i].icon)) m_decor.cell[i].icon = GetUsual(m_decor.cell[i].icon);
+		CellSetPaint(&m_decor.cell[i], CellGetPaint(&m_decor.cell[i]) & ~PAINT_LENGTH);
+	}
+	for (i = 0; i < g_nbPlace; i++) MakeUsual(&m_moveObject[i]);
+}
 
 void CDecor::CustomRemoveAll(BOOL bNew)
 {
 	int		i;
+
+	CustomRemoveNewest();
 
 	for (i = 0; i < m_decor.GetNb(); i++)
 	{
@@ -153,7 +245,7 @@ void CDecor::CustomRemoveAll(BOOL bNew)
 	{
 		if (!bNew) RemoveObject(&m_moveObject[i]);
 		else if (m_moveObject[i].type >= TYPE_CLE4 && m_moveObject[i].type <= TYPE_CLE6) m_moveObject[i].type = 0;
-		else ObjectSetPaint(&m_moveObject[i], 0);
+		else ObjectSetRaw(&m_moveObject[i], 0);
 		if (ShieldIsFirst(&m_moveObject[i])) m_moveObject[i].icon -= ICON_SHIELDFIRST - 144;
 	}
 }
@@ -357,34 +449,99 @@ static BOOL IsGun(int type)
 	return type == TYPE_HELICO || type == TYPE_TANK || type == TYPE_BULLET;
 }
 
-static BOOL IsShooter(int type)
+BOOL BodyHas(int type)
 {
 	return type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK;
 }
 
 BOOL SlimeHas(int type)
 {
-	return IsShot(type) || IsGun(type) || IsShooter(type);
+	return IsShot(type) || IsGun(type) || BodyHas(type);
+}
+
+BOOL BodyCan()
+{
+	return !JointIsHere() || JointIsNewest();
+}
+
+// Both colors with 16 bits each, see PAINT_BOTH.
+
+static DWORD Shorten(DWORD color)
+{
+	return ((color >> 16 & 0xFF) * 31 + 127) / 255 << 11 | ((color >> 8 & 0xFF) * 63 + 127) / 255 << 5 | ((color & 0xFF) * 31 + 127) / 255;
+}
+
+static DWORD Lengthen(DWORD part)
+{
+	return PAINT_ON | ((part >> 11 & 31) * 255 + 15) / 31 << 16 | ((part >> 5 & 63) * 255 + 31) / 63 << 8 | ((part & 31) * 255 + 15) / 31;
+}
+
+static DWORD GetBoth(const MoveObject* pObject)
+{
+	return ObjectGetRaw(pObject) << 5 | (max(pObject->timeStopEnd, 0) / SLIMESTOP & 31);
+}
+
+static void SetBoth(MoveObject* pObject, DWORD body, int slime)
+{
+	DWORD	raw, both;
+	int		more;
+
+	slime = SlimeCheck(slime);
+	more = (slime & PAINT_ON) ? 0 : slime;
+	raw  = slime & PAINT_ON ? slime : 0;
+	if ((body & PAINT_ON) && (slime & PAINT_ON))
+	{
+		both = Shorten(body) << 16 | Shorten(slime);
+		raw  = PAINT_BOTH | both >> 5;
+		more = both & 31;
+	}
+	else if (body & PAINT_ON) raw = PAINT_BODY | (body & 0xFFFFFF);
+	ObjectSetRaw(pObject, raw);
+	pObject->timeStopEnd = max(pObject->timeStopEnd, 0) % SLIMESTOP + more * SLIMESTOP;
+}
+
+DWORD BodyGet(const MoveObject* pObject)
+{
+	DWORD	raw;
+
+	if (!BodyHas(pObject->type)) return 0;
+	raw = ObjectGetRaw(pObject);
+	if (raw & PAINT_BOTH) return Lengthen(GetBoth(pObject) >> 16);
+	return (raw & PAINT_BODY) ? PAINT_ON | (raw & 0xFFFFFF) : 0;
+}
+
+void BodySet(MoveObject* pObject, DWORD paint)
+{
+	if (BodyHas(pObject->type)) SetBoth(pObject, paint, SlimeGet(pObject));
 }
 
 int SlimeGet(const MoveObject* pObject)
 {
+	DWORD	raw;
 	int		slime = 0;
 
-	if (SlimeHas(pObject->type) && (ObjectGetPaint(pObject) & PAINT_ON)) return SlimeCheck(ObjectGetPaint(pObject)); // any color
+	if (!SlimeHas(pObject->type)) return 0;
+	raw = ObjectGetRaw(pObject);
+	if (raw & PAINT_BOTH) return Lengthen(GetBoth(pObject) & 0xFFFF);
+	if (raw & PAINT_ON) return SlimeCheck(raw); // any color
 	if (IsShot(pObject->type)) slime = pObject->stepRecede - SLIMESHOT;
-	else if (IsGun(pObject->type) || IsShooter(pObject->type)) slime = pObject->timeStopEnd / SLIMESTOP;
+	else if (IsGun(pObject->type) || BodyHas(pObject->type)) slime = pObject->timeStopEnd / SLIMESTOP;
 	return (slime > 0 && slime < NBSLIME) ? slime : 0;
 }
 
 void SlimeSet(MoveObject* pObject, int slime)
 {
 	if (!SlimeHas(pObject->type)) return;
+	if (BodyHas(pObject->type))
+	{
+		SetBoth(pObject, BodyGet(pObject), slime);
+		return;
+	}
 	slime = SlimeCheck(slime);
-	ObjectSetPaint(pObject, (slime & PAINT_ON) ? slime : 0);
+	ObjectSetRaw(pObject, (slime & PAINT_ON) ? slime : 0);
 	if (slime & PAINT_ON) slime = 0;
 	if (IsShot(pObject->type)) pObject->stepRecede = (slime == 0) ? 1 : SLIMESHOT + slime;
-	else if (IsGun(pObject->type) || IsShooter(pObject->type)) pObject->timeStopEnd = pObject->timeStopEnd % SLIMESTOP + slime * SLIMESTOP;
+	else if (IsGun(pObject->type)) pObject->timeStopEnd = pObject->timeStopEnd % SLIMESTOP + slime * SLIMESTOP;
 }
 
 void SlimeStart(MoveObject* pObject)
@@ -394,7 +551,7 @@ void SlimeStart(MoveObject* pObject)
 
 static BOOL ObjectHasColor(int type)
 {
-	return IsGun(type) || IsShooter(type);
+	return IsGun(type) || BodyHas(type);
 }
 
 int SlimeGetStop(const MoveObject* pObject)
@@ -404,7 +561,7 @@ int SlimeGetStop(const MoveObject* pObject)
 
 void SlimeSetStop(MoveObject* pObject, int stop)
 {
-	pObject->timeStopEnd = ObjectHasColor(pObject->type) ? min(stop, SLIMESTOP - 1) + SlimeGet(pObject) * SLIMESTOP : stop;
+	pObject->timeStopEnd = ObjectHasColor(pObject->type) ? min(stop, SLIMESTOP - 1) + pObject->timeStopEnd / SLIMESTOP * SLIMESTOP : stop;
 }
 
 // The color of the next shot: that of the vehicle, or of the last supply.
@@ -609,6 +766,7 @@ void CDecor::SwitchRow(BOOL bState, POINT cel, BOOL bTimed)
 		if (abs(x - cel.x) > SWITCHFAR || (bTimed && TimedIsOff(x, cel.y))) continue;
 		SawSwitch(i, bState);
 	}
+	FieldSwitch(bState, cel, bTimed);
 }
 
 // One step on its way. posCurrent follows from step and time.
@@ -664,7 +822,7 @@ void CDecor::SawShift(int rank, int steps)
 	POINT		start = pObject->posStart, end = pObject->posEnd;
 
 	if (step < STEP_STOPSTART || step > STEP_RECEDE || (start.x == end.x && start.y == end.y)) return;
-	cycle = max(pObject->timeStopStart, 0) + max(pObject->stepAdvance, 0) + max(pObject->timeStopEnd, 0) + max(pObject->stepRecede, 0) + 4;
+	cycle = ObjectGetCycle(pObject);
 	steps %= cycle;
 	if (steps == 0) return;
 	if (steps < 0) steps += cycle;
@@ -731,11 +889,20 @@ static int NestGetStop(int type)
 	return (type == TYPE_NESTBIRD) ? 8 : 4;		// see CDecor::PlaceDecor6
 }
 
+// Each of the four parts needs one more step to go on with the next one, see CDecor::MoveObjectStepLine.
+
+int ObjectGetCycle(const MoveObject* pObject)
+{
+	int		wait = NestIs(pObject->type) ? NestGetStop(pObject->type) : max(pObject->timeStopStart, 0) + max(SlimeGetStop(pObject), 0);
+
+	return wait + max(pObject->stepAdvance, 0) + max(pObject->stepRecede, 0) + 4;
+}
+
 // So many steps from one to the next. There are never more than NBNEST / 2 of the same nest.
 
 static int NestGetPeriod(const MoveObject* pNest)
 {
-	int		life = pNest->stepAdvance + pNest->stepRecede + NestGetStop(pNest->type) + 4;
+	int		life = ObjectGetCycle(pNest);
 
 	return max(min(max(pNest->timeStopEnd, 1), TIMEDMAX) * 20, life / (NBNEST / 2) + 1);
 }
@@ -1135,7 +1302,7 @@ DWORD CDecor::GetPaintOf(const MoveObject* pObject)
 	POINT	cel = ObjectGetCel(pObject->posStart);
 
 	if (paint != 0 || (pObject->type != TYPE_DOOR && pObject->type != TYPE_BRIDGE) || !IsValidCel(cel)) return paint;
-	return CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_GHOST;
+	return CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_KEEP;
 }
 
 void CDecor::CustomDraw(int i, int channel, POINT pos)
@@ -1150,12 +1317,13 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 	}
 	if (!SlimeHas(pObject->type))
 	{
-		m_pPixmap->PaintIcon(channel, pObject->icon, pos, GetPaintOf(pObject));
+		if (BombGetKind(pObject) != BOMB_USUAL) channel = CHOBJECT;
+		m_pPixmap->PaintIcon(channel, ObjectGetIcon(pObject), pos, GetPaintOf(pObject));
 		return;
 	}
-	if (IsShooter(pObject->type) || pObject->type == TYPE_HELICO || pObject->type == TYPE_TANK) // they are not made of slime
+	if (BodyHas(pObject->type) || pObject->type == TYPE_HELICO || pObject->type == TYPE_TANK) // they are not made of slime
 	{
-		m_pPixmap->QuickIcon(channel, pObject->icon, pos);
+		m_pPixmap->PaintIcon(BodyHas(pObject->type) ? ObjectGetChannel(pObject) : channel, pObject->icon, pos, BodyGet(pObject));
 		if (m_phase == WM_PHASE_BUILD && SlimeGet(pObject) != 0) m_pPixmap->SlimeIcon(CHELEMENT, 176, POINT(pos.x, pos.y - 22), SlimeGet(pObject));
 		return;
 	}
@@ -1202,13 +1370,16 @@ void CDecor::CustomDrawInfo()
 	int			i, nb, need;
 	char		text[20];
 
+	if (m_phase == WM_PHASE_BUILD) ChestDrawLines();
+	if (m_phase == WM_PHASE_BUILD && GetViewShrink() != 1) return; // the numbers would hide the level
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		pObject = &m_moveObject[i];
-		if (pObject->type != TYPE_TIMED && !NestIs(pObject->type)) continue;
+		if (pObject->type != TYPE_TIMED && !NestIs(pObject->type) && (m_phase != WM_PHASE_BUILD || ChestGetGroup(pObject) == 0)) continue;
 		pos = POINT(pObject->posStart.x + DIMOBJX / 2 - view.x, pObject->posStart.y - view.y);
 		if (pos.x < 0 || pos.x > g_viewDim.x || pos.y < -DIMOBJY || pos.y > g_viewDim.y) continue;
-		if (m_phase == WM_PHASE_BUILD) sprintf(text, "%d s", pObject->timeStopEnd);
+		if (pObject->type == TYPE_TRESOR) sprintf(text, "%d", ChestGetGroup(pObject));
+		else if (m_phase == WM_PHASE_BUILD) sprintf(text, "%d s", pObject->timeStopEnd);
 		else if (pObject->type == TYPE_TIMED && pObject->step == STEP_STOPEND) sprintf(text, "%d", (pObject->time + 19) / 20);
 		else continue;
 		DrawSmall(m_pPixmap, pos, text);

@@ -1,7 +1,10 @@
 // DecDesign.cpp
 //
 
+#include "chestdoor.h"
 #include "def.h"
+#include "buildbox.h"
+#include "deccustom.h"
 #include "decor.h"
 #include "build.h"
 #include "custom.h"
@@ -11,7 +14,7 @@
 
 POINT CDecor::ScreenPosToCelPos(POINT pos)
 {
-	if (pos.x >= 0 && pos.x < g_viewDim.x && pos.y >= 0 && pos.y < g_viewDim.y) {
+	if (ViewHasPos(pos)) { // original: only in the view, here also in the level
 		return POINT(
 			(GetPosView().x + m_dimCelHili.x * -32 + 32 + pos.x) / DIMOBJX,
 			(GetPosView().y + m_dimCelHili.y * -32 + 32 + pos.y) / DIMOBJY
@@ -100,7 +103,7 @@ void CDecor::PlaceDecor(short *pCel, int *pTable, int *pLastIndex, int fwKeys, B
 	}
 	else if (fwKeys & MK_LBUTTON) {
 		if (*pCel == pTable[*pLastIndex + 1]) {
-			if (bMix) {
+			if (bMix && !g_bBuildKeep) { // original: without g_bBuildKeep (see build.h), like all of these
 				(*pLastIndex)++;
 				if (*pLastIndex >= pTable[0]) *pLastIndex = 0;
 			}
@@ -435,11 +438,18 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 	{
 		// second click on a moving object that is being placed
 		pMob = &m_moveObject[rank];
+		if (g_bBuildKeep && pMob->posStart.x == cel.x * DIMOBJX && pMob->posStart.y == cel.y * DIMOBJY) return;
 		if ((pMob->type == TYPE_BLUPIHELICO || pMob->type == TYPE_BLUPITANK) &&
 			pMob->posStart.x == cel.x * DIMOBJX && pMob->posStart.y == cel.y * DIMOBJY)
 		{
 			pMob->channel++;
 			if (pMob->channel > CHBLUPI3) pMob->channel = CHBLUPI1;
+			g_lastChannel = pMob->channel; // not in the original
+			if (BodyGet(pMob) != 0) // not in the original: now it has one of these colors again
+			{
+				BodySet(pMob, 0);
+				NextSetPaint(6, index, 0);
+			}
 		}
 		if (pMob->posStart.x == cel.x * DIMOBJX && pMob->posStart.y == cel.y * DIMOBJY)
 		{
@@ -566,8 +576,10 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		int type = MoveObjectDelete(cel);
 		rank = MoveObjectFree();
 		if (rank == -1) return;
+		if (g_bBuildKeep) type = -1;
 		if (type == TYPE_ASCENSEURs) type = TYPE_ASCENSEURsi;
 		if (type == -1) type = g_buildBelt ? TYPE_ASCENSEURsi : TYPE_ASCENSEURs; // original: always TYPE_ASCENSEURs
+		g_lastBelt = (type == TYPE_ASCENSEURsi); // not in the original
 		pMob = &m_moveObject[rank];
 		pMob->type = type;
 		pMob->stepAdvance = 10;
@@ -741,7 +753,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->step = STEP_STOPSTART;
 		pMob->time = 0;
 		pMob->phase = 0;
-		pMob->channel = g_buildChannel; // original: CHBLUPI2
+		pMob->channel = g_lastChannel = g_buildChannel; // original: CHBLUPI2
 		pMob->icon = 0x40;
 		m_liftEnd = rank;
 	}
@@ -764,7 +776,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 		pMob->step = STEP_STOPSTART;
 		pMob->time = 0;
 		pMob->phase = 0;
-		pMob->channel = g_buildChannel; // original: CHBLUPI2
+		pMob->channel = g_lastChannel = g_buildChannel; // original: CHBLUPI2
 		pMob->icon = 0xF0;
 		m_liftEnd = rank;
 	}
@@ -945,7 +957,7 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 		int type;
 		// original: 0x407f40, searches at the object position and steps to the next colour
 		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + 6), -1);
-		if (mobId != -1 && bMix && (!m_bBuildBattle || IsBombePerso(m_moveObject[mobId].type))) // original: any object
+		if (mobId != -1 && bMix && !g_bBuildKeep && (!m_bBuildBattle || IsBombePerso(m_moveObject[mobId].type))) // original: any object
 		{
 			type = m_moveObject[mobId].type + 1;
 			if (type > (m_bBuildBattle ? TYPE_BOMBEPERSO8 : TYPE_BOMBEPERSO4)) type = TYPE_BOMBEPERSO1; // original: always TYPE_BOMBEPERSO4
@@ -1038,9 +1050,11 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 		type = MoveObjectDelete(cel);
 		mobId = MoveObjectFree();
 		if (mobId == -1) return;
+		if (g_bBuildKeep) type = -1;
 		if (type == TYPE_CLE1) type = TYPE_CLE2;
 		else if (type == TYPE_CLE2) type = TYPE_CLE3;
 		else type = (type == TYPE_CLE3) ? TYPE_CLE1 : g_buildKey; // original: always TYPE_CLE1
+		g_lastKey = type; // not in the original
 		pMob = &m_moveObject[mobId];
 		pMob->type = type;
 		pMob->stepAdvance = 1;
@@ -1061,7 +1075,13 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 1) PlaceDecor(pIcon, table_367d0, &m_lastDecorIndexes[70], fwKeys, bMix, FALSE);
 
 	// Closed while not all chests have been found
-	if (index == 2) PlaceDecor(pIcon, table_367e0, &m_lastDecorIndexes[71], fwKeys, bMix, FALSE);
+	if (index == 2) // original: PlaceDecor with table_367e0, up to 20 chests
+	{
+		i = m_lastDecorIndexes[SLOTCHESTDOOR] + 1;
+		if (ChestDoorGet(*pIcon) == i && bMix && !g_bBuildKeep && !(fwKeys & MK_CONTROL) && (fwKeys & MK_LBUTTON)) i = (i == NBDOORCHEST || i == MAXCHESTDOOR) ? 1 : i + 1;
+		*pIcon = ChestDoorIcon(i);
+		m_lastDecorIndexes[SLOTCHESTDOOR] = i - 1;
+	}
 
 	// Teleporter
 	if (index == 3) PlaceDecor(pIcon, table_36a48, &m_lastDecorIndexes[72], fwKeys, bMix, FALSE);
@@ -1082,7 +1102,7 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 8)
 	{
 		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), -1);
-		if (mobId != -1)
+		if (mobId != -1 && !g_bBuildKeep)
 		{
 			icon = m_moveObject[mobId].icon;
 			for (i = 0; i < table_36a08[0]; i++)
@@ -1092,6 +1112,7 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 			m_lastDecorIndexes[73]++;
 			if (m_lastDecorIndexes[73] >= table_36a08[0]) m_lastDecorIndexes[73] = 0;
 		}
+		if (m_lastDecorIndexes[73] >= table_36a08[0]) m_lastDecorIndexes[73] = 0; // not in the original: it can be the number of the other crate
 		icon = table_36a08[m_lastDecorIndexes[73] + 1];
 		MoveObjectDelete(cel);
 		mobId = MoveObjectFree();
@@ -1116,7 +1137,7 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 9)
 	{
 		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), -1);
-		if (mobId != -1)
+		if (mobId != -1 && !g_bBuildKeep)
 		{
 			icon = m_moveObject[mobId].icon;
 			for (i = 0; i < table_36a18[0]; i++)
@@ -1126,6 +1147,7 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 			m_lastDecorIndexes[73]++;
 			if (m_lastDecorIndexes[73] >= table_36a18[0]) m_lastDecorIndexes[73] = 0;
 		}
+		if (m_lastDecorIndexes[73] >= table_36a18[0]) m_lastDecorIndexes[73] = 0; // not in the original: it can be the number of the other crate
 		icon = table_36a18[m_lastDecorIndexes[73] + 1];
 		MoveObjectDelete(cel);
 		mobId = MoveObjectFree();
@@ -1285,18 +1307,10 @@ void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 
 	if (!IsValidCel(cel)) return;
 
-	// Goal (only one goal or gold key per mission)
+	// Goal. original: only one goal or gold key per mission, the other ones were deleted here
 	if (index == 0)
 	{
 		MoveObjectDelete(cel);
-		for (i = 0; i < g_nbPlace; i++)
-		{
-			if (m_moveObject[i].type == TYPE_GOAL ||
-				m_moveObject[i].type == TYPE_CLE)
-			{
-				m_moveObject[i].type = 0;
-			}
-		}
 		mobId = MoveObjectFree();
 		if (mobId == -1) return;
 		pMob = &m_moveObject[mobId];
@@ -1337,6 +1351,7 @@ void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 		if (pos.x == m_blupiStartPos[team].x && pos.y == m_blupiStartPos[team].y && (team < MAXTEAM || m_startTeams & 1 << team))
 		{
 			// same cel again: turn Blupi around
+			if (g_bBuildKeep) return;
 			if (m_blupiStartDir[team] == DIR_LEFT) m_blupiStartDir[team] = DIR_RIGHT;
 			else m_blupiStartDir[team] = DIR_LEFT;
 		}
@@ -1371,14 +1386,6 @@ void CDecor::PlaceDecor10(POINT cel, int index, int fwKeys, BOOL bMix)
 	if (index == 7)
 	{
 		MoveObjectDelete(cel);
-		for (i = 0; i < g_nbPlace; i++)
-		{
-			if (m_moveObject[i].type == TYPE_GOAL ||
-				m_moveObject[i].type == TYPE_CLE)
-			{
-				m_moveObject[i].type = 0;
-			}
-		}
 		mobId = MoveObjectFree();
 		if (mobId == -1) return;
 		pMob = &m_moveObject[mobId];

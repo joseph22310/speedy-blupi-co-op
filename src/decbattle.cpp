@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include "chestdoor.h"
 #include "custom.h"
 #include "build.h"
 #include "coop.h"
@@ -288,7 +289,7 @@ BOOL CDecor::IsUntouched(BOOL bBattle)
 void CDecor::SetBattleLevel(BOOL bBattle)
 {
 	char	title[sizeof(m_missionTitle)];
-	int		i, music = m_music, region = m_region;
+	int		i, music = m_music, tune = m_tune, region = m_region;
 
 	if ( bBattle == m_bBattleLevel )  return;
 	m_bBuildBattle = bBattle;
@@ -299,6 +300,7 @@ void CDecor::SetBattleLevel(BOOL bBattle)
 		else            InitDecor();
 		memcpy(m_missionTitle, title, sizeof(title));
 		m_music  = music;
+		m_tune   = tune;
 		m_region = region;
 		return;
 	}
@@ -365,6 +367,7 @@ void CDecor::PlaceStart(int color, POINT pos, BOOL bAll)
 	if ( bOwn && pos.x == m_blupiStartPos[color].x && pos.y == m_blupiStartPos[color].y )
 	{
 		// the same cell again: he turns around
+		if ( g_bBuildKeep )  return;
 		m_blupiStartDir[color] = (m_blupiStartDir[color] == DIR_LEFT) ? DIR_RIGHT : DIR_LEFT;
 	}
 	else
@@ -545,7 +548,7 @@ BOOL CDecor::BattleIsSolid(int left, int top, int right, int bottom)
 	{
 		for ( x=left/DIMFINE ; x<=(right-1)/DIMFINE && x<g_celX*4 ; x++ )
 		{
-			icon = m_decor[x/4][y/4].icon;
+			icon = BlockGetRule(m_decor[x/4][y/4].icon);
 			if ( icon >= 0 && icon < MAXQUART && table_decor_quart[icon*16+y%4*4+x%4] != 0 )  return TRUE;
 		}
 	}

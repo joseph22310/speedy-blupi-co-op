@@ -25,7 +25,8 @@
 // in the color that the next one will have, and their name.
 //
 // It works in both ways: with two clicks, or like in the original, when the button of the mouse is only released on the item.
-// The wheel and the keys go to the other groups.
+// The wheel and the keys go to the other groups. An item with several looks has their number in its corner: a click on it, or
+// the right button on the item, shows them (buildlook.cpp).
 
 #define NBMENU			12			// WM_DECOR1... The first one only deletes
 #define NBTILEX			6			// in a row
@@ -41,6 +42,8 @@
 #define PANELLEFT		4			// from the buttons
 #define MAXPART			4
 #define MAXTILE			40
+#define TAGDX			19			// how many looks an item has: in the corner of its tile
+#define TAGDY			12
 #define INKLIFT			0xF0E4C0	// the arrows of the lifts
 
 struct ItemPart
@@ -73,8 +76,9 @@ static const ItemGroup table_group[NBMENU] =
 	{ TX_ITEMS11, 11, 0 },
 	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 4,
 	{
-		{ TX_CUSTOMROW1, 5, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR } },
-		{ TX_CUSTOMROW2, 5, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME } },
+		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_CHEST } },
+		{ TX_CUSTOMROW2, 10, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME,
+			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
 		{ TX_CUSTOMROW4, 6, { CUSTOM_ICE, CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN } },
 	} },
@@ -148,6 +152,13 @@ static int GetTileAt(POINT pos)
 	return (i < g_nbTile) ? i : -1;
 }
 
+static RECT GetTag(int tile)
+{
+	RECT	rect = g_tile[tile].rect;
+
+	return RECT(rect.right-TAGDX-2, rect.top+2, rect.right-2, rect.top+2+TAGDY);
+}
+
 int CEvent::ItemsGetName(int menu, int item, BOOL bShort)
 {
 	CButton*	pButton = BuildGetButton(WM_DECOR1+menu);
@@ -174,9 +185,9 @@ void CEvent::ItemsShow()
 	{
 		pButton = BuildGetButton(WM_DECOR1+i);
 		if ( pButton == NULL )  continue;
-		bCurrent = (i == m_menuIndex && g_build.tool == TOOL_ITEM);
+		bCurrent = (i == m_menuIndex && (g_build.tool == TOOL_ITEM || g_build.tool == TOOL_FILL));
 		if ( i > 0 )  pButton->SetGroup(bCurrent ? 0 : table_group[i].icon, table_group[i].text);
-		BuildSetState(WM_DECOR1+i, (g_build.panel == PANEL_ITEMS) ? i == g_menu : bCurrent);
+		BuildSetState(WM_DECOR1+i, (g_build.panel == PANEL_ITEMS) ? i == g_menu : (g_build.panel == PANEL_LOOKS) ? i == LooksGetMenu() : bCurrent);
 	}
 }
 
@@ -271,6 +282,20 @@ int CEvent::ItemsGetCurrent()
 	return (i < g_nbTile) ? i : -1;
 }
 
+// The item that is chosen in the open menu, or -1.
+
+int CEvent::ItemsGetShown()
+{
+	int		tile = (g_over != -1) ? g_over : ItemsGetCurrent();
+
+	return (tile != -1 && tile < g_nbTile) ? g_tile[tile].item : -1;
+}
+
+int ItemsGetMenu()
+{
+	return g_menu;
+}
+
 void CEvent::ItemsOpen(int menu)
 {
 	g_menu = menu;
@@ -303,6 +328,13 @@ void CEvent::ItemsChoose(int tile)
 	BuildShow();
 }
 
+// The mouse is in a menu: none of the buttons is light any more, and none shows its name.
+
+void CEvent::BuildNoButton()
+{
+	EventButtons(WM_MOUSEMOVE, 0, MAKELPARAM(-1000, -1000));
+}
+
 // The mouse. Returns TRUE if the buttons and the level don't get it.
 
 BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
@@ -312,7 +344,10 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 	POINT	mouse;
 	int		menu, tile;
 
-	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE || (g_build.panel != PANEL_NONE && !bOpen) )  return FALSE;
+	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE )  return FALSE;
+	if ( g_build.panel == PANEL_LOOKS )  return LooksMouse(message, pos, fwKeys);
+	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS )  return ToolsMouse(message, pos, fwKeys);
+	if ( g_build.panel != PANEL_NONE && !bOpen )  return FALSE;
 	mouse = pos;
 	pos   = ViewToTools(pos);
 	menu  = (bOpen && IsIn(g_rect, pos)) ? -1 : ItemsGetGroupAt(pos);
@@ -333,6 +368,10 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 			ItemsOpen(menu);
 			g_bPressed = TRUE;
 		}
+		else if ( tile != -1 && (message == WM_RBUTTONDOWN || (IsIn(GetTag(tile), pos) && LooksCount(g_menu, g_tile[tile].item) > 1)) )
+		{
+			LooksOpen(g_menu, g_tile[tile].item, TRUE);
+		}
 		else if ( tile != -1 )                BuildClick(), ItemsChoose(tile);
 		else if ( !IsIn(g_rect, pos) )        BuildPanel(PANEL_NONE);
 		return TRUE;
@@ -346,7 +385,7 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 			g_mouse = pos;
 			g_over  = tile;
 		}
-		if ( menu == -1 )  m_textToolTips[0] = m_textToolTips2[0] = 0;
+		if ( menu == -1 )  BuildNoButton();
 		return menu == -1;			// the buttons show their names
 	}
 	if ( bUp && g_bPressed )
@@ -361,6 +400,8 @@ BOOL CEvent::ItemsKey(WPARAM key)
 {
 	int		way = (key == VK_LEFT || key == VK_UP) ? -1 : 1, tile = (g_over != -1) ? g_over : ItemsGetCurrent(), i, best = -1, far_, most = 0;
 
+	if ( g_build.panel == PANEL_LOOKS )  return LooksKey(key);
+	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS )  return ToolsKey(key);
 	if ( g_build.panel != PANEL_ITEMS )  return FALSE;
 	switch ( key )
 	{
@@ -420,6 +461,11 @@ void CEvent::ItemsDrawPicture(int item, RECT rect)
 		else if ( item == CUSTOM_TIMED )     channel = CHOBJECT, icon = ICON_TIMED;
 		else if ( item == CUSTOM_HEAVY )     channel = CHOBJECT, icon = ICON_HEAVY;
 		else if ( item == CUSTOM_SIGN )      channel = CHOBJECT, icon = ICON_SIGN;
+		else if ( item >= CUSTOM_SLIMEBOMB && item <= CUSTOM_ELECMOVE )		// a picture of the bomb on the ground, or of one on a way
+		{
+			channel = CHOBJECT;
+			icon    = ICON_BOMBMORE+(item-CUSTOM_SLIMEBOMB)/2*NBBOMBPLACE*9+(((item-CUSTOM_SLIMEBOMB)%2) ? 2*9 : 0)+2;
+		}
 	}
 	else if ( item < MAXLOOK && !(g_menu == 10 && item > 0) )
 	{
@@ -437,11 +483,12 @@ void CEvent::ItemsDrawPicture(int item, RECT rect)
 		channel = (icon >= MENU_CUSTOM) ? CHCUSTOMMENU : (icon >= MENU_COLOR) ? CHCOLOR : CHBUTTON;
 		icon    = (icon >= MENU_CUSTOM) ? icon-MENU_CUSTOM : (icon >= MENU_COLOR) ? icon-MENU_COLOR : icon+6;
 	}
-	if ( paint != 0 && PaintGetRule(channel, icon) == NULL )  m_pPixmap->PaintSmall(channel, icon, rect, 0, paint);
+	if ( paint != 0 && channel >= CHBLUPI1 && channel <= CHBLUPI3 )  channel = CHBLUPI;		// see ObjectGetChannel
+	if ( paint != 0 && channel != CHBLUPI && PaintGetRule(channel, icon) == NULL )  m_pPixmap->PaintSmall(channel, icon, rect, 0, paint);
 	else                                                      m_pPixmap->PaintSmall(channel, icon, rect, paint, 0, ink);
 }
 
-static void DrawName(CPixmap* pPixmap, RECT rect, int name, int font)
+void ItemsDrawName(CPixmap* pPixmap, RECT rect, int name, int font)
 {
 	char		text[100], line[2][100];
 	int			i, nb = 1, space;
@@ -468,7 +515,7 @@ void CEvent::ItemsDraw()
 	char		text[100], line[100];
 	const char*	pText;
 	RECT		rect, picture;
-	int			i, name, current, shown;
+	int			i, name, current, shown, count;
 
 	ItemsPlace();		// the size of the window can be another one
 	if ( g_over >= g_nbTile )  g_over = -1;
@@ -492,7 +539,15 @@ void CEvent::ItemsDraw()
 		rect    = g_tile[i].rect;
 		picture = RECT((rect.left+rect.right-PICTUREDX)/2, rect.top+3, (rect.left+rect.right+PICTUREDX)/2, rect.top+3+PICTUREDY-3);
 		ItemsDrawPicture(g_tile[i].item, picture);
-		DrawName(m_pPixmap, rect, ItemsGetName(g_menu, g_tile[i].item, TRUE), FONTLITTLE);
+		ItemsDrawName(m_pPixmap, rect, ItemsGetName(g_menu, g_tile[i].item, TRUE), FONTLITTLE);
+		count = LooksCount(g_menu, g_tile[i].item);
+		if ( count < 2 )  continue;
+		rect = GetTag(i);
+		m_pPixmap->FillPart(rect, IsIn(rect, g_mouse) ? COLOREDGE : RGB(112, 102, 82));
+		InflateRect(&rect, -1, -1);
+		m_pPixmap->FillPart(rect, RGB(40, 36, 30));
+		wsprintf(text, "%d", count);
+		BoxDrawMiddle(m_pPixmap, (rect.left+rect.right)/2, rect.top-1, text, FONTLITTLE);
 	}
 
 	shown = (g_over != -1) ? g_over : current;

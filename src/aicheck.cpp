@@ -8,11 +8,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aibuild.h"
+#include "chestdoor.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "def.h"
+#include "electric.h"
 #include "game.h"
 #include "paint.h"
+#include "teleport.h"
 
 // Not in the original: check_level of the AI helper (aihelp.h) looks for the usual mistakes: things that hang in the air, objects
 // inside of blocks, keys without a door, and places that Blupi can't reach, or can't leave any more.
@@ -33,7 +36,7 @@ enum // of what kind a hint is
 static const char* const	table_title[NBHINT] =
 {
 	"Needed", "Hangs in the air", "Inside of a block", "Ways of what moves", "Doors, keys and switches", "Blupi can't get there (except perhaps with a vehicle, a crate or dynamite)",
-	"Blupi can't get out of there any more to reach the goal", "Looks bare, or is long and flat",
+	"Blupi can't get out of there any more to reach a goal", "Looks bare, or is long and flat",
 };
 
 static std::vector<std::string>	g_hint[NBHINT];
@@ -217,16 +220,52 @@ void AiHelper::CheckIslands()
 /////////////////////////////////////////////////////////////////////////////
 // Objects
 
+void AiHelper::CheckTeleporters()
+{
+	TelePlace*	pList;
+	int			nb = TeleCollect(m_pDecor->m_decor.cell, m_pDecor->m_decor.GetNb(), &pList), i, j, x, y;
+	std::string	name;
+
+	for (i = 0; i < nb; i++)
+	{
+		x = pList[i].cell / g_celY;
+		y = pList[i].cell % g_celY;
+		name = GetName(FALSE, pList[i].icon);
+		for (j = 0; j < nb && TeleGetGoal(pList, nb, j) != i; j++);
+		if (TeleGetGoal(pList, nb, i) == -1 && !(pList[i].icon >= ICON_EXIT && pList[i].icon < ICON_EXIT + NBCUSTOMCOLOR)) Hint(HINT_KEY, "%s (%d, %d) leads nowhere: it needs another one with the same look or the same color", name.c_str(), x, y);
+		else if (j == nb && !(pList[i].icon >= ICON_ENTER && pList[i].icon < ICON_ENTER + NBCUSTOMCOLOR)) Hint(HINT_KEY, "no teleporter leads to %s (%d, %d). If there are more than two with the same look, give each pair a color of its own", name.c_str(), x, y);
+	}
+	free(pList);
+}
+
+BOOL AiHelper::HasSwitch(int x, int y)
+{
+	POINT	cel;
+	int		i;
+
+	for (i = max(x - SWITCHROW, 0); i <= x + SWITCHROW && i < g_celX; i++) if (GetIcon(i, y) == 384 || GetIcon(i, y) == 385) return TRUE;
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_pDecor->m_moveObject[i].type != TYPE_TIMED) continue;
+		cel = ObjectGetCel(m_pDecor->m_moveObject[i].posStart);
+		if (cel.y == y && abs(cel.x - x) <= SWITCHROW) return TRUE;
+	}
+	return FALSE;
+}
+
 void AiHelper::CheckObjects()
 {
 	RECT	all = m_pDecor->BuildGetAll();
-	int		key[6] = { 0 }, door[6] = { 0 }, tele[4] = { 0 }, enter[4] = { 0 }, leave[4] = { 0 }, plate[4] = { 0 }, gate[4] = { 0 };
+	int		key[6] = { 0 }, door[6] = { 0 }, plate[4] = { 0 }, gate[4] = { 0 };
 	int		i, j, x, y, nb, icon, nbChest = 0, most = 0, rank;
+	std::vector<POINT>	field;
+	std::vector<BYTE>	seen(g_celX * g_celY, FALSE);
 	POINT	cel, end, at;
 	std::string	name;
 	MoveObject*	pObject;
 	BOOL	bGoal = FALSE, bLift, bSwitch;
 
+	nbChest = m_pDecor->ChestCount();
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		pObject = &m_pDecor->m_moveObject[i];
@@ -235,7 +274,6 @@ void AiHelper::CheckObjects()
 		end  = ObjectGetCel(pObject->posEnd);
 		name = GetName(pObject);
 		bGoal   |= (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE);
-		nbChest += (pObject->type == TYPE_TRESOR);
 		rank = KeyGetRank(pObject->type);
 		if (rank >= 0 && rank < 6) key[rank]++;
 		bLift = (pObject->type == TYPE_ASCENSEUR || pObject->type == TYPE_ASCENSEURs || pObject->type == TYPE_ASCENSEURsi);
@@ -315,17 +353,18 @@ void AiHelper::CheckObjects()
 				door[rank]++;
 				if ((!IsSolid(x, y - 1) || !IsSolid(x, y + 1)) && DoorGetKey(GetIcon(x, y - 1)) == -1 && DoorGetKey(GetIcon(x, y + 1)) == -1) Hint(HINT_KEY, "the door (%d, %d) doesn't fill its passage: there must be a block above and below", x, y);
 			}
-			if (icon >= 421 && icon <= 440) most = max(most, icon - 420);
-			if (icon >= 330 && icon <= 333) tele[icon - 330]++;
-			if (icon >= ICON_ENTER && icon < ICON_ENTER + 4) enter[icon - ICON_ENTER]++;
-			if (icon >= ICON_EXIT && icon < ICON_EXIT + 4) leave[icon - ICON_EXIT]++;
+			most = max(most, ChestDoorGet(icon));
 			if (icon >= ICON_TEAMSWITCH && icon < ICON_TEAMSWITCH + 4) plate[icon - ICON_TEAMSWITCH]++;
 			if (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + 4) gate[icon - ICON_TEAMDOOR]++;
 			if (((icon >= 330 && icon <= 333) || (icon >= ICON_ENTER && icon < ICON_EXIT + 4)) && (IsSolid(x, y + 1) || !IsGround(x, y + 2))) Hint(HINT_KEY, "%s (%d, %d): (%d, %d) must be empty, with ground at y = %d, so that Blupi can stand below it", GetName(FALSE, icon).c_str(), x, y, x, y + 1, y + 2);
+			if (icon == ICON_FIELD && !seen[x * all.bottom + y])
+			{
+				m_pDecor->FieldGetArea(POINT(x, y), &field, &seen);
+				for (bSwitch = FALSE, i = 0; i < (int)field.size() && !bSwitch; i++) bSwitch = HasSwitch(field[i].x, field[i].y);
+				if (!bSwitch) Hint(HINT_KEY, "no switch in a row of the electric field (%d, %d): it is always on, like lava", x, y);
+			}
 			if (icon != 378 && icon != 379) continue;
-			for (bSwitch = FALSE, i = max(x - SWITCHROW, 0); i <= x + SWITCHROW && i < all.right; i++) bSwitch |= (GetIcon(i, y) == 384 || GetIcon(i, y) == 385);
-			for (i = 0; i < g_nbPlace; i++) bSwitch |= (m_pDecor->m_moveObject[i].type == TYPE_TIMED && ObjectGetCel(m_pDecor->m_moveObject[i].posStart).y == y && abs(ObjectGetCel(m_pDecor->m_moveObject[i].posStart).x - x) <= SWITCHROW);
-			if (!bSwitch) Hint(HINT_KEY, "no switch in the row of the saw (%d, %d): Blupi must be able to jump over it", x, y);
+			if (!HasSwitch(x, y)) Hint(HINT_KEY, "no switch in the row of the saw (%d, %d): Blupi must be able to jump over it", x, y);
 		}
 	}
 	for (i = 0; i < 6; i++)
@@ -340,12 +379,10 @@ void AiHelper::CheckObjects()
 	{
 		static const char* const	color[4] = { "red", "green", "blue", "yellow" };
 
-		if (tele[i] != 0 && tele[i] != 2) Hint(HINT_KEY, "teleporter look %d: there must be two of them, and not %d", i + 1, tele[i]);
-		if (enter[i] > 0 && leave[i] == 0) Hint(HINT_KEY, "teleporter_in %s has no teleporter_out", color[i]);
-		if (enter[i] == 0 && leave[i] > 0) Hint(HINT_KEY, "teleporter_out %s has no teleporter_in", color[i]);
 		if (gate[i] > 0 && plate[i] == 0) Hint(HINT_KEY, "team_door %s has no team_switch", color[i]);
 		if (gate[i] == 0 && plate[i] > 0) Hint(HINT_KEY, "team_switch %s has no team_door", color[i]);
 	}
+	CheckTeleporters();
 	if (most > nbChest) Hint(HINT_KEY, "a chest_door needs %d chests, but there are only %d", most, nbChest);
 	if (!bGoal) Hint(HINT_MISSING, "a goal");
 	if (nbChest == 0) Hint(HINT_MISSING, "chests: there is none. That is possible, if the way itself is what the level is about");
@@ -390,7 +427,8 @@ struct WayData
 	std::vector<LiftWay>	lift;
 	std::vector<int>	liftOf;		// for each cell: the lift, or -1
 	std::vector<std::pair<int, int>>	tele;	// where he stands below a teleporter, and where he comes out
-	int		goal;
+	std::vector<BYTE>	isGoal;	// for each cell. A level can have several goals
+	std::vector<int>	goal;	// their cells
 	int		extra;				// more with a skateboard or a jeep
 	BOOL	bFly;
 };
@@ -418,7 +456,7 @@ static void AddNode(int from, int to)
 static void TouchCell(int from, int cell)
 {
 	g_way.cell[cell] |= CELL_TOUCHED;
-	if (cell == g_way.goal && from >= 0) AddNode(from, cell);
+	if (g_way.isGoal[cell] && from >= 0) AddNode(from, cell);
 	if (g_way.cell[cell] & (CELL_LIFT | CELL_BAR)) AddNode(from, cell);
 }
 
@@ -438,7 +476,7 @@ int AiHelper::Fall(int from, int x, int y)
 		}
 		TouchCell(from, cell);
 		if (g_way.cell[cell] & CELL_DEAD) break;
-		if ((g_way.cell[cell] & (CELL_WATER | CELL_BAR | CELL_LIFT)) || cell == g_way.goal || (y + 1 < g_way.dy && IsSolid(x, y + 1)))
+		if ((g_way.cell[cell] & (CELL_WATER | CELL_BAR | CELL_LIFT)) || g_way.isGoal[cell] || (y + 1 < g_way.dy && IsSolid(x, y + 1)))
 		{
 			land = cell;
 			break;
@@ -538,8 +576,8 @@ void AiHelper::PrepareWay()
 {
 	RECT	all = m_pDecor->BuildGetAll();
 	POINT	cel, end, at;
-	std::vector<int>	stand[12];
-	int		x, y, i, j, k, icon, flags, nb, kind;
+	TelePlace*	pList;
+	int		x, y, i, j, k, icon, flags, nb;
 
 	g_way = WayData();
 	g_way.dx = all.right;
@@ -548,14 +586,14 @@ void AiHelper::PrepareWay()
 	g_way.cell.assign(nb, 0);
 	g_way.land.assign(nb, -2);
 	g_way.liftOf.assign(nb, -1);
-	g_way.goal = -1;
+	g_way.isGoal.assign(nb, FALSE);
 	for (y = 0; y < g_way.dy; y++)
 	{
 		for (x = 0; x < g_way.dx; x++)
 		{
 			icon  = m_pDecor->m_decor[x][y].icon;
 			flags = IsSolid(x, y) ? 0 : CELL_FREE;
-			if (DoorGetKey(icon) != -1 || (icon >= 421 && icon <= 440) || (icon >= ICON_ONEWAY && icon < ICON_ONEWAY + NBONEWAY) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + 4)) flags = CELL_FREE;
+			if (DoorGetKey(icon) != -1 || ChestDoorGet(icon) != 0 || (icon >= ICON_ONEWAY && icon < ICON_ONEWAY + NBONEWAY) || (icon >= ICON_TEAMDOOR && icon < ICON_TEAMDOOR + 4)) flags = CELL_FREE;
 			if (icon == 126 || icon == 129 || icon == 132 || icon == 135) flags = CELL_FREE;		// a fan breaks
 			if ((icon >= 330 && icon <= 333) || (icon >= ICON_ENTER && icon < ICON_EXIT + 4)) flags = 0;
 			if (icon != -1 && (CellGetPaint(&m_pDecor->m_decor[x][y]) & PAINT_GHOST)) flags = CELL_FREE;
@@ -566,24 +604,16 @@ void AiHelper::PrepareWay()
 				if (icon == 138 || icon == 202) flags |= CELL_BAR;
 			}
 			g_way.cell[CEL(x, y)] = (BYTE)flags;
-			kind = (icon >= 330 && icon <= 333) ? icon - 330 : (icon >= ICON_ENTER && icon < ICON_EXIT + 4) ? 4 + icon - ICON_ENTER : -1;
-			if (kind != -1 && y + 1 < g_way.dy) stand[kind].push_back(CEL(x, y + 1));
 		}
 	}
-	for (i = 0; i < 4; i++)
+	nb = TeleCollect(m_pDecor->m_decor.cell, m_pDecor->m_decor.GetNb(), &pList);
+	for (i = 0; i < nb; i++)
 	{
-		for (j = 0; j < (int)stand[i].size(); j++)
-		{
-			for (k = 0; k < (int)stand[i].size(); k++)
-			{
-				if (j != k) g_way.tele.push_back(std::make_pair(stand[i][j], stand[i][k]));
-			}
-		}
-		for (j = 0; j < (int)stand[4 + i].size(); j++)
-		{
-			for (k = 0; k < (int)stand[8 + i].size(); k++) g_way.tele.push_back(std::make_pair(stand[4 + i][j], stand[8 + i][k]));
-		}
+		j = TeleGetGoal(pList, nb, i);
+		if (j == -1 || pList[i].cell % g_celY + 1 >= g_way.dy || pList[j].cell % g_celY + 1 >= g_way.dy) continue;
+		g_way.tele.push_back(std::make_pair(CEL(pList[i].cell / g_celY, pList[i].cell % g_celY + 1), CEL(pList[j].cell / g_celY, pList[j].cell % g_celY + 1)));
 	}
+	free(pList);
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		const MoveObject*	pObject = &m_pDecor->m_moveObject[i];
@@ -592,7 +622,11 @@ void AiHelper::PrepareWay()
 		cel = ObjectGetCel(pObject->posStart);
 		end = ObjectGetCel(pObject->posEnd);
 		if (pObject->type == 0 || !PtInRect(&all, cel) || !PtInRect(&all, end)) continue;
-		if (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE) g_way.goal = CEL(cel.x, cel.y);
+		if ((pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE) && !g_way.isGoal[CEL(cel.x, cel.y)])
+		{
+			g_way.isGoal[CEL(cel.x, cel.y)] = TRUE;
+			g_way.goal.push_back(CEL(cel.x, cel.y));
+		}
 		if (pObject->type != TYPE_ASCENSEUR && pObject->type != TYPE_ASCENSEURs && pObject->type != TYPE_ASCENSEURsi) continue;
 		nb = max(abs(end.x - cel.x), abs(end.y - cel.y));
 		for (j = 0; j <= nb; j++)
@@ -664,8 +698,14 @@ void AiHelper::CheckWay()
 		Hint(HINT_REACH, "%s (%d, %d)", GetName(&m_pDecor->m_moveObject[n]).c_str(), cel.x, cel.y);
 	}
 
-	// From where can he still reach the goal? Backwards from there
-	if (g_way.goal != -1 && (g_way.cell[g_way.goal] & CELL_TOUCHED))
+	// From where can he still reach a goal? Backwards from there
+	for (i = 0; i < g_way.goal.size(); i++)
+	{
+		if (!(g_way.cell[g_way.goal[i]] & CELL_TOUCHED)) continue;
+		list.push_back(g_way.goal[i]);
+		g_way.cell[g_way.goal[i]] |= CELL_OUT;
+	}
+	if (!list.empty())
 	{
 		first.assign(g_way.cell.size(), -1);
 		next.assign(g_way.edge.size(), -1);
@@ -674,8 +714,6 @@ void AiHelper::CheckWay()
 			next[i] = first[g_way.edge[i].second];
 			first[g_way.edge[i].second] = i;
 		}
-		list.assign(1, g_way.goal);
-		g_way.cell[g_way.goal] |= CELL_OUT;
 		for (i = 0; i < list.size(); i++)
 		{
 			for (n = first[list[i]]; n != -1; n = next[n])

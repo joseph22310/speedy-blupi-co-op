@@ -244,7 +244,7 @@ void CEvent::BuildTurn()
 	{
 		m_pDecor->UndoCancel();
 		g_build.bFull = FALSE;
-		ShowNote(TX_BUILDNOFIT);
+		ShowNote((g_nbPlace > OLDOBJECT) ? TX_BUILDALLFULL : TX_BUILDNOFIT);
 		BuildButtons();
 		return;
 	}

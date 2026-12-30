@@ -1,3 +1,6 @@
+#include "decor.h"
+#include "obstacle.h"
+
 #define Q_EMPTY \
 	0,0,0,0, \
 	0,0,0,0, \
@@ -39,7 +42,7 @@
 	0,1,1,0, \
 	0,1,1,0
 
-short table_decor_quart[] =
+short table_decor_quart[MAXQUART * 16] =		// those that are not here are empty
 {
 	Q_FULL, // 0
 	Q_FULL,
@@ -707,5 +710,3 @@ short table_decor_quart[] =
 	Q_PILLAR,
 	Q_PILLAR
 };
-
-static_assert(sizeof(table_decor_quart) == 555 * 16 * sizeof(short), "16 parts for each icon up to MAXQUART");

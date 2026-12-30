@@ -6,15 +6,19 @@
 #include <stdio.h>
 #include <string.h>
 #include "buildbox.h"
+#include "colors.h"
+#include "electric.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "def.h"
 #include "event.h"
+#include "lightning.h"
 #include "misc.h"
 #include "paint.h"
 #include "pixmap.h"
 #include "recolor.h"
 #include "resource.h"
+#include "teleport.h"
 #include "text.h"
 #include "view.h"
 
@@ -50,7 +54,8 @@ BOOL PaintHasBlock(BOOL bBig, int icon)
 
 BOOL PaintHasObject(const MoveObject* pObject)
 {
-	return SlimeHas(pObject->type) || PaintGetRule(pObject->channel, pObject->icon) != NULL;
+	if ( BodyHas(pObject->type) )  return BodyCan();
+	return SlimeHas(pObject->type) || PaintGetRule(ObjectGetChannel(pObject), ObjectGetIcon(pObject)) != NULL;		// not the bombs of electric.h
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -79,12 +84,12 @@ static BOOL HasEdge(int edge, int icon)		// see CDecor::IsFromage and CDecor::Is
 
 static DWORD GetColor(const Cellule* pCell)
 {
-	return CellGetPaint(pCell) & ~PAINT_GHOST;
+	return CellGetPaint(pCell) & ~PAINT_KEEP;
 }
 
 static void SetColor(Cellule* pCell, DWORD paint)
 {
-	CellSetPaint(pCell, (paint & ~PAINT_GHOST) | (CellGetPaint(pCell) & PAINT_GHOST));
+	CellSetPaint(pCell, (paint & ~PAINT_KEEP) | (CellGetPaint(pCell) & PAINT_KEEP));
 }
 
 // The block that an edge belongs to: the one with this color, otherwise the first one. NULL: there is none.
@@ -184,14 +189,20 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		}
 		CellSetPaint(pCell, PaintHasBlock(i == 1, pCell->icon) ? paint : 0);
 		if ( i == 0 && bItem )  EdgeSet(cel, paint);
+		if ( i == 0 && bItem && pCell->icon == ICON_LIGHTNINGMAKER && BodyCan() )  LightningSetLength(cel, (g_buildLightning == 0) ? LIGHTNINGUSUAL : g_buildLightning);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		pObject = &m_moveObject[i];
 		if ( pObject->type == 0 || ObjectGetCel(pObject->posStart).x != cel.x || ObjectGetCel(pObject->posStart).y != cel.y )  continue;
 		if ( !BuildFindObject(pObject, &item) || item.menu != menu || item.index != index )  continue;
-		if ( SlimeHas(pObject->type) )  SlimeSet(pObject, paint);
-		else                            ObjectSetPaint(pObject, (PaintGetRule(pObject->channel, pObject->icon) != NULL) ? paint : 0);
+		if ( BodyHas(pObject->type) )
+		{
+			ObjectSetPaint(pObject, BodyCan() ? paint : 0);
+			SlimeSet(pObject, NextGetPaint(menu, index+NEXTSLIME));
+		}
+		else if ( SlimeHas(pObject->type) )  SlimeSet(pObject, paint);
+		else if ( BombGetKind(pObject) == BOMB_USUAL )  ObjectSetPaint(pObject, PaintHasObject(pObject) ? paint : 0);
 	}
 }
 
@@ -219,7 +230,14 @@ BOOL CDecor::BoxHasPaint(const BoxItem* pItem)
 	if ( pItem->kind == BOX_BLOCK )   return PaintHasBlock(pItem->bBig, BoxGetCell(pItem)->icon);
 	if ( pItem->kind != BOX_OBJECT )  return FALSE;
 	rank = BoxFind(pItem);
-	return rank != -1 && (SlimeHas(pItem->type) || PaintGetRule(m_moveObject[rank].channel, m_moveObject[rank].icon) != NULL);
+	return rank != -1 && (pItem->bSlime || PaintHasObject(&m_moveObject[rank]));
+}
+
+// Is this color the one of the slime?
+
+static BOOL IsForSlime(const BoxItem* pItem)
+{
+	return SlimeHas(pItem->type) && (pItem->bSlime || !BodyHas(pItem->type));
 }
 
 // PAINT_ON with a color, 0 for the original one, or a small number: slime with one of the colors of SlimeGetColor.
@@ -229,10 +247,10 @@ DWORD CDecor::BoxGetPaint(const BoxItem* pItem)
 	int		rank;
 
 	if ( pItem->kind == BOX_PENCIL )  return PencilGetPaint();
-	if ( pItem->kind == BOX_BLOCK )   return CellGetPaint(BoxGetCell(pItem)) & ~PAINT_GHOST;
+	if ( pItem->kind == BOX_BLOCK )   return CellGetPaint(BoxGetCell(pItem)) & ~PAINT_KEEP;
 	rank = BoxFind(pItem);
 	if ( rank == -1 )  return 0;
-	return SlimeHas(pItem->type) ? SlimeGet(&m_moveObject[rank]) : ObjectGetPaint(&m_moveObject[rank]);
+	return IsForSlime(pItem) ? SlimeGet(&m_moveObject[rank]) : ObjectGetPaint(&m_moveObject[rank]);
 }
 
 // bNew: it is a step of its own for undo.
@@ -255,10 +273,20 @@ void CDecor::BoxSetPaint(const BoxItem* pItem, DWORD paint, BOOL bNew)
 	if ( rank == -1 )
 	{
 		pCell = BoxGetCell(pItem);
-		CellSetPaint(pCell, paint | (CellGetPaint(pCell) & PAINT_GHOST));
+		CellSetPaint(pCell, paint | (CellGetPaint(pCell) & PAINT_KEEP));
 		if ( BuildFindBlock(pItem->bBig, pCell->icon, &item) )  NextSetPaint(item.menu, item.index, paint);
+		if ( !pItem->bBig && TeleIsOneWay(pCell->icon) )		// the next one is for this one
+		{
+			NextSetPaint(MENUCUSTOM, CUSTOM_ENTER, paint);
+			NextSetPaint(MENUCUSTOM, CUSTOM_EXIT, paint);
+		}
 	}
-	else if ( SlimeHas(pItem->type) )
+	else if ( pItem->bSlime )
+	{
+		SlimeSet(&m_moveObject[rank], paint);
+		if ( BuildFindObject(&m_moveObject[rank], &item) )  NextSetPaint(item.menu, item.index+NEXTSLIME, paint);
+	}
+	else if ( IsForSlime(pItem) )
 	{
 		SlimeSet(&m_moveObject[rank], 0);
 		if ( BuildFindObject(&m_moveObject[rank], &item) )  NextSetPaint(item.menu, item.index, paint);
@@ -402,6 +430,13 @@ void PaintTour(int what)
 	}
 }
 
+#define PIPETTEDX	30
+
+RECT ColorGetPipette()
+{
+	return ColorGetRect(COLORDX-PIPETTEDX, 3*ROWDY+4, PIPETTEDX, HUEY+HUEDY-3*ROWDY-4);
+}
+
 static RECT GetReset()
 {
 	return ColorGetRect(0, RESETY, COLORDX, RESETDY);
@@ -443,6 +478,7 @@ void ColorClose()
 	if ( g_box.view == VIEW_COLOR )  KeepLast();
 	g_bShown = FALSE;
 	g_drag   = DRAG_NOTHING;
+	PickClose();
 }
 
 // It can have changed in the meantime: undo, or somebody else.
@@ -473,8 +509,9 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 	}
 	rank = BoxFind(pItem);
 	if ( rank == -1 )  return 0;
-	if ( SlimeHas(pItem->type) )  return FromRef(SlimeGetColor(BoxGetPaint(pItem)));
-	return m_pPixmap->PaintGetUsual(m_moveObject[rank].channel, m_moveObject[rank].icon);
+	if ( IsForSlime(pItem) )  return FromRef(SlimeGetColor(BoxGetPaint(pItem)));
+	if ( BodyHas(pItem->type) )  return FromRef(GetBlupiColor(m_moveObject[rank].channel-CHBLUPI1+1));
+	return m_pPixmap->PaintGetUsual(m_moveObject[rank].channel, ObjectGetIcon(&m_moveObject[rank]));
 }
 
 void CEvent::ColorSet(DWORD paint, BOOL bNew)
@@ -530,6 +567,12 @@ void CEvent::ColorPress(POINT pos)
 	DWORD	rgb;
 
 	g_box.bTyping = FALSE;
+	if ( BoxIsInside(ColorGetPipette(), pos) )
+	{
+		PickTurn();
+		BuildClick();
+		return;
+	}
 	if ( BoxIsInside(ColorGetRect(0, 0, FIELDDX, FIELDDY), pos) )  g_drag = DRAG_FIELD;
 	if ( BoxIsInside(ColorGetRect(0, HUEY-2, FIELDDX, HUEDY+4), pos) )  g_drag = DRAG_HUE;
 	if ( g_drag != DRAG_NOTHING )
@@ -554,6 +597,16 @@ void CEvent::ColorPress(POINT pos)
 		ColorUpdate();
 		BuildClick();
 	}
+}
+
+// The pipette has found this one.
+
+void CEvent::ColorTake(DWORD rgb)
+{
+	KeepLast();
+	ToHsv(rgb, &g_color);
+	ColorSet(PAINT_ON|rgb, TRUE);
+	BuildClick();
 }
 
 // The mouse moves with its button pressed. Returns FALSE if it isn't about the color.
@@ -645,9 +698,15 @@ void CEvent::ColorDraw(POINT mouse, BOOL bCursor)
 		else                                       sprintf(text, "%d", ColorGetPart(ROW_RED+i));
 		DrawText(m_pPixmap, POINT(rect.left+3, rect.top), text, FONTWHITE);
 	}
-	rect = ColorGetRect(RIGHTX, 3*ROWDY+4, COLORDX-RIGHTX, HUEY+HUEDY-3*ROWDY-4);
+	rect = ColorGetRect(RIGHTX, 3*ROWDY+4, COLORDX-RIGHTX-PIPETTEDX-4, HUEY+HUEDY-3*ROWDY-4);
 	DrawEdge(m_pPixmap, rect, RGB(12, 10, 8));
 	m_pPixmap->FillPart(rect, ToRef(GetRgb()));
+	rect = ColorGetPipette();
+	m_pPixmap->FillPart(rect, (PickIsColor() || BoxIsInside(rect, mouse)) ? COLOREDGE : RGB(120, 110, 90));
+	InflateRect(&rect, PickIsColor() ? -2 : -1, PickIsColor() ? -2 : -1);
+	m_pPixmap->FillPart(rect, PickIsColor() ? RGB(110, 98, 74) : RGB(78, 70, 54));
+	InflateRect(&rect, PickIsColor() ? -1 : -2, 0);
+	m_pPixmap->PaintSmall(CHBUTTON, IC_BT_PICK+6, rect, 0, 0);
 
 	for ( i=0 ; i<2*NBSWATCH ; i++ )
 	{
@@ -682,8 +741,13 @@ RECT ChipGetRect()
 
 void ChipDraw(CPixmap* pPixmap, POINT mouse)
 {
+	ChipDrawAt(pPixmap, ChipGetRect(), mouse);
+}
+
+void ChipDrawAt(CPixmap* pPixmap, RECT rect, POINT mouse)
+{
 	static const COLORREF	color[4] = { RGB(235, 60, 45), RGB(250, 210, 50), RGB(60, 180, 80), RGB(70, 130, 240) };
-	RECT	rect = ChipGetRect(), part;
+	RECT	part;
 	int		i, dx, dy;
 	BOOL	bOver = BoxIsInside(rect, mouse);
 

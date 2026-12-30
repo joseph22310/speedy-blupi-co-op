@@ -803,6 +803,249 @@ static void MakeKeys(CSurface* pDst, CSurface* pObject, CSurface* pElement)
 	}
 }
 
+// A flash through these points: white inside, blue outside. Brighter parts stay in front of darker ones.
+
+static void Flash(Cell cell, const double (*pPoint)[2], int nb, double thick)
+{
+	double	dx, dy, t, far_, d;
+	int		x, y, i;
+	DWORD	pixel;
+
+	for ( y=0 ; y<CELL ; y++ )
+	{
+		for ( x=0 ; x<CELL ; x++ )
+		{
+			far_ = 1000;
+			for ( i=0 ; i<nb-1 ; i++ )
+			{
+				dx = pPoint[i+1][0]-pPoint[i][0];
+				dy = pPoint[i+1][1]-pPoint[i][1];
+				t  = ((x+0.5-pPoint[i][0])*dx + (y+0.5-pPoint[i][1])*dy) / max(dx*dx+dy*dy, 0.01);
+				t  = min(max(t, 0.0), 1.0);
+				d  = hypot(x+0.5-pPoint[i][0]-t*dx, y+0.5-pPoint[i][1]-t*dy);
+				far_ = min(far_, d);
+			}
+			if ( far_ >= thick+1.9 )  continue;
+			pixel = (far_ < thick) ? 0xF0FCFF : (far_ < thick+0.9) ? 0x80CCFF : 0x2868F0;
+			if ( cell[y][x] == TRANSPARENT_PIXEL || GREEN(cell[y][x]) < GREEN(pixel) )  cell[y][x] = pixel;
+		}
+	}
+}
+
+// The flashes of an electric field, up and down. bFree: at this end (0: the upper one), the two meet before the edge of the cell.
+
+static void MakeFlashes(Cell cell, int frame, BOOL bFree0, BOOL bFree1)
+{
+	static const int	middle[4][2] = { { -7, 5 }, { 6, -5 }, { -3, -8 }, { 8, 7 } };
+	double	line[9][2], twig[4][2];
+	int		i, k, half, x;
+	BOOL	bFree;
+
+	Empty(cell);
+	for ( k=0 ; k<2 ; k++ )
+	{
+		x = 16+32*k;
+		for ( half=0 ; half<2 ; half++ )
+		{
+			g_chance = 1000+frame*100+k*10+half;		// the same with and without bFree
+			bFree = half ? bFree1 : bFree0;
+			line[0][0] = x+middle[frame][k];
+			line[0][1] = 32;
+			for ( i=1 ; i<4 ; i++ )
+			{
+				line[i][0] = x+middle[frame][k]*(4-i)/4.0+(Chance(11)-5);
+				line[i][1] = 32-i*8;
+			}
+			line[4][0] = x;
+			line[4][1] = -2;
+			if ( bFree )
+			{
+				line[2][0] = (x+32)/2.0+(k == 0 ? -2 : 2);
+				line[2][1] = 17;
+				line[3][0] = 32+(k == 0 ? -4 : 4);
+				line[3][1] = 13+frame%2*2;
+				line[4][0] = 32;
+				line[4][1] = 14+frame%2;
+			}
+			twig[0][0] = line[1][0];
+			twig[0][1] = line[1][1];
+			for ( i=1 ; i<4 ; i++ )
+			{
+				twig[i][0] = twig[i-1][0]+((frame+k+half)%2 ? 1 : -1)*(2+Chance(4));
+				twig[i][1] = twig[i-1][1]-2+Chance(6);
+			}
+			for ( i=0 ; i<5 && half==1 ; i++ )  line[i][1] = 64-line[i][1];
+			for ( i=0 ; i<4 && half==1 ; i++ )  twig[i][1] = 64-twig[i][1];
+			Flash(cell, twig, 4, -0.6);
+			Flash(cell, line, 5, 1.0);
+		}
+	}
+}
+
+// The rail at an end of the field, here at the upper one.
+
+static void MakeRail(Cell cell, BOOL bOn)
+{
+	int		x, k;
+	DWORD	metal = 0x2C94C0;
+
+	Empty(cell);
+	for ( x=0 ; x<CELL ; x++ )
+	{
+		Put(cell, x, 0, Shade(metal, 1.35));
+		Put(cell, x, 1, Shade(metal, 1.05));
+		Put(cell, x, 2, metal);
+		Put(cell, x, 3, Shade(metal, 0.8));
+		Put(cell, x, 4, Shade(metal, 0.45));
+	}
+	for ( k=0 ; k<2 ; k++ )
+	{
+		x = 16+32*k;
+		Box(cell, x-7, 4, x+7, 6, 0x481818);
+		Box(cell, x-6, 4, x+6, 5, 0x8C3030);
+		Box(cell, x-5, 6, x+5, 7, 0x481818);
+		Ball(cell, x, 7.5, 4.5, 3.8, bOn ? 0xB8F0FF : 0x707C84, 6);
+	}
+}
+
+static void Turn(Cell to, Cell from, int side)		// 0: up, 1: down, 2: left, 3: right
+{
+	int		x, y;
+
+	for ( y=0 ; y<CELL ; y++ )
+	{
+		for ( x=0 ; x<CELL ; x++ )
+		{
+			to[y][x] = (side == 0) ? from[y][x] : (side == 1) ? from[CELL-1-y][x] : (side == 2) ? from[x][y] : from[CELL-1-x][y];
+		}
+	}
+}
+
+static void Over(Cell cell, Cell from, int top = 0, int bottom = CELL)
+{
+	int		x, y;
+
+	for ( y=top ; y<bottom ; y++ )
+	{
+		for ( x=0 ; x<CELL ; x++ )  if ( from[y][x] != TRANSPARENT_PIXEL )  cell[y][x] = from[y][x];
+	}
+}
+
+static void MakeField(CSurface* pDst)
+{
+	Cell	cell, half, turned, one[2];
+	int		frame, side, i;
+
+	Empty(one[0]);
+	Empty(one[1]);
+	for ( frame=0 ; frame<4 ; frame++ )
+	{
+		for ( side=0 ; side<4 ; side++ )
+		{
+			for ( i=0 ; i<2 ; i++ )
+			{
+				MakeFlashes(cell, frame, i && side%2 == 0, i && side%2 == 1);
+				if ( frame == 0 && side == 0 && i == 0 )  Over(one[0], cell);
+				Empty(half);
+				Over(half, cell, (side%2)*CELL/2, (side%2+1)*CELL/2);
+				Turn(turned, half, side/2*2);			// the lower half becomes the right one
+				Keep(pDst, ICON_FIELDFLASH + side*8 + i*4 + frame, turned);
+			}
+		}
+	}
+	for ( side=0 ; side<4 ; side++ )
+	{
+		for ( i=0 ; i<2 ; i++ )
+		{
+			MakeRail(cell, i);
+			Turn(turned, cell, side);
+			Keep(pDst, ICON_FIELDRAIL + side*2 + i, turned);
+			if ( side < 2 )  Over(one[!i], turned);
+		}
+	}
+	Keep(pDst, ICON_FIELD, one[0]);
+	Keep(pDst, ICON_FIELDOFF, one[1]);
+}
+
+// Bombs of slime, and electric ones. They are made from the usual ones: green with slime that drips from them, or blue with
+// flashes from one thorn to the next.
+
+static void MakeMoreBombs(CSurface* pDst, CSurface* pElement)
+{
+	static const int	first[NBBOMBPLACE] = { 12, 48, 69, ICON_WALLBOMB, ICON_WALLBOMB+9 };
+	static const double	middle[NBBOMBPLACE][2] = { { 28.5, 57 }, { 28.5, 3 }, { 29.5, 31 }, { 2.5, 33 }, { 61.5, 33 } };
+	static const int	drop[3][2] = { { -8, 0 }, { 1, 4 }, { 9, 7 } };			// x, when it begins
+	Cell	cell, spark;
+	double	cx, cy, a, r, long_, line[5][2];
+	int		place, i, k, j, x, y, t, rank;
+
+	for ( place=0 ; place<NBBOMBPLACE ; place++ )
+	{
+		cx = middle[place][0];
+		cy = middle[place][1];
+		for ( i=0 ; i<9 ; i++ )
+		{
+			if ( first[place] < ICON_CUSTOM )  Take(cell, pElement, table_icon_element, first[place]+i);
+			else
+			{
+				rank = first[place]+i-ICON_CUSTOM;
+				for ( y=0 ; y<CELL ; y++ )
+				{
+					for ( x=0 ; x<CELL ; x++ )  cell[y][x] = pDst->GetRow(rank/NBROW*CELL + y)[rank%NBROW*CELL + x] & 0xFFFFFF;
+				}
+			}
+			for ( y=0 ; y<CELL ; y++ )  for ( x=0 ; x<CELL ; x++ )  spark[y][x] = cell[y][x];
+
+			// Slime
+			Change(cell, IsRedPart, 0x3CC83C);
+			if ( place == 0 )
+			{
+				Ball(cell, cx, 60, 21, 5.5, 0x34B034, 0, 60);
+				Ball(cell, cx-13, 60, 8, 3.5, 0x40C840, 0, 60);
+				Ball(cell, cx+14, 60, 7, 3, 0x40C840, 0, 60);
+			}
+			for ( k=0 ; k<3 ; k++ )
+			{
+				t = (i+drop[k][1])%9;
+				if ( place == 0 )				// it runs down from the top
+				{
+					Ball(cell, cx+drop[k][0]*0.8, cy-9+t*1.1+abs(drop[k][0])*0.3, 2.4, 3.4, 0x58E858, 0, 60);
+					continue;
+				}
+				x     = (int)(cx+drop[k][0]+((place == 3) ? 5 : (place == 4) ? -5 : 0));
+				y     = (int)(cy+9-abs(drop[k][0])*0.4);
+				long_ = (t < 6) ? 2+t*1.6 : 3;			// it hangs, and falls off
+				for ( j=0 ; j<long_ ; j++ )  Box(cell, x-1, y+j, x+2, y+j+1, 0x30A830);
+				Ball(cell, x+0.5, y+long_+1, 2.6, 3.2, 0x48D848);
+				if ( t >= 6 )  Ball(cell, x+0.5, y+13+(t-6)*5, 2.4, 3.2, 0x48D848);
+			}
+			Keep(pDst, ICON_BOMBMORE + place*9 + i, cell);
+
+			// Electric
+			Change(spark, IsRedPart, 0x2490E8);
+			for ( k=0 ; k<3 ; k++ )
+			{
+				g_chance = 5000+i*50+k;
+				a = (i*77%360 + k*120 + Chance(40)) * 0.0174533;
+				for ( j=0 ; j<5 ; j++ )
+				{
+					r = (j == 0 || j == 4) ? 17 : 16+Chance(8);
+					line[j][0] = cx+cos(a+j*0.2)*r;
+					line[j][1] = cy+sin(a+j*0.2)*r;
+				}
+				Flash(spark, line, 5, 0.3);
+			}
+			for ( x=0 ; x<CELL ; x++ )			// not in the ground
+			{
+				for ( y=60 ; y<CELL && place==0 ; y++ )  spark[y][x] = TRANSPARENT_PIXEL;
+			}
+			Keep(pDst, ICON_BOMBMORE + (NBBOMBPLACE+place)*9 + i, spark);
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
 // Makes the picture with all of them.
 
 CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
@@ -830,6 +1073,8 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 	MakeIce(pDst);
 	MakeOneWay(pDst, pObject);
 	MakeKeys(pDst, pObject, pElement);
+	MakeField(pDst);
+	MakeMoreBombs(pDst, pElement);
 	return pDst;
 }
 
@@ -843,7 +1088,8 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_WATER+1, ICON_WATER+3, ICON_WATER+5, ICON_WATER+7, ICON_AIR,
 	ICON_WALLBOMB, ICON_SAWMOVE, ICON_NESTBIRD, ICON_NESTWASP, -1,
 	ICON_TIMED, ICON_TEAMSWITCH, ICON_TEAMDOOR, ICON_ENTER, ICON_EXIT, ICON_HEAVY, ICON_SIGN,
-	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2,
+	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2, -3,
+	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2,
 };
 
 // How long the air lasts in the water.
@@ -896,7 +1142,7 @@ static const char* const table_air[NBWATER][9] =
 	},
 };
 
-CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject)
+CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement)
 {
 	static const int	bubble[4][3] = { { 103, 22, 30 }, { 104, 30, 18 }, { 105, 20, 6 }, { 106, 34, 2 } };	// icon, x, y
 	static const int	ball[4][3] = { { 0, 12, 13 }, { 1, 27, 13 }, { 4, 12, 28 }, { 3, 27, 28 } };			// color, x, y
@@ -932,6 +1178,34 @@ CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject)
 				for ( y=0 ; y<DIMBUTTONY ; y++ )
 				{
 					for ( x=0 ; x<DIMBUTTONX ; x++ )  if ( icon[y][x] != TRANSPARENT_PIXEL )  pDst->GetRow(y)[i*DIMBUTTONX + x] = icon[y][x];
+				}
+			}
+			continue;
+		}
+		if ( table_menu[i] == -3 )					// two chests, and dots from one to the other
+		{
+			Take(cell, pElement, table_icon_element, 6);
+			for ( y=0 ; y<CELL ; y++ )
+			{
+				for ( x=0 ; x<CELL ; x++ )  pCell->GetRow(y)[x] = cell[y][x];
+			}
+			for ( j=0 ; j<3 ; j++ )
+			{
+				for ( y=-2 ; y<2 ; y++ )
+				{
+					for ( x=-2 ; x<2 ; x++ )  pDst->GetRow(15+j*5 + y)[i*DIMBUTTONX + 15+j*5 + x] = (abs(2*x+1) < 3 && abs(2*y+1) < 3) ? 0xFFE040 : 0x000000;
+				}
+			}
+			pCell->GetSmall(small_, SMALLITEM, rect, zero, 24.0 / CELL);
+			for ( j=0 ; j<2 ; j++ )
+			{
+				for ( y=0 ; y<24 ; y++ )
+				{
+					for ( x=0 ; x<24 ; x++ )
+					{
+						pixel = small_[y*SMALLITEM + x];
+						if ( pixel >> 24 >= 128 )  pDst->GetRow(y - 1 + j*17)[i*DIMBUTTONX + x - 2 + j*19] = pixel & 0xFFFFFF;
+					}
 				}
 			}
 			continue;

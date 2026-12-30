@@ -8,13 +8,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aibuild.h"
+#include "chest.h"
+#include "chestdoor.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "dectables.h"
 #include "def.h"
+#include "electric.h"
 #include "event.h"
 #include "game.h"
 #include "joint.h"
+#include "lightning.h"
 #include "paint.h"
 
 // Not in the original: the tools of the AI helper (aihelp.h) that change the level. They use what the editor itself uses, so
@@ -170,6 +174,7 @@ BOOL AiHelper::IsThere(const AiItem* pItem)
 {
 	int		menu = pItem->menu, index = pItem->index;
 
+	if (menu == MENUCUSTOM && index >= CUSTOM_CHEST) return m_pEvent->BuildHasNewest();
 	if (menu == MENUCUSTOM) return m_pEvent->BuildHasCustom();
 	if (menu == 7 && index == ITEM_SHIELDFIRST) return m_pEvent->HasFirstShield();
 	if (menu == 5 && index == 12) return m_pEvent->HasFirstItems();
@@ -221,13 +226,18 @@ int* AiHelper::GetLook(const AiItem* pItem, int lift, int* pNb, int* pBase)
 	{
 		*pNb = NBKEYMORE;
 		if (index == CUSTOM_KEY) return &g_buildKeyMore;
+		if (index == CUSTOM_CHEST)
+		{
+			*pNb = MAXCHESTGROUP;
+			return &g_buildChest;
+		}
 		pKind = KindGet(index);
 		*pNb = (pKind != NULL) ? pKind->nb : 1;
 		return (pKind != NULL) ? pKind->pLast : NULL;
 	}
 	slot = BuildGetSlot(menu, index, &pTable);
 	if (slot == -1) return NULL;
-	*pNb = pTable[0];
+	*pNb = (slot == SLOTCHESTDOOR) ? MAXCHESTDOOR : pTable[0];
 	return &m_pDecor->m_lastDecorIndexes[slot];
 }
 
@@ -251,7 +261,7 @@ int AiHelper::GetLift(const AiItem* pItem)
 static const char* const	table_key[] =	// what an operation can have. See GetKeys
 {
 	"op", "x", "y", "to_x", "to_y",
-	"item", "at", "look", "color", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "seconds",
+	"item", "at", "look", "color", "slime_color", "length", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "seconds",
 	"direction", "player", "made_of", "wind", "offset_x", "offset_y",
 	"rows", "legend", "what", "at_x", "at_y", "mirror", "with_empty", "only",
 };
@@ -374,6 +384,24 @@ BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
 	{
 		Problem("nothing can have another color in this level");
 		pPut->bPaint = FALSE;
+	}
+	pPut->bSlime = json.Has("slime_color");
+	if (pPut->bSlime && !GetColor(json.Get("slime_color"), &pPut->slime))
+	{
+		Problem("slime_color must be like \"#ff8000\", or \"usual\"");
+		pPut->bSlime = FALSE;
+	}
+	pPut->length = 0;
+	if (json.Has("length") && (!GetWhole(json.Get("length"), &pPut->length) || pPut->length < 1 || pPut->length > LIGHTNINGMOST))
+	{
+		Problem("length: from 1 to %d cells", LIGHTNINGMOST);
+		pPut->length = 0;
+	}
+	if ((pPut->bSlime || pPut->length != 0) && !m_pEvent->BuildHasNewest())
+	{
+		Problem("slime_color and length aren't possible here");
+		pPut->bSlime = FALSE;
+		pPut->length = 0;
 	}
 	pPut->ghost = json.Has("walk_through") ? GetTruth(json.Get("walk_through")) : -1;
 	if (pPut->ghost == TRUE && !m_pEvent->BuildHasPaint())
@@ -661,6 +689,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pItem->menu == 3 && pItem->index == 9) m_pDecor->m_lastDecorIndexes[24] = 0;	// see FixWater
 	m_pDecor->m_iconLift = pPut->lift;
 	NextSetPaint(pItem->menu, pItem->index, pPut->bPaint ? pPut->paint : 0);
+	if (pItem->menu == 6 && pItem->index < NEXTSLIME) NextSetPaint(pItem->menu, pItem->index + NEXTSLIME, pPut->bSlime ? pPut->slime : 0);
 
 	if (bObject)
 	{
@@ -694,7 +723,9 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 			return FALSE;
 		}
 		g_nbObject++;
-		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) == 0) Problem("%s can't have another color", pItem->pName);
+		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) < BOMBKINDS) Problem("%s can't have another color", pItem->pName);
+		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter and enemy_tank");
+		if (pPut->length != 0) Problem("length is only for lightning");
 		if (pPut->ghost == TRUE) Problem("walk_through is only for blocks");
 		ChangeObject(now, pPut, cel);
 		if (pItem->kind == AIKIND_MOVE && !ObjectGetWay(&m_pDecor->m_moveObject[now]) && !(pItem->menu == 6 && pItem->index == 4)) Problem("%s at (%d, %d) has no way: give it end_x and end_y", pItem->pName, cel.x, cel.y);
@@ -705,6 +736,9 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	g_nbBlock++;
 	if (pItem->kind == AIKIND_BACK) pCell = &m_pDecor->m_bigDecor[cel.x][cel.y];
 	if (pPut->bPaint && pPut->paint != 0 && pCell->icon != -1 && !(CellGetPaint(pCell) & PAINT_ON)) Problem("%s can't have another color", pItem->pName);
+	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter and enemy_tank");
+	if (pPut->length != 0 && pCell->icon == ICON_LIGHTNINGMAKER) m_pDecor->LightningSetLength(cel, pPut->length);
+	else if (pPut->length != 0) Problem("length is only for lightning");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
 	else if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (pCell->icon == -1) ? 0 : (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
 	if (pPut->bEnd || pPut->bText || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
@@ -758,7 +792,7 @@ void AiHelper::DoPut(const Json& json)
 	if (!ReadArea(json, &area)) return;
 	if (put.pItem->kind == AIKIND_START || (put.pItem->menu == 10 && (put.pItem->index == 0 || put.pItem->index == 7)))
 	{
-		Put(&put, POINT(area.left, area.top));		// there is only one
+		Put(&put, POINT(area.left, area.top));		// one is enough: an area full of them makes no sense
 		return;
 	}
 	for (y = area.top; y < area.bottom; y += step)
@@ -959,7 +993,7 @@ void AiHelper::DoSet(const Json& json)
 			return;
 		}
 	}
-	for (x = area.left; x < area.right && (put.bPaint || put.ghost != -1); x++)
+	for (x = area.left; x < area.right && (put.bPaint || put.ghost != -1 || put.length != 0); x++)
 	{
 		for (y = area.top; y < area.bottom; y++)
 		{
@@ -969,8 +1003,15 @@ void AiHelper::DoSet(const Json& json)
 				if (pCell->icon == -1) continue;
 				if (pOnly != NULL && (!BuildFindBlock(i == 1, pCell->icon, &item) || item.menu != pOnly->menu || item.index != pOnly->index)) continue;
 				paint = CellGetPaint(pCell);
-				if (put.bPaint && PaintHasBlock(i == 1, pCell->icon)) paint = (paint & PAINT_GHOST) | put.paint;
+				if (put.bPaint && PaintHasBlock(i == 1, pCell->icon)) paint = (paint & PAINT_KEEP) | put.paint;
 				if (put.ghost != -1 && i == 0) paint = (paint & ~PAINT_GHOST) | (put.ghost ? PAINT_GHOST : 0);
+				if (put.length != 0 && i == 0 && pCell->icon == ICON_LIGHTNINGMAKER)
+				{
+					CellSetPaint(pCell, paint);
+					m_pDecor->LightningSetLength(POINT(x, y), put.length);
+					nb++;
+					continue;
+				}
 				if (paint == CellGetPaint(pCell)) continue;
 				CellSetPaint(pCell, paint);
 				if (i == 0 && put.ghost != -1 && m_pDecor->BlockIsWall(POINT(x, y))) m_pDecor->BlockDelete(POINT(x, y));
@@ -984,8 +1025,10 @@ void AiHelper::DoSet(const Json& json)
 		cel = ObjectGetCel(pObject->posStart);
 		if (pObject->type == 0 || CustomIsText(pObject->type) || !PtInRect(&area, cel)) continue;
 		if (pOnly != NULL && (!BuildFindObject(pObject, &item) || item.menu != pOnly->menu || item.index != pOnly->index)) continue;
-		if (put.bPaint && SlimeHas(pObject->type)) SlimeSet(pObject, put.paint);
+		if (put.bSlime && BodyHas(pObject->type)) SlimeSet(pObject, put.slime);
+		if (put.bPaint && SlimeHas(pObject->type) && !BodyHas(pObject->type)) SlimeSet(pObject, put.paint);
 		else if (put.bPaint && PaintHasObject(pObject)) ObjectSetPaint(pObject, put.paint);
+		else if (put.bSlime && BodyHas(pObject->type)) ;
 		else if (!put.bEnd && !put.bText && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
 		if (put.bEnd && !ObjectCanMove(pObject->type)) Problem("%s can't move by itself", (BuildFindObject(pObject, &item) && AiItemOf(item.menu, item.index) != NULL) ? AiItemOf(item.menu, item.index)->pName : "this");
 		else ChangeObject(i, &put, cel);
@@ -1011,9 +1054,12 @@ void AiHelper::KeepChosen(Chosen* pChosen, BOOL bBack)
 	KEEP(pChosen->key, g_buildKey);
 	KEEP(pChosen->channel, g_buildChannel);
 	KEEP(pChosen->bBelt, g_buildBelt);
+	if ( bBack )  BuildSetLast();
 	KEEP(pChosen->slime, g_buildSlime);
 	KEEP(pChosen->keyMore, g_buildKeyMore);
+	KEEP(pChosen->chest, g_buildChest);
 	KEEP(pChosen->time, g_buildTime);
+	KEEP(pChosen->lightning, g_buildLightning);
 	for (i = 0; i < NBCUSTOMITEM; i++)
 	{
 		pKind = KindGet(i);
@@ -1052,6 +1098,7 @@ void AiHelper::Edit(const Json& argument, AiAnswer* pAnswer)
 	KeepChosen(&chosen, FALSE);
 	g_buildSlime = 0;
 	g_buildTime  = TIMEDUSUAL;
+	g_buildLightning = 0;
 	m_pDecor->UndoStroke();
 	m_pDecor->UndoBefore();
 	nb = min((int)list.item.size(), MAXOPERATION);

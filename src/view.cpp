@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "coop.h"
 #include "def.h"
 #include "resource.h"
 #include "decor.h"
@@ -37,12 +38,13 @@ static BOOL		g_bViewText = FALSE;
 static DWORD	g_timeViewText;
 static int		g_note = 0;					// this text is there instead
 static int		g_noteValue;
+static char		g_noteName[64] = "";		// or this one
 
 /////////////////////////////////////////////////////////////////////////////
 
 static int GetFirstZoom(BOOL bEditor)
 {
-	return bEditor ? ZOOM_BUILD : ZOOM_FAR;
+	return bEditor ? ZOOM_FIRST : ZOOM_FAR;
 }
 
 static int LimitZoom(int zoom, BOOL bEditor)
@@ -55,7 +57,7 @@ static int LimitZoom(int zoom, BOOL bEditor)
 void ReadView()
 {
 	if ( GetSetting(SET_ZOOM) != NOSETTING )       g_zoom[FALSE] = LimitZoom(GetSetting(SET_ZOOM), FALSE);
-	if ( GetSetting(SET_BUILDZOOM) != NOSETTING )  g_zoom[TRUE]  = LimitZoom(GetSetting(SET_BUILDZOOM), TRUE);
+	if ( GetSetting(SET_BUILDZOOM) != NOSETTING )  g_zoom[TRUE]  = LimitZoom(GetSetting(SET_BUILDZOOM) + (GetSetting(SET_BUILDZOOM) < 0), TRUE);
 	g_bOriginalView = (GetSetting(SET_ORIGINALVIEW) == 1);
 	g_bFixedRatio   = (GetSetting(SET_FIXEDRATIO) == 1);
 	g_bIntegerScale = (GetSetting(SET_INTEGERSCALE) != 0);
@@ -63,7 +65,7 @@ void ReadView()
 	if ( g_frameRate != RATE_SCREEN )  g_frameRate = min(max(g_frameRate, RATE_ORIGINAL), 1000);
 }
 
-// The editor has a zoom of its own, and one more step to see more of the level.
+// The editor has a zoom of its own, and some more steps to see more of the level.
 
 void SetEditorView(BOOL bEditor)
 {
@@ -78,7 +80,7 @@ int GetZoom()
 void SetZoom(int zoom)
 {
 	g_zoom[g_bEditor] = LimitZoom(zoom, g_bEditor);
-	SetSetting(g_bEditor ? SET_BUILDZOOM : SET_ZOOM, GetZoom());
+	SetSetting(g_bEditor ? SET_BUILDZOOM : SET_ZOOM, GetZoom() - (GetZoom() < 0));	// -1 would be NOSETTING
 }
 
 BOOL GetOriginalView()
@@ -163,6 +165,7 @@ static double GetScale(POINT dimWindow, int zoom)
 {
 	double	scale, whole;
 
+	if ( zoom < ZOOM_BUILD )  return GetScale(dimWindow, ZOOM_BUILD) / (1<<(ZOOM_BUILD-zoom));
 	if ( zoom == ZOOM_BUILD )
 	{
 		whole = GetScale(dimWindow, ZOOM_FAR);
@@ -195,7 +198,7 @@ int GetZoomNumber()
 {
 	int		zoom, number = 1;
 
-	if ( GetZoom() == ZOOM_BUILD )  return ZOOM_BUILD;
+	if ( GetZoom() <= ZOOM_BUILD )  return GetZoom();
 	for ( zoom=ZOOM_FAR ; zoom<GetZoom() ; zoom++ )
 	{
 		if ( !IsSameZoom(zoom, zoom+1) )  number ++;
@@ -265,6 +268,7 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 	ZeroMemory(pView, sizeof(VIEW));
 	pView->dim.x = LXIMAGE;
 	pView->dim.y = LYIMAGE;
+	pView->shrink = 1;
 
 	// There is nothing to see beside a level that does not scroll.
 	if ( g_bOriginalView || dimDecor.x == 0 )  return;
@@ -283,12 +287,19 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 	}
 	else
 	{
-		scale = GetScale(dimWindow, GetZoom());
-		if ( GetZoom() == ZOOM_BUILD && scale*1.5 < GetScale(dimWindow, ZOOM_FAR) )  pView->tools = 2;
+		scale = GetScale(dimWindow, max(GetZoom(), ZOOM_BUILD));
+		if ( GetZoom() <= ZOOM_BUILD && scale*1.5 < GetScale(dimWindow, ZOOM_FAR) )  pView->tools = 2;
+		if ( GetZoom() < ZOOM_BUILD )  pView->shrink = 1<<(ZOOM_BUILD-GetZoom());
 	}
 
 	pView->dim = FitView(dimWindow, dx, dy, scale, !g_bFixedRatio, &pView->rect);
-	if ( pView->dim.x <= LXIMAGE && pView->dim.y <= LYIMAGE )  // the original view
+	if ( pView->shrink != 1 )		// the picture itself has the same size as with ZOOM_BUILD
+	{
+		pView->dim.x *= pView->shrink;
+		pView->dim.y *= pView->shrink;
+		pView->tools = max(pView->tools, 1)*pView->shrink;
+	}
+	else if ( pView->dim.x <= LXIMAGE && pView->dim.y <= LYIMAGE )  // the original view
 	{
 		pView->dim.x = LXIMAGE;
 		pView->dim.y = LYIMAGE;
@@ -306,6 +317,7 @@ static double	g_hudZoom = 1;
 static double	g_hudX = 0, g_hudY = 0;		// the level in the layer of the counters
 static BOOL		g_bHudEnable = TRUE;
 static int		g_toolsZoom = 1;
+static int		g_viewShrink = 1;
 
 void SetView(const VIEW* pView)
 {
@@ -315,6 +327,7 @@ void SetView(const VIEW* pView)
 	g_hudZoom = 1;
 	g_hudX = g_hudY = 0;
 	g_toolsZoom = max(pView->tools, 1);
+	g_viewShrink = max(pView->shrink, 1);
 	if ( IsHud() )
 	{
 		scale = (double)(pView->rectHud.right - pView->rectHud.left) / pView->dimHud.x;
@@ -388,6 +401,11 @@ int GetToolsZoom()
 	return IsHud() ? g_toolsZoom : 1;
 }
 
+int GetViewShrink()
+{
+	return IsHud() ? g_viewShrink : 1;
+}
+
 POINT GetToolsDim()
 {
 	return ViewToTools(g_viewDim);
@@ -422,8 +440,17 @@ void ShowNote(int text, int value)
 		return;
 	}
 	ShowViewText();
-	g_note      = text;
-	g_noteValue = value;
+	g_note        = text;
+	g_noteValue   = value;
+	g_noteName[0] = 0;
+}
+
+// The same with a name in it.
+
+void ShowNoteName(int text, const char* pName)
+{
+	ShowNote(text);
+	strncpy(g_noteName, pName, sizeof(g_noteName)-1);
 }
 
 BOOL GetViewText(char* pText)
@@ -440,7 +467,8 @@ BOOL GetViewText(char* pText)
 	if ( g_note != 0 )
 	{
 		LoadString(g_note, res, sizeof(res));
-		sprintf(pText, res, g_noteValue);
+		if ( g_noteName[0] != 0 )  sprintf(pText, res, g_noteName);
+		else                       sprintf(pText, res, g_noteValue, NBCUSTOM);
 		return TRUE;
 	}
 

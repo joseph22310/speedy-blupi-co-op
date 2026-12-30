@@ -91,6 +91,7 @@ static Item**	g_item = NULL;
 static int		g_nbItem = 0;
 static BOOL		g_bDone = FALSE;	// what has happened, for the page
 static int		g_nbNew, g_nbHave, g_nbFull, g_nbBad;
+static BOOL		g_bMusic = FALSE;	// he has dropped a MIDI file here
 
 const WCHAR* GetUserFolder()
 {
@@ -556,7 +557,9 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 	FreeItems();
 }
 
-void CEvent::ImportAll()
+// bStay: in the editor. The level that is open there keeps its number, also if it has no file yet.
+
+void CEvent::ImportAll(BOOL bStay)
 {
 	State*	p = (State*)calloc(1, sizeof(State));
 	char	file[MAX_PATH];
@@ -579,6 +582,8 @@ void CEvent::ImportAll()
 		free(pLevel);
 	}
 
+	if (bStay) p->bUsed[m_private] = TRUE;
+
 	FoldersRead(m_gamer);
 	strcpy(p->temp, "data\\import.tmp");
 	AddUserPath(p->temp);
@@ -593,7 +598,7 @@ void CEvent::ImportAll()
 	if (p->first != 0)
 	{
 		FoldersWrite();
-		m_private = p->first;		// the page of all levels shows them
+		if (!bStay) m_private = p->first;		// the page of all levels shows them
 		WriteInfo(m_gamer);			// now he has levels in this save
 	}
 	free(p);
@@ -612,7 +617,8 @@ void CEvent::ImportPick(BOOL bFolder)
 	ZeroMemory(title, sizeof(title));
 	MultiByteToWideChar(CP_ACP, 0, text, -1, title, 99);
 	g_bPickNew = TRUE;
-	if (!PickFiles(m_hWnd, bFolder, title, UsePick) || m_phase != WM_PHASE_IMPORT) return;
+	if (!PickFiles(m_hWnd, bFolder ? PICK_FOLDERS : PICK_LEVELS, title, UsePick) || m_phase != WM_PHASE_IMPORT) return;
+	g_bMusic = FALSE;
 	WaitMouse(TRUE);
 	FindSources();
 	AddPick();
@@ -620,6 +626,56 @@ void CEvent::ImportPick(BOOL bFolder)
 	g_bDone = FALSE;
 	ImportShow();
 	WaitMouse(FALSE);
+}
+
+static int CountFree(CDecor* pDecor, int gamer);
+
+// The same for what he drops on the window, and here all is imported at once. Returns the text that tells what has happened,
+// and the number for it.
+
+int CEvent::ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue)
+{
+	DWORD	attributes;
+	int		i;
+
+	*pValue = 0;
+	g_bMusic = (nb == 0);
+	if (nb == 0)
+	{
+		ImportShow();
+		return 0;
+	}
+	WaitMouse(TRUE);
+	FreePick();
+	g_bPickNew = FALSE;
+	for (i = 0; i < nb; i++)
+	{
+		attributes = GetFileAttributesW(ppPath[i]);
+		if (attributes != INVALID_FILE_ATTRIBUTES) UsePick(ppPath[i], (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
+	}
+	FindSources();
+	AddPick();
+	g_choice = 0;
+	g_bDone = FALSE;
+	g_nbNew = g_nbHave = g_nbFull = g_nbBad = 0;
+	if (g_nbPick > 0 && g_nbSource > 0)
+	{
+		CountSource(&g_source[0]);
+		if (g_source[0].nb > 0) ImportAll(bStay);
+	}
+	WaitMouse(FALSE);
+	if (!bStay)
+	{
+		g_nbFree = CountFree(m_pDecor, m_gamer);
+		ImportShow();
+		return 0;
+	}
+	*pValue = (g_nbNew > 0) ? g_nbNew : (g_nbFull > 0) ? g_nbFull : (g_nbHave > 0) ? g_nbHave : g_nbBad;
+	if (g_nbNew > 0) return TX_IMPORTED;
+	if (g_nbFull > 0) return TX_IMPORTFULL;
+	if (g_nbHave > 0) return TX_IMPORTHAVE;
+	if (g_nbBad > 0) return TX_IMPORTBAD;
+	return (g_nbSource > 0 && g_source[0].nb < 0) ? TX_IMPORTBADZIP : TX_IMPORTZERO;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -642,7 +698,7 @@ void CEvent::ImportInit()
 	FreePick();
 	FindSources();
 	g_choice = 0;
-	g_bDone = FALSE;
+	g_bDone = g_bMusic = FALSE;
 	g_nbFree = CountFree(m_pDecor, m_gamer);
 	ImportShow();
 }
@@ -661,7 +717,7 @@ void CEvent::ImportShow()
 	SetHide(WM_BUTTON11, g_nbSource <= IMPORTROWS);
 	SetEnable(WM_BUTTON10, first > 0);
 	SetEnable(WM_BUTTON11, first + IMPORTROWS < g_nbSource);
-	SetHide(WM_BUTTON12, g_nbSource == 0 || g_source[g_choice].nb <= 0 || g_bDone);
+	SetHide(WM_BUTTON12, g_nbSource == 0 || g_source[g_choice].nb <= 0 || g_bDone || g_bMusic);
 	m_textToolTips[0] = 0;		// this button can be gone
 }
 
@@ -669,6 +725,7 @@ void CEvent::ImportChoose(int choice)
 {
 	if (choice < 0 || choice >= g_nbSource) return;
 	if (choice != g_choice) g_bDone = FALSE;
+	g_bMusic = FALSE;
 	g_choice = choice;
 	ImportShow();
 }
@@ -799,6 +856,12 @@ void CEvent::ImportDraw()
 	DrawTextLeft(m_pPixmap, POINT(IMPORTDOX + DIMBUTTONX + 6, IMPORTFILESY + 12), text, FONTWHITE);
 	LoadString(TX_IMPORTFOLDER, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(IMPORTDOX + DIMBUTTONX + 6, IMPORTFOLDERY + 12), text, FONTWHITE);
+	if (g_nbSource == 0 && g_bMusic)
+	{
+		LoadString(TX_DROPMUSIC, text, 100);
+		DrawLines(m_pPixmap, POINT(58, 76), text, 236, FONTWHITE);
+		return;
+	}
 	if (g_nbSource == 0)
 	{
 		LoadString(TX_IMPORTNONE, res, sizeof(res));
@@ -820,6 +883,12 @@ void CEvent::ImportDraw()
 		}
 	}
 
+	if (g_bMusic)
+	{
+		LoadString(TX_DROPMUSIC, text, 100);
+		DrawLines(m_pPixmap, POINT(RIGHTX, 76), text, RIGHTDX, FONTGOLD);
+		return;
+	}
 	p = &g_source[g_choice];
 	GetSourceName(p, text);
 	y = DrawLines(m_pPixmap, POINT(RIGHTX, 76), text, RIGHTDX, FONTGOLD) + 6;

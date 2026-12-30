@@ -6,13 +6,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include "buildbox.h"
+#include "chest.h"
+#include "chestdoor.h"
+#include "electric.h"
 #include "def.h"
 #include "deccustom.h"
 #include "event.h"
 #include "misc.h"
+#include "lightning.h"
 #include "paint.h"
 #include "pixmap.h"
 #include "resource.h"
+#include "teleport.h"
 #include "text.h"
 #include "view.h"
 
@@ -24,9 +29,11 @@
 static int	g_buildColor  = 0;
 static int	g_buildIce    = 0;
 static int	g_buildOneWay = ONEWAY_RIGHT;
+static int	g_buildField  = 0;				// 1: it is off at the beginning
 static BOOL	g_bBuildGhost = TRUE;
 int		g_buildSlime   = 1;
 int		g_buildKeyMore = 0;
+int		g_buildChest   = 0;
 int		g_buildTime  = TIMEDUSUAL;
 
 /////////////////////////////////////////////////////////////////////////////
@@ -36,14 +43,15 @@ int		g_buildTime  = TIMEDUSUAL;
 
 BOOL CustomHasWay(int index)
 {
-	return index == CUSTOM_SAW || index == CUSTOM_NESTBIRD || index == CUSTOM_NESTWASP;
+	return index == CUSTOM_SAW || index == CUSTOM_NESTBIRD || index == CUSTOM_NESTWASP || index == CUSTOM_SLIMEMOVE || index == CUSTOM_ELECMOVE;
 }
 
 // These are objects: the old ones in the same cell go.
 
 BOOL CustomIsObjectItem(int index)
 {
-	return index == CUSTOM_AIR || index == CUSTOM_WALLBOMB || index == CUSTOM_TIMED || index == CUSTOM_HEAVY || index == CUSTOM_SIGN || index == CUSTOM_KEY;
+	return index == CUSTOM_AIR || index == CUSTOM_WALLBOMB || index == CUSTOM_TIMED || index == CUSTOM_HEAVY || index == CUSTOM_SIGN || index == CUSTOM_KEY ||
+		index == CUSTOM_CHEST || index == CUSTOM_SLIMEBOMB || index == CUSTOM_ELECBOMB;
 }
 
 static const BlockKind	table_kind[] =
@@ -55,6 +63,7 @@ static const BlockKind	table_kind[] =
 	{ CUSTOM_ICE,			ICON_ICE,			NBICE,			&g_buildIce },
 	{ CUSTOM_ONEWAY,		ICON_ONEWAY,		NBONEWAY,		&g_buildOneWay },
 	{ CUSTOM_KEYDOOR,		ICON_KEYDOOR,		NBKEYMORE,		&g_buildKeyMore },
+	{ CUSTOM_FIELD,			ICON_FIELD,			2,				&g_buildField },
 };
 #define NBKIND	(sizeof(table_kind)/sizeof(table_kind[0]))
 
@@ -84,6 +93,7 @@ const BlockKind* KindGet(int index)
 
 int CustomGetText(int index)
 {
+	if ( index >= CUSTOM_CHEST )  return TX_CUSTOM23+2*(index-CUSTOM_CHEST);
 	return (index < FIRSTTEXT) ? TX_CUSTOM1+2*index : TX_CUSTOM18+2*(index-FIRSTTEXT);
 }
 
@@ -199,14 +209,15 @@ void CDecor::PlaceWater(POINT cel, int color, BOOL bMix)
 void CDecor::PlaceWay(POINT cel, int index)
 {
 	static const int	speed[3][3] = { { 10, 0, 0 }, { 8, 8, 8 }, { 6, 0, 4 } };	// like TYPE_BOMBEMOVE, TYPE_OISEAU and TYPE_GUEPE
-	const int*	pSpeed = speed[index-CUSTOM_SAW];
+	int			kind = (index == CUSTOM_SLIMEMOVE) ? BOMB_SLIME : (index == CUSTOM_ELECMOVE) ? BOMB_ELECTRIC : BOMB_USUAL;
+	const int*	pSpeed = speed[(kind != BOMB_USUAL) ? 0 : index-CUSTOM_SAW];
 	MoveObject*	pObject;
-	int			type = (index == CUSTOM_SAW) ? TYPE_SAWMOVE : (index == CUSTOM_NESTBIRD) ? TYPE_NESTBIRD : TYPE_NESTWASP;
+	int			type = (kind != BOMB_USUAL) ? TYPE_BOMBEMOVE : (index == CUSTOM_SAW) ? TYPE_SAWMOVE : (index == CUSTOM_NESTBIRD) ? TYPE_NESTBIRD : TYPE_NESTWASP;
 	int			rank = m_liftEnd, old, way, time = g_buildTime;
 	POINT		pos = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
 
 	m_liftEnd = -1;
-	if ( rank != -1 && m_moveObject[rank].type == type )
+	if ( rank != -1 && m_moveObject[rank].type == type && BombGetKind(&m_moveObject[rank]) == kind )
 	{
 		pObject = &m_moveObject[rank];
 		if ( pObject->posStart.x == pos.x && pObject->posStart.y == pos.y )  return;
@@ -219,7 +230,13 @@ void CDecor::PlaceWay(POINT cel, int index)
 		if ( rank == -1 )  return;
 		m_liftEnd = rank;
 		pObject = &m_moveObject[rank];
-		if ( index != CUSTOM_SAW )
+		if ( kind != BOMB_USUAL )
+		{
+			pObject->channel = CHELEMENT;
+			pObject->icon    = 69;
+			BombSetKind(pObject, kind);
+		}
+		if ( NestIs(type) )
 		{
 			pObject->timeStopEnd = time;
 			pos.x += (cel.x+NESTWAY < g_celX) ? NESTWAY*DIMOBJX : -NESTWAY*DIMOBJX;
@@ -242,7 +259,7 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 	const BlockKind*	pKind = KindGet(index);
 	Cellule*	pCell;
 	int		rank, i;
-	BOOL	bRight;
+	BOOL	bRight, bKeep = (g_bBuildKeep && bMix);
 
 	if ( !IsValidCel(cel) )  return;
 	if ( CustomHasWay(index) )
@@ -252,11 +269,12 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 	}
 	m_liftEnd = -1;
 	pIcon = &m_decor[cel.x][cel.y].icon;
+	if ( bKeep )  bMix = FALSE;		// like all others while the button is pressed
 
 	if ( index == CUSTOM_GHOST )	// a click on it: the other way round
 	{
 		pCell = &m_decor[cel.x][cel.y];
-		if ( bMix )  g_bBuildGhost = !(CellGetPaint(pCell) & PAINT_GHOST);
+		if ( bMix || bKeep )  g_bBuildGhost = bKeep || !(CellGetPaint(pCell) & PAINT_GHOST);
 		if ( pCell->icon != -1 )  CellSetPaint(pCell, (CellGetPaint(pCell) & ~PAINT_GHOST) | (g_bBuildGhost ? PAINT_GHOST : 0));
 		if ( BlockIsWall(cel) )  BlockDelete(cel);		// it was in there, and nobody could get it now
 		return;
@@ -268,14 +286,15 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 	{
 		if ( bMix && KindFind(*pIcon) == pKind )  *pKind->pLast = (*pIcon-pKind->first+1)%pKind->nb;
 		*pIcon = pKind->first+*pKind->pLast%pKind->nb;
+		if ( index == CUSTOM_FIELD )  FieldAdapt(cel);
 	}
 
 	if ( index == CUSTOM_KEY )
 	{
 		for ( i=0, rank=-1 ; i<NBKEYMORE && rank == -1 ; i++ )  rank = CustomFind(cel, TYPE_CLE4+i);
-		if ( rank == -1 || bMix )
+		if ( rank == -1 || bMix || bKeep )
 		{
-			if ( rank != -1 )  g_buildKeyMore = (m_moveObject[rank].type-TYPE_CLE4+1)%NBKEYMORE;
+			if ( rank != -1 && !bKeep )  g_buildKeyMore = (m_moveObject[rank].type-TYPE_CLE4+1)%NBKEYMORE;
 			rank = CustomPlace(cel, TYPE_CLE4+g_buildKeyMore, ICON_KEYMORE+g_buildKeyMore*7+3);
 			if ( rank != -1 )
 			{
@@ -309,6 +328,19 @@ void CDecor::PlaceDecor11(POINT cel, int index, int fwKeys, BOOL bMix)
 	}
 
 	if ( index == CUSTOM_SIGN && CustomFind(cel, TYPE_SIGN) == -1 )  CustomPlace(cel, TYPE_SIGN, ICON_SIGN);
+
+	if ( index == CUSTOM_SLIMEBOMB || index == CUSTOM_ELECBOMB )  PlaceBomb(cel, (index == CUSTOM_SLIMEBOMB) ? BOMB_SLIME : BOMB_ELECTRIC, bMix);
+
+	if ( index == CUSTOM_CHEST )		// one that is there becomes one of them
+	{
+		rank = CustomFind(cel, TYPE_TRESOR);
+		if ( rank == -1 )
+		{
+			PlaceDecor7(cel, 0, fwKeys, bMix);
+			rank = CustomFind(cel, TYPE_TRESOR);
+		}
+		if ( rank != -1 )  ChestSetGroup(&m_moveObject[rank], g_buildChest+1);
+	}
 
 	if ( index == CUSTOM_SLIME )
 	{
@@ -363,7 +395,7 @@ BOOL CDecor::BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT
 	MoveObject*	pObject;
 	int			rank, part;
 
-	if ( pos.x < 0 || pos.y < 0 || pos.x >= g_viewDim.x || pos.y >= g_viewDim.y )  return FALSE;
+	if ( !ViewHasPos(pos) )  return FALSE;
 	ZeroMemory(pItem, sizeof(*pItem));
 	cel = POINT((view.x+pos.x)/DIMOBJX, (view.y+pos.y)/DIMOBJY);
 	rank = BuildFindAt(pos, &part);
@@ -374,7 +406,7 @@ BOOL CDecor::BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT
 		pItem->pos  = pObject->posStart;
 		*pAnchor = ((part == PART_END) ? pObject->posEnd : (part == PART_START) ? pObject->posStart : pObject->posCurrent)-ObjectGetRest(pObject->type);
 		if ( pObject->type == TYPE_SIGN )  pItem->kind = BOX_TEXT;
-		else if ( IsKeyMore(pObject->type) || HasTimes(pObject) || (SlimeHas(pObject->type) && (bSlime || SlimeGet(pObject) != 0)) )  pItem->kind = BOX_OBJECT;
+		else if ( IsKeyMore(pObject->type) || HasTimes(pObject) || ChestGetGroup(pObject) != 0 || (SlimeHas(pObject->type) && (bSlime || SlimeGet(pObject) != 0 || BodyHas(pObject->type))) )  pItem->kind = BOX_OBJECT;
 		if ( pItem->kind != BOX_NONE )  return TRUE;
 		pItem->kind = BOX_OBJECT;
 		if ( bPaint && BoxHasPaint(pItem) )  return TRUE;
@@ -393,7 +425,7 @@ BOOL CDecor::BoxGetBlockAt(POINT cel, BOOL bPaint, BoxItem* pItem, POINT* pAncho
 	*pAnchor = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
 	pItem->kind = BOX_BLOCK;
 	pItem->cel  = cel;
-	if ( KindFind(m_decor[cel.x][cel.y].icon) != NULL || (bPaint && BoxHasPaint(pItem)) )  return TRUE;
+	if ( KindFind(m_decor[cel.x][cel.y].icon) != NULL || ChestDoorGet(m_decor[cel.x][cel.y].icon) != 0 || (m_decor[cel.x][cel.y].icon == ICON_LIGHTNINGMAKER && BodyCan()) || (bPaint && BoxHasPaint(pItem)) )  return TRUE;
 	pItem->bBig = TRUE;
 	for ( i=0 ; i<4 && bPaint && m_decor[cel.x][cel.y].icon == -1 ; i++ )		// most of these pictures are larger than a cell
 	{
@@ -416,7 +448,11 @@ int CDecor::BoxGetRows(const BoxItem* pItem, int* pRow)
 	int		rank = (pItem->kind == BOX_OBJECT) ? BoxFind(pItem) : -1, nb = 0;
 	BOOL	bNest;
 
-	if ( rank == -1 || !HasTimes(&m_moveObject[rank]) )  return 0;
+	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && ChestDoorGet(m_decor[pItem->cel.x][pItem->cel.y].icon) != 0 )  pRow[nb++] = ROW_DOOR;
+	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_LIGHTNINGMAKER && BodyCan() )  pRow[nb++] = ROW_LENGTH;
+	if ( rank == -1 )  return nb;
+	if ( ChestGetGroup(&m_moveObject[rank]) != 0 )  pRow[nb++] = ROW_CHEST;
+	if ( !HasTimes(&m_moveObject[rank]) )  return nb;
 	bNest = NestIs(pItem->type);
 	if ( bNest || pItem->type == TYPE_TIMED )  pRow[nb++] = ROW_TIME;
 	if ( pItem->type == TYPE_TIMED || ObjectGetWay(&m_moveObject[rank]) == 0 )  return nb;
@@ -427,11 +463,22 @@ int CDecor::BoxGetRows(const BoxItem* pItem, int* pRow)
 	return nb;
 }
 
+// How long is it, in steps, until it is at the same place again and goes the same way? 0 if it doesn't go anywhere. For a nest:
+// how long each one that comes out is on its way.
+
+int CDecor::BoxGetCycle(const BoxItem* pItem)
+{
+	int		rank = (pItem->kind == BOX_OBJECT) ? BoxFind(pItem) : -1;
+
+	if ( rank == -1 || !HasTimes(&m_moveObject[rank]) || pItem->type == TYPE_TIMED || ObjectGetWay(&m_moveObject[rank]) == 0 )  return 0;
+	return ObjectGetCycle(&m_moveObject[rank]);
+}
+
 BOOL CDecor::BoxHasSlime(const BoxItem* pItem, BOOL bSlime)
 {
 	int		rank = (pItem->kind == BOX_OBJECT) ? BoxFind(pItem) : -1;
 
-	return rank != -1 && SlimeHas(pItem->type) && (bSlime || SlimeGet(&m_moveObject[rank]) != 0);
+	return rank != -1 && SlimeHas(pItem->type) && (bSlime || SlimeGet(&m_moveObject[rank]) != 0 || BodyHas(pItem->type));
 }
 
 // Is it still there, with something to choose that isn't only its color?
@@ -441,7 +488,7 @@ static BOOL IsBox(CDecor* pDecor, const BoxItem* pItem, BOOL bSlime)
 	int		row[MAXROW];
 
 	if ( pItem->kind == BOX_NONE )    return FALSE;
-	if ( pItem->kind == BOX_BLOCK )   return !pItem->bBig && pDecor->BoxGetValue(pItem, ROW_COLOR) != -1;
+	if ( pItem->kind == BOX_BLOCK )   return !pItem->bBig && (pDecor->BoxGetValue(pItem, ROW_COLOR) != -1 || pDecor->BoxGetRows(pItem, row) != 0);
 	if ( IsKeyMore(pItem->type) )     return pDecor->BoxFind(pItem) != -1;
 	if ( pItem->kind == BOX_TEXT )    return pDecor->BoxFind(pItem) != -1;
 	return pDecor->BoxGetRows(pItem, row) != 0 || pDecor->BoxHasSlime(pItem, bSlime);
@@ -450,6 +497,9 @@ static BOOL IsBox(CDecor* pDecor, const BoxItem* pItem, BOOL bSlime)
 static int GetMost(const BoxItem* pItem, int row)
 {
 	if ( row == ROW_TIME )       return TIMEDMAX;
+	if ( row == ROW_CHEST )      return MAXCHESTGROUP;
+	if ( row == ROW_DOOR )       return MAXCHESTDOOR;
+	if ( row == ROW_LENGTH )     return LIGHTNINGMOST;
 	if ( row >= ROW_RED )        return 255;
 	if ( NestIs(pItem->type) )   return NESTSTEPMAX;
 	if ( row == ROW_WAITEND && SlimeHas(pItem->type) )  return 999;		// the color is above it, see SlimeSet
@@ -467,10 +517,16 @@ int CDecor::BoxGetValue(const BoxItem* pItem, int row)
 {
 	const MoveObject*	pObject;
 	const BlockKind*	pKind;
-	int					rank;
+	int					rank, value;
 
 	if ( row >= ROW_RED )     return ColorGetPart(row);
 	if ( row == ROW_RANGE )   return PencilGetRange();
+	if ( pItem->kind == BOX_BLOCK && row == ROW_DOOR )
+	{
+		value = ChestDoorGet(m_decor[pItem->cel.x][pItem->cel.y].icon);
+		return (value == 0) ? -1 : value;
+	}
+	if ( pItem->kind == BOX_BLOCK && row == ROW_LENGTH )  return (m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_LIGHTNINGMAKER) ? LightningGetLength(pItem->cel) : -1;
 	if ( pItem->kind == BOX_BLOCK )
 	{
 		pKind = KindFind(m_decor[pItem->cel.x][pItem->cel.y].icon);
@@ -486,8 +542,17 @@ int CDecor::BoxGetValue(const BoxItem* pItem, int row)
 		case ROW_GO:		return pObject->stepAdvance;
 		case ROW_WAITEND:	return SlimeGetStop(pObject);
 		case ROW_BACK:		return pObject->stepRecede;
+		case ROW_CHEST:		return ChestGetGroup(pObject);
 	}
 	return IsKeyMore(pItem->type) ? pObject->type-TYPE_CLE4 : SlimeGet(pObject);
+}
+
+// Which of its colors is it? None of them if it has another one.
+
+int CDecor::BoxGetSwatch(const BoxItem* pItem)
+{
+	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && TeleIsOneWay(m_decor[pItem->cel.x][pItem->cel.y].icon) && (BoxGetPaint(pItem) & PAINT_ON) )  return -1;
+	return BoxGetValue(pItem, ROW_COLOR);
 }
 
 void CDecor::BoxGetTitle(const BoxItem* pItem, char* pText)
@@ -495,16 +560,18 @@ void CDecor::BoxGetTitle(const BoxItem* pItem, char* pText)
 	int		row[MAXROW], text = TX_BOXTIMES, icon;
 
 	if ( pItem->kind == BOX_PENCIL )          text = TX_PENCIL;
-	else if ( g_box.view == VIEW_COLOR )      text = TX_BOXPAINT;
+	else if ( pItem->kind == BOX_BLOCK && !pItem->bBig && TeleIs(m_decor[pItem->cel.x][pItem->cel.y].icon) )  text = TX_BOXCOLOR;
+	else if ( g_box.view == VIEW_COLOR )      text = (pItem->kind == BOX_OBJECT && SlimeHas(pItem->type) && (pItem->bSlime || !BodyHas(pItem->type))) ? TX_BOXSLIME : TX_BOXPAINT;
 	else if ( pItem->kind == BOX_BLOCK )
 	{
 		icon = m_decor[pItem->cel.x][pItem->cel.y].icon;
-		text = (icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? TX_BOXICE : (icon >= ICON_ONEWAY && icon < ICON_ONEWAY+NBONEWAY) ? TX_BOXONEWAY : TX_BOXCOLOR;
+		text = (ChestDoorGet(icon) != 0) ? TX_BOXDOOR : (icon == ICON_LIGHTNINGMAKER) ? TX_BOXLIGHTNING : (icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? TX_BOXICE : (icon >= ICON_ONEWAY && icon < ICON_ONEWAY+NBONEWAY) ? TX_BOXONEWAY : FieldIs(icon) ? TX_BOXFIELD : TX_BOXCOLOR;
 	}
 	else if ( IsKeyMore(pItem->type) )        text = TX_BOXCOLOR;
 	else if ( pItem->kind == BOX_TEXT )       text = TX_BOXTEXT;
 	else if ( pItem->type == TYPE_TIMED )     text = TX_BOXTIMED;
 	else if ( BoxGetRows(pItem, row) == 0 )   text = TX_BOXSLIME;
+	else if ( row[0] == ROW_CHEST )           text = TX_BOXCHEST;
 	else if ( pItem->type == TYPE_BLUPIHELICO || pItem->type == TYPE_BLUPITANK )  text = TX_BOXSHOOTER;
 	LoadString(text, pText, 100);
 }
@@ -514,15 +581,37 @@ void CDecor::BoxGetTitle(const BoxItem* pItem, char* pText)
 void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* pText, BOOL bNew)
 {
 	MoveObject*	pObject;
+	BuildItem	item;
 	int			rank = (pItem->kind == BOX_BLOCK) ? -1 : BoxFind(pItem);
 
 	if ( rank == -1 && (pItem->kind != BOX_BLOCK || BoxGetValue(pItem, row) == -1) )  return;
 	if ( bNew )  UndoStroke();
 	UndoBefore();
+	if ( pItem->kind == BOX_BLOCK && row == ROW_DOOR )
+	{
+		m_decor[pItem->cel.x][pItem->cel.y].icon = ChestDoorIcon(value);
+		m_lastDecorIndexes[SLOTCHESTDOOR] = min(max(value, 1), MAXCHESTDOOR)-1;		// for the next one
+		UndoAfter(FALSE);
+		return;
+	}
+	if ( pItem->kind == BOX_BLOCK && row == ROW_LENGTH )
+	{
+		LightningSetLength(pItem->cel, value);
+		g_buildLightning = min(max(value, 1), LIGHTNINGMOST);		// for the next one
+		UndoAfter(FALSE);
+		return;
+	}
 	if ( pItem->kind == BOX_BLOCK )
 	{
 		m_decor[pItem->cel.x][pItem->cel.y].icon += value - BoxGetValue(pItem, row);
+		if ( TeleIsOneWay(m_decor[pItem->cel.x][pItem->cel.y].icon) )		// instead of the color that it has
+		{
+			CellSetPaint(&m_decor[pItem->cel.x][pItem->cel.y], CellGetPaint(&m_decor[pItem->cel.x][pItem->cel.y]) & PAINT_GHOST);
+			NextSetPaint(MENUCUSTOM, CUSTOM_ENTER, 0);
+			NextSetPaint(MENUCUSTOM, CUSTOM_EXIT, 0);
+		}
 		*KindFind(m_decor[pItem->cel.x][pItem->cel.y].icon)->pLast = value;
+		FieldAdapt(pItem->cel);
 		UndoAfter(FALSE);
 		return;
 	}
@@ -549,6 +638,7 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 	{
 		SlimeSet(pObject, value);
 		g_buildSlime = value;
+		if ( BodyHas(pObject->type) && BuildFindObject(pObject, &item) )  NextSetPaint(item.menu, item.index+NEXTSLIME, value);
 		UndoAfter(FALSE);
 		return;
 	}
@@ -560,8 +650,12 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 		case ROW_GO:		pObject->stepAdvance = value; break;
 		case ROW_WAITEND:	SlimeSetStop(pObject, value); break;
 		case ROW_BACK:		pObject->stepRecede = value; break;
+		case ROW_CHEST:
+			ChestSetGroup(pObject, value);
+			g_buildChest = value-1;
+			break;
 	}
-	if ( row != ROW_TIME )  AscenseurSynchro(rank);
+	if ( row != ROW_TIME && row != ROW_CHEST )  AscenseurSynchro(rank);
 	UndoAfter(FALSE);
 }
 
@@ -586,6 +680,8 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 #define ROWDIM		26
 #define TEXTWIDTH	240			// of a line
 #define PICTUREDIM	34			// instead of a color: a small picture
+#define SLIMELABEL	15			// above the colors of the slime, if there is something else in the box
+#define CYCLEDIM	21			// below the times: how long all of it takes
 
 BoxState	g_box;
 
@@ -617,7 +713,7 @@ void BoxClose()
 
 void CustomTour(int what)
 {
-	static int	kept[4];
+	static int	kept[7];
 
 	if ( what == TOUR_KEEP )
 	{
@@ -625,12 +721,18 @@ void CustomTour(int what)
 		kept[1] = g_buildIce;
 		kept[2] = g_buildOneWay;
 		kept[3] = g_bBuildGhost;
+		kept[4] = g_buildChest;
+		kept[5] = g_buildField;
+		kept[6] = g_buildLightning;
 		return;
 	}
 	g_buildColor  = (what == TOUR_BACK) ? kept[0] : 0;
 	g_buildIce    = (what == TOUR_BACK) ? kept[1] : 0;
 	g_buildOneWay = (what == TOUR_BACK) ? kept[2] : ONEWAY_RIGHT;
 	g_bBuildGhost = (what == TOUR_BACK) ? kept[3] : TRUE;
+	g_buildChest  = (what == TOUR_BACK) ? kept[4] : 0;
+	g_buildField  = (what == TOUR_BACK) ? kept[5] : 0;
+	g_buildLightning = (what == TOUR_BACK) ? kept[6] : 0;
 }
 
 BOOL BoxIsInside(RECT rect, POINT pos)
@@ -661,12 +763,20 @@ static BOOL HasPictures(CDecor* pDecor)
 {
 	const BlockKind*	pKind = GetKind(pDecor);
 
-	return pKind != NULL && (pKind->index == CUSTOM_ICE || pKind->index == CUSTOM_ONEWAY);
+	return pKind != NULL && (pKind->index == CUSTOM_ICE || pKind->index == CUSTOM_ONEWAY || pKind->index == CUSTOM_FIELD);
+}
+
+// Is the button for the color next to them?
+
+static BOOL HasTile(CDecor* pDecor)
+{
+	return HasPictures(pDecor) || (GetKind(pDecor) != NULL && TeleIsOneWay(pDecor->GetCell(g_box.item.cel)->icon));
 }
 
 static int	g_nbSwatch;			// of the box that is open
 static int	g_nbTile;			// with the button for the color, if it is next to them
 static int	g_swatchDim;
+static BOOL	g_bCycle;			// is there a line with the whole time?
 
 static int GetRowTop(int row)
 {
@@ -738,6 +848,7 @@ void CEvent::BoxPlace()
 	char	text[SIGNTEXT+2], line[MAXLINE][100];
 	POINT	view = m_pDecor->GetPosView(), screen = GetRoom(), top, bottom, dim;
 	int		i, side;
+	BOOL	bSlimeTile;
 
 	g_box.bPaint = BuildHasPaint() && m_pDecor->BoxHasPaint(&g_box.item);
 	if ( g_box.view == VIEW_COLOR )
@@ -758,16 +869,18 @@ void CEvent::BoxPlace()
 	g_nbSwatch  = g_box.bSlime ? NBSLIME : 0;
 	if ( GetKind(m_pDecor) != NULL )  g_nbSwatch = GetKind(m_pDecor)->nb;
 	if ( g_box.item.kind == BOX_OBJECT && IsKeyMore(g_box.item.type) )  g_nbSwatch = NBKEYMORE;
-	g_nbTile = g_nbSwatch+((HasPictures(m_pDecor) && g_box.bPaint) ? 1 : 0);
+	bSlimeTile = (g_box.bSlime && BodyHas(g_box.item.type) && BuildHasPaint());
+	g_nbTile = g_nbSwatch+(((HasTile(m_pDecor) && g_box.bPaint) || bSlimeTile) ? 1 : 0);
+	g_bCycle = (g_box.view != VIEW_COLOR && g_box.nbRow > 1 && m_pDecor->BoxGetCycle(&g_box.item) != 0);
 	dim = POINT((g_box.nbRow > 1) ? ROWWIDTH : TIMEWIDTH, BOXHEAD+BUTTONDIM);
 	if ( g_nbSwatch > 0 && !g_box.bSlime )  dim = POINT(max(g_nbTile*(g_swatchDim+4), 170), BOXHEAD+g_swatchDim+2);
 	else if ( g_box.item.kind == BOX_OBJECT )
 	{
-		dim.y = BOXHEAD+g_box.nbRow*ROWDIM-((g_box.nbRow > 0) ? ROWDIM-BUTTONDIM : 0);
+		dim.y = BOXHEAD+g_box.nbRow*ROWDIM-((g_box.nbRow > 0) ? ROWDIM-BUTTONDIM : 0)+(g_bCycle ? CYCLEDIM : 0);
 		if ( g_box.bSlime )
 		{
-			dim.x = max(NBSLIME*SWATCHSTEP, (g_box.nbRow > 0) ? dim.x : 0);
-			dim.y += SWATCHDIM+2+((g_box.nbRow > 0) ? 4 : 0);
+			dim.x = max(g_nbTile*SWATCHSTEP, (g_box.nbRow > 0) ? dim.x : 0);
+			dim.y += SWATCHDIM+2+((g_box.nbRow > 0) ? 4+SLIMELABEL : 0);
 		}
 	}
 	if ( g_box.item.kind == BOX_TEXT )
@@ -789,7 +902,7 @@ void CEvent::BoxPlace()
 	top    = ViewToHud(POINT(g_box.anchor.x+DIMOBJX/2-view.x, g_box.anchor.y-view.y));
 	bottom = ViewToHud(POINT(0, g_box.anchor.y+DIMOBJY-view.y));
 	g_box.rect.left = min(max(top.x-dim.x/2, 58), screen.x-dim.x-4);
-	g_box.rect.top  = top.y-((g_box.nbRow > 0 && g_box.row[0] == ROW_TIME) ? BOXTIMEGAP : BOXGAP)-dim.y;
+	g_box.rect.top  = top.y-((g_box.nbRow > 0 && (g_box.row[0] == ROW_TIME || g_box.row[0] == ROW_CHEST)) ? BOXTIMEGAP : BOXGAP)-dim.y;
 	if ( g_box.rect.top < 4 )  g_box.rect.top = bottom.y+BOXGAP;
 	if ( g_box.view == VIEW_COLOR && g_box.rect.top+dim.y > screen.y-4 )		// there is no room above or below it
 	{
@@ -800,7 +913,9 @@ void CEvent::BoxPlace()
 	g_box.rect.right  = g_box.rect.left+dim.x;
 	g_box.rect.bottom = g_box.rect.top+dim.y;
 	g_box.chip = RECT(g_box.rect.right-BOXEDGE-CHIPSMALL+4, g_box.rect.top+5, g_box.rect.right-BOXEDGE+4, g_box.rect.top+5+CHIPSMALL);
-	if ( g_nbTile > g_nbSwatch )  g_box.chip = GetSwatch(g_nbSwatch);
+	SetRectEmpty(&g_box.slime);
+	if ( bSlimeTile && g_box.view != VIEW_COLOR )  g_box.slime = GetSwatch(g_nbSwatch);
+	else if ( g_nbTile > g_nbSwatch )              g_box.chip = GetSwatch(g_nbSwatch);
 	g_box.mouse = g_box.rect;
 	if ( g_box.view == VIEW_COLOR )		// the mouse is still on the item then
 	{
@@ -858,7 +973,7 @@ void CEvent::BoxUpdate(BOOL bNow)
 		return;
 	}
 	if ( m_phase != WM_PHASE_BUILD || g_build.panel != PANEL_NONE || g_build.tool != TOOL_ITEM || g_build.drag != DRAG_NONE ||
-		 m_pDecor->BuildIsLift() || (m_bMousePress && !g_box.bPress) )
+		 m_pDecor->BuildIsLift() || (m_bMousePress && !g_box.bPress && !PickIsColor()) )
 	{
 		BoxClose();
 		return;
@@ -868,7 +983,7 @@ void CEvent::BoxUpdate(BOOL bNow)
 		if ( IsBox(m_pDecor, &g_box.item, bSlime) || (bPaint && m_pDecor->BoxHasPaint(&g_box.item)) )
 		{
 			BoxPlace();
-			if ( ColorIsDrag() )  return;
+			if ( ColorIsDrag() || JumpHasMouse(pos) || PickIsColor() )  return;
 			if ( BoxIsInside(g_box.mouse, mouse) )
 			{
 				if ( bMoved )  SelectRow(GetRowAt(mouse));
@@ -882,7 +997,7 @@ void CEvent::BoxUpdate(BOOL bNow)
 		}
 		BoxClose();
 	}
-	if ( MouseOnButton(pos) || !m_pDecor->BoxGetAt(pos, bSlime, bPaint, &item, &anchor) )
+	if ( MouseOnButton(pos) || JumpHasMouse(pos) || !m_pDecor->BoxGetAt(pos, bSlime, bPaint, &item, &anchor) )
 	{
 		g_box.wait.kind = BOX_NONE;
 		return;
@@ -988,7 +1103,7 @@ void CEvent::BoxStep(int row, int way)
 {
 	int		value = m_pDecor->BoxGetValue(&g_box.item, g_box.row[row]), step;
 
-	if ( g_box.row[row] == ROW_TIME )      value += way;
+	if ( g_box.row[row] == ROW_TIME || g_box.row[row] == ROW_CHEST || g_box.row[row] == ROW_DOOR || g_box.row[row] == ROW_LENGTH )  value += way;
 	else if ( g_box.row[row] >= ROW_RED )  value += 5*way;
 	else if ( g_box.row[row] == ROW_RANGE )  value = PencilStepRange(value, way);
 	else
@@ -1014,6 +1129,7 @@ BOOL CEvent::BoxPress(POINT pos, int key)
 {
 	int		i;
 
+	if ( JumpPress(pos, key) )  return TRUE;
 	if ( g_box.item.kind == BOX_NONE )  return FALSE;
 	if ( !BoxHasMouse(pos) )
 	{
@@ -1038,6 +1154,14 @@ BOOL CEvent::BoxPress(POINT pos, int key)
 		BuildClick();
 		return TRUE;
 	}
+	if ( BoxIsInside(g_box.slime, pos) )
+	{
+		g_box.item.bSlime = TRUE;
+		OpenColor();
+		BoxPlace();
+		BuildClick();
+		return TRUE;
+	}
 	for ( i=0 ; i<g_box.nbRow ; i++ )
 	{
 		if ( BoxIsInside(GetTimeButton(i, -1), pos) )  BoxStep(i, -1);
@@ -1045,7 +1169,7 @@ BOOL CEvent::BoxPress(POINT pos, int key)
 	}
 	SelectRow(GetRowAt(pos));
 	i = GetSwatchAt(pos);
-	if ( i != -1 && i != m_pDecor->BoxGetValue(&g_box.item, ROW_COLOR) )
+	if ( i != -1 && i != m_pDecor->BoxGetSwatch(&g_box.item) )
 	{
 		BoxSet(ROW_COLOR, i, NULL);
 		BuildClick();
@@ -1057,7 +1181,7 @@ BOOL CEvent::BoxWheel(int turn)
 {
 	int		row = GetRowAt(ViewToHud(BuildGetMouse()));
 
-	if ( (g_box.item.kind != BOX_OBJECT && g_box.view != VIEW_COLOR) || !BoxHasMouse(BuildGetMouse()) || row == -1 )  return FALSE;
+	if ( (g_box.item.kind != BOX_OBJECT && g_box.view != VIEW_COLOR && g_box.nbRow == 0) || !BoxHasMouse(BuildGetMouse()) || row == -1 )  return FALSE;
 	BoxStep(row, (turn > 0) ? 1 : -1);
 	return TRUE;
 }
@@ -1074,7 +1198,7 @@ static BOOL IsLetter(WPARAM key)
 
 static BOOL IsWhole(int row)
 {
-	return row == ROW_TIME || row >= ROW_RANGE;
+	return row == ROW_TIME || row >= ROW_CHEST;
 }
 
 static void WriteValue(char* pText, int row, int value)
@@ -1099,6 +1223,8 @@ static int ReadValue(const char* pText, int row)
 BOOL CEvent::BoxKeyNumber(WPARAM key)
 {
 	int		len = strlen(g_box.typed), row = g_box.row[g_box.select], digit;
+	BOOL	bTwo = (row == ROW_TIME || row == ROW_CHEST || row == ROW_LENGTH);		// from 1 to 99
+	int		most = bTwo ? 2 : (row == ROW_DOOR) ? 5 : 3;		// digits
 	BOOL	bDot = (key == VK_OEM_PERIOD || key == VK_OEM_COMMA || key == VK_DECIMAL) && !IsWhole(row);
 	char*	pDot;
 
@@ -1129,14 +1255,16 @@ BOOL CEvent::BoxKeyNumber(WPARAM key)
 		else
 		{
 			if ( pDot != NULL && strlen(pDot) > 2 )  return TRUE;				// two digits behind it
-			if ( pDot == NULL && len == ((row == ROW_TIME) ? 2 : 3) )  len = 0;	// a new number
-			if ( row == ROW_TIME && len == 0 && digit == 0 )  return TRUE;
+			if ( pDot == NULL && len == most )  len = 0;	// a new number
+			if ( (bTwo || row == ROW_DOOR) && len == 0 && digit == 0 )  return TRUE;
 			if ( len == 1 && g_box.typed[0] == '0' )  len = 0;
 			g_box.typed[len++] = '0'+digit;
 		}
 		g_box.typed[len] = 0;
 	}
 	if ( row >= ROW_RED && atoi(g_box.typed) > 255 )  strcpy(g_box.typed, "255");
+	if ( row == ROW_DOOR && atoi(g_box.typed) > MAXCHESTDOOR )  sprintf(g_box.typed, "%d", MAXCHESTDOOR);
+	if ( row == ROW_LENGTH && atoi(g_box.typed) > LIGHTNINGMOST )  sprintf(g_box.typed, "%d", LIGHTNINGMOST);
 	if ( !g_box.bTyping )  m_pDecor->UndoStroke();
 	g_box.bTyping = TRUE;
 	BoxSet(row, ReadValue(g_box.typed, row), "");
@@ -1152,6 +1280,12 @@ BOOL CEvent::BoxKey(WPARAM key, LPARAM lParam)
 	BOOL	bSlime = (m_menuIndex == MENUCUSTOM && BuildGetItem() == CUSTOM_SLIME);
 
 	if ( m_phase != WM_PHASE_BUILD || IsTalking() || g_build.panel != PANEL_NONE )  return FALSE;
+	if ( key == VK_ESCAPE && PickIsColor() )
+	{
+		PickEnd();
+		ShowNote(0);
+		return TRUE;
+	}
 	// The keys 1 to 8 are also for the last items. So a box with several numbers must be there already.
 	if ( (IsLetter(key) || key == VK_BACK) && m_pDecor->BoxGetAt(BuildGetMouse(), FALSE, FALSE, &item, &anchor) && IsBox(m_pDecor, &item, bSlime) && m_pDecor->BoxGetRows(&item, row) < 2 )  BoxUpdate(TRUE);
 	if ( g_box.item.kind == BOX_NONE || g_box.view == VIEW_CHIP )  return FALSE;
@@ -1171,6 +1305,7 @@ BOOL CEvent::BoxKey(WPARAM key, LPARAM lParam)
 		item = g_box.item;
 		BoxClose();
 		g_box.wait = item;			// it doesn't appear again at once
+		g_box.wait.bSlime = FALSE;
 		g_box.time = GetTickCount()+3*BOXWAIT;
 		return TRUE;
 	}
@@ -1221,7 +1356,7 @@ void BoxDrawMiddle(CPixmap* pPixmap, int x, int y, char* pText, int font)
 
 static void DrawRow(CPixmap* pPixmap, int i, int value, POINT mouse, BOOL bCursor)
 {
-	static const int	label[] = { TX_BOXEACH, TX_BOXWAITSTART, TX_BOXGO, TX_BOXWAITEND, TX_BOXBACK };
+	static const int	label[] = { TX_BOXEACH, TX_BOXWAITSTART, TX_BOXGO, TX_BOXWAITEND, TX_BOXBACK, TX_BOXNUMBER };
 	char	text[20], res[100];
 	RECT	rect;
 	int		way, x, y = GetRowTop(i), width;
@@ -1243,13 +1378,38 @@ static void DrawRow(CPixmap* pPixmap, int i, int value, POINT mouse, BOOL bCurso
 	if ( bSelect && g_box.bTyping )  strcpy(text, g_box.typed);
 	else                             WriteValue(text, g_box.row[i], value);
 	res[0] = 0;
-	if ( g_box.nbRow == 1 )  LoadString(TX_BOXSECONDS, res, sizeof(res));
+	if ( g_box.nbRow == 1 && g_box.row[i] != ROW_CHEST && g_box.row[i] != ROW_DOOR )  LoadString((g_box.row[i] == ROW_LENGTH) ? TX_BOXCELLS : TX_BOXSECONDS, res, sizeof(res));
 	width = GetTextWidth(text)+((res[0] != 0) ? GetTextWidth(res)+8 : 0);
 	x = (GetTimeButton(i, -1).right+GetTimeButton(i, 1).left-width)/2;
 	DrawText(pPixmap, POINT(x, y+3), text, FONTWHITE);
 	x += GetTextWidth(text);
 	if ( bSelect && bCursor )  DrawText(pPixmap, POINT(x, y+3), (char*)"|", FONTGOLD);
 	if ( res[0] != 0 )  DrawText(pPixmap, POINT(x+8, y+3), res, FONTWHITE);
+}
+
+// Below the times: their sum. It also has the moments when it turns, so it is a bit more than the four numbers.
+
+static void DrawCycle(CPixmap* pPixmap, int cycle)
+{
+	char	text[20], res[100];
+	int		y = GetRowTop(g_box.nbRow-1)+BUTTONDIM+4;
+
+	pPixmap->FillPart(RECT(g_box.rect.left+BOXEDGE, y, g_box.rect.right-BOXEDGE, y+1), RGB(120, 110, 90));
+	LoadString(TX_BOXCYCLE, res, sizeof(res));
+	DrawText(pPixmap, POINT(g_box.rect.left+BOXEDGE, y+3), res, FONTGOLD);
+	WriteValue(text, ROW_GO, cycle);
+	BoxDrawMiddle(pPixmap, (GetTimeButton(0, -1).right+GetTimeButton(0, 1).left)/2, y+3, text, FONTGOLD);
+}
+
+// The button for any color, when such a color has been chosen with it
+
+static void DrawOwn(CPixmap* pPixmap, RECT rect, DWORD paint)
+{
+	pPixmap->FillPart(rect, RGB(255, 255, 255));
+	InflateRect(&rect, -2, -2);
+	pPixmap->FillPart(rect, RGB(0, 0, 0));
+	InflateRect(&rect, -1, -1);
+	pPixmap->FillPart(rect, RGB(paint >> 16 & 0xFF, paint >> 8 & 0xFF, paint & 0xFF));
 }
 
 void CEvent::BoxDraw()
@@ -1262,6 +1422,7 @@ void CEvent::BoxDraw()
 	double		zoom;
 	BOOL		bCursor = (GetTickCount()/400)%2 == 0;
 
+	JumpDraw();
 	BoxUpdate(FALSE);
 	if ( g_box.item.kind == BOX_NONE )  return;
 	center = POINT((g_box.rect.left+g_box.rect.right)/2, g_box.rect.top+BOXEDGE-2);
@@ -1286,7 +1447,18 @@ void CEvent::BoxDraw()
 
 	nb    = g_nbSwatch;
 	first = HasPictures(m_pDecor) ? GetKind(m_pDecor)->first : -1;
-	value = (nb > 0) ? m_pDecor->BoxGetValue(&g_box.item, ROW_COLOR) : 0;
+	value = (nb > 0) ? m_pDecor->BoxGetSwatch(&g_box.item) : 0;
+	if ( value == -1 && g_box.bPaint )  DrawOwn(m_pPixmap, ChipGetRect(), m_pDecor->BoxGetPaint(&g_box.item));		// a teleporter with a color of its own
+	if ( !IsRectEmpty(&g_box.slime) )
+	{
+		if ( value & PAINT_ON )  DrawOwn(m_pPixmap, g_box.slime, value);
+		else                     ChipDrawAt(m_pPixmap, g_box.slime, mouse);
+		if ( g_box.nbRow > 0 )
+		{
+			LoadString(TX_BOXSLIME, res, sizeof(res));
+			BoxDrawMiddle(m_pPixmap, center.x, GetSwatch(0).top-SLIMELABEL+1, res, FONTLITTLE);
+		}
+	}
 	for ( i=0 ; i<nb ; i++ )
 	{
 		rect  = GetSwatch(i);
@@ -1307,6 +1479,7 @@ void CEvent::BoxDraw()
 		m_pPixmap->HudBegin();
 	}
 	for ( i=0 ; i<g_box.nbRow ; i++ )  DrawRow(m_pPixmap, i, m_pDecor->BoxGetValue(&g_box.item, g_box.row[i]), mouse, bCursor);
+	if ( g_bCycle )  DrawCycle(m_pPixmap, m_pDecor->BoxGetCycle(&g_box.item));
 	if ( g_box.item.kind == BOX_TEXT )
 	{
 		m_pDecor->SignGetText(g_box.item.pos, text);

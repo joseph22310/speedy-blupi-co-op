@@ -4,7 +4,9 @@
 #include <windows.h>
 #include <stdio.h>
 #include <math.h>
+#include "chestdoor.h"
 #include "coop.h"
+#include "coopsave.h"
 #include "decor.h"
 #include "deccustom.h"
 #include "emote.h"
@@ -74,7 +76,7 @@ typedef struct
 MsgHello;
 
 #define HELLO_TEAMS		1			// LevelTeams
-#define HELLO_TOLD		2			// host: it has been told that he can't watch, see Enter
+#define HELLO_NEWEST	2			// what is newer than version 1.64, see CustomIsNewestFile
 #define HELLO_STARTS	4			// LevelTeams::coop
 #define HELLO_MODE		8			// COOPMSG_MODE, and the levels that the host has made himself in a battle
 #define HELLO_JOINT		16			// COOPMSG_JOINT
@@ -82,6 +84,7 @@ MsgHello;
 #define HELLO_LARGE		64			// levels with more than OLDOBJECT objects, with the items of custom.h, and more than OLDCUSTOM own ones
 
 #define HELLO_SWARM		128			// what comes out of a nest that is destroyed
+#define HELLO_TOLD		256			// only for the host, not in the message: it has been told that he can't watch, see Enter
 
 typedef struct
 {
@@ -135,6 +138,7 @@ MsgLobby;
 #define LOBBY_LARGE		8			// his version knows HELLO_LARGE (4: see there)
 #define LOBBY_SWARM		16			// all know HELLO_SWARM
 #define LOBBY_PAINT		32			// his version knows HELLO_PAINT
+#define LOBBY_NEWEST	64			// his version knows HELLO_NEWEST
 
 typedef struct
 {
@@ -493,6 +497,7 @@ static BOOL		g_bKeep = FALSE;		// see CoopMayKeep
 static BOOL			g_bHostLarge = FALSE;	// see LOBBY_LARGE
 static BOOL			g_bAllSwarm = FALSE;	// see LOBBY_SWARM
 static BOOL			g_bHostPaint = FALSE;	// see LOBBY_PAINT
+static BOOL			g_bHostNewest = FALSE;	// see LOBBY_NEWEST
 
 static void CheckGame()
 {
@@ -532,7 +537,7 @@ static void FillLobby(MsgLobby* pMsg)
 	{
 		pMsg->player[i].bPresent   = g_player[i].bPresent != FALSE;
 		if ( i == 0 && g_bKeep )  pMsg->player[i].bPresent |= LOBBY_KEEP;
-		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE|LOBBY_PAINT;
+		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE|LOBBY_PAINT|LOBBY_NEWEST;
 		if ( i == 0 && CoopKnowsSwarm() )  pMsg->player[i].bPresent |= LOBBY_SWARM;
 		pMsg->player[i].color      = g_player[i].color;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
@@ -622,6 +627,7 @@ static void RecordOut(const void* pData, int size)
 // The level begins for this player. If the others are already in it, it begins as they have changed it until then.
 
 static void FillLevel(MsgLevel* pMsg);
+static BOOL IsArea(int mission);
 
 static void RecordLevel(const MsgState* pState)
 {
@@ -629,7 +635,7 @@ static void RecordLevel(const MsgState* pState)
 	MsgState	state;
 	MsgLevel	msg;
 	BYTE*		pBuffer;
-	BOOL		bArea = (!g_bBattle && g_mission < COOP_CUSTOM && (g_mission == COOP_HUB || g_mission%10 == 0));	// only doors
+	BOOL		bArea = (!g_bBattle && IsArea(g_mission));	// only doors
 
 	if ( g_bReplay )  return;
 	RecordBegin(g_pLevelPacked, g_levelPacked, g_bBattle, g_game, g_mission, bArea, g_step, g_self);
@@ -720,7 +726,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 	msg.color      = color;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
-	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM|HELLO_PAINT;
+	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM|HELLO_PAINT|HELLO_NEWEST;
 	return pLink->Send(0, &msg, sizeof(msg), TRUE);
 }
 
@@ -1223,6 +1229,23 @@ BOOL CoopKnowsPaint(int player)
 {
 	if ( player == g_self )  return TRUE;
 	return g_bHost ? (g_player[player].know & HELLO_PAINT) != 0 : (player == 0 && g_bHostPaint);
+}
+
+int CoopFindOldNewest()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_NEWEST) )  return i;
+	}
+	return -1;
+}
+
+BOOL CoopKnowsNewest(int player)
+{
+	if ( player == g_self )  return TRUE;
+	return g_bHost ? (g_player[player].know & HELLO_NEWEST) != 0 : (player == 0 && g_bHostNewest);
 }
 
 // If somebody has an older version, nothing comes out of a nest that is destroyed, for nobody: he wouldn't see it.
@@ -2039,6 +2062,7 @@ static void InitLevel()
 	int		i;
 
 	if ( !g_bReplay )  RecordEnd();
+	CoopSaveForget();
 	g_state   = COOP_WAIT;
 	g_step    = 0;
 	g_part    = 0;
@@ -2132,7 +2156,7 @@ static BOOL SendLevel(int player)
 {
 	MsgLevel	msg;
 	BYTE*		pBuffer;
-	int			i;
+	int			i, size, tune = LevelGetTune(g_pLevelData, g_levelSize);
 
 	pBuffer = (BYTE*)malloc(sizeof(msg)+g_levelPacked);
 	if ( pBuffer == NULL )  return FALSE;
@@ -2146,8 +2170,11 @@ static BOOL SendLevel(int player)
 	{
 		if ( player == -1 )  g_player[i].bLevel = g_player[i].bPresent && !g_player[i].bAway;
 		if ( (player == -1) ? !g_player[i].bLevel : (i != player) )  continue;
+		size = sizeof(msg)+g_levelPacked;
+		if ( !CoopKnowsNewest(i) || size > LINK_MAXSURE )  size -= tune;	// an older version hears the usual music
 		((MsgLevel*)pBuffer)->mission = GetMissionFor(i);
-		LinkSend(i, pBuffer, sizeof(msg)+g_levelPacked, TRUE);
+		((MsgLevel*)pBuffer)->size    = size-sizeof(msg);
+		LinkSend(i, pBuffer, size, TRUE);
 	}
 	free(pBuffer);
 	return TRUE;
@@ -2172,28 +2199,36 @@ static void ChooseStarts(int player)
 	StartChoose(g_pLevelData, color, g_startTeam);
 }
 
-// From the lobby, or with the hub also from another level.
+// An area only has doors that lead to the levels. The level 10 is one like the others: the first one of all.
 
-BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill)
+static BOOL IsArea(int mission)
+{
+	return mission < COOP_CUSTOM && (mission == COOP_HUB || (mission%10 == 0 && mission != 10));
+}
+
+// bSaved: the host goes on with a level that he has saved (coopsave.h). For him it begins at once, and all others come in
+// as if they came later, see Enter.
+
+static BOOL Start(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill, BOOL bSaved)
 {
 	BOOL	bEnter[MAXCOOP];
 	int		i;
 
-	if ( !CoopIsHost() || (g_state != COOP_LOBBY && !CoopIsHub()) )  return FALSE;
 	if ( size <= 0 || !SetLevel(pLevel, size) )  return FALSE;
 	if ( g_levelPacked+sizeof(MsgLevel) > LINK_MAXSURE )  return FALSE;
 
 	SendLobbyNow();
-	if ( g_bWon && g_mission != COOP_HUB && (g_mission%10 != 0 || g_mission > COOP_CUSTOM) )  SendResult();	// not for an area
+	if ( g_bWon && !IsArea(g_mission) )  SendResult();
 	g_bWon = FALSE;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
 		// Who was just coming in gets this level like all the others. Who is in the lobby can stay there.
-		bEnter[i] = g_player[i].bJoin;
+		bEnter[i] = g_player[i].bJoin && !bSaved;
 		if ( g_player[i].bJoin || g_state == COOP_LOBBY )  g_player[i].bAway = FALSE;
 		g_player[i].bJoin = FALSE;
+		if ( bSaved )  g_player[i].bIdle = FALSE;
 	}
-	if ( g_state == COOP_LOBBY )
+	if ( g_state == COOP_LOBBY && !bSaved )
 	{
 		g_bHub = (mission == COOP_HUB);
 		g_player[0].bIdle = FALSE;	// he has just chosen it
@@ -2202,12 +2237,19 @@ BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const 
 	g_mission = mission;
 	g_bAllDoors = bAllDoors;
 	g_bRefill = bRefill;
-	g_bLost = g_bAllOut && g_state != COOP_LOBBY;
+	g_bLost = g_bAllOut && g_state != COOP_LOBBY && !bSaved;
 	g_level ++;
 	g_bLevelOriginal = bOriginal;
 	memcpy(g_doors, pDoors, sizeof(g_doors));
 	ChooseStarts(-1);
-	if ( !SendLevel(-1) )  return FALSE;
+	if ( !bSaved && !SendLevel(-1) )  return FALSE;
+	for ( i=1 ; i<MAXCOOP && bSaved ; i++ )
+	{
+		if ( !g_player[i].bPresent || g_player[i].bAway || !SendLevel(i) )  continue;
+		g_player[i].bAway = TRUE;
+		g_player[i].bJoin = TRUE;
+		g_player[i].bPush = FALSE;
+	}
 
 	InitLevel();
 	PushEvent(COOPEVENT_LEVEL);
@@ -2217,6 +2259,36 @@ BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const 
 	}
 	SendLobby();
 	return TRUE;
+}
+
+// From the lobby, or with the hub also from another level.
+
+BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill)
+{
+	if ( !CoopIsHost() || (g_state != COOP_LOBBY && !CoopIsHub()) )  return FALSE;
+	return Start(mission, pLevel, size, bOriginal, pDoors, bAllDoors, bRefill, FALSE);
+}
+
+// From the lobby, or from any level. As soon as it is as it was then: CoopReadySaved.
+
+static BOOL IsMission(int game, int mission);
+
+BOOL CoopStartSaved(int game, int mission, BOOL bHub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors)
+{
+	int		i, oldGame = g_game;
+	BOOL	bOldHub = g_bHub;
+
+	if ( !CoopIsHost() || g_bBattle || g_bReplay || !IsMission(game, mission) )  return FALSE;
+	for ( i=0 ; i<MAXCOOP && game == GAME_FIRST ; i++ )
+	{
+		if ( g_player[i].bPresent && !g_player[i].bFirstGame )  return FALSE;
+	}
+	g_game = game;
+	g_bHub = bHub;
+	if ( Start(mission, pLevel, size, bOriginal, pDoors, bAllDoors, TRUE, TRUE) )  return TRUE;
+	g_game = oldGame;
+	g_bHub = bOldHub;
+	return FALSE;
 }
 
 const void* CoopGetLevel(int* pSize, BOOL* pbOriginal)
@@ -2258,6 +2330,29 @@ void CoopReady()
 }
 
 
+// Host: the level is as it was after so many steps, and goes on. pState: the same for the recording of it (CDecor::JoinSave).
+
+void CoopReadySaved(int step, const void* pState, int size)
+{
+	if ( !g_bHost || g_state != COOP_WAIT || size <= 0 )  return;
+	FreeState();
+	g_pState = (BYTE*)malloc(size);
+	if ( g_pState == NULL )  return;
+	memcpy(g_pState, pState, size);
+	g_stateSize = size;
+	ZeroMemory(&g_stateHead, sizeof(g_stateHead));
+	g_stateHead.type  = COOPMSG_STATE;
+	g_stateHead.level = g_level;
+	g_stateHead.step  = step;
+	g_stateHead.size  = size;
+	g_stateHead.clock.speed = PackSpeed();
+	g_stateHead.clock.step  = step;
+	g_stateTime = GetTime();
+	g_player[g_self].bReady = TRUE;
+	CoopEntered();
+	g_played = step*50.0;		// for the result: also the time before it was saved
+}
+
 static void Go()
 {
 	g_state = COOP_PLAY;
@@ -2298,6 +2393,7 @@ static void End(int reason, int player)
 		SendSure(&msg, sizeof(msg));
 	}
 	if ( !g_bReplay )  RecordClose();
+	CoopSaveForget();
 	g_state  = COOP_LOBBY;
 	g_bHostRuns = FALSE;
 	FreeState();
@@ -2605,7 +2701,8 @@ static void Enter(int player)
 	pTeams = GetLevelTeams((DescFile*)g_pLevelData);
 	if ( (pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS)) ||
 		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) ||
-		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) )
+		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) ||
+		 (CustomIsNewestFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_NEWEST)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2702,16 +2799,17 @@ void CoopSendState(int player, const void* pState, int size)
 }
 
 // Host: a pause can be in the middle of a step, but only at its end is it clear how the level is. For somebody who
-// wants to come in, all levels go on for one more step.
+// wants to come in, or if he saves it, all levels go on for one more step.
 
 static void PushPause()
 {
 	int		player = CoopGetEntering();
 
-	if ( player == -1 || !g_bPause || g_player[player].bPush || ShareIsLeaving() )  return;
+	if ( player != -1 && g_player[player].bPush )  player = -1;
+	if ( (player == -1 && !CoopSaveIsWaiting()) || !g_bPause || ShareIsLeaving() )  return;
 	if ( g_levelClock != 0 && g_bWhole )  return;
 	if ( GetClock()-GetOwnClock() >= (g_bWhole ? g_speed : 0.01) )  return;	// the level still goes on up to the pause
-	g_player[player].bPush = TRUE;
+	if ( player != -1 )  g_player[player].bPush = TRUE;
 	SetClock(GetOwnClock()+g_speed+0.001);
 	SendClock();
 }
@@ -2771,36 +2869,43 @@ void CoopEntered()
 /////////////////////////////////////////////////////////////////////////////
 // The level that is chosen in the lobby
 
-static void SendPreview(int player)
+// To this one, or to all (-1). bOlder: only to those who don't know HELLO_NEWEST, otherwise only to the others.
+
+static BOOL IsPreviewFor(int i, int player, BOOL bOlder)
+{
+	if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  return FALSE;
+	return ((g_player[i].know & HELLO_NEWEST) == 0) == (bOlder != FALSE);
+}
+
+static void SendPreviewTo(int player, const void* pLevel, int sizeLevel, const BYTE* pPacked, int packed, BOOL bOlder)
 {
 	MsgPreview	msg;
 	BYTE*		pBuffer;
 	BOOL		bOld = FALSE, bNew;
 	int			i, size;
 
-	if ( g_pPreview == NULL )  return;
-	bNew = CustomIsNewFile(g_pPreview, g_previewSize);
-	pBuffer = (BYTE*)malloc(sizeof(msg)+g_previewPacked);
+	bNew = CustomIsNewFile(pLevel, sizeLevel);
+	pBuffer = (BYTE*)malloc(sizeof(msg)+packed);
 	if ( pBuffer == NULL )  return;
 	msg.type    = COOPMSG_PREVIEW;
 	msg.mission = g_previewMission;
-	msg.size    = g_previewPacked;
+	msg.size    = packed;
 	memcpy(pBuffer, &msg, sizeof(msg));
-	memcpy(pBuffer+sizeof(msg), g_pPreviewPacked, g_previewPacked);
+	memcpy(pBuffer+sizeof(msg), pPacked, packed);
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  continue;
-		if ( (g_player[i].know & HELLO_LARGE) && (!bNew || (g_player[i].know & HELLO_PAINT)) )  LinkSend(i, pBuffer, sizeof(msg)+g_previewPacked, TRUE);
+		if ( !IsPreviewFor(i, player, bOlder) )  continue;
+		if ( (g_player[i].know & HELLO_LARGE) && (!bNew || (g_player[i].know & HELLO_PAINT)) )  LinkSend(i, pBuffer, sizeof(msg)+packed, TRUE);
 		else  bOld = TRUE;
 	}
 	if ( bOld && bNew )		// version 1.5 shows it without the colors, and leaves out the blocks that it doesn't know
 	{
-		size = LevelIsBig(g_pPreview) ? 0 : LevelGetPaint(pBuffer+sizeof(msg), g_previewPacked);
-		if ( size == 0 )  size = g_previewPacked;
+		size = LevelIsBig(pLevel) ? 0 : LevelGetPaint(pBuffer+sizeof(msg), packed);
+		if ( size == 0 )  size = packed;
 		((MsgPreview*)pBuffer)->size = size;
 		for ( i=1 ; i<MAXCOOP ; i++ )
 		{
-			if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission || (g_player[i].know & (HELLO_LARGE|HELLO_PAINT)) != HELLO_LARGE )  continue;
+			if ( !IsPreviewFor(i, player, bOlder) || (g_player[i].know & (HELLO_LARGE|HELLO_PAINT)) != HELLO_LARGE )  continue;
 			LinkSend(i, pBuffer, sizeof(msg)+size, TRUE);
 		}
 	}
@@ -2810,11 +2915,37 @@ static void SendPreview(int player)
 		CustomRemove(pBuffer+sizeof(msg));
 		for ( i=1 ; i<MAXCOOP ; i++ )
 		{
-			if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission || (g_player[i].know & HELLO_LARGE) )  continue;
+			if ( !IsPreviewFor(i, player, bOlder) || (g_player[i].know & HELLO_LARGE) )  continue;
 			LinkSend(i, pBuffer, sizeof(msg)+((MsgPreview*)pBuffer)->size, TRUE);
 		}
 	}
 	free(pBuffer);
+}
+
+static void SendPreview(int player)
+{
+	BYTE	*pLevel, *pPacked;
+	int		i, packed, size, tune;
+
+	if ( g_pPreview == NULL )  return;
+	SendPreviewTo(player, g_pPreview, g_previewSize, g_pPreviewPacked, g_previewPacked, FALSE);
+	for ( i=1 ; i<MAXCOOP && !IsPreviewFor(i, player, TRUE) ; i++ );
+	if ( i == MAXCOOP )  return;
+	tune = LevelGetTune(g_pPreview, g_previewSize);
+	size = g_previewSize-tune;
+	if ( !CustomIsNewestFile(g_pPreview, g_previewSize) )
+	{
+		SendPreviewTo(player, g_pPreview, size, g_pPreviewPacked, g_previewPacked-tune, TRUE);
+		return;
+	}
+	pLevel = (BYTE*)malloc(size);		// version 1.64 gets it with usual bombs and chests
+	if ( pLevel == NULL )  return;
+	memcpy(pLevel, g_pPreview, size);
+	CustomRemoveNewest(pLevel, size);
+	pPacked = LevelPack(pLevel, size, &packed);
+	if ( pPacked != NULL )  SendPreviewTo(player, pLevel, size, pPacked, packed, TRUE);
+	free(pPacked);
+	free(pLevel);
 }
 
 #define MAXSENDING		300000		// bytes, some usual levels
@@ -2932,7 +3063,7 @@ BOOL CoopCheckLevel(BYTE* pData, int size)
 	pCell = (FileCell*)(pData+sizeof(DescFile));
 	for ( i=0 ; i<2*LevelGetNbCell(pData) ; i++ )
 	{
-		if ( pCell[i].icon < -1 || pCell[i].icon >= MAXQUART )  pCell[i].icon = -1;
+		if ( !BlockIsKnown(pCell[i].icon) )  pCell[i].icon = -1;
 	}
 
 	for ( i=0 ; i<LevelGetNbObject(pData, size) ; i++ )
@@ -3009,6 +3140,7 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	memcpy(g_startTeam, msg.team, sizeof(g_startTeam));
 	FreeState();
 	g_bEntering = msg.bJoin != 0;
+	if ( g_bEntering )  g_player[g_self].bIdle = FALSE;	// a level that the host has saved: see Start
 	g_player[g_self].bAway = FALSE;
 	InitLevel();
 	g_bLate = g_bEntering && g_bBattle;		// it can be over before he is there
@@ -3031,6 +3163,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_bHostLarge = (msg.player[0].bPresent & LOBBY_LARGE) != 0;
 	g_bAllSwarm  = (msg.player[0].bPresent & LOBBY_SWARM) != 0;
 	g_bHostPaint = (msg.player[0].bPresent & LOBBY_PAINT) != 0;
+	g_bHostNewest = (msg.player[0].bPresent & LOBBY_NEWEST) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{
@@ -3087,7 +3220,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 	if ( pData[0] == COOPMSG_HELLO && size == sizeof(hello) && !g_player[peer].bPresent )
 	{
 		memcpy(&hello, pData, sizeof(hello));
-		know = hello.name[COOP_NAME] & ~HELLO_TOLD;
+		know = (BYTE)hello.name[COOP_NAME];
 		hello.name[COOP_NAME] = 0;
 		if ( g_bHelloBattle[peer] != g_bBattle )	// the host has switched since then
 		{

@@ -41,13 +41,15 @@ enum // JointGetPlayer
 
 extern BOOL		JointIsOn();				// do they build a level?
 extern BOOL		JointIsHere();				// does this player take part?
+extern int		JointGetMost();					// so many places for objects are possible: it depends on the version of the host
 extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects, and the items of custom.h?
+extern BOOL		JointIsNewest();			// and what is newer than version 1.64?
 extern BOOL		JointIsNew();				// and what is newer than version 1.5?
 extern BOOL		JointIsOut(int player);		// host: his version is too old for this level
 extern int		JointGetPlayer(int player);
 extern int		JointGetGame();
 extern int		JointGetMission();
-extern BOOL		JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mission);
+extern BOOL		JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mission, int tune);
 extern void		JointEnd();					// host
 extern void		JointSetHere(int here);		// this player: JOINT_AWAY...
 

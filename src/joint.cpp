@@ -5,12 +5,16 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "chest.h"
+#include "chestdoor.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "def.h"
 #include "game.h"
 #include "joint.h"
 #include "paint.h"
+#include "teleport.h"
+#include "tune.h"
 #include "unzip.h"
 
 #define MAXUNDO			100
@@ -38,7 +42,8 @@ enum
 	JOINTMSG_EDITLARGE,
 	JOINTMSG_WIDEBEGIN,		// these two are for a level that is larger than usual. What comes behind the head is packed there: MsgWide
 	JOINTMSG_WIDEEDIT,
-	JOINTMSG_PAINT			// MsgPaint, then a whole JOINTMSG_BEGIN, EDIT..., then its paint
+	JOINTMSG_PAINT,			// MsgPaint, then a whole JOINTMSG_BEGIN, EDIT..., then its paint
+	JOINTMSG_TUNE			// before the first JOINTMSG_BEGIN: MsgJoint, then the own music of the level (TuneWrite). Newer than version 1.64
 };
 
 #pragma pack(push, 1)
@@ -212,6 +217,8 @@ static BYTE			g_session = 0;		// another number each time that the host begins: 
 static int			g_game;
 static int			g_mission;
 static DescFile		g_desc;
+static int			g_tune = 0;			// its own music, see tune.h
+static BYTE			g_tuneSession = 0;	// the level that it belongs to
 static BuildState	g_sure;				// the level of the host
 static BuildState	g_level;			// with the own edits that he has not sent back yet
 static Edit*		g_pFirst = NULL;	// these ones
@@ -281,6 +288,7 @@ static BOOL IsSameSmall(const SmallObject* pA, const SmallObject* pB)
 {
 	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
 	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
+	if ( pA->type == TYPE_TRESOR && pA->icon>>CHESTBITS != pB->icon>>CHESTBITS )  return FALSE;
 	if ( pA->icon>>ICONBITS != pB->icon>>ICONBITS || pA->paint != pB->paint )  return FALSE;
 	return pA->type == pB->type && pA->x == pB->x && pA->y == pB->y && pA->endX == pB->endX && pA->endY == pB->endY &&
 		pA->advance == pB->advance && pA->recede == pB->recede && pA->stopStart == pB->stopStart && pA->stopEnd == pB->stopEnd;
@@ -301,7 +309,7 @@ static SmallObject PackObject(const MoveObject* pObject)
 	item.recede    = pObject->stepRecede;
 	item.stopStart = pObject->timeStopStart;
 	item.stopEnd   = pObject->timeStopEnd;
-	item.paint     = ObjectGetPaint(pObject);
+	item.paint     = ObjectGetRaw(pObject);
 	return item;
 }
 
@@ -314,7 +322,7 @@ static BOOL UnpackObject(const SmallObject* pSmall, MoveObject* pObject)
 	pObject->channel       = pSmall->channel;
 	pObject->icon          = pSmall->icon & ((1<<ICONBITS)-1);
 	ObjectSetDepth(pObject, pSmall->icon>>ICONBITS);
-	ObjectSetPaint(pObject, pSmall->paint);
+	ObjectSetRaw(pObject, pSmall->paint);
 	pObject->posStart      = POINT(GetPlace16(pSmall->x), GetPlace16(pSmall->y));
 	pObject->posEnd        = POINT(GetPlace16(pSmall->endX), GetPlace16(pSmall->endY));
 	pObject->stepAdvance   = pSmall->advance;
@@ -508,7 +516,7 @@ static int FindFree(BuildState* pState)
 	{
 		if ( pState->moveObject[i].type == 0 )  return i;
 	}
-	if ( i >= (JointIsLarge() ? MAXMOVEOBJECT : OLDOBJECT) )  return -1;
+	if ( i >= JointGetMost() )  return -1;
 	pState->nbPlace ++;
 	return i;
 }
@@ -696,7 +704,8 @@ static DWORD GetSum(const BuildState* pState)
 	{
 		if ( pState->moveObject[i].type == 0 )  continue;
 		item = PackObject(&pState->moveObject[i]);
-		if ( !BuildHasIcon(item.type) )   item.icon &= ~((1<<ICONBITS)-1);	// it moves
+		if ( item.type == TYPE_TRESOR )        item.icon &= ~((1<<CHESTBITS)-1);
+		else if ( !BuildHasIcon(item.type) )   item.icon &= ~((1<<ICONBITS)-1);	// it moves
 		if ( !BuildHasColor(item.type) )  item.channel = 0;
 		objects += Hash(2166136261u, &item, (item.paint == 0) ? SMALLDIM : sizeof(item));
 	}
@@ -953,7 +962,7 @@ static int PackPlain(const Edit* pEdit, int player, DWORD sum)
 
 static BOOL CheckCell(int icon)
 {
-	return icon >= -1 && icon < MAXQUART;
+	return BlockIsKnown(icon);
 }
 
 // pPaint: so many DWORD, or NULL.
@@ -1002,7 +1011,7 @@ static BOOL UnpackWideEdit(const BYTE* pData, int size, Edit* pEdit, int starts,
 		icon = GetColumn(p+4*nb, nb, i);
 		big  = GetColumn(p+6*nb, nb, i);
 		if ( x < 0 || x >= wide.dimX || y < 0 || y >= wide.dimY || !CheckCell(icon) || !CheckCell(big) )  bOK = FALSE;
-		else  AddCell(pEdit, x, y, g_none, g_none, MakeCell(icon, GetPaint(pPaint, i)), MakeCell(big, GetPaint(pPaint, nb+i) & ~PAINT_GHOST));
+		else  AddCell(pEdit, x, y, g_none, g_none, MakeCell(icon, GetPaint(pPaint, i)), MakeCell(big, GetPaint(pPaint, nb+i) & ~PAINT_KEEP));
 	}
 	if ( bOK )  GetRest(p+nb*WIDECELL, starts, wide.nbRemoved, wide.nbAdded, (pPaint == NULL) ? NULL : pPaint+2*nb, pEdit);
 	free(pRest);
@@ -1045,7 +1054,7 @@ static BOOL UnpackPlain(const BYTE* pData, int size, const DWORD* pPaint, int nb
 		memcpy(&cell, pData, sizeof(cell));
 		pData += sizeof(cell);
 		if ( cell.x >= OLDCELX || cell.y >= OLDCELY || !CheckCell(cell.icon) || !CheckCell(cell.big) )  return FALSE;
-		AddCell(pEdit, cell.x, cell.y, g_none, g_none, MakeCell(cell.icon, GetPaint(pPaint, i)), MakeCell(cell.big, GetPaint(pPaint, pMsg->nbCell+i) & ~PAINT_GHOST));
+		AddCell(pEdit, cell.x, cell.y, g_none, g_none, MakeCell(cell.icon, GetPaint(pPaint, i)), MakeCell(cell.big, GetPaint(pPaint, pMsg->nbCell+i) & ~PAINT_KEEP));
 	}
 	GetRest(pData, pMsg->starts, large.nbRemoved, large.nbAdded, (pPaint == NULL) ? NULL : pPaint+2*pMsg->nbCell, pEdit);
 	return TRUE;
@@ -1118,29 +1127,38 @@ static void FreeWaiting(int id)
 
 // Which version does a player need for this level?
 
-enum { NEED_NONE, NEED_LARGE, NEED_PAINT };		// see CoopKnowsLarge and CoopKnowsPaint
+enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST };		// see CoopKnowsLarge and the others
 
 static int GetNeed(const BuildState* pState)
 {
-	int		i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
+	TelePlace*	pList;
+	BOOL	bNewest;
+	int		nb, i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
 
+	if ( CountObjects(pState) > FULLOBJECT )  return NEED_NEWEST;
+	nb      = TeleCollect(pState->decor.cell, pState->decor.GetNb(), &pList);
+	bNewest = TeleIsNewest(pList, nb);
+	free(pList);
+	if ( bNewest )  return NEED_NEWEST;
 	for ( i=0 ; i<pState->decor.GetNb() ; i++ )
 	{
-		if ( CustomIsNewBlock(pState->decor.cell[i].icon) || CellGetPaint(&pState->decor.cell[i]) != 0 || CellGetPaint(&pState->bigDecor.cell[i]) != 0 )  return NEED_PAINT;
-		if ( CustomIsBlock(pState->decor.cell[i].icon) )  need = NEED_LARGE;
+		if ( CustomIsNewestBlock(pState->decor.cell[i].icon) || (CellGetPaint(&pState->decor.cell[i]) & PAINT_LENGTH) )  return NEED_NEWEST;
+		if ( CustomIsNewBlock(pState->decor.cell[i].icon) || CellGetPaint(&pState->decor.cell[i]) != 0 || CellGetPaint(&pState->bigDecor.cell[i]) != 0 )  need = NEED_PAINT;
+		if ( CustomIsBlock(pState->decor.cell[i].icon) )  need = max(need, NEED_LARGE);
 	}
 	for ( i=0 ; i<pState->nbPlace ; i++ )
 	{
 		if ( pState->moveObject[i].type == 0 )  continue;
-		if ( CustomIsNewObject(&pState->moveObject[i]) )  return NEED_PAINT;
-		if ( CustomIsObject(&pState->moveObject[i]) || ObjectGetDepth(&pState->moveObject[i]) != 0 )  need = NEED_LARGE;
+		if ( CustomIsNewestObject(&pState->moveObject[i]) )  return NEED_NEWEST;
+		if ( CustomIsNewObject(&pState->moveObject[i]) )  need = NEED_PAINT;
+		if ( CustomIsObject(&pState->moveObject[i]) || ObjectGetDepth(&pState->moveObject[i]) != 0 )  need = max(need, NEED_LARGE);
 	}
 	return need;
 }
 
 static int GetKnown(int player)
 {
-	return CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
+	return CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
 }
 
 // Host: the level has become too large for these players, or has the items of custom.h. bLarge: they don't even know the message that would come now. They
@@ -1153,7 +1171,7 @@ static void PutOut(BOOL bLarge)
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_PAINT )  continue;
+		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_NEWEST )  continue;
 		if ( need == -1 )  need = GetNeed(&g_sure);
 		if ( bLarge )  need = max(need, NEED_LARGE);
 		if ( GetKnown(i) >= need )  continue;
@@ -1310,9 +1328,20 @@ BOOL JointIsHere()
 	return g_bOn && g_here[CoopGetSelf()] != JOINT_AWAY;
 }
 
+int JointGetMost()
+{
+	if ( !JointIsHere() || JointIsNewest() )  return MAXMOVEOBJECT;
+	return JointIsLarge() ? OLDMOVEOBJECT : OLDOBJECT;
+}
+
 BOOL JointIsLarge()
 {
 	return CoopKnowsLarge(0);
+}
+
+BOOL JointIsNewest()
+{
+	return CoopKnowsNewest(0);
 }
 
 BOOL JointIsNew()
@@ -1376,7 +1405,7 @@ BYTE* JointGetFile(int* pSize)
 	memcpy(object, g_level.moveObject, sizeof(object));
 	nbMore = ObjectsPack(object);
 	BuildWriteTeams(&desc, object, &g_level);
-	return LevelMake(&desc, &g_level.decor, &g_level.bigDecor, object, nbMore, pSize);
+	return LevelMake(&desc, &g_level.decor, &g_level.bigDecor, object, nbMore, g_tune, pSize);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1470,7 +1499,7 @@ static int PackBegin()
 	for ( i=0 ; i<g_sure.nbPlace ; i++ )
 	{
 		if ( g_sure.moveObject[i].type == 0 )  continue;
-		*p = ObjectGetPaint(&g_sure.moveObject[i]);
+		*p = ObjectGetRaw(&g_sure.moveObject[i]);
 		all |= *p++;
 	}
 	if ( sizeCell > 0 )  PaintWrite((BYTE*)p, g_sure.decor.cell, g_sure.bigDecor.cell, cells);
@@ -1490,6 +1519,26 @@ static void SendBegin(int player)
 		g_bBegin[i]    = FALSE;
 		g_timeBegin[i] = GetTickCount();
 	}
+}
+
+// The music never changes here, so each player only gets it once.
+
+static void SendTune(int player)
+{
+	MsgJoint	msg = { COOPMSG_JOINT, JOINTMSG_TUNE, g_session };
+	int			i, size = TuneGetSize(g_tune);
+	BYTE*		pData;
+
+	if ( size == 0 )  return;
+	pData = (BYTE*)malloc(sizeof(msg)+size);
+	if ( pData == NULL )  return;
+	memcpy(pData, &msg, sizeof(msg));
+	TuneWrite(pData+sizeof(msg), g_tune);
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( (player == -1 || player == i) && CoopKnowsNewest(i) )  CoopSendJoint(i, pData, sizeof(msg)+size, TRUE);
+	}
+	free(pData);
 }
 
 // Takes such a level. Returns FALSE if it is damaged.
@@ -1624,7 +1673,7 @@ void JointClose()
 	Reset();
 }
 
-BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mission)
+BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mission, int tune)
 {
 	if ( !CoopIsHost() || CoopGetState() != COOP_LOBBY )  return FALSE;
 	Reset();
@@ -1632,12 +1681,15 @@ BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mi
 	g_game    = game;
 	g_mission = mission;
 	g_desc    = *pDesc;
+	g_tune    = tune;
+	g_tuneSession = g_session;
 	BuildCopyState(&g_sure, pState);
 	if ( !TakeBegin(g_buffer, PackBegin()) )  return FALSE;	// he takes it with the same checks as the others
 	g_bOn = TRUE;
 	g_timeSave = GetTickCount();
 	MakeLevel();
 	PutOut(FALSE);
+	SendTune(-1);
 	SendBegin(-1);
 	return TRUE;
 }
@@ -1671,6 +1723,7 @@ void JointJoin(int player)
 {
 	if ( !g_bOn || !CoopIsHost() )  return;
 	PutOut(FALSE);
+	SendTune(player);
 	SendBegin(player);
 }
 
@@ -1794,10 +1847,17 @@ void JointReceive(int player, const BYTE* pData, int size)
 		case JOINTMSG_BEGIN:
 		case JOINTMSG_WIDEBEGIN:
 			if ( CoopIsHost() || !TakeBegin(pData, size) )  break;
+			if ( g_tuneSession != g_session )  g_tune = 0;
 			g_bOn = TRUE;
 			MakeLevel();
 			g_bChanged = TRUE;
 			if ( !bOn )  CoopTellJoint(COOPJOINT_BEGIN);
+			break;
+
+		case JOINTMSG_TUNE:
+			if ( CoopIsHost() || size <= (int)sizeof(msg) )  break;
+			g_tune = TuneRead(pData+sizeof(msg), size-sizeof(msg));
+			g_tuneSession = msg.session;
 			break;
 
 		case JOINTMSG_END:

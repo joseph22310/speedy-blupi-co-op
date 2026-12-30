@@ -50,10 +50,12 @@ g_setting[SET_MAX] =
 	{ "BuildFree=",		NOSETTING },
 	{ "BuildGrid=",		NOSETTING },
 	{ "BuildStack=",	NOSETTING },
+	{ "BuildLock=",		NOSETTING },
 	{ "PencilColor=",	NOSETTING },
 	{ "PencilAll=",		NOSETTING },
 	{ "PencilRange=",	NOSETTING },
 	{ "BuildView=",		NOSETTING },	// not "...Zoom=": the first one would be found in it
+	{ "BuildSpeed=",	NOSETTING },
 	{ "TourSeen=",		NOSETTING },
 	{ "BuildAI=",		NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
@@ -124,7 +126,7 @@ void RefreshSettings(int first, int last)
 
 static BOOL IsLent(int setting)
 {
-	return g_bLent && setting >= SET_BUILDFREE && setting <= SET_BUILDZOOM;
+	return g_bLent && setting >= SET_BUILDFREE && setting <= SET_BUILDSPEED;
 }
 
 // These settings only change for a while: nothing of it is written, and then they are like before.

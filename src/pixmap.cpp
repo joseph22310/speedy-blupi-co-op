@@ -7,9 +7,11 @@
 #include <math.h>
 #include <time.h>
 #include <sys/timeb.h>
+#include "chestdoor.h"
 #include "ice.h"
 #include "paint.h"
 #include "recolor.h"
+#include "farview.h"
 #include "def.h"
 #include "pixmap.h"
 #include "misc.h"
@@ -47,6 +49,7 @@ CPixmap::CPixmap()
 	m_bBackDisplayed = FALSE;
 
 	m_pScreen      = NULL;
+	m_shrink = 1; // not in the original
 	m_pSurfaceBack = NULL;
 	m_pSurfaceMouse = NULL;
 	m_pSurfaceHud  = NULL;
@@ -164,12 +167,12 @@ BOOL CPixmap::Create(HWND hwnd, POINT dim,
 // Not in the original: changes the size of the picture. It is black until something is drawn.
 // dimHud is the size of the layer of the counters. Without it, they are drawn in the picture.
 
-BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
+BOOL CPixmap::SetDim(POINT dim, POINT dimHud, int shrink)
 {
 	CSurface*	pSurface;
 	CSurface*	pHud = NULL;
 
-	pSurface = new CSurface(dim.x, dim.y);
+	pSurface = new CSurface(dim.x/shrink, dim.y/shrink);
 	if ( dimHud.x != 0 )  pHud = new CSurface(dimHud.x, dimHud.y);
 	if ( pSurface->GetDx() == 0 || (pHud != NULL && pHud->GetDx() == 0) )
 	{
@@ -184,6 +187,8 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
 	m_pSurfaceBack = pSurface;
 	m_pSurfaceBack->SetLater();
 	m_pSurfaceHud  = pHud;
+	m_shrink = shrink;
+	if ( shrink == 1 )  FarFree();
 	m_pScreen->SetDim(dim);
 	HudClear();
 
@@ -198,6 +203,23 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud)
 POINT CPixmap::GetDim()
 {
 	return m_dim;
+}
+
+int CPixmap::GetShrink()
+{
+	return m_shrink;
+}
+
+// Draws a part of a picture in that of the level, if this one is smaller than the level.
+
+void CPixmap::FarBlt(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint, BOOL bKey)
+{
+	POINT		place = POINT(FarDiv(pos.x, m_shrink), FarDiv(pos.y, m_shrink));
+	CSurface*	pSmall;
+
+	if ( m_pSurfaceBack == NULL || pos.x >= m_dim.x || pos.y >= m_dim.y || pos.x+rect.right-rect.left <= 0 || pos.y+rect.bottom-rect.top <= 0 )  return;
+	pSmall = FarGet(m_pSurface[channel], rect, POINT(pos.x-place.x*m_shrink, pos.y-place.y*m_shrink), m_shrink, bKey);
+	if ( pSmall != NULL )  m_pSurfaceBack->BltPart(place.x, place.y, pSmall, RECT(0, 0, pSmall->GetDx(), pSmall->GetDy()), part, ink, bTint);
 }
 
 // Removes everything from the layer of the counters.
@@ -272,7 +294,7 @@ void CPixmap::ToolsEnd()
 	HudEnd();
 	m_pSurfaceHud  = m_pSurfaceKeep;
 	m_pSurfaceKeep = NULL;
-	m_pSurfaceBack->TakeLayer(m_pSurfaceTools, GetToolsZoom());
+	m_pSurfaceBack->TakeLayer(m_pSurfaceTools, max(GetToolsZoom()/m_shrink, 1));
 }
 
 // Draws an icon with another size in the layer of the counters.
@@ -427,8 +449,24 @@ void CPixmap::DrawPanel(RECT rect, COLORREF color, int part)
 void CPixmap::FillPart(RECT rect, COLORREF color, int part)
 {
 	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	int			shrink = m_bHud ? 1 : GetViewShrink();
 
+	if ( shrink != 1 )		// at least one pixel
+	{
+		rect.left   = FarDiv(rect.left, shrink);
+		rect.top    = FarDiv(rect.top, shrink);
+		rect.right  = max(FarDiv(rect.right, shrink), rect.left+1);
+		rect.bottom = max(FarDiv(rect.bottom, shrink), rect.top+1);
+	}
 	if ( pDst != NULL )  pDst->FillPart(rect, GetPixelColor(color), part);
+}
+
+// How thick the lines are that show something in the level
+
+int CPixmap::GetLineSize()
+{
+	if ( m_bHud )  return 1;
+	return (GetViewShrink() != 1) ? GetViewShrink() : GetToolsZoom();
 }
 
 // A line around a rectangle, with a black edge. It is inside of it.
@@ -436,7 +474,7 @@ void CPixmap::FillPart(RECT rect, COLORREF color, int part)
 void CPixmap::DrawFrame(RECT rect, COLORREF color)
 {
 	RECT	side;
-	int		i, size = m_bHud ? 1 : GetToolsZoom();
+	int		i, size = GetLineSize();
 
 	for ( i=0 ; i<4 ; i++ )
 	{
@@ -485,14 +523,14 @@ void CPixmap::DrawCross(RECT rect)
 void CPixmap::DrawPath(POINT from, POINT to, COLORREF color)
 {
 	double	dx = to.x - from.x, dy = to.y - from.y;
-	int		size = GetToolsZoom(), nb = (int)(sqrt(dx * dx + dy * dy) / (PATHSTEP * size)), i, x, y;
+	int		size = GetLineSize(), nb = (int)(sqrt(dx * dx + dy * dy) / (PATHSTEP * size)), i, x, y;
 
 	if ( m_pSurfaceBack == NULL )  return;
 	for ( i=0 ; i<=nb ; i++ )
 	{
 		x = from.x + (int)floor(dx * i / max(nb, 1) + 0.5);
 		y = from.y + (int)floor(dy * i / max(nb, 1) + 0.5);
-		if ( x < -4*size || y < -4*size || x > m_pSurfaceBack->GetDx() + 4*size || y > m_pSurfaceBack->GetDy() + 4*size )  continue;
+		if ( x < -4*size || y < -4*size || x > m_dim.x + 4*size || y > m_dim.y + 4*size )  continue;
 		FillPart(RECT(x - 3*size, y - 2*size, x + 3*size, y + 2*size), RGB(0, 0, 0));
 		FillPart(RECT(x - 2*size, y - 3*size, x + 2*size, y + 3*size), RGB(0, 0, 0));
 		FillPart(RECT(x - 2*size, y - 2*size, x + 2*size, y + 2*size), color);
@@ -531,7 +569,7 @@ BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
 // kept as long as the cells have the same size.
 
 #define MAXTHUMB	9
-#define TINYRANK	640			// more than all icons, see ICON_CUSTOMEND
+#define TINYRANK	1024		// more than all icons, see ICON_CUSTOMEND
 #define TINYSHAPE	12			// so large must a cell be to see the edge of ice (ice.h)
 
 typedef struct
@@ -635,15 +673,17 @@ void CPixmap::ThumbIcon(int channel, int rank, POINT pos, DWORD paint, int shape
 	POINT		offset;
 	RECT		rect;
 	int			dim;
+	BOOL		bDoor = (channel == CHOBJECT && ChestDoorIs(rank));
 
-	if ( g_pThumbNow == NULL || g_pTiny == NULL || channel < 0 || channel >= MAXIMAGE || rank < 0 || rank >= TINYRANK )  return;
-	ppIcon = &g_pTiny[channel*TINYRANK + rank];
+	if ( g_pThumbNow == NULL || g_pTiny == NULL || channel < 0 || channel >= MAXIMAGE || rank < 0 || (rank >= TINYRANK && !bDoor) )  return;
+	ppIcon = &g_pTiny[channel*TINYRANK + (bDoor ? 0 : rank)];
 	if ( (paint & PAINT_ON) || shape != 0 )
 	{
 		if ( g_tinyCell < TINYSHAPE && shape != 0 )  shape = NBICESHAPE-1;		// its edge would be too small to see it
 		if ( shape != 0 )  shape |= ICESHAPE_ODDX | ICESHAPE_ODDY;
-		ppIcon = &TinyFind((DWORD64)(channel*TINYRANK + rank + 1) << 40 | (DWORD64)shape << 26 | (paint & (PAINT_ON|0xFFFFFF)))->pIcon;
+		ppIcon = &TinyFind((DWORD64)(bDoor != FALSE) << 63 | (DWORD64)(channel*TINYRANK + rank + 1) << 40 | (DWORD64)shape << 26 | (paint & (PAINT_ON|0xFFFFFF)))->pIcon;
 	}
+	else if ( bDoor )  ppIcon = &TinyFind((DWORD64)1 << 63 | (DWORD64)rank << 40)->pIcon;
 	if ( *ppIcon == NULL )
 	{
 		PaintFind(&channel, &rank, paint, 0, shape);
@@ -914,6 +954,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHPAINT)) return;
 	channel = GetExistingChannel(channel);
 	if (rank < 0 || m_pSurface[channel] == NULL) return;
+	if (channel == CHOBJECT && ChestDoorIs(rank) && !PaintFind(&channel, &rank, 0, 0, 0)) return; // not in the original
 
 	if (FirstGameIcon(&channel, &rank, &rect, &pos))
 	{
@@ -979,7 +1020,12 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 		rect.bottom = rect.top + rect.bottom;
 	}
 
-	if (g_zoom != 1 && !m_bHud) // not in the original
+	if (GetViewShrink() != 1 && !m_bHud) // not in the original, like the next one
+	{
+		FarBlt(channel, pos, rect, g_viewPart, NOPIXEL, FALSE, TRUE);
+		return;
+	}
+	if (g_zoom != 1 && !m_bHud)
 	{
 		BltZoom(channel, pos, rect, g_viewPart, NOPIXEL, FALSE);
 		return;
@@ -1095,7 +1141,12 @@ BOOL CPixmap::BltFast(int chDst, int channel,
 {
 	int			limit;
 
-	if ( g_zoom != 1 && chDst < 0 && !m_bHud )	// not in the original
+	if ( GetViewShrink() != 1 && chDst < 0 && !m_bHud )	// not in the original, like the next one
+	{
+		FarBlt(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint, mode == 0);
+		return TRUE;
+	}
+	if ( g_zoom != 1 && chDst < 0 && !m_bHud )
 	{
 		BltZoom(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint);
 		return TRUE;
@@ -1158,6 +1209,16 @@ BOOL CPixmap::DrawMap(int channel, RECT src, RECT dest)
 	m_bBackDisplayed = FALSE;
 
 	return m_pSurface[channel]->Shrink(dest, m_pSurfaceBack, src);
+}
+
+// Not in the original: which color has the picture here, as far as it has been drawn? 0xRRGGBB
+
+BOOL CPixmap::GetSeen(POINT pos, DWORD* pRgb)
+{
+	pos = POINT(FarDiv(pos.x, m_shrink), FarDiv(pos.y, m_shrink));
+	if (m_pSurfaceBack == NULL || pos.x < 0 || pos.y < 0 || pos.x >= m_pSurfaceBack->GetDx() || pos.y >= m_pSurfaceBack->GetDy()) return FALSE;
+	*pRgb = m_pSurfaceBack->ReadRow(pos.y)[pos.x] & 0xFFFFFF;
+	return TRUE;
 }
 
 // Not in the original: gives the pixels of a picture, to draw it later.
@@ -1428,6 +1489,7 @@ BOOL CPixmap::CacheDecor(int region)
 	POINT iconDim = { 0, 0 };
 	char filename[52];
 
+	if (g_bFirstLook != (region >= REGION_FIRST)) PaintFlush();	// the lava with another color is the one of the other game
 	g_bFirstLook = region >= REGION_FIRST;
 	if (region >= REGION_FIRST)
 	{
@@ -1504,7 +1566,7 @@ void CPixmap::CacheCustom()
 	m_iconDim[CHCUSTOM]  = POINT( DIMOBJX, DIMOBJY );
 	SetTransparent(CHCUSTOM, RGB(0, 0, 255));
 
-	m_pSurface[CHCUSTOMMENU] = MakeCustomMenu(m_pSurface[CHCUSTOM], m_pSurface[CHOBJECT]);
+	m_pSurface[CHCUSTOMMENU] = MakeCustomMenu(m_pSurface[CHCUSTOM], m_pSurface[CHOBJECT], m_pSurface[CHELEMENT]);
 	if ( m_pSurface[CHCUSTOMMENU] == NULL )  return;
 	m_totalDim[CHCUSTOMMENU] = POINT( m_pSurface[CHCUSTOMMENU]->GetDx(), DIMBUTTONY );
 	m_iconDim[CHCUSTOMMENU]  = POINT( DIMBUTTONX, DIMBUTTONY );
@@ -2104,7 +2166,7 @@ BOOL CPixmap::Display()
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay = timeGetTime();
 
-	SetRect(&rect, 0, 0, m_dim.x, m_dim.y);
+	SetRect(&rect, 0, 0, m_dim.x/m_shrink, m_dim.y/m_shrink);
 	MouseAlone();
 	return m_pScreen->Display(m_pSurfaceBack, rect, m_pSurfaceHud);
 }
@@ -2149,6 +2211,7 @@ DWORD CPixmap::DisplayMouse()
 	if ( time < 5 )  return 5 - time;
 
 	rect = m_rectMouse;
+	SetRect(&rect, FarDiv(rect.left, m_shrink), FarDiv(rect.top, m_shrink), FarDiv(rect.right, m_shrink)+1, FarDiv(rect.bottom, m_shrink)+1);
 	SetRectEmpty(&m_rectMouse);
 	m_timeDisplay = timeGetTime();
 	MouseAlone();
@@ -2316,7 +2379,7 @@ void CPixmap::MouseAlone()
 {
 	RECT	rect, icon;
 	POINT	pos = { 0, 0 };
-	int		size = GetToolsZoom();
+	int		size = max(GetToolsZoom()/m_shrink, 1);
 
 	if ( !IsMouseAlone() || m_pSurface[CHELEMENT] == NULL || m_mouseType != MOUSETYPEGRA || !m_bMouseShow ||
 		 m_mouseSprite == SPRITE_EMPTY || m_mouseSprite == SPRITE_DISABLE || m_mouseSprite == SPRITE_WAIT )
@@ -2333,8 +2396,8 @@ void CPixmap::MouseAlone()
 		MouseRectSprite(&icon, &pos);
 		BltFast(m_pSurfaceAlone, CHELEMENT, pos, icon, 0);
 	}
-	rect.left   = m_mousePos.x - m_mouseHotSpot.x*size;
-	rect.top    = m_mousePos.y - m_mouseHotSpot.y*size;
+	rect.left   = m_mousePos.x/m_shrink - m_mouseHotSpot.x*size;
+	rect.top    = m_mousePos.y/m_shrink - m_mouseHotSpot.y*size;
 	rect.right  = rect.left + DIMOBJX*size;
 	rect.bottom = rect.top  + DIMOBJY*size;
 	m_pScreen->SetMouse(m_pSurfaceAlone, rect);

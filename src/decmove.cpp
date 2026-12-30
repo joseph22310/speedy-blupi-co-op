@@ -1,9 +1,12 @@
 // DecMove.cpp
 //
 
+#include <limits.h>
+#include <emmintrin.h>
 #include "def.h"
 #include "cheats.h"
 #include "decor.h"
+#include "chest.h"
 #include "deccustom.h"
 #include "build.h"
 #include "misc.h"
@@ -345,6 +348,61 @@ void CDecor::StartSploutchGlu(POINT pos)
 	PlaySound(SOUND_GLU, pos);
 }
 
+// Not in the original: every enemy looks for the bombs of the players in each step. In a level with thousands of both, going
+// through all objects for each of them would take much too long. So they are only looked for once (see MovePersoDetect).
+
+static int g_nbPerso = -1;			// -1: not known
+static int g_perso[MAXMOVEOBJECT];
+
+// The same for every shot, which looks for what it can hit (see MoveBalleDetect). As those can be thousands, too, and as they
+// move, the places of all objects are here once more, so close together that they can be compared very fast. What can't be hit
+// is far away.
+
+#define TARGETNONE	(INT_MIN / 2)
+
+static BOOL g_bTarget = FALSE;		// is it known?
+static int g_targetX[MAXMOVEOBJECT + 4], g_targetY[MAXMOVEOBJECT + 4];
+
+static BOOL IsTarget(int type)
+{
+	return type == TYPE_BULLDOZER || type == TYPE_POISSON || type == TYPE_OISEAU || type == TYPE_GUEPE ||
+		type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK || NestIs(type);
+}
+
+static void TargetSet(int i, const MoveObject* pObject)
+{
+	BOOL bTarget = IsTarget(pObject->type);
+
+	g_targetX[i] = bTarget ? pObject->posCurrent.x : TARGETNONE;
+	g_targetY[i] = bTarget ? pObject->posCurrent.y : TARGETNONE;
+}
+
+// The first one from i on with its place between both, or -1.
+
+static int TargetFind(int i, POINT min, POINT max)
+{
+	__m128i	minX = _mm_set1_epi32(min.x), minY = _mm_set1_epi32(min.y), maxX = _mm_set1_epi32(max.x), maxY = _mm_set1_epi32(max.y), x, y;
+	int		mask;
+
+	for (; i < g_nbPlace; i++)
+	{
+		if ((i & 3) == 0)
+		{
+			for (; i < g_nbPlace; i += 4)
+			{
+				x = _mm_loadu_si128((const __m128i*)&g_targetX[i]);
+				y = _mm_loadu_si128((const __m128i*)&g_targetY[i]);
+				mask = _mm_movemask_epi8(_mm_and_si128(_mm_and_si128(_mm_cmpgt_epi32(x, minX), _mm_cmpgt_epi32(maxX, x)),
+					_mm_and_si128(_mm_cmpgt_epi32(y, minY), _mm_cmpgt_epi32(maxY, y))));
+				if (mask != 0) break;
+			}
+			if (i >= g_nbPlace) return -1;
+		}
+		if (g_targetX[i] > min.x && g_targetX[i] < max.x && g_targetY[i] > min.y && g_targetY[i] < max.y) return i;
+	}
+	return -1;
+}
+
 BOOL CDecor::ObjectStart(POINT pos, int type, int speed)
 {
 	return ObjectStart(pos, type, speed, FALSE);
@@ -357,12 +415,14 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 	{
 		return FALSE;
 	}
+	if (IsBombePerso(type)) g_nbPerso = -1; // not in the original
 	m_moveObject[index].type = type;
 	m_moveObject[index].phase = 0;
 	m_moveObject[index].posCurrent = pos;
 	m_moveObject[index].posStart = pos;
 	m_moveObject[index].posEnd = pos;
-	SlimeStart(&m_moveObject[index]); // not in the original, like the next one
+	if (g_bTarget) TargetSet(index, &m_moveObject[index]); // not in the original, like the next ones
+	SlimeStart(&m_moveObject[index]);
 	if (type == TYPE_HELICO || type == TYPE_TANK) SlimeSet(&m_moveObject[index], m_slimeRide); // he gets out of it
 	MoveObjectStepIcon(index);
 	if (speed != 0)
@@ -463,6 +523,8 @@ void CDecor::MoveObjectStep()
 	m_blupiVector = POINT( 0, 0 );
 	m_blupiTransport = -1;
 	g_bLoop = TRUE;
+	g_nbPerso = -1;
+	g_bTarget = FALSE;
 	NestBegin();
 	for (int i = 0; i < g_nbPlace; i++)
 	{
@@ -471,6 +533,7 @@ void CDecor::MoveObjectStep()
 			if (m_moveObject[i].type == TYPE_BALLE || m_moveObject[i].type == TYPE_DYNAMITEf) g_bLoopMine = ShareIsMine(i); // not in the original
 			MoveObjectStepLine(i);
 			if (g_bStepEnd) MoveObjectStepIcon(i);
+			if (g_bTarget) TargetSet(i, &m_moveObject[i]); // not in the original
 			if (m_moveObject[i].type == TYPE_BULLDOZER ||
 				m_moveObject[i].type == TYPE_BLUPITANK ||
 				m_moveObject[i].type == TYPE_BLUPIHELICO)
@@ -546,6 +609,8 @@ void CDecor::MoveObjectStep()
 		}
 	}
 	g_bLoop = FALSE;
+	g_nbPerso = -1;
+	g_bTarget = FALSE;
 	NestRelease();
 	for (int i = 0; i < g_nbPlace && ShareIsOn(); i++) MoveObjectPriority(i); // see there
 }
@@ -874,6 +939,7 @@ void CDecor::MoveObjectStepIcon(int i)
 	}
 	if (m_moveObject[i].type == TYPE_TRESOR)
 	{
+		int group = ChestGetGroup(&m_moveObject[i]); // not in the original
 		if (m_moveObject[i].phase / 3 % 22 < 11)
 		{
 			m_moveObject[i].icon = m_moveObject[i].phase / 3 % 11;
@@ -882,6 +948,7 @@ void CDecor::MoveObjectStepIcon(int i)
 		{
 			m_moveObject[i].icon = 11 - m_moveObject[i].phase / 3 % 11;
 		}
+		ChestSetGroup(&m_moveObject[i], group);
 		m_moveObject[i].channel = CHELEMENT;
 	}
 	if (m_moveObject[i].type == TYPE_EGG)
@@ -2073,7 +2140,7 @@ int CDecor::MockeryDetect(POINT pos)
 			if (tinyPoint.x >= 0 && tinyPoint.x < DIMOBJX*g_celX && tinyPoint.y >= 0 && tinyPoint.y < DIMOBJY*g_celY)
 			{
 				int icon = m_decor[tinyPoint.x / DIMOBJX][tinyPoint.y / DIMOBJY].icon;
-				if (icon == 68 || icon == CEL_LAVAFIRST || icon == 317)
+				if (icon == 68 || icon == CEL_LAVAFIRST || icon == ICON_FIELD || icon == 317)
 				{
 					return ACTION_MOCKERYi;
 				}
@@ -2360,9 +2427,18 @@ int CDecor::MovePersoDetect(POINT pos)
 	src.right = pos.x + DIMBLUPIX - 16;
 	src.top = pos.y + 11;
 	src.bottom = pos.y + DIMBLUPIY - 2;
-	for (int i = 0; i < g_nbPlace; i++)
+	if (g_nbPerso == -1) // not in the original
 	{
-		if (IsBombePerso(m_moveObject[i].type))
+		g_nbPerso = 0;
+		for (int i = 0; i < g_nbPlace; i++)
+		{
+			if (IsBombePerso(m_moveObject[i].type)) g_perso[g_nbPerso++] = i;
+		}
+	}
+	for (int k = 0; k < g_nbPerso; k++) // original: all objects
+	{
+		int i = g_perso[k];
+		if (IsBombePerso(m_moveObject[i].type)) // it can be gone by now
 		{
 			RECT src2;
 			src2.left = m_moveObject[i].posCurrent.x + 16;
@@ -2390,8 +2466,18 @@ int CDecor::MoveBalleDetect(POINT pos)
 	rcSrc2.left = pos.x + 20;
 	rcSrc2.top = pos.y + 10;
 	rcSrc2.bottom = pos.y + 28;
+	if (g_bLoop && !g_bTarget) // not in the original
+	{
+		for (i = 0; i < g_nbPlace; i++) TargetSet(i, &m_moveObject[i]);
+		g_bTarget = TRUE;
+	}
 	for (i = 0; i < g_nbPlace; i++)
 	{
+		if (g_bTarget) // only those that are near enough for what comes now
+		{
+			i = TargetFind(i, POINT(rcSrc2.left - DIMBLUPIX + 16, rcSrc2.top - DIMBLUPIY + 10), POINT(rcSrc2.right - 16, rcSrc2.bottom - 16));
+			if (i == -1) return -1;
+		}
 		if (m_moveObject[i].type == TYPE_BULLDOZER ||
 			m_moveObject[i].type == TYPE_POISSON ||
 			m_moveObject[i].type == TYPE_OISEAU ||

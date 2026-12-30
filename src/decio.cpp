@@ -1,8 +1,10 @@
 // DecIO.cpp
 //
 
+#include "chestdoor.h"
 #include "def.h"
 #include "decor.h"
+#include "tune.h"
 #include "custom.h"
 #include "game.h"
 #include "resource.h"
@@ -60,7 +62,7 @@ void CDecor::SetPlaces(int nb)
 
 BOOL CDecor::MorePlaces()
 {
-	int		limit = (JointIsHere() && !JointIsLarge()) ? OLDOBJECT : MAXMOVEOBJECT;
+	int		limit = JointGetMost();
 
 	if (g_nbPlace >= limit) return FALSE;
 	SetPlaces(min(g_nbPlace + MOREPLACES, limit));
@@ -102,7 +104,17 @@ int LevelGetSize(const void* pLevel, int size)
 {
 	int		end = GetEnd(pLevel, size);
 
-	return (size > end) ? end + PaintGetSize((const BYTE*)pLevel + end, size - end) : end;
+	if (size > end) end += PaintGetSize((const BYTE*)pLevel + end, size - end);
+	if (size > end) end += TuneCheck((const BYTE*)pLevel + end, size - end); // its own music
+	return end;
+}
+
+int LevelGetTune(const void* pLevel, int size)
+{
+	int		end = GetEnd(pLevel, size);
+
+	if (size > end) end += PaintGetSize((const BYTE*)pLevel + end, size - end);
+	return (size > end) ? TuneCheck((const BYTE*)pLevel + end, size - end) : 0;
 }
 
 BOOL LevelIsLarge(const void* pLevel, int size)
@@ -321,7 +333,7 @@ BOOL CDecor::Write(int gamer, int mission, BOOL bUser)
 
 // Not in the original: the level as it is in a file. It must be freed with free.
 
-BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int* pSize)
+BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<Cellule>* pBigDecor, const MoveObject* pObject, int nbMore, int tune, int* pSize)
 {
 	MoreObjects	more = { MORE_MAGIC, nbMore };
 	int			nb = pDecor->GetNb(), cells = nb * sizeof(FileCell);
@@ -331,7 +343,7 @@ BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<C
 
 	*pSize = sizeof(DescFile) + 2 * cells + OLDOBJECT * sizeof(MoveObject) + paint;
 	if (nbMore >= 0) *pSize += sizeof(more) + nbMore * sizeof(MoveObject);
-	pLevel = p = (BYTE*)malloc(*pSize);
+	pLevel = p = (BYTE*)malloc(*pSize + TuneGetSize(tune));
 	if (p == NULL) return NULL;
 	memcpy(p, pDesc, sizeof(DescFile));
 	LevelSetDim((DescFile*)p, POINT(pDecor->dimX, pDecor->dimY));
@@ -347,6 +359,8 @@ BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<C
 		memcpy(p + sizeof(more), &pObject[OLDOBJECT], nbMore * sizeof(MoveObject));
 	}
 	if (paint > 0) PaintWrite(pLevel + *pSize - paint, pDecor->cell, pBigDecor->cell, nb);
+	TuneWrite(pLevel + *pSize, tune);
+	*pSize += TuneGetSize(tune);
 	return pLevel;
 }
 
@@ -367,7 +381,7 @@ BYTE* CDecor::MakeLevel(int* pSize)
 	{
 		if (m_ghost.cell[i] != -1 && m_decor.cell[i].icon == -1) m_decor.cell[i].icon = m_ghost.cell[i];
 	}
-	pLevel = LevelMake(&desc, &m_decor, &m_bigDecor, moveObject, nbMore, pSize);
+	pLevel = LevelMake(&desc, &m_decor, &m_bigDecor, moveObject, nbMore, m_tune, pSize);
 	for (i = 0; i < m_decor.GetNb(); i++)
 	{
 		if (m_ghost.cell[i] != -1 && m_decor.cell[i].icon == m_ghost.cell[i]) m_decor.cell[i].icon = -1;
@@ -430,7 +444,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	BOOL bHost;
 	MoreObjects more;
 	const BYTE* pAll;
-	int all, paint;
+	int all, paint, tune;
 
 	char debug[100];
 	sprintf(debug, "CDecor::Read(%d, %d, %d) start\n", gamer, mission, bUser);
@@ -542,6 +556,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 		}
 		paint = LevelGetPaint(pAll, all);
 		if (paint != 0) PaintRead(pAll + paint, all - paint, m_decor.cell, m_bigDecor.cell, g_celX * g_celY);
+		tune = LevelGetTune(pAll, all);
+		if (tune != 0) m_tune = TuneRead(pAll + LevelGetSize(pAll, all) - tune, tune);
 	}
 
 	if (pTeams != NULL) BattleReadBombs(pTeams);
@@ -688,13 +704,45 @@ void CDecor::ReadPaintGame(FILE* file)
 		if (fread(m_ghost.cell, m_ghost.GetSize(), 1, file) != 1) memset(m_ghost.cell, -1, m_ghost.GetSize());
 		for (i = 0; i < m_ghost.GetNb(); i++)
 		{
-			if (m_ghost.cell[i] < -1 || m_ghost.cell[i] >= MAXQUART) m_ghost.cell[i] = -1;
+			if (!BlockIsKnown(m_ghost.cell[i])) m_ghost.cell[i] = -1;
 		}
 	}
 	if (game.size <= 0 || game.size > m_decor.GetNb() * 12 + 16) return;
 	pPaint = (BYTE*)malloc(game.size);
 	if (pPaint != NULL && fread(pPaint, game.size, 1, file) == 1) PaintRead(pPaint, game.size, m_decor.cell, m_bigDecor.cell, m_decor.GetNb(), TRUE);
 	free(pPaint);
+}
+
+// The own music of the level is at the end of the file, and its size behind it.
+
+BOOL CDecor::WriteTuneGame(FILE* file)
+{
+	int		size = TuneGetSize(m_tune);
+	BYTE*	pPart;
+	BOOL	bOK;
+
+	if (size == 0) return TRUE;
+	pPart = (BYTE*)malloc(size);
+	if (pPart == NULL) return FALSE;
+	TuneWrite(pPart, m_tune);
+	bOK = fwrite(pPart, size, 1, file) == 1 && fwrite(&size, sizeof(size), 1, file) == 1;
+	free(pPart);
+	return bOK;
+}
+
+void CDecor::ReadTuneGame(FILE* file)
+{
+	int		size, begin = ftell(file);
+	BYTE*	pPart;
+
+	m_tune = 0;
+	if (fseek(file, -(int)sizeof(size), SEEK_END) != 0 || fread(&size, sizeof(size), 1, file) != 1) return;
+	if (size <= 0 || size > ftell(file) - (int)sizeof(size) - (int)sizeof(DescGameFile)) return;
+	if (fseek(file, -size - (int)sizeof(size), SEEK_END) != 0) return;
+	pPart = (BYTE*)malloc(size);
+	if (pPart != NULL && fread(pPart, size, 1, file) == 1 && TuneCheck(pPart, size) == size) m_tune = TuneRead(pPart, size);
+	free(pPart);
+	fseek(file, begin, SEEK_SET);
 }
 
 BOOL CDecor::WriteBigGame(FILE* file)
@@ -863,7 +911,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 		(more.nb == 0 || (fwrite(&more, sizeof(more), 1, file) == 1 && // not in the original
 			fwrite(&m_moveObject[OLDOBJECT], sizeof(MoveObject), more.nb, file) == more.nb &&
 			fwrite(&m_rankCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb &&
-			fwrite(&m_linkCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb)) && WriteBigGame(file) && WritePaintGame(file))
+			fwrite(&m_linkCaisse[OLDOBJECT], sizeof(int), more.nb, file) == more.nb)) && WriteBigGame(file) && WritePaintGame(file) && WriteTuneGame(file))
 	{
 		free(pBuffer);
 		fclose(file);
@@ -1070,7 +1118,8 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	m_decorPhase = pBuffer->decorPhase;
 	*pbPrivate = m_bPrivate;
 	*pMission = m_mission;
-	ReadPaintGame(file); // not in the original
+	ReadPaintGame(file); // not in the original, like the next one
+	ReadTuneGame(file);
 
 	free(pBuffer);
 	fclose(file);

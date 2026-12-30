@@ -2,8 +2,10 @@
 //
 
 #include <windows.h>
+#include "chestdoor.h"
 #include "custom.h"
 #include "def.h"
+#include "game.h"
 #include "recolor.h"
 
 #define NOTHING			0x0000FF	// transparent, like in all pictures
@@ -22,10 +24,11 @@ enum
 	PART_RED,
 	PART_YELLOW,
 	PART_BRICK,		// without what is between them
-	PART_GRAY
+	PART_GRAY,
+	PART_LAVA		// all. It goes from dark red to bright yellow: the red part says nothing about how bright it is
 };
 
-// Not here: dream blocks, balls and candy, lava, lightning, signs, books and houses, because they have many colors. Keys,
+// Not here: dream blocks, balls and candy, lightning, signs, books and houses, because they have many colors. Keys,
 // their doors, and what is for a team: there, the color says what belongs together.
 
 static const PaintRule table_rule[] =
@@ -35,6 +38,7 @@ static const PaintRule table_rule[] =
 	{ CHOBJECT,  34,  34,  34, PART_ALL, 70 },
 	{ CHOBJECT,  35,  40,  36, PART_ALL, 70 },		// stone
 	{ CHOBJECT,  41,  47,  41, PART_ALL, 70 },		// wood
+	{ CHOBJECT,  68,  72,  70, PART_LAVA, 60 },		// lava
 	{ CHOBJECT,  73,  73,   5, PART_BLUE, 75 },
 	{ CHOBJECT,  74,  75,  36, PART_ALL, 70 },
 	{ CHOBJECT,  76,  76,  76, PART_ALL, 70 },		// pillars
@@ -77,13 +81,17 @@ static const PaintRule table_rule[] =
 	{ CHOBJECT, 401, 403, 401, PART_ALL, 70 },		// webs
 	{ CHOBJECT, 404, 410, 353, PART_SHINY, 80 },
 	{ CHOBJECT, 421, 440, 421, PART_YELLOW, 85 },	// doors for chests
+	{ CHOBJECT, ICON_LAVAFIRST, ICON_LAVAFIRST+4, ICON_LAVAFIRST, PART_LAVA, 60 },
 	{ CHOBJECT, ICON_WALLBOMB, ICON_TEAMHELD-1, ICON_WALLBOMB, PART_RED, 88 },
 	{ CHOBJECT, ICON_TIMED,    ICON_TIMED+1,    ICON_TIMED,    PART_BRICK, 85 },
 	{ CHOBJECT, ICON_HEAVY,    ICON_HEAVY,      ICON_HEAVY,    PART_YELLOW, 85 },
+	{ CHOBJECT, ICON_ENTER,    ICON_EXIT+NBCUSTOMCOLOR-1, ICON_ENTER+2, PART_BLUE, 75 },	// see PaintFind
 	{ CHOBJECT, ICON_NESTBIRD, ICON_SIGN,       ICON_SIGN,     PART_YELLOW, 85 },
 	{ CHOBJECT, ICON_SAWMOVE,  ICON_SAWSTILL-1, 378,           PART_ALL, 70 },
 	{ CHOBJECT, ICON_ICE,      ICON_ICE+NBICE-1, ICON_ICE,     PART_ICE, 70 },
 	{ CHOBJECT, ICON_ONEWAY,   ICON_ONEWAY+NBONEWAY-1,     ICON_ONEWAY, PART_GRAY, 75 },
+	{ CHOBJECT, ICON_FIELD,    ICON_FIELDOFF,  ICON_FIELDFLASH, PART_ALL, 70 },
+	{ CHOBJECT, ICON_FIELDFLASH, ICON_FIELDRAIL-1, ICON_FIELDFLASH, PART_ALL, 70 },
 	{ CHOBJECT, ICON_ONEWAYOPEN, ICON_ONEWAYOPEN+NBONEWAY-1, ICON_ONEWAY, PART_GRAY, 75 },
 
 	{ CHELEMENT,   0,  11,   6, PART_YELLOW, 85 },	// chest
@@ -113,6 +121,7 @@ const PaintRule* PaintGetRule(int channel, int rank)
 {
 	int		i;
 
+	if ( channel == CHOBJECT )  rank = BlockGetRule(rank);
 	for ( i=0 ; i<sizeof(table_rule)/sizeof(table_rule[0]) ; i++ )
 	{
 		if ( table_rule[i].channel == channel && rank >= table_rule[i].from && rank <= table_rule[i].to )  return &table_rule[i];
@@ -149,6 +158,7 @@ BOOL PaintIsPart(const PaintRule* pRule, DWORD pixel)
 
 int PaintGetLevel(const PaintRule* pRule, DWORD pixel)
 {
+	if ( pRule->part == PART_LAVA )  return (RED(pixel) + GREEN(pixel)) / 2;
 	return (pRule->part == PART_ICE) ? RED(pixel) : GetHigh(pixel);
 }
 
@@ -165,7 +175,8 @@ DWORD PaintChange(DWORD pixel, const PaintRule* pRule, int top, DWORD color)
 	level = PaintGetLevel(pRule, pixel);
 	top   = min(max(top, 1), 254);
 	if ( level > top )  white = (level-top) * 256 / (255-top);
-	if ( pRule->part != PART_ICE )  white = white * min(low*3/2, high) / max(high, 1);		// a strong color isn't a reflection
+	if ( pRule->part == PART_LAVA )       white = white * 3 / 4;	// what glows most isn't quite white
+	else if ( pRule->part != PART_ICE )  white = white * min(low*3/2, high) / max(high, 1);		// a strong color isn't a reflection
 	if ( pRule->part == PART_SHINY && low*2 > high )  white = max(white, (low*2-high) * high / 255 * 256 / 255);
 	white = min(white, 256);
 	level = min(level * 256 / top, 256);
