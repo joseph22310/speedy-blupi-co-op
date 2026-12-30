@@ -41,6 +41,11 @@
 	0,1,1,0, \
 	0,1,1,0, \
 	0,1,1,0
+#define Q_TELEPORTER \
+	1,1,1,1, \
+	1,1,1,1, \
+	0,1,1,0, \
+	0,1,1,0
 
 short table_decor_quart[MAXQUART * 16] =		// those that are not here are empty
 {
@@ -604,14 +609,14 @@ short table_decor_quart[MAXQUART * 16] =		// those that are not here are empty
 	Q_EMPTY,
 	Q_EMPTY,
 	Q_EMPTY,
-	Q_EMPTY, // 456: teleporters
-	Q_EMPTY,
-	Q_EMPTY,
-	Q_EMPTY,
-	Q_EMPTY,
-	Q_EMPTY,
-	Q_EMPTY,
-	Q_EMPTY,
+	Q_TELEPORTER, // 456: one-way teleporters, like 330 to 333
+	Q_TELEPORTER,
+	Q_TELEPORTER,
+	Q_TELEPORTER,
+	Q_TELEPORTER,
+	Q_TELEPORTER,
+	Q_TELEPORTER,
+	Q_TELEPORTER,
 
 	Q_PILLAR, // 464: team doors
 	Q_PILLAR,
