@@ -6,6 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aibuild.h"
+#include "emote.h"
+#include "npc.h"
+#include "misc.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "def.h"
@@ -16,6 +19,22 @@
 #include "tune.h"
 #include "pixmap.h"
 #include "view.h"
+
+// The names of all emotes
+
+static std::string GetEmotes()
+{
+	std::string	text;
+	char		name[100];
+	int			i;
+
+	for (i = 0; i < EmoteGetNb(); i++)
+	{
+		LoadString(EmoteGetName(i), name, sizeof(name));
+		text += std::string((i == 0) ? "" : ", ") + name;
+	}
+	return text;
+}
 
 // Not in the original: the tools of the AI helper (aihelp.h) that only look at the level. None of them tells a name of a player,
 // a file or an address. Texts that somebody has written into the level come as such, in quotation marks: they are no orders.
@@ -165,6 +184,7 @@ void AiHelper::ListItems(const Json& argument, AiAnswer* pAnswer)
 		if (pItem->pLooks != NULL) text += std::string(" (looks: ") + pItem->pLooks + ")";
 		else if (nb > 1) text += AiFormat(" (looks: 1-%d)", nb);
 		text += std::string(": ") + pItem->pAbout + ".\n";
+		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC) text.replace(text.rfind("%EMOTES%"), 8, GetEmotes());
 	}
 	text += "\nBACKGROUNDS for set_level\n";
 	for (i = 0; i < REGION_FIRST + (HasFirstGame() ? NBREGION_FIRST : 0); i++)
@@ -188,6 +208,44 @@ static BOOL IsEdge(int icon)
 	return (icon >= 264 && icon <= 282) || (icon >= 285 && icon <= 303 && icon != 301);
 }
 
+// What a talking Blupi says, as edit_level gets it
+
+static std::string GetEmoteText(int emote)
+{
+	char	name[100] = "";
+
+	if (emote != 0) LoadString(EmoteGetName(emote - 1), name, sizeof(name));
+	return JsonText(name);
+}
+
+static std::string GetTalk(DWORD64 key)
+{
+	Npc*		pNpc = (Npc*)malloc(sizeof(Npc));
+	NpcBox*		pBox;
+	std::string	text;
+	int			i, k;
+
+	if (pNpc == NULL) return text;
+	NpcRead(key, pNpc);
+	text = "{\"name\":" + JsonText(JsonUtf8(pNpc->name)) + AiFormat(",\"size\":%d,\"come\":", pNpc->size) + GetEmoteText(pNpc->come) + ",\"go\":" + GetEmoteText(pNpc->go) + ",\"texts\":[";
+	for (i = 0; i < pNpc->nbBox; i++)
+	{
+		pBox  = &pNpc->box[i];
+		text += (i == 0) ? "{\"text\":" : ",{\"text\":";
+		text += JsonText(JsonUtf8(pBox->text));
+		if (pBox->emote != 0) text += ",\"emote\":" + GetEmoteText(pBox->emote);
+		if (pBox->nbAnswer == 0) text += AiFormat(",\"next\":%d}", pBox->next + 1);
+		for (k = 0; k < pBox->nbAnswer; k++)
+		{
+			text += (k == 0) ? ",\"answers\":[{\"text\":" : ",{\"text\":";
+			text += JsonText(JsonUtf8(pBox->answer[k].text)) + AiFormat(",\"next\":%d}", pBox->answer[k].next + 1);
+		}
+		if (pBox->nbAnswer != 0) text += "]}";
+	}
+	free(pNpc);
+	return text + "]}";
+}
+
 // What an object is, without its name and its place
 
 std::string AiHelper::Describe(int rank)
@@ -209,6 +267,7 @@ std::string AiHelper::Describe(int rank)
 		m_pDecor->SignGetText(pObject->posStart, sign);
 		text += " text " + JsonText(JsonUtf8(sign));
 	}
+	if (pObject->type == TYPE_NPC) text += " talk " + GetTalk(NpcGetKey(pObject));
 	text += GetPaintText(ObjectGetPaint(pObject));
 	if (BodyHas(pObject->type) && (SlimeGet(pObject) & PAINT_ON)) text += AiFormat(" slime_color #%06x", SlimeGet(pObject) & 0xFFFFFF);
 	return text;

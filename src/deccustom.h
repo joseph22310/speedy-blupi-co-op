@@ -75,6 +75,7 @@ extern DWORD	BodyRound(DWORD color);					// what is left of a color if the objec
 extern BOOL		SlimeHas(int type);
 extern int		SlimeGet(const MoveObject* pObject);
 extern void		SlimeSet(MoveObject* pObject, int slime);
+extern int		SlimeGetCreature(const MoveObject* pObject);
 extern void		SlimeStart(MoveObject* pObject);
 extern int		ObjectGetCycle(const MoveObject* pObject);		// the steps of its way, there and back
 extern int		SlimeGetStop(const MoveObject* pObject);	// timeStopEnd without the color

@@ -4,11 +4,13 @@
 #include "chestdoor.h"
 #include "def.h"
 #include "decor.h"
+#include "levels.h"
 #include "tune.h"
 #include "custom.h"
 #include "game.h"
 #include "resource.h"
 #include "misc.h"
+#include "npc.h"
 #include "paint.h"
 #include "joint.h"
 #include <limits.h>
@@ -105,16 +107,36 @@ int LevelGetSize(const void* pLevel, int size)
 	int		end = GetEnd(pLevel, size);
 
 	if (size > end) end += PaintGetSize((const BYTE*)pLevel + end, size - end);
-	if (size > end) end += TuneCheck((const BYTE*)pLevel + end, size - end); // its own music
+	if (size > end) end += LevelCheckTail((const BYTE*)pLevel + end, size - end);
 	return end;
 }
 
-int LevelGetTune(const void* pLevel, int size)
+// What is behind everything else: what its Blupis say, and its own music.
+
+int LevelCheckTail(const void* pTail, int size)
+{
+	int		end = NpcCheckPart(pTail, size);
+
+	if (size > end) end += TuneCheck((const BYTE*)pTail + end, size - end);
+	return end;
+}
+
+int LevelGetTail(const void* pLevel, int size)
 {
 	int		end = GetEnd(pLevel, size);
 
 	if (size > end) end += PaintGetSize((const BYTE*)pLevel + end, size - end);
-	return (size > end) ? TuneCheck((const BYTE*)pLevel + end, size - end) : 0;
+	return (size > end) ? LevelCheckTail((const BYTE*)pLevel + end, size - end) : 0;
+}
+
+// Returns the number of the music.
+
+static int TakeTail(const BYTE* pTail, int size)
+{
+	int		end = NpcCheckPart(pTail, size);
+
+	NpcReadPart(pTail, size);
+	return (size > end) ? TuneRead(pTail + end, size - end) : 0;
 }
 
 BOOL LevelIsLarge(const void* pLevel, int size)
@@ -233,54 +255,53 @@ void CDecor::GetMissionReadPath(char* str, int user, int mission, BOOL bUser)
 #define MAXCEL_FIRST	237		// number of different cells in the first game
 #define FILE_GAME		1		// in DescFile::reserve2[0]: the background already tells the game
 
+static BOOL IsFromFirst(const BYTE* pData, int size)
+{
+	const DescFile*		pDesc = (const DescFile*)pData;
+	const FileCell*		pCell = (const FileCell*)(pDesc + 1);
+	const MoveObject*	pObject = (const MoveObject*)(pCell + 2 * OLDCELX * OLDCELY);	// m_bigDecor is before them
+	BOOL	bFirst = FALSE;
+	int		i, icon;
+
+	if (!HasFirstGame() || size < (int)sizeof(DescFile) || pDesc->majRev != 1) return FALSE;
+	if (pDesc->reserve2[0] == FILE_GAME || pDesc->region < 0 || pDesc->region >= NBREGION_FIRST) return FALSE;
+	if (pDesc->minRev <= VERSION_FIRST) return TRUE;
+	if ((const BYTE*)(pObject + OLDOBJECT) > pData + size) return FALSE;	// a larger level always has FILE_GAME
+
+	for (i = 0; i < OLDCELX * OLDCELY; i++)
+	{
+		icon = pCell[i].icon;
+		if (icon >= Object::Dream_1 && icon <= Object::Dream_20) bFirst = TRUE;
+		if (icon == Object::Lava_1) bFirst = TRUE;
+		if (icon >= MAXCEL_FIRST || icon == CEL_LAVAFIRST) return FALSE;
+	}
+	for (i = 0; i < OLDOBJECT; i++)
+	{
+		// from here on, the types up to those of the bombs of several players are new
+		if (pObject[i].type >= TYPE_INVERT && pObject[i].type < TYPE_BOMBEPERSO1) return FALSE;
+	}
+	return bFirst;
+}
+
+void CDecor::ImportLevel(BYTE* pData, int size)
+{
+	if (IsFromFirst(pData, size)) ((DescFile*)pData)->region += REGION_FIRST;
+}
+
 void CDecor::ImportMission(char* filename)
 {
-	static DescFile		desc;
-	static FileCell		decor[OLDCELX][OLDCELY];	// a larger level always has FILE_GAME
-	static MoveObject	moveObject[OLDOBJECT];
-	BOOL	bFirst = FALSE, bSecond = FALSE;
-	int		x, y, i;
+	static BYTE	data[sizeof(DescFile) + 2 * OLDCELX * OLDCELY * sizeof(FileCell) + OLDOBJECT * sizeof(MoveObject)];
 	FILE*	file;
+	int		size;
 
-	if (!HasFirstGame()) return;
 	file = fopen(filename, "r+b");
 	if (file == NULL) return;
-
-	if (fread(&desc, sizeof(desc), 1, file) == 1 && desc.majRev == 1 &&
-		desc.reserve2[0] != FILE_GAME && desc.region >= 0 && desc.region < NBREGION_FIRST)
+	size = fread(data, 1, sizeof(data), file);
+	if (IsFromFirst(data, size))
 	{
-		if (desc.minRev <= VERSION_FIRST)
-		{
-			bFirst = TRUE;
-		}
-		else if (fread(decor, sizeof(decor), 1, file) == 1 &&
-			fseek(file, sizeof(decor), SEEK_CUR) == 0 && // m_bigDecor
-			fread(moveObject, sizeof(moveObject), 1, file) == 1)
-		{
-			for (x = 0; x < OLDCELX; x++)
-			{
-				for (y = 0; y < OLDCELY; y++)
-				{
-					int icon = decor[x][y].icon;
-
-					if (icon >= Object::Dream_1 && icon <= Object::Dream_20) bFirst = TRUE;
-					if (icon == Object::Lava_1) bFirst = TRUE;
-					if (icon >= MAXCEL_FIRST || icon == CEL_LAVAFIRST) bSecond = TRUE;
-				}
-			}
-			for (i = 0; i < OLDOBJECT; i++)
-			{
-				// from here on, the types up to those of the bombs of several players are new
-				if (moveObject[i].type >= TYPE_INVERT && moveObject[i].type < TYPE_BOMBEPERSO1) bSecond = TRUE;
-			}
-		}
-	}
-
-	if (bFirst && !bSecond)
-	{
-		desc.region += REGION_FIRST;
+		((DescFile*)data)->region += REGION_FIRST;
 		fseek(file, 0, SEEK_SET);
-		fwrite(&desc, sizeof(desc), 1, file);
+		fwrite(data, sizeof(DescFile), 1, file);
 	}
 	fclose(file);
 }
@@ -302,6 +323,8 @@ void CDecor::FillDesc(DescFile* pBuffer)
 	pBuffer->region = m_region;
 	pBuffer->reserve2[0] = FILE_GAME; // not in the original, see ImportMission
 	pBuffer->reserve2[1] = m_bBattleLevel ? FILE_BATTLE : 0;
+	LevelSetNumber(pBuffer, m_levelNumber);
+	LevelSetMaker(pBuffer, m_maker);
 	LevelSetDim(pBuffer, POINT(g_celX, g_celY));
 	strcpy(pBuffer->name, m_missionTitle);
 
@@ -338,13 +361,19 @@ BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<C
 	MoreObjects	more = { MORE_MAGIC, nbMore };
 	int			nb = pDecor->GetNb(), cells = nb * sizeof(FileCell);
 	int			paint = PaintSize(pDecor->cell, pBigDecor->cell, nb);
+	int			sizeNpc;
 	BYTE*		pLevel;
 	BYTE*		p;
+	BYTE*		pNpc = NpcMakePart(pObject, OLDOBJECT + max(nbMore, 0), &sizeNpc);
 
 	*pSize = sizeof(DescFile) + 2 * cells + OLDOBJECT * sizeof(MoveObject) + paint;
 	if (nbMore >= 0) *pSize += sizeof(more) + nbMore * sizeof(MoveObject);
-	pLevel = p = (BYTE*)malloc(*pSize + TuneGetSize(tune));
-	if (p == NULL) return NULL;
+	pLevel = p = (BYTE*)malloc(*pSize + sizeNpc + TuneGetSize(tune));
+	if (p == NULL)
+	{
+		free(pNpc);
+		return NULL;
+	}
 	memcpy(p, pDesc, sizeof(DescFile));
 	LevelSetDim((DescFile*)p, POINT(pDecor->dimX, pDecor->dimY));
 	p += sizeof(DescFile);
@@ -359,6 +388,9 @@ BYTE* LevelMake(const DescFile* pDesc, const Grid<Cellule>* pDecor, const Grid<C
 		memcpy(p + sizeof(more), &pObject[OLDOBJECT], nbMore * sizeof(MoveObject));
 	}
 	if (paint > 0) PaintWrite(pLevel + *pSize - paint, pDecor->cell, pBigDecor->cell, nb);
+	if (pNpc != NULL) memcpy(pLevel + *pSize, pNpc, sizeNpc);
+	*pSize += sizeNpc;
+	free(pNpc);
 	TuneWrite(pLevel + *pSize, tune);
 	*pSize += TuneGetSize(tune);
 	return pLevel;
@@ -444,7 +476,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	BOOL bHost;
 	MoreObjects more;
 	const BYTE* pAll;
-	int all, paint, tune;
+	int all, paint, tail;
 
 	char debug[100];
 	sprintf(debug, "CDecor::Read(%d, %d, %d) start\n", gamer, mission, bUser);
@@ -489,6 +521,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 	if (m_dimDecor.x > 0) m_dimDecor.x = g_celX;
 	if (m_dimDecor.y > 0) m_dimDecor.y = g_celY;
 	CellClear(m_bigDecor.cell, m_bigDecor.GetNb());
+	m_levelNumber = LevelGetNumber(pBuffer);
+	LevelGetMaker(pBuffer, m_maker);
 	m_music = pBuffer->music;
 	m_region = pBuffer->region;
 	if (bFirstGame) m_region += REGION_FIRST; // not in the original, see game.h
@@ -556,8 +590,8 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 		}
 		paint = LevelGetPaint(pAll, all);
 		if (paint != 0) PaintRead(pAll + paint, all - paint, m_decor.cell, m_bigDecor.cell, g_celX * g_celY);
-		tune = LevelGetTune(pAll, all);
-		if (tune != 0) m_tune = TuneRead(pAll + LevelGetSize(pAll, all) - tune, tune);
+		tail = LevelGetTail(pAll, all);
+		if (tail != 0) m_tune = TakeTail(pAll + LevelGetSize(pAll, all) - tail, tail);
 	}
 
 	if (pTeams != NULL) BattleReadBombs(pTeams);
@@ -713,18 +747,22 @@ void CDecor::ReadPaintGame(FILE* file)
 	free(pPaint);
 }
 
-// The own music of the level is at the end of the file, and its size behind it.
+// What the Blupis of the level say, and its own music, are at the end of the file, and their size behind them.
 
 BOOL CDecor::WriteTuneGame(FILE* file)
 {
-	int		size = TuneGetSize(m_tune);
+	int		sizeNpc, size;
+	BYTE*	pNpc = NpcMakePart(m_moveObject, g_nbPlace, &sizeNpc);
 	BYTE*	pPart;
 	BOOL	bOK;
 
+	size = sizeNpc + TuneGetSize(m_tune);
 	if (size == 0) return TRUE;
 	pPart = (BYTE*)malloc(size);
+	if (pPart != NULL && pNpc != NULL) memcpy(pPart, pNpc, sizeNpc);
+	free(pNpc);
 	if (pPart == NULL) return FALSE;
-	TuneWrite(pPart, m_tune);
+	TuneWrite(pPart + sizeNpc, m_tune);
 	bOK = fwrite(pPart, size, 1, file) == 1 && fwrite(&size, sizeof(size), 1, file) == 1;
 	free(pPart);
 	return bOK;
@@ -740,7 +778,7 @@ void CDecor::ReadTuneGame(FILE* file)
 	if (size <= 0 || size > ftell(file) - (int)sizeof(size) - (int)sizeof(DescGameFile)) return;
 	if (fseek(file, -size - (int)sizeof(size), SEEK_END) != 0) return;
 	pPart = (BYTE*)malloc(size);
-	if (pPart != NULL && fread(pPart, size, 1, file) == 1 && TuneCheck(pPart, size) == size) m_tune = TuneRead(pPart, size);
+	if (pPart != NULL && fread(pPart, size, 1, file) == 1 && LevelCheckTail(pPart, size) == size) m_tune = TakeTail(pPart, size);
 	free(pPart);
 	fseek(file, begin, SEEK_SET);
 }

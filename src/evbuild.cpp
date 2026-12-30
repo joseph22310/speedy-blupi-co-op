@@ -8,6 +8,8 @@
 #include "def.h"
 #include "aihelp.h"
 #include "buildbox.h"
+#include "buildnpc.h"
+#include "buildside.h"
 #include "cheats.h"
 #include "custom.h"
 #include "event.h"
@@ -17,6 +19,7 @@
 #include "resource.h"
 #include "settings.h"
 #include "text.h"
+#include "screen.h"
 #include "view.h"
 
 // Not in the original: the mouse, the keys and the buttons of what makes the editor easier (see build.h).
@@ -191,6 +194,42 @@ void CEvent::BuildSetMouse(POINT pos)
 {
 	if ( TourIsOn() )  return;
 	g_build.mouse = pos;
+}
+
+// The zoom changes one step: what is below the mouse stays there. If the mouse isn't in the picture, it is what is in the middle.
+
+static POINT	g_zoomMouse = { -1, -1 };		// in the window
+static POINT	g_zoomPlace;					// in the level
+static POINT	g_zoomDrag;						// the same for g_dragPos
+
+void CEvent::BuildZoomBegin()
+{
+	RECT	rect = GetPictureRect();
+	POINT	mouse, place;
+	int		more = 2*(g_viewDim.x/max((int)(rect.right-rect.left), 1) + GetViewShrink()) + 2;
+
+	g_zoomDrag = m_pDecor->GetPosView() + g_dragPos;
+	if ( TourIsOn() )  mouse = PictureToClient(g_build.mouse);
+	else
+	{
+		GetCursorPos(&mouse);
+		ScreenToClient(m_hWnd, &mouse);
+	}
+	if ( !PtInRect(&rect, mouse) )  mouse = POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);
+	place = m_pDecor->GetPosView() + m_pDecor->ViewLimitPos(ClientToPicture(mouse));
+
+	// A pixel of a far view is several ones of the level. So after some steps, the place would be another one.
+	if ( mouse.x == g_zoomMouse.x && mouse.y == g_zoomMouse.y && abs(place.x-g_zoomPlace.x) <= more && abs(place.y-g_zoomPlace.y) <= more )  return;
+	g_zoomMouse = mouse;
+	g_zoomPlace = place;
+}
+
+void CEvent::BuildZoomEnd()
+{
+	m_pDecor->ViewKeep(g_zoomPlace, ClientToPicture(g_zoomMouse));
+	m_pDecor->SetCelHiliFromScreenPos(g_build.mouse);
+	g_dragPos  = g_zoomDrag - m_pDecor->GetPosView();		// they are somewhere else in the new picture
+	g_dragLast = g_build.mouse;
 }
 
 CButton* CEvent::BuildGetButton(int message)
@@ -423,6 +462,15 @@ void CEvent::BuildButton(int message)
 			break;
 		case WM_BUILDPICK:
 			PickTurn();
+			break;
+		case WM_BUILDVERSIONS:
+			SideTurn(SIDE_VERSIONS);
+			break;
+		case WM_BUILDCHECK:
+			SideTurn(SIDE_CHECK);
+			break;
+		case WM_BUILDCOUNT:
+			SideTurn(SIDE_COUNT);
 			break;
 		case WM_BUILDTOOLS:
 			ToolsTurn(PANEL_TOOLS);
@@ -1117,9 +1165,9 @@ BOOL CEvent::BuildPressRight(POINT pos, int fwKeys)
 
 // The level doesn't get this click.
 
-void CEvent::BuildIgnore()
+void CEvent::BuildIgnore(BOOL bIgnore)
 {
-	g_bIgnore = TRUE;
+	g_bIgnore = bIgnore;
 }
 
 BOOL CEvent::BuildHasMouse(UINT message)
@@ -1258,7 +1306,7 @@ BOOL CEvent::BuildWheel(int turn, int fwKeys)
 	int		way;
 
 	if ( m_phase != WM_PHASE_BUILD )  return FALSE;
-	if ( BoxWheel(turn) )  return TRUE;
+	if ( NpcEditWheel(turn) || BoxWheel(turn) || SideWheel(turn) )  return TRUE;
 	g_wheel += turn;
 	if ( g_build.panel != PANEL_NONE || (fwKeys & MK_CONTROL) )
 	{
@@ -1328,6 +1376,11 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 				BuildDragStop();
 				g_bIgnore = TRUE;
 				BuildButtons();
+				return TRUE;
+			}
+			if ( g_build.tool == TOOL_ITEM && SideGet() != SIDE_NONE )
+			{
+				SideTurn(SideGet());
 				return TRUE;
 			}
 			if ( g_build.tool == TOOL_ITEM )  return FALSE;
@@ -1402,6 +1455,46 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 			BuildClick();
 		}
 		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'O' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('O')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDVERSIONS);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'K' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('K')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDCHECK);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
+	if ( key == 'A' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('A')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDCOUNT);
+			BuildClick();
+		}
+		return FALSE;
+	}
+
+	if ( key == 'J' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('J')) )
+	{
+		if ( g_build.drag == DRAG_NONE )
+		{
+			CountJump((GetKeyState(VK_SHIFT) < 0) ? -1 : 1);
+			BuildClick();
+		}
+		return FALSE;
 	}
 
 	if ( key == 'V' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('V')) )
@@ -1487,7 +1580,7 @@ void CEvent::BuildKeyUp(WPARAM key)
 
 // How large a cell is, so that all of it can be seen. Only a large level or piece gets less than a pixel for it.
 
-static double GetFitCell(POINT dim, int width, int height, int most)
+double GetFitCell(POINT dim, int width, int height, int most)
 {
 	double	cell = min((double)width/dim.x, (double)height/dim.y);
 
@@ -1609,6 +1702,7 @@ void CEvent::BuildTour(int what)
 		pClip = (g_clip.dim.x != 0) ? (BuildPiece*)malloc(sizeof(BuildPiece)) : NULL;
 		if ( pClip != NULL )  *pClip = g_clip;
 	}
+	SideTour(what);
 	if ( what == TOUR_CLEAN )
 	{
 		ZeroMemory(g_recent, sizeof(g_recent));
@@ -1804,6 +1898,12 @@ void CEvent::BuildDrawPanel()
 	RECT	rect;
 
 	if ( m_phase != WM_PHASE_BUILD )  return;
+	if ( NpcEditIsOpen() )
+	{
+		NpcEditDraw();
+		return;
+	}
+	if ( g_build.panel == PANEL_NONE )  SideDraw();
 	BoxDraw();
 	PickUpdate();
 	if ( g_build.panel == PANEL_NONE )  return;

@@ -30,6 +30,7 @@
 // - JOINTMSG_PAINT: one of these two, and which colors its blocks and objects have (paint.h)
 // - JOINTMSG_HERE: a player goes to the editor, tries the level out, or is in the lobby again
 // - JOINTMSG_AGAIN from a player: his level is not like that of the host any more
+// - JOINTMSG_NPC: what a Blupi says (npc.h), before the level or the edit with him
 // - JOINTMSG_MOUSE: where the mouse of a player is (fast), and from the host those of all
 
 enum // JointGetPlayer

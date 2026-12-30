@@ -77,12 +77,14 @@ static const ItemGroup table_group[NBMENU] =
 	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 4,
 	{
 		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_CHEST } },
-		{ TX_CUSTOMROW2, 10, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME,
-			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE } },
+		{ TX_CUSTOMROW2, 11, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME,
+			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_ICE } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
-		{ TX_CUSTOMROW4, 6, { CUSTOM_ICE, CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN } },
+		{ TX_CUSTOMROW4, 6, { CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN, CUSTOM_NPC } },
 	} },
 };
+
+// Five rows of tiles in four parts are all that a window of 640 x 480 has room for.
 
 // What the items look like in the level: BIG for the blocks of m_bigDecor, OBJ for the objects. Those that are not here have
 // the picture of their button.
@@ -324,6 +326,7 @@ void CEvent::ItemsChoose(int tile)
 	g_bPressed = FALSE;
 	BuildPanel(PANEL_NONE);
 	if ( !BuildChoose(g_menu, item) )  return;
+	if ( g_menu == MENUCUSTOM && item == CUSTOM_NPC )  g_buildNpc = 0;		// a new one, after he has copied another one
 	BuildClick();
 	BuildShow();
 }
@@ -345,6 +348,7 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 	int		menu, tile;
 
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE )  return FALSE;
+	if ( SideMouse(message, pos, fwKeys) )  return TRUE;
 	if ( g_build.panel == PANEL_LOOKS )  return LooksMouse(message, pos, fwKeys);
 	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS )  return ToolsMouse(message, pos, fwKeys);
 	if ( g_build.panel != PANEL_NONE && !bOpen )  return FALSE;
@@ -442,15 +446,15 @@ BOOL CEvent::ItemsKey(WPARAM key)
 /////////////////////////////////////////////////////////////////////////////
 // Its picture
 
-void CEvent::ItemsDrawPicture(int item, RECT rect)
+void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
 {
 	const BlockKind*	pKind;
-	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
-	DWORD		paint = BuildHasPaint() ? NextGetPaint(g_menu, item) : 0;
+	CButton*	pButton = BuildGetButton(WM_DECOR1+menu);
+	DWORD		paint = BuildHasPaint() ? NextGetPaint(menu, item) : 0;
 	int			channel = -1, icon = 0;
 	DWORD		ink = 0;
 
-	if ( g_menu == MENUCUSTOM )
+	if ( menu == MENUCUSTOM )
 	{
 		pKind = (item < CUSTOM_WATER+NBWATER) ? NULL : KindGet(item);
 		if ( pKind != NULL )                   channel = CHOBJECT, icon = pKind->first+*pKind->pLast;
@@ -467,10 +471,10 @@ void CEvent::ItemsDrawPicture(int item, RECT rect)
 			icon    = ICON_BOMBMORE+(item-CUSTOM_SLIMEBOMB)/2*NBBOMBPLACE*9+(((item-CUSTOM_SLIMEBOMB)%2) ? 2*9 : 0)+2;
 		}
 	}
-	else if ( item < MAXLOOK && !(g_menu == 10 && item > 0) )
+	else if ( item < MAXLOOK && !(menu == 10 && item > 0) )
 	{
-		channel = table_look[g_menu][item][0];
-		icon    = table_look[g_menu][item][1];
+		channel = table_look[menu][item][0];
+		icon    = table_look[menu][item][1];
 		if ( channel == 0 && icon == 0 )  channel = -1;
 		if ( channel == CHOBJECT )        icon = GetShownIcon(icon);
 		if ( channel == CHBLUPI1 )        channel = g_buildChannel;		// the enemies can have the color of a team
@@ -478,8 +482,8 @@ void CEvent::ItemsDrawPicture(int item, RECT rect)
 	}
 	if ( channel == -1 && pButton != NULL )		// that of its button
 	{
-		icon    = pButton->GetIcon(BuildFindMenu(g_menu, item));
-		if ( g_menu == 6 )  ink = INKLIFT;		// they are black
+		icon    = pButton->GetIcon(BuildFindMenu(menu, item));
+		if ( menu == 6 )  ink = INKLIFT;		// they are black
 		channel = (icon >= MENU_CUSTOM) ? CHCUSTOMMENU : (icon >= MENU_COLOR) ? CHCOLOR : CHBUTTON;
 		icon    = (icon >= MENU_CUSTOM) ? icon-MENU_CUSTOM : (icon >= MENU_COLOR) ? icon-MENU_COLOR : icon+6;
 	}
@@ -538,7 +542,7 @@ void CEvent::ItemsDraw()
 		m_pPixmap->FillPart(rect, (i == g_over) ? RGB(96, 86, 66) : (i == current) ? RGB(78, 70, 54) : RGB(56, 51, 42));
 		rect    = g_tile[i].rect;
 		picture = RECT((rect.left+rect.right-PICTUREDX)/2, rect.top+3, (rect.left+rect.right+PICTUREDX)/2, rect.top+3+PICTUREDY-3);
-		ItemsDrawPicture(g_tile[i].item, picture);
+		ItemsDrawPicture(g_menu, g_tile[i].item, picture);
 		ItemsDrawName(m_pPixmap, rect, ItemsGetName(g_menu, g_tile[i].item, TRUE), FONTLITTLE);
 		count = LooksCount(g_menu, g_tile[i].item);
 		if ( count < 2 )  continue;

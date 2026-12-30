@@ -79,6 +79,11 @@ static const AiItem	table_item[] =
 	{ "start_sign",			10, 6,	B, "a small board on a post. It only decorates", "1-8 pictures of themes, 9 key, 10-14 more, 15-22 the numbers 1-8, 23 an arrow back" },
 	{ "gate_post",			10, 5,	B, "a post beside a door. It stops Blupi like a wall", "1 blue, 2 golden" },
 	{ "sign",				11, CUSTOM_SIGN,	O, "a board that shows \"text\" (up to 84 letters) when Blupi is near. Good for hints", NULL },
+	{ "talking_blupi",		11, CUSTOM_NPC,	O, "a Blupi who talks to the one who comes to him, on the ground. \"color\" is his own one. He only talks: nothing in the level changes. "
+		"\"talk\": {\"name\": \"Sage\" (up to 20 letters), \"size\": 30 to 400 (percent), \"come\": an emote when somebody comes, \"go\": when he goes away, \"texts\": [...]}. "
+		"A text is a string (up to 200 letters), or {\"text\": ..., \"emote\": ..., \"next\": 3, \"answers\": [{\"text\": \"Yes!\" (up to 48 letters), \"next\": 2}, ...]}. "
+		"The texts have the numbers 1, 2, 3...: \"next\" is the one that comes then, or 0 for the end. Without \"next\" it is the following one, and after an answer it is the end. At most 60 texts and 4 answers for each one. "
+		"The emotes: %EMOTES%", NULL },
 
 	{ NULL, 0, 0, 0, "DANGERS", NULL },
 	{ "bomb",				5, 0,	O, "lies on the ground. It explodes when Blupi touches it", NULL },

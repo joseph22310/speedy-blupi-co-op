@@ -18,7 +18,7 @@
 
 enum { VIEW_ITEM, VIEW_CHIP, VIEW_COLOR };
 enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT, BOX_PENCIL };
-enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
+enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_SIZE, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
 
 #define MAXROW		5
 #define MAXTYPED	6
@@ -41,6 +41,7 @@ struct BoxState
 	int		row[MAXROW];	// ROW_...
 	int		nbRow;
 	BOOL	bSlime;			// colors below them
+	RECT	talk;			// the button for what a Blupi says, or an empty one
 	RECT	slime;			// next to these: the button for any color of the slime, or an empty one
 	BOOL	bPaint;			// it can have any color
 	int		select;			// this row gets what is typed

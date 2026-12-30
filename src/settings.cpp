@@ -175,13 +175,14 @@ int GetSetting(int setting)
 	return g_setting[setting].value;
 }
 
-// The number for SET_BATTLE. Up to version 1.41, there was less room for the player's own levels.
+// The number for SET_BATTLE. In older versions, there was less room for the player's own levels.
 
 int GetBattle()
 {
 	int		battle = GetSetting(SET_BATTLE);
 
-	if (battle > 1000 && battle < OWNBATTLE) battle = OWNBATTLE + OWNSAVE * ((battle - 1000) / 100) + battle % 100;
+	if (battle > 1000 && battle < 100000) battle = OWNBATTLE + OWNSAVE * ((battle - 1000) / 100) + battle % 100;
+	else if (battle > 100000 && battle < OWNBATTLE) battle = OWNBATTLE + OWNSAVE * ((battle - 100000) / 1000) + battle % 1000;
 	return battle;
 }
 

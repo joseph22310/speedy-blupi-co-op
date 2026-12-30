@@ -309,7 +309,7 @@ void CDecor::GhostBegin(int gamer, const char* pName, BOOL bSaved)
 	g_bResult = FALSE;
 	pLevel = CoopReadLevel(gamer, mission, &size, &bOriginal);
 	if (pLevel == NULL) return;
-	size -= LevelGetTune(pLevel, size); // it is the same race with another music
+	size -= LevelGetTail(pLevel, size); // it is the same race with another music
 	if (size > sizeof(DescFile))
 	{
 		ZeroMemory(&g_head, sizeof(g_head));

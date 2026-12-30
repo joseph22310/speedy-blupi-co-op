@@ -103,8 +103,8 @@ static const PaintRule table_rule[] =
 	{ CHELEMENT,  69,  77,  12, PART_SHINY, 80 },
 	{ CHELEMENT,  78,  88,  78, PART_BLUE, 75 },	// fish
 	{ CHELEMENT,  90, 121,  94, PART_BLUE, 75 },	// bird
-	{ CHELEMENT, 168, 175, 168, PART_GREEN, 85 },	// slime creature
 	{ CHELEMENT, 195, 207, 195, PART_YELLOW, 85 },	// wasp
+	{ CHELEMENT, 242, 251, 244, PART_GREEN, 85 },	// slime creature
 	{ CHELEMENT, 252, 255, 252, PART_RED, 88 },		// dynamite
 	{ CHELEMENT, 256, 265,  12, PART_SHINY, 80 },
 
@@ -113,6 +113,7 @@ static const PaintRule table_rule[] =
 	{ CHEXPLO,  23,  25,  16, PART_GREEN, 85 },
 	{ CHEXPLO,  28,  31,  29, PART_ALL, 70 },		// machines
 	{ CHEXPLO,  66,  69,  67, PART_SHINY, 80 },
+	{ CHEXPLO,  70,  86,  78, PART_GREEN, 85 },		// what the slime creature catches Blupi with
 	{ CHEXPLO,  87,  88,  87, PART_ALL, 70 },
 	{ CHEXPLO,  89,  89,  89, PART_GRAY, 75 },		// statue
 };

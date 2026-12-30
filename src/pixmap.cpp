@@ -357,8 +357,82 @@ void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD 
 {
 	int		x = g_zoomPos.x + (int)floor((pos.x - g_zoomPos.x) * g_zoom);
 	int		y = g_zoomPos.y + (int)floor((pos.y - g_zoomPos.y) * g_zoom);
+	int		shrink = GetViewShrink();
+	RECT	clip = m_clipRect;
 
-	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom, m_clipRect, part, ink, bTint);
+	if ( shrink != 1 )		// the picture is smaller than the level
+	{
+		x = FarDiv(x, shrink);
+		y = FarDiv(y, shrink);
+		clip = RECT(clip.left/shrink, clip.top/shrink, clip.right/shrink, clip.bottom/shrink);
+	}
+	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint);
+}
+
+// What is drawn between these two gets another size, but still looks smooth: at first, it is in a layer of its own, and nothing
+// is drawn outside of it. pos: where its left upper corner goes. There can be one more layer in it.
+
+#define MAXLAYER	2
+
+struct Layer
+{
+	CSurface*	pSurface;
+	POINT		dim;
+	CSurface*	pHud;		// as it was before
+	BOOL		bHud;
+	RECT		clip;
+};
+
+static Layer	g_layer[MAXLAYER] = { { NULL } };
+static int		g_nbLayer = 0;
+
+BOOL CPixmap::LayerBegin(POINT dim)
+{
+	Layer*		p = &g_layer[g_nbLayer];
+	POINT		size = dim;
+	int			x, y;
+
+	if ( g_nbLayer == MAXLAYER || dim.x <= 0 || dim.y <= 0 )  return FALSE;
+	if ( p->pSurface != NULL && (p->pSurface->GetDx() < dim.x || p->pSurface->GetDy() < dim.y) )
+	{
+		size = POINT(max((int)dim.x, p->pSurface->GetDx()), max((int)dim.y, p->pSurface->GetDy()));
+		delete p->pSurface;
+		p->pSurface = NULL;
+	}
+	if ( p->pSurface == NULL )  p->pSurface = new CSurface(size.x, size.y);
+	if ( p->pSurface->GetDx() == 0 )		// not enough memory
+	{
+		delete p->pSurface;
+		p->pSurface = NULL;
+		return FALSE;
+	}
+	for ( y=0 ; y<dim.y ; y++ )
+	{
+		for ( x=0 ; x<dim.x ; x++ )  p->pSurface->GetRow(y)[x] = NOPIXEL;
+	}
+	p->dim  = dim;
+	p->pHud = m_pSurfaceHud;
+	p->bHud = m_bHud;
+	p->clip = m_clipRect;
+	m_pSurfaceHud = p->pSurface;
+	m_bHud = TRUE;
+	SetRect(&m_clipRect, 0, 0, dim.x, dim.y);
+	g_nbLayer ++;
+	return TRUE;
+}
+
+void CPixmap::LayerEnd(POINT pos, double zoom, int part)
+{
+	Layer*		p;
+	CSurface*	pDst;
+
+	if ( g_nbLayer == 0 )  return;
+	p = &g_layer[--g_nbLayer];
+	m_pSurfaceHud = p->pHud;
+	m_bHud = p->bHud;
+	m_clipRect = p->clip;
+	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	if ( pDst != NULL )  pDst->DrawSoft(pos.x, pos.y, p->pSurface, p->dim, zoom, part);
 }
 
 // Draws the bubble of a player who says something. Its tip goes to tip, above or below it.
@@ -568,7 +642,7 @@ BOOL CPixmap::FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset)
 // Small pictures of a whole level, or of a part of it: a cell has only some pixels. Each icon is made smaller once, and
 // kept as long as the cells have the same size.
 
-#define MAXTHUMB	9
+#define MAXTHUMB	11			// see THUMBMAP
 #define TINYRANK	1024		// more than all icons, see ICON_CUSTOMEND
 #define TINYSHAPE	12			// so large must a cell be to see the edge of ice (ice.h)
 
@@ -1020,7 +1094,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 		rect.bottom = rect.top + rect.bottom;
 	}
 
-	if (GetViewShrink() != 1 && !m_bHud) // not in the original, like the next one
+	if (GetViewShrink() != 1 && !m_bHud && g_zoom == 1) // not in the original, like the next one
 	{
 		FarBlt(channel, pos, rect, g_viewPart, NOPIXEL, FALSE, TRUE);
 		return;
@@ -1141,7 +1215,7 @@ BOOL CPixmap::BltFast(int chDst, int channel,
 {
 	int			limit;
 
-	if ( GetViewShrink() != 1 && chDst < 0 && !m_bHud )	// not in the original, like the next one
+	if ( GetViewShrink() != 1 && chDst < 0 && !m_bHud && g_zoom == 1 )	// not in the original, like the next one
 	{
 		FarBlt(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint, mode == 0);
 		return TRUE;
@@ -1566,7 +1640,7 @@ void CPixmap::CacheCustom()
 	m_iconDim[CHCUSTOM]  = POINT( DIMOBJX, DIMOBJY );
 	SetTransparent(CHCUSTOM, RGB(0, 0, 255));
 
-	m_pSurface[CHCUSTOMMENU] = MakeCustomMenu(m_pSurface[CHCUSTOM], m_pSurface[CHOBJECT], m_pSurface[CHELEMENT]);
+	m_pSurface[CHCUSTOMMENU] = MakeCustomMenu(m_pSurface[CHCUSTOM], m_pSurface[CHOBJECT], m_pSurface[CHELEMENT], m_pSurface[CHBLUPI]);
 	if ( m_pSurface[CHCUSTOMMENU] == NULL )  return;
 	m_totalDim[CHCUSTOMMENU] = POINT( m_pSurface[CHCUSTOMMENU]->GetDx(), DIMBUTTONY );
 	m_iconDim[CHCUSTOMMENU]  = POINT( DIMBUTTONX, DIMBUTTONY );

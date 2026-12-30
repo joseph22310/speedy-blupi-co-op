@@ -5,6 +5,8 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <vector>
 #include "cheats.h"
 #include "colors.h"
 #include "coop.h"
@@ -14,8 +16,10 @@
 #include "decor.h"
 #include "emote.h"
 #include "event.h"
+#include "folders.h"
 #include "game.h"
 #include "joint.h"
+#include "levels.h"
 #include "misc.h"
 #include "network.h"
 #include "notice.h"
@@ -104,6 +108,7 @@ void CEvent::NetStep()
 	CoopInternetStep();
 	CustomStep();
 	JointStep();
+	BuildSaveStep();
 	CoopLogTraffic();
 	m_pNetwork->Update(); // what is new goes out at once
 
@@ -130,6 +135,7 @@ void CEvent::ReplayStep()
 
 static char		g_netName[COOP_NAME + 1] = "";
 static BOOL		g_bNetName = FALSE;		// has the file been read?
+static BOOL		g_bNetNameExport;		// he types it to export a level, not to play with others
 
 // "Player #1" would be the same for everybody.
 
@@ -203,13 +209,23 @@ BOOL CEvent::SetNetName()
 // What stands there when he has to type it: the present name. The first time it is that of his save, or the first one
 // of his other saves. A copy of the save of a host has not his own name, see evcopy.cpp.
 
+void CEvent::NetNameSetExport(BOOL bExport)
+{
+	g_bNetNameExport = bExport;
+}
+
+BOOL CEvent::NetNameIsExport()
+{
+	return g_bNetNameExport;
+}
+
 void CEvent::NetNameInit()
 {
 	char	name[100];
 	char*	pName = GetNetName();
 	int		i;
 
-	SetHide(WM_PHASE_SERVICE, pName == NULL); // without a name, he can't go on
+	SetHide(WM_PHASE_SERVICE, pName == NULL && !g_bNetNameExport); // without a name, he can't go on
 	if (pName == NULL && IsRealName(m_name) && !IsCopy(m_gamer)) pName = m_name;
 	for (i = 1; i <= MAXGAMER && pName == NULL; i++)
 	{
@@ -222,9 +238,28 @@ void CEvent::NetNameInit()
 void CEvent::NetNameDraw()
 {
 	DrawTextCenter(TX_NETNAME, LXIMAGE / 2, 102, FONTGOLD);
-	DrawTextCenter(TX_NETNAMETYPE, LXIMAGE / 2, 190, FONTWHITE);
+	DrawTextCenter(g_bNetNameExport ? TX_MAKERTYPE : TX_NETNAMETYPE, LXIMAGE / 2, 190, FONTWHITE);
 	PutTextInputBox(POINT(LXIMAGE / 2, 232));
 	SetEnable(WM_PHASE_DONETNAME, IsRealName(m_textInput));
+}
+
+// The page that exports a level tells whose name is in it. It is his own one, and he can change it there, unless somebody else
+// has made the level.
+
+BOOL CEvent::MakerIsMine()
+{
+	return !m_bBuildOfficialMissions && m_pDecor->GetMaker()[0] == 0;
+}
+
+void CEvent::MakerDraw()
+{
+	char	res[100], text[150];
+	const char*	pName = MakerIsMine() ? GetNetName() : m_pDecor->GetMaker();
+
+	if (m_bBuildOfficialMissions || pName == NULL || pName[0] == 0) return;
+	LoadString(TX_MAKER, res, 100);
+	sprintf(text, res, pName);
+	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 358), text, FONTGOLD);
 }
 
 // Next to the button that changes it, in the list of the games.
@@ -1103,19 +1138,28 @@ static BOOL IsSaveShown()
 int CEvent::CoopFindLevel(int step)
 {
 	int		mission = CoopGetMission(), first = COOP_HUB, last = GetLastWorld(), found = 0;
-	int		dir = (step < 0) ? -1 : 1;
+	int		dir = (step < 0) ? -1 : 1, i, nb;
+	LevelFile*	pList;
 
 	if (!CoopIsHost() || mission == 0) return 0;
 	if (mission > COOP_CUSTOM)
 	{
-		first = COOP_CUSTOM + 1;
-		last = COOP_CUSTOM + NBCUSTOM;
+		nb = LevelsFind(m_gamer, &pList);
+		for (i = (dir > 0) ? 0 : nb - 1, step = abs(step); i >= 0 && i < nb; i += dir)
+		{
+			if ((pList[i].number - (mission - COOP_CUSTOM)) * dir <= 0) continue;
+			if (step > 0) step--;
+			if (LevelGetKind(m_gamer, &pList[i]) == LEVEL_BATTLE) continue;
+			found = COOP_CUSTOM + pList[i].number;
+			if (step == 0) break;
+		}
+		free(pList);
+		return found;
 	}
 	for (step = abs(step), mission += dir; mission >= first && mission <= last; mission += dir)
 	{
 		if (step > 0) step--;
-		if (mission > COOP_CUSTOM && !m_pDecor->CoopIsCustom(m_gamer, mission)) continue;
-		if (mission < COOP_CUSTOM && mission != COOP_HUB && !m_pDecor->CoopIsLevel(m_gamer, mission)) continue;
+		if (mission != COOP_HUB && !m_pDecor->CoopIsLevel(m_gamer, mission)) continue;
 		found = mission;
 		if (step == 0) break;
 	}
@@ -1891,14 +1935,13 @@ void CEvent::CoopButton(int message)
 static int		g_lastMission[2] = { 0, 0 };	// where the host was in the levels of the first and the second game
 static int		g_lastCustom = 0;				// and in his own ones
 
-#define MAXOWN		(MAXGAMER * NBCUSTOM)
-
-static struct
+struct OwnLevel
 {
-	WORD	gamer;
-	WORD	number;
-}
-g_own[MAXOWN];									// his own ones for battles, those of all his saves
+	int		gamer;
+	int		number;
+};
+
+static std::vector<OwnLevel>	g_own;			// his own ones for battles, those of all his saves
 static int		g_nbOwn = 0;
 static int		g_iOwn = 0;						// the one that is chosen
 
@@ -1906,7 +1949,7 @@ static int		g_iOwn = 0;						// the one that is chosen
 
 int CEvent::CustomSave()
 {
-	return CoopIsBattle() ? g_own[g_iOwn].gamer : m_gamer;
+	return (CoopIsBattle() && g_iOwn < g_nbOwn) ? g_own[g_iOwn].gamer : m_gamer;
 }
 
 BYTE* CEvent::CustomRead(int mission, int* pSize)
@@ -1924,24 +1967,14 @@ BYTE* CEvent::CustomRead(int mission, int* pSize)
 
 int CEvent::CustomFirst(int gamer)
 {
-	WIN32_FIND_DATA	data;
-	HANDLE			hFind;
-	char			path[MAX_PATH];
-	int				save, number, first = 0;
+	LevelFile*	pList;
+	int			i, first = 0, nb = LevelsFind(gamer, &pList);
 
-	// Most of the numbers are not used, so it looks at the files that are there.
-	sprintf(path, "data\\u%.3d-*.blp", gamer);
-	AddUserPath(path);
-	hFind = FindFirstFile(path, &data);
-	if (hFind == INVALID_HANDLE_VALUE) return 0;
-	do
+	for (i = 0; i < nb && first == 0; i++)
 	{
-		if (sscanf(data.cFileName + 1, "%3d-%3d", &save, &number) != 2 || save != gamer) continue;
-		if (first != 0 && COOP_CUSTOM + number > first) continue;
-		if (m_pDecor->CoopIsCustom(gamer, COOP_CUSTOM + number)) first = COOP_CUSTOM + number;
+		if (LevelGetKind(gamer, &pList[i]) != LEVEL_BATTLE) first = COOP_CUSTOM + pList[i].number;
 	}
-	while (FindNextFile(hFind, &data));
-	FindClose(hFind);
+	free(pList);
 	return first;
 }
 
@@ -2019,6 +2052,7 @@ BOOL CEvent::CustomShow()
 	const void*	pLevel;
 	BYTE*		pFile = NULL;
 	int			i, size;
+	char		res[100], maker[150] = "";
 
 	SetGame(CoopGetGame());
 	m_bDrawMap = FALSE;
@@ -2036,7 +2070,10 @@ BOOL CEvent::CustomShow()
 		{
 			if ((BYTE)g_title[i] < ' ') g_title[i] = ' ';
 		}
-		FitText(g_title, 200);
+		LoadString(TX_MAKERSHORT, res, 100);
+		sprintf(maker, res, (m_pDecor->GetMaker()[0] != 0) ? m_pDecor->GetMaker() : CoopGetName(0)); // if it doesn't tell, it is one of the host
+		FitText(g_title, max(200 - GetTextWidth(maker), 60));
+		if (strlen(g_title) + strlen(maker) < sizeof(g_title)) strcat(g_title, maker);
 	}
 	else if (CoopIsHost())
 	{
@@ -2262,33 +2299,24 @@ void CEvent::EnterDraw()
 // The levels are in lists: those of each game, and those that the host has made with the level editor (CDecor::
 // IsBattleLevel). These are from all of his saves together, because in a battle it doesn't matter which save he plays with.
 
-static int OwnCompare(const void* pA, const void* pB)
+static void OwnFind()
 {
-	const WORD	*a = (const WORD*)pA, *b = (const WORD*)pB; // gamer, number
+	LevelFile*	pList;
+	OwnLevel	own;
+	int			i, nb;
 
-	return (a[0] != b[0]) ? a[0] - b[0] : a[1] - b[1];
-}
-
-static void OwnFind(CDecor* pDecor)
-{
-	WIN32_FIND_DATA	data;
-	HANDLE			hFind;
-	int				gamer, number;
-
-	g_nbOwn = 0;
-	hFind = FindFirstFile("data\\u*.blp", &data);
-	if (hFind == INVALID_HANDLE_VALUE) return;
-	do
+	g_own.clear();
+	for (own.gamer = 1; own.gamer <= MAXGAMER; own.gamer++)
 	{
-		if (g_nbOwn == MAXOWN || sscanf(data.cFileName + 1, "%3d-%3d", &gamer, &number) != 2) continue;
-		if (gamer < 1 || gamer > MAXGAMER || number < 1 || number > NBCUSTOM) continue;
-		if (!pDecor->CoopIsCustom(gamer, COOP_CUSTOM + number, TRUE)) continue;
-		g_own[g_nbOwn].gamer = gamer;
-		g_own[g_nbOwn++].number = number;
+		nb = LevelsFind(own.gamer, &pList);
+		for (i = 0; i < nb; i++)
+		{
+			own.number = pList[i].number;
+			if (LevelGetKind(own.gamer, &pList[i]) != LEVEL_USUAL) g_own.push_back(own);
+		}
+		free(pList);
 	}
-	while (FindNextFile(hFind, &data));
-	FindClose(hFind);
-	qsort(g_own, g_nbOwn, sizeof(g_own[0]), OwnCompare);
+	g_nbOwn = g_own.size();
 }
 
 // The level of the host's last battle.
@@ -2297,7 +2325,7 @@ void CEvent::BattleRestore()
 {
 	int		i, battle = GetBattle(), game = GAME_SECOND;
 
-	OwnFind(m_pDecor);
+	OwnFind();
 	g_iOwn = 0;
 	for (i = 0; i < g_nbOwn; i++)
 	{
@@ -2539,7 +2567,7 @@ void CEvent::BattleNextList()
 	if (CoopGetState() != COOP_LOBBY) return;
 	if (CoopGetMission() < COOP_CUSTOM && CoopGetGame() != GAME_FIRST)
 	{
-		OwnFind(m_pDecor);
+		OwnFind();
 		if (g_nbOwn != 0)
 		{
 			BattleSetOwn(min(g_iOwn, g_nbOwn - 1));
@@ -2914,6 +2942,12 @@ static BOOL ChooseLarge(int mission, const BYTE* pLevel, int* pSize, char* pText
 		return FALSE;
 	}
 	player = CoopFindOldNewest();
+	if (player != -1 && CoopFindOldLarge() == -1 && mission > COOP_CUSTOM + NEWCUSTOM)
+	{
+		LoadString(TX_COOPOLDNUMBER, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player), NEWCUSTOM);
+		return FALSE;
+	}
 	if (player != -1 && CustomIsNewestFile(pLevel, *pSize))
 	{
 		LoadString((LevelGetNbObject(pLevel, *pSize) > FULLOBJECT && CoopFindOldLarge() == -1) ? TX_COOPOLDMANY : TX_COOPOLDCUSTOM, res, sizeof(res));
@@ -3319,10 +3353,10 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		return;
 
 	case COOPEVENT_OLD:
-		if (CoopGetMission() > COOP_CUSTOM + OLDCUSTOM)
+		if (CoopGetMission() > COOP_CUSTOM + (CoopKnowsLarge(pEvent->player) ? NEWCUSTOM : OLDCUSTOM))
 		{
 			LoadString(TX_COOPOLDNUMBER, res, 100);
-			sprintf(text, res, CoopGetName(pEvent->player), OLDCUSTOM);
+			sprintf(text, res, CoopGetName(pEvent->player), CoopKnowsLarge(pEvent->player) ? NEWCUSTOM : OLDCUSTOM);
 			CoopPushChat(text);
 			return;
 		}

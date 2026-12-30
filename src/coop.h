@@ -154,8 +154,9 @@ enum // COOPEVENT_JOINT
 #define COOP_BATTLE	200		// the levels of the battles are 201..212
 #define NBBATTLE	12
 #define NBBATTLE_FIRST	10	// the first game has only 201..210: its files are world101..110, see GetWorldPath
-#define COOP_CUSTOM	300		// the levels that the host has made himself are 301..800
-#define NBCUSTOM	500		// so many can be in a save: the names of their files have three digits
+#define COOP_CUSTOM	300		// the levels that the host has made himself are 301..30300
+#define NBCUSTOM	30000	// so many can be in a save: in many places the number of a mission has 16 bits
+#define NEWCUSTOM	500		// up to version 1.64
 #define OLDCUSTOM	20		// original, and up to version 1.41
 
 typedef struct

@@ -339,6 +339,7 @@ enum {
 #define TYPE_CLE4 79 // three more keys, see KeyGetRank
 #define TYPE_CLE5 80
 #define TYPE_CLE6 81
+#define TYPE_NPC 82 // a Blupi who talks, see npc.h
 #define TYPE_EXPLO5 90
 #define TYPE_EXPLO6 91
 #define TYPE_EXPLO7 92
@@ -732,6 +733,17 @@ enum {
 	WM_BUILDPICK,			// takes an item or a color from the level, see buildpick.cpp
 	WM_BUILDTOOLS,			// a menu with the tools, see buildtool.cpp
 	WM_BUILDOPTIONS,		// a menu with the options
+	WM_BUILDVERSIONS,		// the windows of buildside.cpp
+	WM_BUILDCHECK,
+	WM_BUILDCOUNT,
+	WM_BUILDLAYERS,
+	WM_BUILDLINE,			// see buildline.cpp
+	WM_BUILDPLACE,
+	WM_BUILDALIGN,
+	WM_BUILDPICTURE,
+	WM_BUILDCORNER,			// see buildview.cpp
+	WM_BUILDSTATUS,
+	WM_BUILDTRACE,
 };
 
 // Types de gestion de la souris.
@@ -960,6 +972,17 @@ enum {
 	IC_BT_PICK, // UI: the pipette
 	IC_BT_TOOLS, // UI: the menu with the tools
 	IC_BT_OPTIONS, // UI: the one with the options
+	IC_BT_VERSIONS, // UI: tools of the editor
+	IC_BT_CHECK,
+	IC_BT_COUNT,
+	IC_BT_LAYERS,
+	IC_BT_LINE,
+	IC_BT_PLACE,
+	IC_BT_PICTURE,
+	IC_BT_CORNER,
+	IC_BT_STATUS,
+	IC_BT_TRACE,
+	IC_BT_ALIGN,
 	IC_BT_MAX
 };
 

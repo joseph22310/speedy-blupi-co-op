@@ -6,6 +6,7 @@
 #include "aihelp.h"
 #include "build.h"
 #include "buildbox.h"
+#include "buildside.h"
 #include "buildtour.h"
 #include "def.h"
 #include "event.h"
@@ -34,7 +35,7 @@
 #define PANELFOOT		18			// what the tile is for
 #define PANELABOVE		6			// from the buttons
 #define TAGDY			12			// the key
-#define MAXTOOL			10
+#define MAXTOOL			20
 
 struct ToolTile
 {
@@ -55,6 +56,9 @@ static const ToolTile	table_tool[] =
 	{ WM_BUILDLOOKS,	IC_BT_LOOKS,	TX_TOOLLOOKS,	TX_LOOKSTIP,	"V" },
 	{ WM_BUILDMAP,		IC_BT_MAP,		TX_TOOLMAP,		TX_BUILDMAP,	"Tab" },
 	{ WM_BUILDHERE,		IC_BT_TESTHERE,	TX_BUILDHERE,	TX_TOOLHERETIP,	NULL },
+	{ WM_BUILDCOUNT,	IC_BT_COUNT,	TX_TOOLCOUNT,	TX_COUNTTIP,	"A" },
+	{ WM_BUILDCHECK,	IC_BT_CHECK,	TX_TOOLCHECK,	TX_CHECKTIP,	"K" },
+	{ WM_BUILDVERSIONS,	IC_BT_VERSIONS,	TX_TOOLVERSIONS,	TX_VERSIONSTIP,	"O" },
 	{ WM_BUILDTOUR,		IC_BT_TOUR,		TX_TOOLTOUR,	TX_TOURTIP,		NULL },
 	{ WM_BUILDAI,		IC_BT_AI,		TX_TOOLAI,		TX_AITIP,		NULL },
 	{ 0 }
@@ -111,8 +115,18 @@ static BOOL IsOn(int message)
 		case WM_BUILDFREE:		return BuildIsFree();
 		case WM_BUILDSTACK:		return BuildIsStack();
 		case WM_BUILDSPEED:		return BuildGetPercent() != 100;
+		case WM_BUILDVERSIONS:	return SideGet() == SIDE_VERSIONS;
+		case WM_BUILDCHECK:		return SideGet() == SIDE_CHECK;
+		case WM_BUILDCOUNT:		return SideGet() == SIDE_COUNT;
 	}
 	return FALSE;
+}
+
+// These stay open while he goes on with another tool.
+
+static BOOL IsWindow(int message)
+{
+	return message >= WM_BUILDVERSIONS && message <= WM_BUILDLAYERS;
 }
 
 static int GetTileIcon(const ToolTile* pTile)
@@ -155,7 +169,7 @@ void CEvent::ToolsShow()
 	if ( pButton == NULL )  return;
 	for ( pTile=table_tool ; pTile->message!=0 ; pTile++ )
 	{
-		if ( !IsOn(pTile->message) )  continue;
+		if ( !IsOn(pTile->message) || IsWindow(pTile->message) )  continue;
 		if ( !bOn )  icon = pTile->icon;		// the pipette before the pencil that waits for its color
 		bOn = TRUE;
 	}
@@ -189,6 +203,7 @@ void CEvent::ToolsPlace()
 	{
 		if ( pTile->message == WM_BUILDPENCIL && !BuildHasPaint() )  continue;
 		if ( pTile->message == WM_BUILDTOUR && JointIsHere() )       continue;		// the others would see it
+		if ( pTile->message == WM_BUILDVERSIONS && JointIsHere() )   continue;		// their host has them
 		if ( pTile->message == WM_BUILDAI && !AiIsOn() )             continue;		// see aihelp.h
 		g_tile[g_nbTile++] = pTile;
 	}

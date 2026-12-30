@@ -37,7 +37,7 @@ struct JumpState
 	int		right;			// of it, or of the cell
 	POINT	wait;			// the mouse is on this one...
 	DWORD	time;			// ...since then
-	POINT	show;			// a frame around this one...
+	RECT	show;			// a frame around these cells...
 	DWORD	begin;			// ...since then
 	BOOL	bShow;
 };
@@ -166,6 +166,24 @@ void CEvent::JumpUpdate()
 	JumpPlace(m_pDecor);
 }
 
+static void ShowFrame(RECT area)
+{
+	g_jump.show  = area;
+	g_jump.begin = GetTickCount();
+	g_jump.bShow = TRUE;
+}
+
+// The view goes to these cells.
+
+void CEvent::JumpShow(RECT area)
+{
+	BuildDragStop();
+	BoxClose();
+	JumpClose();
+	m_pDecor->BuildLookAt(POINT((area.left+area.right-1)/2, (area.top+area.bottom-1)/2));
+	ShowFrame(area);
+}
+
 BOOL CEvent::JumpPress(POINT pos, int key)
 {
 	POINT	cel = g_jump.cel, other;
@@ -178,9 +196,7 @@ BOOL CEvent::JumpPress(POINT pos, int key)
 	g_jump.cel   = other;			// there it is at once
 	g_jump.other = cel;
 	g_jump.check = 0;
-	g_jump.show  = other;
-	g_jump.begin = GetTickCount();
-	g_jump.bShow = TRUE;
+	ShowFrame(RECT(other.x, other.y, other.x+1, other.y+1));
 	BuildClick();
 	return TRUE;
 }
@@ -222,7 +238,7 @@ void CEvent::JumpDraw()
 	if ( g_jump.bShow && (GetTickCount()-g_jump.begin)/200%2 == 0 )
 	{
 		view = m_pDecor->GetPosView();
-		m_pPixmap->DrawFrame(RECT(g_jump.show.x*DIMOBJX-view.x, g_jump.show.y*DIMOBJY-view.y, (g_jump.show.x+1)*DIMOBJX-view.x, (g_jump.show.y+1)*DIMOBJY-view.y), COLORJUMP);
+		m_pPixmap->DrawFrame(RECT(g_jump.show.left*DIMOBJX-view.x, g_jump.show.top*DIMOBJY-view.y, g_jump.show.right*DIMOBJX-view.x, g_jump.show.bottom*DIMOBJY-view.y), COLORJUMP);
 	}
 	if ( g_jump.cel.x == -1 )  return;
 	mouse = ViewToHud(BuildGetMouse());

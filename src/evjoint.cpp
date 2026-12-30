@@ -251,7 +251,9 @@ BOOL CEvent::JointSave()
 {
 	char	path[MAX_PATH], temp[MAX_PATH], old[MAX_PATH];
 	BYTE*	pLevel;
-	int		size;
+	BYTE*	pOld;
+	int		size, sizeOld;
+	DWORD	number = 0;
 	BOOL	bOK;
 
 	pLevel = JointGetFile(&size);
@@ -261,6 +263,11 @@ BOOL CEvent::JointSave()
 		return FALSE;
 	}
 	m_pDecor->GetMissionPath(path, CustomSave(), JointGetMission() - COOP_CUSTOM, TRUE);
+	pOld = LevelReadFile(path, MAXLEVELFILE, &sizeOld);
+	if (pOld != NULL && sizeOld >= (int)sizeof(DescFile)) number = LevelGetNumber(pOld);
+	free(pOld);
+	LevelSetNumber(pLevel, (number != 0) ? number : LevelNewNumber());
+	VersionKeep(LevelGetNumber(pLevel), path, pLevel, size, FALSE);
 	strcpy(temp, path);
 	strcpy(temp + strlen(temp) - 3, "new");
 	bOK = LevelWriteFile(temp, pLevel, size);

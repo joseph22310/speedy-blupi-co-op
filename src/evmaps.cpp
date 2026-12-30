@@ -64,9 +64,9 @@ static BOOL		g_bOpen;			// the level g_list[g_done] is being drawn
 
 static int GetLevels(CDecor* pDecor, int gamer, int number, int kind, int* pList)
 {
-	int		i, nb = 0, last = NBCUSTOM, old = GetGame();
+	int		i, nb = 0, last, old = GetGame();
 	char	path[MAX_PATH];
-	BOOL	bThere;
+	LevelFile*	pFile;
 
 	if (kind == SET_THIS)
 	{
@@ -74,21 +74,25 @@ static int GetLevels(CDecor* pDecor, int gamer, int number, int kind, int* pList
 		return 1;
 	}
 	if (kind == SET_CHOSEN) return LevelsGetChosen(pList);
-	if (kind == SET_SECOND || kind == SET_FIRST)
+	if (kind == SET_OWN || kind == SET_FOLDER)
 	{
-		SetGame((kind == SET_FIRST) ? GAME_FIRST : GAME_SECOND);
-		last = (kind == SET_FIRST) ? 100 + NBBATTLE_FIRST : 320;
+		last = LevelsFind(gamer, &pFile);
+		for (i = 0; i < last; i++)
+		{
+			if (kind == SET_FOLDER && FoldersGet(pFile[i].number) != g_folder) continue;
+			if (pList != NULL) pList[nb] = pFile[i].number;
+			nb++;
+		}
+		free(pFile);
+		return nb;
 	}
+	SetGame((kind == SET_FIRST) ? GAME_FIRST : GAME_SECOND);
+	last = (kind == SET_FIRST) ? 100 + NBBATTLE_FIRST : 320;
 	for (i = 1; i <= last; i++)
 	{
-		if (kind == SET_SECOND || kind == SET_FIRST)
-		{
-			if (kind == SET_FIRST && GetWorldGame(i) != GAME_FIRST) continue;
-			pDecor->GetMissionReadPath(path, gamer, i, FALSE);
-			bThere = IsFile(path);
-		}
-		else bThere = LevelIsThere(gamer, i) && (kind == SET_OWN || FoldersGet(i) == g_folder);
-		if (!bThere) continue;
+		if (kind == SET_FIRST && GetWorldGame(i) != GAME_FIRST) continue;
+		pDecor->GetMissionReadPath(path, gamer, i, FALSE);
+		if (!IsFile(path)) continue;
 		if (pList != NULL) pList[nb] = i;
 		nb++;
 	}

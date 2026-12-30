@@ -20,6 +20,7 @@
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
+#include "npc.h"
 #include "resource.h"
 #include "text.h"
 #include "view.h"
@@ -175,7 +176,7 @@ static const int table_objectitem[][3] =	// type, menu, index
 	{ TYPE_GOAL, 10, 0 }, { TYPE_CLE, 10, 7 },
 	{ TYPE_BOMBELEFT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_BOMBERIGHT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_SAWMOVE, MENUCUSTOM, CUSTOM_SAW },
 	{ TYPE_TIMED, MENUCUSTOM, CUSTOM_TIMED }, { TYPE_AIR, MENUCUSTOM, CUSTOM_AIR }, { TYPE_NESTBIRD, MENUCUSTOM, CUSTOM_NESTBIRD },
-	{ TYPE_NESTWASP, MENUCUSTOM, CUSTOM_NESTWASP }, { TYPE_SIGN, MENUCUSTOM, CUSTOM_SIGN },
+	{ TYPE_NESTWASP, MENUCUSTOM, CUSTOM_NESTWASP }, { TYPE_SIGN, MENUCUSTOM, CUSTOM_SIGN }, { TYPE_NPC, MENUCUSTOM, CUSTOM_NPC },
 	{ TYPE_CLE4, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE5, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE6, MENUCUSTOM, CUSTOM_KEY },
 };
 
@@ -340,6 +341,7 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 		if ( type >= TYPE_CLE1 && type <= TYPE_CLE3 )  pItem->key = type;
 		if ( type >= TYPE_CLE4 && type <= TYPE_CLE6 )  pItem->color = type-TYPE_CLE4;
 		if ( type == TYPE_ASCENSEURsi )  pItem->bBelt = TRUE;
+		if ( type == TYPE_NPC )  pItem->npc = NpcGetKey(pObject);
 		if ( type == TYPE_TIMED || NestIs(type) )  pItem->time = pObject->timeStopEnd;
 		if ( (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK) && pObject->channel >= CHBLUPI1 && pObject->channel <= CHBLUPI3 )  pItem->channel = pObject->channel;
 		return TRUE;
@@ -430,6 +432,7 @@ void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
 	if ( menu != MENUCUSTOM )  return;
 	if ( index == CUSTOM_KEY )              pItem->color = g_buildKeyMore;
 	else if ( index == CUSTOM_CHEST )       pItem->color = g_buildChest;
+	else if ( index == CUSTOM_NPC )         pItem->npc = g_buildNpc;
 	else if ( KindGet(index) != NULL )      pItem->color = *KindGet(index)->pLast;
 }
 
@@ -447,6 +450,7 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
 	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  NextSetPaint(pItem->menu, pItem->index+NEXTSLIME, pItem->slime);
 	if ( pItem->length != 0 )  g_buildLightning = pItem->length;
+	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC )  g_buildNpc = pItem->npc;
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
 	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;
 	else if ( pItem->index == CUSTOM_CHEST )      g_buildChest = pItem->color;
@@ -928,6 +932,33 @@ static BOOL PieceWritePaint(FILE* file, const BuildPiece* pPiece)
 	return bOK;
 }
 
+// What its Blupis say is at the end of the file, and its size behind it.
+
+static void PieceReadNpc(FILE* file)
+{
+	int		size, all;
+	BYTE*	pPart;
+
+	fseek(file, -(int)sizeof(size), SEEK_END);
+	all = ftell(file);
+	if ( fread(&size, sizeof(size), 1, file) != 1 || size <= 0 || size > all-(int)sizeof(PieceHeader) || fseek(file, all-size, SEEK_SET) != 0 )  return;
+	pPart = (BYTE*)malloc(size);
+	if ( pPart != NULL && fread(pPart, size, 1, file) == 1 && NpcCheckPart(pPart, size) == size )  NpcReadPart(pPart, size);
+	free(pPart);
+}
+
+static BOOL PieceWriteNpc(FILE* file, const BuildPiece* pPiece)
+{
+	int		size;
+	BYTE*	pPart = NpcMakePart(pPiece->object, pPiece->nbObject, &size);
+	BOOL	bOK;
+
+	if ( pPart == NULL )  return TRUE;
+	bOK = fwrite(pPart, size, 1, file) == 1 && fwrite(&size, sizeof(size), 1, file) == 1;
+	free(pPart);
+	return bOK;
+}
+
 // The tutorial keeps a piece too, but it isn't written to a file (buildtour.h).
 
 static BuildPiece*	g_pTourPiece = NULL;
@@ -973,6 +1004,7 @@ BOOL PieceRead(int number, BuildPiece* pPiece)
 	}
 	if ( bOK )  bOK = fread(pPiece->object, sizeof(MoveObject), header.nbObject, file) == (size_t)header.nbObject;
 	if ( bOK )  PieceReadPaint(file, pPiece);
+	if ( bOK )  PieceReadNpc(file);
 	fclose(file);
 	return bOK && PieceCheck(pPiece);
 }
@@ -1005,6 +1037,7 @@ BOOL PieceWrite(int number, const BuildPiece* pPiece)
 	}
 	if ( bOK )  bOK = fwrite(pPiece->object, sizeof(MoveObject), pPiece->nbObject, file) == (size_t)pPiece->nbObject;
 	if ( bOK )  bOK = PieceWritePaint(file, pPiece);
+	if ( bOK )  bOK = PieceWriteNpc(file, pPiece);
 	if ( fclose(file) != 0 )  bOK = FALSE;
 	if ( !bOK )  remove(path);
 	return bOK;

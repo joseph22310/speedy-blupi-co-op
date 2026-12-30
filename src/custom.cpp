@@ -26,6 +26,7 @@
 
 extern short table_icon_object[];
 extern short table_icon_element[];
+extern short table_icon_blupi[];
 
 typedef DWORD	Cell[CELL][CELL];		// [y][x]
 
@@ -1089,7 +1090,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_WALLBOMB, ICON_SAWMOVE, ICON_NESTBIRD, ICON_NESTWASP, -1,
 	ICON_TIMED, ICON_TEAMSWITCH, ICON_TEAMDOOR, ICON_ENTER, ICON_EXIT, ICON_HEAVY, ICON_SIGN,
 	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2, -3,
-	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2,
+	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2, -4,
 };
 
 // How long the air lasts in the water.
@@ -1142,7 +1143,7 @@ static const char* const table_air[NBWATER][9] =
 	},
 };
 
-CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement)
+CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement, CSurface* pBlupi)
 {
 	static const int	bubble[4][3] = { { 103, 22, 30 }, { 104, 30, 18 }, { 105, 20, 6 }, { 106, 34, 2 } };	// icon, x, y
 	static const int	ball[4][3] = { { 0, 12, 13 }, { 1, 27, 13 }, { 4, 12, 28 }, { 3, 27, 28 } };			// color, x, y
@@ -1207,6 +1208,44 @@ CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElemen
 						if ( pixel >> 24 >= 128 )  pDst->GetRow(y - 1 + j*17)[i*DIMBUTTONX + x - 2 + j*19] = pixel & 0xFFFFFF;
 					}
 				}
+			}
+			continue;
+		}
+		if ( table_menu[i] == -4 )					// Blupi, and what he says
+		{
+			Empty(cell);
+			if ( pBlupi != NULL )  Take(cell, pBlupi, table_icon_blupi, 0);
+			for ( y=0 ; y<CELL ; y++ )
+			{
+				for ( x=0 ; x<CELL ; x++ )  pCell->GetRow(y)[x] = cell[y][x];
+			}
+			pCell->GetSmall(small_, SMALLITEM, rect, zero, 28.0 / CELL);
+			for ( y=0 ; y<28 ; y++ )
+			{
+				for ( x=0 ; x<28 ; x++ )
+				{
+					pixel = small_[y*SMALLITEM + x];
+					if ( pixel >> 24 >= 128 && y + 12 < DIMBUTTONY )  pDst->GetRow(y + 12)[i*DIMBUTTONX + x] = pixel & 0xFFFFFF;
+				}
+			}
+			Empty(icon);
+			Ball(icon, 27, 11, 11, 8, 0x000000);
+			for ( y=0 ; y<8 ; y++ )
+			{
+				for ( x=0 ; x<=7-y ; x++ )  icon[16+y][19+x-y/3] = 0x000000;
+			}
+			Ball(icon, 27, 11, 9.5, 6.5, 0xFFFFFA);
+			for ( y=0 ; y<5 ; y++ )
+			{
+				for ( x=0 ; x<=3-y ; x++ )  icon[16+y][21+x-y/3] = 0xFFFFFA;
+			}
+			for ( j=0 ; j<3 ; j++ )
+			{
+				for ( y=0 ; y<2 ; y++ )  for ( x=0 ; x<2 ; x++ )  icon[10+y][21+j*5+x] = 0x000000;
+			}
+			for ( y=0 ; y<DIMBUTTONY ; y++ )
+			{
+				for ( x=0 ; x<DIMBUTTONX ; x++ )  if ( icon[y][x] != TRANSPARENT_PIXEL )  pDst->GetRow(y)[i*DIMBUTTONX + x] = icon[y][x];
 			}
 			continue;
 		}

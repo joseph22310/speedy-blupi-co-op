@@ -404,10 +404,25 @@
     <ClCompile Include="src\buildjump.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildside.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildnpc.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildcheck.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildcount.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildlook.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildpick.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildsave.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildtool.cpp">
@@ -476,6 +491,9 @@
     <ClCompile Include="src\deccustom.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\decnpc.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\decterrain.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -524,7 +542,13 @@
     <ClCompile Include="src\folders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\levelinfo.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\mapfile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\npc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\pickfile.cpp">

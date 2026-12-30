@@ -124,6 +124,7 @@ POINT ObjectGetRest(int type)
 		case TYPE_BULLET:
 		case TYPE_DYNAMITE:
 		case TYPE_TANK:
+		case TYPE_NPC:
 			return POINT(2, 6);
 
 		case TYPE_INVERT:
@@ -180,7 +181,7 @@ static POINT LimitPlace(POINT pos)
 
 BOOL ObjectCanMove(int type)
 {
-	return type != 0 && type != TYPE_CAISSE && type != TYPE_TIMED && type != TYPE_AIR && type != TYPE_SIGN && !CustomIsText(type);
+	return type != 0 && type != TYPE_CAISSE && type != TYPE_TIMED && type != TYPE_AIR && type != TYPE_SIGN && type != TYPE_NPC && !CustomIsText(type);
 }
 
 BOOL ObjectIsMoving(const MoveObject* pObject)

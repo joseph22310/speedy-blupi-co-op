@@ -49,6 +49,7 @@ extern void		KeysUsePad(BOOL bPad);				// the player has chosen it as the device
 extern BOOL		PadIsDown(DWORD buttons, int action);
 
 extern void		KeysGetName(BOOL bPad, int action, char* pName);
+extern BOOL		KeysIsPad();						// he plays with a controller
 extern BOOL		KeysGetHint(int action, char* pName);	// for the device of the player. FALSE -> it is the usual key
 extern void		KeysFix(char* pText);				// puts the chosen keys into a text (100 characters) that has the usual ones
 

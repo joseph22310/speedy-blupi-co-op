@@ -36,6 +36,8 @@ extern void ToggleFullScreen(HWND hWnd);
 #include "event.h"
 #include "coopsave.h"
 #include "build.h"
+#include "buildnpc.h"
+#include "buildside.h"
 #include "custom.h"
 #include "emote.h"
 #include "text.h"
@@ -2302,6 +2304,12 @@ static Phase table[] =
 				{ 1, 192 }
 			},
 			{
+				WM_PHASE_NETNAME,		// not in the original
+				0,{ 1, IC_BT_NAME },
+				301, 387,
+				{ 1, TX_BUTTON_NETNAME }
+			},
+			{
 				WM_PHASE_DOWRITEDESIGN,
 				0,{ 1, 18 },
 				222, 387,
@@ -4368,7 +4376,7 @@ void CEvent::ReadInput()
 	PadKeys(); // not in the original
 
 	// not in the original: a level with others also goes on while the player is in a menu or in another window
-	if (m_joyIndex == NULL || m_bDemoPlay || RecIsShown() || (CoopIsPlaying() && (m_phase != WM_PHASE_PLAY || GetForegroundWindow() != m_hWnd)))
+	if (m_joyIndex == NULL || m_bDemoPlay || RecIsShown() || (CoopIsPlaying() && m_phase != WM_PHASE_PLAY) || ((CoopIsPlaying() || m_phase == WM_PHASE_BUILD) && GetForegroundWindow() != m_hWnd))
 	{
 		m_pDecor->SetJoystickEnable(FALSE);
 	}
@@ -4462,7 +4470,7 @@ void CEvent::ReadInput()
 			{
 				m_keyPress = m_keyPress & ~(KEY_DOWN | KEY_UP) | KEY_FIRE;
 			}
-			m_keyPress = EmoteStick(m_keyPress); // not in the original
+			m_keyPress = m_pDecor->NpcStick(EmoteStick(m_keyPress)); // not in the original
 			m_pDecor->KeyChange(m_keyPress);
 			m_pDecor->SetJoystickEnable(TRUE);
 		}
@@ -5066,6 +5074,12 @@ BOOL CEvent::DrawButtons()
 		pos.y = 269;
 		pos.x = 250 - lg / 2;
 		DrawTextLeft(m_pPixmap, pos, res, 0);
+		if (m_bDrawMap && m_pDecor->GetMaker()[0] != 0) // not in the original
+		{
+			LoadString(TX_MAKER, res, 100);
+			sprintf(text, res, m_pDecor->GetMaker());
+			DrawText(m_pPixmap, POINT(250 - GetTextWidth(text, FONTLITTLE) / 2, 287), text, FONTLITTLE);
+		}
 	}
 	if (m_phase == WM_PHASE_LOST ||
 		m_phase == WM_PHASE_LOSTDESIGN ||
@@ -5184,6 +5198,7 @@ BOOL CEvent::DrawButtons()
 			pos.y += DIMTEXTY;
 		}
 		PutTextInputBox(POINT( LXIMAGE / 2, 333 )); // original: 0x41f11e
+		MakerDraw(); // not in the original
 	}
 	if (m_phase == WM_PHASE_GAMEREAD ||
 		m_phase == WM_PHASE_GAMEREADp ||
@@ -5927,8 +5942,10 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (IsKeysPage() && KeysKey(wParam)) return TRUE;
 		wParam = KeysDown(wParam, (lParam & 0x40000000) != 0, (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST) && !IsTalking() && !RecIsShown());
 		key = KeysReal();
-		if (BoxKey(wParam, lParam)) return TRUE; // not in the original, like the next five
+		if (NpcEditKey(wParam, lParam)) return TRUE; // not in the original, like the next seven
+		if (BoxKey(wParam, lParam)) return TRUE;
 		if (SizeKey(wParam)) return TRUE;
+		if (NpcKey(wParam, lParam)) return TRUE;
 		if (TalkKey(wParam, lParam)) return TRUE;
 		if (EmoteKey(wParam, lParam)) return TRUE;
 		if (IdleKey(wParam, lParam)) return TRUE;
@@ -6279,13 +6296,14 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 
 	case WM_MBUTTONDOWN: // not in the original
 	case WM_MBUTTONUP:
+		if (SideMouse(message, pos, fwKeys)) return TRUE;
 		if (m_phase == WM_PHASE_BUILD && BuildMouse(message, lParam, fwKeys)) return TRUE;
 		break;
 
 	case WM_LBUTTONDOWN:
 	case WM_RBUTTONDOWN:
 		m_bMousePress = TRUE;
-		if (m_phase == WM_PHASE_BUILD) m_pDecor->UndoStroke(); // not in the original
+		if (m_phase == WM_PHASE_BUILD && !NpcEditIsOpen()) m_pDecor->UndoStroke(); // not in the original
 		if (m_phase == WM_PHASE_COOP && NoticeIsOnResult(pos))
 		{
 			NoticeCloseResult();
@@ -6401,6 +6419,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		break;
 	case WM_CHAR:
 		if (TalkChar(wParam, lParam)) return TRUE; // not in the original, like the next one
+		if (NpcEditChar(wParam)) return TRUE;
 		if (BoxChar(wParam)) return TRUE;
 		if (LevelsChar(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_NAMEGAMER ||
@@ -6536,6 +6555,17 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDPICK:
 	case WM_BUILDTOOLS:
 	case WM_BUILDOPTIONS:
+	case WM_BUILDVERSIONS:
+	case WM_BUILDCHECK:
+	case WM_BUILDCOUNT:
+	case WM_BUILDLAYERS:
+	case WM_BUILDLINE:
+	case WM_BUILDPLACE:
+	case WM_BUILDALIGN:
+	case WM_BUILDPICTURE:
+	case WM_BUILDCORNER:
+	case WM_BUILDSTATUS:
+	case WM_BUILDTRACE:
 	case WM_BUILDTOUR:
 	case WM_BUILDAI:
 	case WM_BUILDCOPY:
@@ -7113,7 +7143,8 @@ BOOL CEvent::MouseOnButton(POINT pos)
 {
 	int 	i;
 
-	pos = ViewToTools(pos); // not in the original
+	if (m_phase == WM_PHASE_BUILD && SideHasMouse(pos)) return TRUE; // not in the original, like the next one
+	pos = ViewToTools(pos);
 	i = 0;
 	while ( table[m_index].buttons[i].message != 0 )
 	{
@@ -7296,6 +7327,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	char  res[100];
 	BOOL  bEnable;
 
+	if (m_phase == WM_PHASE_BUILD && phase != WM_PHASE_BUILD) NpcEditLeave(); // not in the original
 	text[0] = 0;
 
 	sprintf(str, "CEvent::ChangePhase [Begin] --- %d\r\n", phase - WM_USER);
@@ -7315,11 +7347,16 @@ BOOL CEvent::ChangePhase(UINT phase)
 	// Not in the original: the title screen has the button for several players too. If there is a newer version of
 	// the program, the player hears about it first. Without a name for the others, he must type one then.
 	static BOOL bNetFromTitle = FALSE;
+	if (m_phase == WM_PHASE_NETNAME && NetNameIsExport() && (phase == WM_PHASE_SERVICE || phase == WM_PHASE_DP_CANCELSERVICE))
+	{
+		phase = (GetNetName() != NULL) ? WM_PHASE_WRITEDESIGN : WM_PHASE_INFO;
+	}
 	if (phase == WM_PHASE_DONETNAME)
 	{
 		if (!SetNetName()) return FALSE;
-		phase = WM_PHASE_SERVICE;
+		phase = NetNameIsExport() ? WM_PHASE_WRITEDESIGN : WM_PHASE_SERVICE;
 	}
+	if (phase == WM_PHASE_WRITEDESIGN && m_phase == WM_PHASE_INFO && MakerIsMine() && GetNetName() == NULL) phase = WM_PHASE_NETNAME;
 	if (phase == WM_PHASE_SERVICE && (m_phase == WM_PHASE_INIT || m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_NEWVERSION))
 	{
 		if (m_phase != WM_PHASE_NEWVERSION)
@@ -7330,6 +7367,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (phase == WM_PHASE_SERVICE && GetNetName() == NULL) phase = WM_PHASE_NETNAME;
 		m_pNetwork->SetError(LINKEND_NONE);
 	}
+	if (phase == WM_PHASE_NETNAME && m_phase != WM_PHASE_NETNAME) NetNameSetExport(m_phase == WM_PHASE_INFO || m_phase == WM_PHASE_WRITEDESIGN);
 	if (phase == WM_PHASE_SERVICE) phase = WM_PHASE_SESSION; // original: a page to choose the kind of connection
 
 	// Not in the original: the backgrounds of both games are on two screens.
@@ -7531,7 +7569,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase == WM_PHASE_MUSIC)
 	{
 		SizeReady(); // not in the original
-		m_pDecor->Write(m_gamer, GetWorld(), !m_bBuildOfficialMissions);
+		BuildSave(); // original: m_pDecor->Write(m_gamer, GetWorld(), !m_bBuildOfficialMissions)
 	}
 	
 	m_phase = phase;
@@ -7631,6 +7669,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	if (m_phase == WM_PHASE_PLAYTEST)
 	{
+		if (!JointIsHere() && !BuildIsSaved()) BuildSave(); // not in the original
 		if (!JointIsHere()) m_pDecor->Write(m_gamer, 999, TRUE); // original: always
 		m_pDecor->PlayPlaces(); // not in the original
 		m_pDecor->PlayPrepare(TRUE);
@@ -7691,7 +7730,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (BuildFindMenu(MENUCUSTOM, GetMenu(WM_DECOR12)) == -1) SetMenu(WM_DECOR12, 0);
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
 		BuildEnter(); // not in the original, like the next ones
-		m_pDecor->UndoOpen(GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0)); // not in the original
+		m_pDecor->UndoOpen(BuildGetLevel()); // not in the original, like the next one
+		BuildSaved();
 		BuildButtons();
 	}
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)
@@ -7916,6 +7956,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_textHiliEnd = strlen(m_textInput);
 		memcpy(&m_textInput[strlen(m_textInput)], ".xch", strlen(".xch") + 1);
 		m_textCursorIndex = 0;
+		SetHide(WM_PHASE_NETNAME, !MakerIsMine()); // not in the original
 	}
 	if (m_phase == WM_PHASE_GAMEWRITE || m_phase == WM_PHASE_GAMEREADp || m_phase == WM_PHASE_GAMEREAD || m_phase == WM_PHASE_COOPREAD) // original: without the last one
 	{
@@ -9328,8 +9369,10 @@ void CEvent::ChangeButtons(int message)
 			AddUserExportPath(file, g_pUserFile[m_fileIndex]);
 			bBuild = !m_bBuildOfficialMissions;
 			m_pDecor->GetMissionPath(out, m_gamer, GetWorld(), bBuild);
+			DWORD number = VersionBefore(out); // not in the original
 			CopyMission(file, out);
-			m_pDecor->ImportMission(out); // not in the original
+			LevelPutNumber(out, number); // not in the original, like the next one
+			m_pDecor->ImportMission(out);
 			ChangePhase(WM_PHASE_INFO);
 		}
 		SetHide(WM_BUTTON10, m_filePageOffset == 0);
@@ -9372,6 +9415,7 @@ void CEvent::ChangeButtons(int message)
 			else
 			{
 				CopyMission(filename, str);
+				if (MakerIsMine() && GetNetName() != NULL) LevelPutMaker(str, GetNetName()); // not in the original
 			}
 			ChangePhase(WM_PHASE_INFO);
 		}

@@ -54,7 +54,7 @@ BOOL PaintHasBlock(BOOL bBig, int icon)
 
 BOOL PaintHasObject(const MoveObject* pObject)
 {
-	if ( BodyHas(pObject->type) )  return BodyCan();
+	if ( BodyHas(pObject->type) || pObject->type == TYPE_NPC )  return BodyCan();
 	return SlimeHas(pObject->type) || PaintGetRule(ObjectGetChannel(pObject), ObjectGetIcon(pObject)) != NULL;		// not the bombs of electric.h
 }
 
@@ -512,6 +512,7 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 	rank = BoxFind(pItem);
 	if ( rank == -1 )  return 0;
 	if ( IsForSlime(pItem) )  return FromRef(SlimeGetColor(BoxGetPaint(pItem)));
+	if ( pItem->type == TYPE_NPC )  return FromRef(GetBlupiColor(0));
 	if ( BodyHas(pItem->type) )  return FromRef(GetBlupiColor(m_moveObject[rank].channel-CHBLUPI1+1));
 	return m_pPixmap->PaintGetUsual(m_moveObject[rank].channel, ObjectGetIcon(&m_moveObject[rank]));
 }

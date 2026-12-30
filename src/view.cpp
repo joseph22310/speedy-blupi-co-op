@@ -30,6 +30,7 @@ static const int table_rate[] = { RATE_ORIGINAL, 30, 40, 60, 75, 90, 120, 144, 1
 
 static int		g_zoom[2] = { ZOOM_DEFAULT, ZOOM_FAR };	// for playing, and for the editor
 static BOOL		g_bEditor = FALSE;			// which one is it now?
+static BOOL		g_bZoomStep = FALSE;		// see ZoomIsStep
 static int		g_frameRate = RATE_SCREEN;
 static BOOL		g_bOriginalView = FALSE;
 static BOOL		g_bFixedRatio = FALSE;
@@ -227,7 +228,16 @@ BOOL CanStepZoom(int step)
 
 void StepZoom(int step)
 {
+	if ( g_bEditor && CanStepZoom(step) )  g_bZoomStep = TRUE;
 	SetZoom(GetNextZoom(step));
+}
+
+BOOL ZoomIsStep()
+{
+	BOOL	bStep = g_bZoomStep;
+
+	g_bZoomStep = FALSE;
+	return bStep;
 }
 
 /////////////////////////////////////////////////////////////////////////////

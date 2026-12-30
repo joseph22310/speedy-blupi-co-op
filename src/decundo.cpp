@@ -64,6 +64,7 @@ static int			g_level = -1;		// in which level this was
 static BOOL			g_bStroke = FALSE;	// is this step already in the list?
 static BOOL			g_bLift = FALSE;	// before this click, did a lift still need its end?
 static int			g_step = 0;			// another number after each change that this player has made
+static int			g_change = 0;		// and after each change that somebody has made
 
 static KeptState*	g_pTurnFrom = NULL;	// before the first turn of an area (buildturn.cpp)...
 static KeptState*	g_pTurnTo = NULL;	// ...and after the last one
@@ -313,6 +314,7 @@ void CDecor::UndoOpen(int level)
 {
 	g_bStroke = FALSE;
 	g_step ++;
+	g_change ++;
 	if ( JointIsHere() )  return;
 	UndoKeep(&g_now);
 	if ( level != g_level || !IsSameState(&g_now, &g_left) )
@@ -375,6 +377,7 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 	UndoKeep(&g_now);
 	if ( IsSameState(&g_before, &g_now) )  return;
 	g_step ++;
+	g_change ++;
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click
 	if ( JointIsHere() )
 	{
@@ -394,8 +397,6 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 	}
 }
 
-// What has happened since UndoBefore doesn't count: it was not possible to do all of it.
-
 // Another number after each change that this player has made.
 
 int CDecor::UndoGetStep()
@@ -403,8 +404,18 @@ int CDecor::UndoGetStep()
 	return g_step;
 }
 
+// The same for those of all players. The windows with lists (buildside.h) ask for it.
+
+int CDecor::UndoGetChange()
+{
+	return g_change;
+}
+
+// What has happened since UndoBefore doesn't count: it was not possible to do all of it.
+
 void CDecor::UndoCancel()
 {
+	g_change ++;
 	m_decor.Copy(g_before.decor);
 	m_bigDecor.Copy(g_before.bigDecor);
 	SetPlaces(g_before.nbPlace);
@@ -432,6 +443,7 @@ void CDecor::UndoTake(const BuildState* pLevel)
 	int		i, j, x, y;
 
 	if ( !pLevel->decor.IsSameDim(m_decor) )  return;		// it can't change here
+	g_change ++;
 	BuildCopyState(&level, pLevel);
 	ZeroMemory(bFound, sizeof(bFound));
 	SetPlaces(max(g_nbPlace, level.nbPlace));
@@ -494,6 +506,7 @@ BOOL CDecor::Undo(BOOL bRedo)
 	BOOL		bMove = FALSE;
 
 	g_step ++;
+	g_change ++;
 	if ( JointIsHere() )
 	{
 		if ( !JointUndo(bRedo, &area) )  return FALSE;
@@ -688,6 +701,7 @@ BOOL CDecor::LevelTour(int what)
 	kept = { NULL };
 	int		i;
 
+	g_change ++;
 	if ( what == TOUR_KEEP )
 	{
 		UndoKeep(&g_now);

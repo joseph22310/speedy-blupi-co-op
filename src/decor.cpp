@@ -146,7 +146,9 @@ void CDecor::InitDecor()
 	m_dimDecor = POINT( OLDCELX, OLDCELY );
 	SetCells(m_dimDecor); // not in the original
 	m_music = 1;
-	m_tune = 0; // not in the original
+	m_tune = 0; // not in the original, like the next one
+	m_levelNumber = 0;
+	m_maker[0] = 0;
 	m_region = 2;
 	m_missionTitle[0] = '\0';
 	m_decorAction = 0;
@@ -657,6 +659,16 @@ void CDecor::ScrollView(int x, int y)
 	}
 	if (x != 0) m_posDecor.x = pos.x;
 	if (y != 0) m_posDecor.y = pos.y;
+}
+
+// Scrolls so that this place of the level is at pos in the view, as well as this is possible.
+
+void CDecor::ViewKeep(POINT place, POINT pos)
+{
+	POINT	view = GetPosExact(m_posDecor), half = POINT(GetViewShrink() / 2, GetViewShrink() / 2);
+
+	pos = place - pos + half - view; // GetPosView leaves out the rest of a pixel
+	ScrollView(pos.x, pos.y);
 }
 
 // Converts a position in the level for the sounds. They are placed on a screen of
@@ -1778,6 +1790,39 @@ int CDecor::GetTune()
 void CDecor::SetTune(int tune)
 {
 	m_tune = tune;
+}
+
+DWORD CDecor::GetLevelNumber()
+{
+	return m_levelNumber;
+}
+
+void CDecor::SetLevelNumber(DWORD number)
+{
+	m_levelNumber = number;
+}
+
+const char* CDecor::GetMaker()
+{
+	return m_maker;
+}
+
+void CDecor::SetMaker(const char* pName)
+{
+	strncpy(m_maker, pName, sizeof(m_maker) - 1);
+	m_maker[sizeof(m_maker) - 1] = 0;
+}
+
+// For what makes another level of it, but shows the same place of it afterwards.
+
+POINT CDecor::GetCamera()
+{
+	return m_posDecor;
+}
+
+void CDecor::SetCamera(POINT pos)
+{
+	m_posDecor = pos;
 }
 
 POINT CDecor::GetDim()

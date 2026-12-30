@@ -12,6 +12,7 @@
 #include "def.h"
 #include "game.h"
 #include "joint.h"
+#include "npc.h"
 #include "paint.h"
 #include "teleport.h"
 #include "tune.h"
@@ -43,7 +44,8 @@ enum
 	JOINTMSG_WIDEBEGIN,		// these two are for a level that is larger than usual. What comes behind the head is packed there: MsgWide
 	JOINTMSG_WIDEEDIT,
 	JOINTMSG_PAINT,			// MsgPaint, then a whole JOINTMSG_BEGIN, EDIT..., then its paint
-	JOINTMSG_TUNE			// before the first JOINTMSG_BEGIN: MsgJoint, then the own music of the level (TuneWrite). Newer than version 1.64
+	JOINTMSG_TUNE,			// before the first JOINTMSG_BEGIN: MsgJoint, then the own music of the level (TuneWrite). Newer than version 1.64
+	JOINTMSG_NPC			// before the level or the edit with this Blupi: MsgJoint, then what he says (npc.h). The same
 };
 
 #pragma pack(push, 1)
@@ -1135,7 +1137,7 @@ static int GetNeed(const BuildState* pState)
 	BOOL	bNewest;
 	int		nb, i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
 
-	if ( CountObjects(pState) > FULLOBJECT )  return NEED_NEWEST;
+	if ( CountObjects(pState) > FULLOBJECT || g_mission > COOP_CUSTOM+NEWCUSTOM )  return NEED_NEWEST;
 	nb      = TeleCollect(pState->decor.cell, pState->decor.GetNb(), &pList);
 	bNewest = TeleIsNewest(pList, nb);
 	free(pList);
@@ -1215,14 +1217,52 @@ static void HostEdit(int player, const Edit* pEdit)
 	for ( i=1 ; i<MAXCOOP ; i++ )  g_bBegin[i] = !g_bOut[i];	// it is too much for one message
 }
 
+// What a Blupi says isn't in its object, there is only its key. player: this one, or -1 for all.
+
+static void SendNpc(int player, DWORD64 key)
+{
+	MsgJoint	msg = { COOPMSG_JOINT, JOINTMSG_NPC, g_session };
+	const BYTE*	pRecord;
+	BYTE*		pData;
+	int			i, size;
+
+	pRecord = NpcGetRecord(key, &size);
+	if ( pRecord == NULL )  return;
+	pData = (BYTE*)malloc(sizeof(msg)+size);
+	if ( pData == NULL )  return;
+	memcpy(pData, &msg, sizeof(msg));
+	memcpy(pData+sizeof(msg), pRecord, size);
+	if ( !CoopIsHost() )  CoopSendJoint(0, pData, sizeof(msg)+size, TRUE);
+	for ( i=1 ; i<MAXCOOP && CoopIsHost() ; i++ )
+	{
+		if ( (player == -1 || player == i) && CoopKnowsNewest(i) )  CoopSendJoint(i, pData, sizeof(msg)+size, TRUE);
+	}
+	free(pData);
+}
+
+static void SendAllNpc(int player)
+{
+	int		i;
+
+	for ( i=0 ; i<g_sure.nbPlace ; i++ )
+	{
+		if ( g_sure.moveObject[i].type == TYPE_NPC )  SendNpc(player, NpcGetKey(&g_sure.moveObject[i]));
+	}
+}
+
 // This player has changed something.
 
 static void Send(Edit* pEdit)
 {
 	MsgEdit	msg;
 	Edit*	pNew;
-	int		size;
+	MoveObject	object;
+	int		i, size;
 
+	for ( i=0 ; i<pEdit->nbAdded ; i++ )
+	{
+		if ( pEdit->pAdded[i].type == TYPE_NPC && UnpackObject(&pEdit->pAdded[i], &object) )  SendNpc(-1, NpcGetKey(&object));
+	}
 	pEdit->id = ++g_id;
 	size = PackEdit(pEdit, CoopGetSelf(), 0);
 	if ( size == 0 )
@@ -1690,6 +1730,7 @@ BOOL JointHost(const DescFile* pDesc, const BuildState* pState, int game, int mi
 	MakeLevel();
 	PutOut(FALSE);
 	SendTune(-1);
+	SendAllNpc(-1);
 	SendBegin(-1);
 	return TRUE;
 }
@@ -1724,6 +1765,7 @@ void JointJoin(int player)
 	if ( !g_bOn || !CoopIsHost() )  return;
 	PutOut(FALSE);
 	SendTune(player);
+	SendAllNpc(player);
 	SendBegin(player);
 }
 
@@ -1830,6 +1872,7 @@ void JointReceive(int player, const BYTE* pData, int size)
 {
 	MsgJoint	msg;
 	MsgAgain	again;
+	DWORD64		key;
 	BOOL		bOn = g_bOn, bHere;
 
 	if ( size < 2 || CoopGetState() != COOP_LOBBY )  return;
@@ -1858,6 +1901,12 @@ void JointReceive(int player, const BYTE* pData, int size)
 			if ( CoopIsHost() || size <= (int)sizeof(msg) )  break;
 			g_tune = TuneRead(pData+sizeof(msg), size-sizeof(msg));
 			g_tuneSession = msg.session;
+			break;
+
+		case JOINTMSG_NPC:		// the host passes it on
+			if ( size <= (int)sizeof(msg) || (CoopIsHost() && !g_bOn) )  break;
+			key = NpcTakeRecord(pData+sizeof(msg), size-sizeof(msg));
+			if ( CoopIsHost() && key != 0 )  SendNpc(-1, key);
 			break;
 
 		case JOINTMSG_END:

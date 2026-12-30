@@ -23,6 +23,15 @@ int			FoldersGet(int level);					// in which folder is this level? 0: in none
 void		FoldersPut(int level, int folder);
 void		FoldersChange(const int* pNew);			// the levels have other numbers now
 
+struct LevelFile				// of an own level
+{
+	int			number;
+	DWORD		size;
+	FILETIME	time;
+};
+
+int			LevelsFind(int gamer, LevelFile** ppList);	// all of a save, in the order of their numbers. The list must be freed with free
+int			LevelsFindNext(int gamer, int number);		// the first number from this one on that has no file, or 0
 void		LevelGetPath(int gamer, int level, char* pPath);
 BOOL		LevelIsThere(int gamer, int level);
 int			LevelsRecycle(int gamer, const int* pList, int nb);	// into the recycle bin. Returns how many are gone

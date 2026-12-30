@@ -3,11 +3,14 @@
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "coop.h"
 #include "decor.h"
 #include "event.h"
+#include "folders.h"
 #include "game.h"
+#include "levels.h"
 #include "misc.h"
 #include "pixmap.h"
 #include "record.h"
@@ -30,28 +33,29 @@ static char		g_text[200] = "";		// what has happened, for the pause menu
 
 int CEvent::TakeLevel(BYTE* pLevel, int size, int* pNumber)
 {
-	char	path[MAX_PATH];
-	BYTE*	pOld;
-	BOOL	bSame, bOriginal;
-	int		i, sizeOld, place = 0;
+	char		path[MAX_PATH];
+	LevelFile*	pList;
+	const LevelInfo*	pInfo;
+	ULONGLONG	mark;
+	int			i, nb, place = 1, have = 0;
 
 	if (pLevel == NULL || !CoopCheckLevel(pLevel, size)) return TAKE_FAIL;
-	for (i = 1; i <= NBCUSTOM; i++)
+	LevelSetNumber(pLevel, 0); // it is another level now, see buildsave.cpp
+	mark = LevelGetMark(pLevel, size);
+	nb = LevelsFind(m_gamer, &pList);
+	for (i = 0; i < nb && have == 0; i++)
 	{
-		m_pDecor->GetMissionPath(path, m_gamer, i, TRUE);
-		if (!IsFile(path))
-		{
-			if (place == 0) place = i;
-			continue;
-		}
-		pOld = m_pDecor->CoopReadLevel(m_gamer, COOP_CUSTOM + i, &sizeOld, &bOriginal);
-		bSame = (pOld != NULL && sizeOld == size && CoopCheckLevel(pOld, sizeOld) && memcmp(pOld, pLevel, size) == 0);
-		free(pOld);
-		if (!bSame) continue;
-		*pNumber = i;
+		if (pList[i].number == place) place++;
+		pInfo = LevelGetInfo(m_pDecor, m_gamer, &pList[i]);
+		if (pInfo->bGood && pInfo->mark == mark && strcmp(pInfo->title, ((DescFile*)pLevel)->name) == 0) have = pList[i].number;
+	}
+	free(pList);
+	if (have != 0)
+	{
+		*pNumber = have;
 		return TAKE_HAVE;
 	}
-	if (place == 0) return TAKE_FULL;
+	if (place > NBCUSTOM) return TAKE_FULL;
 
 	m_pDecor->GetMissionPath(path, m_gamer, place, TRUE);
 	if (!LevelWriteFile(path, pLevel, size)) return TAKE_FAIL;
@@ -90,11 +94,13 @@ void CEvent::TakeButton()
 	const void*	pLevel;
 	BYTE*	pCopy;
 	int		size, result, number;
+	char	maker[COOP_NAME + 1];
 
 	if (!TakeIsShown()) return;
 	pLevel = CoopGetPreview(CoopGetMission(), &size);
 	pCopy = (BYTE*)malloc(size);
 	if (pCopy != NULL) memcpy(pCopy, pLevel, size);
+	if (pCopy != NULL && !LevelGetMaker(pCopy, maker)) LevelSetMaker(pCopy, CoopGetName(0));
 	result = TakeLevel(pCopy, size, &number);
 	free(pCopy);
 	TakeText(result, number, g_text);
@@ -124,7 +130,8 @@ BOOL CEvent::TakeIsRecorded(int index)
 
 void CEvent::TakeRecorded(int index, char* pText)
 {
-	char	res[200];
+	char	res[200], maker[COOP_NAME + 1];
+	const RecordHead*	pHead = RecordGetHead(index);
 	BYTE*	pLevel;
 	BOOL	bMayKeep, bRefused = FALSE;
 	int		i, size, result, now, number, last = 0, nbNew = 0;
@@ -139,6 +146,7 @@ void CEvent::TakeRecorded(int index, char* pText)
 			if (!bMayKeep) bRefused = TRUE;
 			else
 			{
+				if (pLevel != NULL && size >= (int)sizeof(DescFile) && pHead->kind != RECORD_SOLO && pHead->self != 0 && !LevelGetMaker(pLevel, maker)) LevelSetMaker(pLevel, pHead->name[0]);
 				now = TakeLevel(pLevel, size, &number);
 				if (now == TAKE_NEW) nbNew++;
 				if (now < result || (now == TAKE_NEW && nbNew > 0)) last = number;

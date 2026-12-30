@@ -3768,8 +3768,9 @@ void CDecor::BlupiStep()
 			
 			tinyPoint.x = m_blupiPos.x;
 			tinyPoint.y = (m_blupiPos.y + DIMOBJY - 10) / DIMOBJY * DIMOBJY + 4;
+			m_slimeOn = SlimeGetCreature(&m_moveObject[num]); // not in the original, like the next one
+			SlimeUse slime(m_slimeOn);
 			ObjectStart(tinyPoint, TYPE_TENTACULE, 0, TRUE);
-			m_slimeOn = 0; // not in the original
 			m_blupiAction = ACTION_GLU;
 			RecordDied((m_moveObject[num].type == TYPE_CREATURE) ? STAT_DIEDCREATURE : STAT_DIEDSHOT);
 			m_blupiPhase = 0;

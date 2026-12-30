@@ -87,7 +87,6 @@ static int		g_nbPickFile = 0;
 static int		g_nbPickBad = 0;	// the way to them is too long
 static BOOL		g_bPickNew;			// the next one takes the place of the others
 static int		g_choice = 0;
-static int		g_nbFree = 0;
 static Item**	g_item = NULL;
 static int		g_nbItem = 0;
 static BOOL		g_bDone = FALSE;	// what has happened, for the page
@@ -400,16 +399,8 @@ static void FindSources()
 
 static void GetMark(const BYTE* pLevel, int size, Mark* pMark)
 {
-	const DescFile*	pDesc = (const DescFile*)pLevel;
-	int		i, begin = (const BYTE*)pDesc->name - pLevel, end = begin + sizeof(pDesc->name);
-
-	pMark->level = 14695981039346656037ULL;		// FNV-1a
-	for (i = 0; i < size; i++)
-	{
-		if (i >= begin && i < end) continue;
-		pMark->level = (pMark->level ^ pLevel[i]) * 1099511628211ULL;
-	}
-	strcpy(pMark->title, pDesc->name);	// CoopCheckLevel has looked for its end
+	pMark->level = LevelGetMark(pLevel, size);
+	strcpy(pMark->title, ((const DescFile*)pLevel)->name);	// CoopCheckLevel has looked for its end
 }
 
 static void GetTitle(const WCHAR* pPath, char* pTitle)
@@ -441,22 +432,21 @@ static BYTE* ReadItem(const Item* pItem, FILE* pZip, int* pSize)
 	}
 	file = _wfopen(pItem->path, L"rb");
 	if (file == NULL) return NULL;
-	pData = (BYTE*)malloc(MAXFILE + 1);
-	*pSize = (pData != NULL) ? fread(pData, 1, MAXFILE + 1, file) : 0;
+	fseek(file, 0, SEEK_END);
+	*pSize = ftell(file);
+	fseek(file, 0, SEEK_SET);
+	pData = (*pSize >= 0 && *pSize <= MAXFILE) ? (BYTE*)malloc(*pSize + 1) : NULL;
+	if (pData != NULL) *pSize = fread(pData, 1, *pSize, file);
 	fclose(file);
-	if (*pSize <= MAXFILE) return pData;
-	free(pData);
-	return NULL;
+	return pData;
 }
 
-// Puts a level in this file. It is like the one that the player would get with the other page, but if it has no title, the
-// name of its file is there instead. Returns FALSE if it isn't one.
+// Makes the level like the one that the player would get with the other page, but if it has no title, the name of its file is
+// there instead. Returns FALSE if it isn't one.
 
-BOOL CEvent::ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, BOOL* pbTitle)
+BOOL CEvent::ImportPrepare(BYTE* pData, int size, const WCHAR* pName, BOOL* pbTitle)
 {
 	DescFile*	pDesc = (DescFile*)pData;
-	FILE*		file;
-	BOOL		bOK;
 
 	*pbTitle = TRUE;
 	if (size < (int)sizeof(DescFile)) return FALSE;
@@ -465,11 +455,19 @@ BOOL CEvent::ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, 
 		GetTitle(pName, pDesc->name);
 		*pbTitle = FALSE;
 	}
-	file = fopen(pPath, "wb");
+	LevelSetNumber(pData, 0);
+	m_pDecor->ImportLevel(pData, size);
+	return TRUE;
+}
+
+static BOOL WriteItem(const char* pPath, const BYTE* pData, int size)
+{
+	FILE*	file = fopen(pPath, "wb");
+	BOOL	bOK;
+
 	if (file == NULL) return FALSE;
 	bOK = (fwrite(pData, size, 1, file) == 1);
 	if (fclose(file) != 0) bOK = FALSE;
-	if (bOK) m_pDecor->ImportMission(pPath);
 	return bOK;
 }
 
@@ -497,7 +495,7 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 	FILE*	pZip = NULL;
 	BYTE*	pData;
 	BYTE*	pLevel;
-	int		i, j, size, folder = -1;
+	int		i, j, size, sizeData, folder = -1;
 	BOOL	bTitle, bOK;
 
 	bOK = FindItems(pSource);
@@ -514,12 +512,12 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 	}
 	for (i = 0; i < g_nbItem; i++)
 	{
-		pData = ReadItem(g_item[i], pZip, &size);
-		bOK = (pData != NULL && ImportFile(pData, size, g_item[i]->path, p->temp, &bTitle));
-		free(pData);
-		pLevel = bOK ? m_pDecor->ReadLevelFile(p->temp, &size) : NULL;
+		pData = ReadItem(g_item[i], pZip, &sizeData);
+		bOK = (pData != NULL && ImportPrepare(pData, sizeData, g_item[i]->path, &bTitle));
+		pLevel = bOK ? m_pDecor->ReadLevelData(pData, sizeData, &size) : NULL;
 		if (pLevel == NULL || !CoopCheckLevel(pLevel, size))
 		{
+			free(pData);
 			free(pLevel);
 			g_nbBad++;
 			continue;
@@ -534,16 +532,20 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 		{
 			if (j < p->nbOld) g_nbHave++;
 			else g_nbSame++;		// several files have the same level: it is imported once
+			free(pData);
 			continue;
 		}
 		for (; p->place <= NBCUSTOM && p->bUsed[p->place]; p->place++);
 		if (p->place > NBCUSTOM)
 		{
 			g_nbFull++;
+			free(pData);
 			continue;
 		}
 		m_pDecor->GetMissionPath(file, m_gamer, p->place, TRUE);
-		if (!MoveFile(p->temp, file))
+		bOK = WriteItem(p->temp, pData, sizeData);
+		free(pData);
+		if (!bOK || !MoveFile(p->temp, file))
 		{
 			g_nbBad++;
 			continue;
@@ -564,25 +566,25 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 void CEvent::ImportAll(BOOL bStay)
 {
 	State*	p = (State*)calloc(1, sizeof(State));
-	char	file[MAX_PATH];
-	BYTE*	pLevel;
-	int		i, size;
-	BOOL	bOriginal;
+	LevelFile*	pList;
+	const LevelInfo*	pInfo;
+	int		i, nb;
 
 	if (p == NULL) return;
 	g_nbNew = g_nbHave = g_nbSame = g_nbFull = g_nbBad = 0;
 	WaitMouse(TRUE);
 
 	// What is already there?
-	for (i = 1; i <= NBCUSTOM; i++)
+	nb = LevelsFind(m_gamer, &pList);
+	for (i = 0; i < nb; i++)
 	{
-		m_pDecor->GetMissionPath(file, m_gamer, i, TRUE);
-		if (!IsFile(file)) continue;
-		p->bUsed[i] = TRUE;
-		pLevel = m_pDecor->CoopReadLevel(m_gamer, COOP_CUSTOM + i, &size, &bOriginal);
-		if (pLevel != NULL && CoopCheckLevel(pLevel, size)) GetMark(pLevel, size, &p->mark[p->nbMark++]);
-		free(pLevel);
+		p->bUsed[pList[i].number] = TRUE;
+		pInfo = LevelGetInfo(m_pDecor, m_gamer, &pList[i]);
+		if (!pInfo->bGood) continue;
+		p->mark[p->nbMark].level = pInfo->mark;
+		strcpy(p->mark[p->nbMark++].title, pInfo->title);
 	}
+	free(pList);
 
 	p->nbOld = p->nbMark;
 	if (bStay) p->bUsed[m_private] = TRUE;
@@ -631,8 +633,6 @@ void CEvent::ImportPick(BOOL bFolder)
 	WaitMouse(FALSE);
 }
 
-static int CountFree(CDecor* pDecor, int gamer);
-
 // The same for what he drops on the window, and here all is imported at once. Returns the text that tells what has happened,
 // and the number for it.
 
@@ -669,7 +669,6 @@ int CEvent::ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue)
 	WaitMouse(FALSE);
 	if (!bStay)
 	{
-		g_nbFree = CountFree(m_pDecor, m_gamer);
 		ImportShow();
 		return 0;
 	}
@@ -683,26 +682,12 @@ int CEvent::ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue)
 
 /////////////////////////////////////////////////////////////////////////////
 
-static int CountFree(CDecor* pDecor, int gamer)
-{
-	char	file[MAX_PATH];
-	int		i, nb = 0;
-
-	for (i = 1; i <= NBCUSTOM; i++)
-	{
-		pDecor->GetMissionPath(file, gamer, i, TRUE);
-		if (!IsFile(file)) nb++;
-	}
-	return nb;
-}
-
 void CEvent::ImportInit()
 {
 	FreePick();
 	FindSources();
 	g_choice = 0;
 	g_bDone = g_bMusic = FALSE;
-	g_nbFree = CountFree(m_pDecor, m_gamer);
 	ImportShow();
 }
 
@@ -748,7 +733,6 @@ void CEvent::ImportButton(int message)
 	if (message == WM_BUTTON12 && g_nbSource > 0 && !g_bDone && g_source[g_choice].nb > 0)
 	{
 		ImportAll();
-		g_nbFree = CountFree(m_pDecor, m_gamer);
 		ImportShow();
 	}
 	if (message == WM_BUTTON13) ImportPick(FALSE);
@@ -917,8 +901,7 @@ void CEvent::ImportDraw()
 		y = DrawLines(m_pPixmap, POINT(RIGHTX, y), text, RIGHTDX, FONTWHITE) + 6;
 		if (p->nb > 0)
 		{
-			LoadString(TX_IMPORTFREE, res, sizeof(res));
-			sprintf(text, res, g_nbFree);
+			LoadString(TX_IMPORTFREE, text, sizeof(text));
 			y = DrawLines(m_pPixmap, POINT(RIGHTX, y), text, RIGHTDX, FONTWHITE) + 6;
 			GetPlaceText(p, text);
 			DrawLines(m_pPixmap, POINT(RIGHTX, y), text, RIGHTDX, FONTWHITE);

@@ -17,6 +17,7 @@
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
+#include "npc.h"
 #include "record.h"
 #include "share.h"
 #include "step.h"
@@ -63,7 +64,7 @@ BOOL CustomIsNewestBlock(int icon)
 
 BOOL CustomIsNewestObject(const MoveObject* pObject)
 {
-	return ChestGetGroup(pObject) != 0 || BombGetKind(pObject) != BOMB_USUAL || BodyGet(pObject) != 0;
+	return pObject->type == TYPE_NPC || ChestGetGroup(pObject) != 0 || BombGetKind(pObject) != BOMB_USUAL || BodyGet(pObject) != 0;
 }
 
 // The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
@@ -186,6 +187,7 @@ void CustomRemove(void* pLevel)
 
 static void MakeUsual(MoveObject* pObject)
 {
+	if (pObject->type == TYPE_NPC) pObject->type = 0;
 	if (pObject->type == 0) return;
 	if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
 	if (BombGetKind(pObject) != BOMB_USUAL) BombSetKind(pObject, BOMB_USUAL);
@@ -257,6 +259,7 @@ static int	g_slimeNow = 0;		// see SlimeUse
 
 void CDecor::CustomInit()
 {
+	NpcReset();
 	m_slimeGun = m_slimeRide = m_slimeOn = 0;
 	m_iceSpeed = 0;
 	m_iceAir = FALSE;
@@ -293,6 +296,13 @@ BOOL CustomIsText(int type)
 
 void CustomCheck(MoveObject* pObject)
 {
+	if (pObject->type == TYPE_NPC)
+	{
+		pObject->channel = CHBLUPI;
+		pObject->icon    = 0;
+		pObject->posEnd  = pObject->posStart;
+		return;
+	}
 	SlimeSet(pObject, SlimeGet(pObject));
 	if (pObject->type == TYPE_TIMED || NestIs(pObject->type)) pObject->timeStopEnd = min(max(pObject->timeStopEnd, 1), TIMEDMAX);
 	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SWARMMARK - 1); // see NestIsBird and SwarmIs
@@ -302,7 +312,7 @@ void CustomCheck(MoveObject* pObject)
 
 BOOL CustomIsBehind(int type)
 {
-	return type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND;
+	return (type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND) || type == TYPE_NPC;
 }
 
 // The keys that this level can have, for the cheat with all keys. The usual ones are always among them.
@@ -552,6 +562,16 @@ void SlimeSet(MoveObject* pObject, int slime)
 void SlimeStart(MoveObject* pObject)
 {
 	if (g_slimeNow != 0) SlimeSet(pObject, g_slimeNow);
+	if (pObject->type == TYPE_TENTACULE && (g_slimeNow & PAINT_ON)) ObjectSetRaw(pObject, g_slimeNow);
+}
+
+// The slime that the slime creature consists of. Its color is that of its picture.
+
+int SlimeGetCreature(const MoveObject* pObject)
+{
+	DWORD	paint = (pObject->type == TYPE_CREATURE) ? ObjectGetPaint(pObject) : 0;
+
+	return (paint & PAINT_ON) ? SlimeCheck(paint) : 0;
 }
 
 static BOOL ObjectHasColor(int type)
@@ -1339,7 +1359,7 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 
 BOOL CustomIsBack(int type)
 {
-	return type == TYPE_TIMED || type == TYPE_SIGN || NestIs(type);
+	return type == TYPE_TIMED || type == TYPE_SIGN || type == TYPE_NPC || NestIs(type);
 }
 
 void CDecor::CustomDrawBack(POINT posDecor)
@@ -1351,6 +1371,11 @@ void CDecor::CustomDrawBack(POINT posDecor)
 	{
 		if (!CustomIsBack(m_moveObject[i].type) || BuildDragHides(i)) continue;
 		pos = m_moveObject[i].posCurrent - posDecor;
+		if (m_moveObject[i].type == TYPE_NPC) // he can be much larger
+		{
+			if (pos.x >= -NPCSIZEMAX * DIMOBJX / 100 && pos.y >= -DIMOBJY && pos.x <= g_viewDim.x + NPCSIZEMAX * DIMOBJX / 100 && pos.y <= g_viewDim.y + NPCSIZEMAX * DIMOBJY / 100) NpcDraw(i, pos);
+			continue;
+		}
 		if (pos.x < -DIMOBJX || pos.y < -DIMOBJY || pos.x > g_viewDim.x || pos.y > g_viewDim.y) continue;
 		CustomDraw(i, m_moveObject[i].channel, pos);
 	}
@@ -1377,6 +1402,7 @@ void CDecor::CustomDrawInfo()
 
 	if (m_phase == WM_PHASE_BUILD) ChestDrawLines();
 	if (m_phase == WM_PHASE_BUILD && GetViewShrink() != 1) return; // the numbers would hide the level
+	NpcDrawInfo();
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		pObject = &m_moveObject[i];

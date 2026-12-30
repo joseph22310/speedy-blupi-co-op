@@ -305,6 +305,60 @@ static BOOL IsLong(int sound)
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// For a Blupi who is no player (npc.h). emote is from 0 on, and time in steps.
+
+int EmoteGetNb()
+{
+	return NBEMOTE;
+}
+
+int EmoteGetName(int emote)
+{
+	return table_emote[emote].text;
+}
+
+int EmoteGetPicture(int emote, int* pChannel)
+{
+	*pChannel = (table_emote[emote].icon >= EL) ? CHELEMENT : CHBLUPI;
+	return table_emote[emote].icon%EL;
+}
+
+int EmoteGetSteps(int emote, BOOL* pbEndless)
+{
+	*pbEndless = (table_emote[emote].repeat == 0);
+	return GetTotal(&table_emote[emote]);
+}
+
+int EmoteGetIcon(int emote, int time, BOOL bLeft, int* pChannel)
+{
+	int		icon = GetEmoteIcon(&table_emote[emote], time);
+
+	if (bLeft) icon = GetLeftIcon(icon);
+	*pChannel = (icon >= EL) ? CHELEMENT : CHBLUPI;
+	return icon % EL;
+}
+
+// The sound that begins with this step, or 0
+
+int EmoteGetCue(int emote, int time)
+{
+	const Cue*	pCue = table_emote[emote].cue;
+	int			i, sound = 0;
+
+	for (i = 0; i < MAXCUE; i++)
+	{
+		if (pCue[i].sound == 0 || time < pCue[i].when) continue;
+		if (time == pCue[i].when || (pCue[i].every != 0 && (time - pCue[i].when) % pCue[i].every == 0)) sound = pCue[i].sound;
+	}
+	return sound;
+}
+
+BOOL EmoteIsLong(int sound)
+{
+	return IsLong(sound);
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // What Blupi does
 
 #define ASKTIME		20		// how many steps he has to come to a stand after the key
@@ -353,6 +407,11 @@ void EmoteReset()
 	g_bCalm = FALSE;
 	g_sendEmote = g_sendTime = 0;
 	EmoteClose();
+}
+
+BOOL EmoteIsOpen()
+{
+	return g_bOpen;
 }
 
 void EmoteClose()
@@ -558,9 +617,15 @@ static BOOL GetShown(int player, int* pEmote, double* pTime)
 POINT CDecor::EmotePos(int player, POINT pos)
 {
 	int		emote;
-	double	time, begin;
+	double	time;
 
-	if (!GetShown(player, &emote, &time)) return pos;
+	return GetShown(player, &emote, &time) ? pos + EmoteGetShift(emote, time) : pos;
+}
+
+POINT EmoteGetShift(int emote, double time)
+{
+	POINT	pos = { 0, 0 };
+	double	begin;
 
 	switch (table_emote[emote].effect)
 	{
@@ -582,11 +647,17 @@ POINT CDecor::EmotePos(int player, POINT pos)
 
 void CDecor::EmoteEffect(int player, POINT pos)
 {
-	POINT	explo = { pos.x - 34, pos.y - 34 };
-	int		emote, step, total, i;
+	int		emote;
 	double	time;
 
-	if (!GetShown(player, &emote, &time)) return;
+	if (GetShown(player, &emote, &time)) EmoteShow(emote, time, pos);
+}
+
+void CDecor::EmoteShow(int emote, double time, POINT pos)
+{
+	POINT	explo = { pos.x - 34, pos.y - 34 };
+	int		step, total, i;
+
 	step = max((int)ceil(time) - 1, 0);
 	total = GetTotal(&table_emote[emote]);
 

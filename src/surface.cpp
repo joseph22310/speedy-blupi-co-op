@@ -547,6 +547,59 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 // The same with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that it
 // covers. If it gets bigger, the pixels stay sharp.
 
+// A picture that is partly transparent (see NOPIXEL), with another size: each pixel is the mean of a part of it that is at least
+// as large as one of its pixels.
+
+void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, int part)
+{
+	double	size, left, top, wx, wy, w, all, sum[3];
+	int		i, j, c, sx, sy, dx, dy;
+	const DWORD*	s;
+
+	if ( zoom <= 0 )  return;
+	dim.x = min((int)dim.x, pSrc->m_dx);
+	dim.y = min((int)dim.y, pSrc->m_dy);
+	if ( zoom == 1 )
+	{
+		for ( j=max(-y, 0) ; j<dim.y && y+j<m_dy ; j++ )
+		{
+			s = pSrc->ReadRow(j);
+			for ( i=max(-x, 0) ; i<dim.x && x+i<m_dx ; i++ )
+			{
+				if ( s[i] != NOPIXEL )  Blend(GetRow(y+j)+x+i, s[i] & 0xFFFFFF, part*(255-(int)(s[i] >> 24))/255);
+			}
+		}
+		return;
+	}
+	size = max(1/zoom, 1.0);
+	dx   = (int)ceil(dim.x*zoom);
+	dy   = (int)ceil(dim.y*zoom);
+	for ( j=max(-y, 0) ; j<dy && y+j<m_dy ; j++ )
+	{
+		top = (j+0.5)/zoom-size/2;
+		for ( i=max(-x, 0) ; i<dx && x+i<m_dx ; i++ )
+		{
+			left = (i+0.5)/zoom-size/2;
+			all  = sum[0] = sum[1] = sum[2] = 0;
+			for ( sy=max((int)floor(top), 0) ; sy<top+size && sy<dim.y ; sy++ )
+			{
+				wy = min(top+size, sy+1.0)-max(top, (double)sy);
+				s  = pSrc->ReadRow(sy);
+				for ( sx=max((int)floor(left), 0) ; sx<left+size && sx<dim.x ; sx++ )
+				{
+					if ( s[sx] == NOPIXEL )  continue;
+					wx = min(left+size, sx+1.0)-max(left, (double)sx);
+					w  = wx*wy*(255-(s[sx] >> 24))/255;
+					all += w;
+					for ( c=0 ; c<3 ; c++ )  sum[c] += w*(s[sx] >> 8*c & 0xFF);
+				}
+			}
+			if ( all <= 0 )  continue;
+			Blend(GetRow(y+j)+x+i, (DWORD)(sum[0]/all) | (DWORD)(sum[1]/all) << 8 | (DWORD)(sum[2]/all) << 16, (int)(part*all/(size*size)+0.5));
+		}
+	}
+}
+
 void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
 {
 	int		i, j, c, sx, sy, left, top, right, bottom, nb, clear, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;

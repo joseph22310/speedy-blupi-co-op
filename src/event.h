@@ -194,6 +194,10 @@ public:
 	int		BuildFindMenu(int menu, int index);
 	BOOL	BuildIsSnap();			// not in the original, see evbuild.cpp
 
+	void	BuildZoomBegin();
+	void	BuildZoomEnd();
+	void	BuildSaveNow();			// buildsave.cpp
+
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);
 	BOOL	CreateButtons();
@@ -211,6 +215,13 @@ protected:
 	void	BuildUndo(BOOL bRedo);
 	void	BuildCel(POINT cel, int fwKeys, BOOL bMix);	// not in the original, like the next ones
 	int		BuildGetItem();
+	int		BuildGetLevel();		// buildsave.cpp
+	BOOL	BuildSave();
+	void	BuildSaved();
+	void	BuildSaveStep();
+	void	BuildTouch();
+	BOOL	BuildIsSaved();
+	BOOL	BuildTakeVersion(const struct LevelVersion* pVersion);
 	void	BuildInit();
 	void	BuildEnter();			// evbuild.cpp
 	void	BuildPlace(POINT place, int grid, int fwKeys, BOOL bMix);
@@ -278,7 +289,7 @@ protected:
 	void	ItemsChoose(int tile);
 	BOOL	ItemsMouse(UINT message, POINT pos, int fwKeys);
 	BOOL	ItemsKey(WPARAM key);
-	void	ItemsDrawPicture(int item, RECT rect);
+	void	ItemsDrawPicture(int menu, int item, RECT rect);
 	int		ItemsGetShown();
 	void	ItemsDraw();
 	int		LooksCount(int menu, int index);	// buildlook.cpp
@@ -290,6 +301,28 @@ protected:
 	BOOL	LooksMouse(UINT message, POINT pos, int fwKeys);
 	BOOL	LooksKey(WPARAM key);
 	void	LooksDraw();
+	BOOL	SideIsPossible(int list);	// buildside.cpp
+	void	SideTurn(int list);
+	void	SidePlace();
+	void	SidePress(const struct SideHit& hit, BOOL bRight);
+	BOOL	SideMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	SideWheel(int turn);
+	void	SideDraw();
+	void	CheckMake();				// buildcheck.cpp
+	BOOL	CheckStep(BOOL bOpen);
+	void	CheckPlace(struct SideLook* pLook);
+	void	CheckPress(int what, int value);
+	void	CheckDrawRow(int row, RECT rect);
+	void	CheckDraw(RECT foot);
+	BOOL	CountStep(BOOL bOpen);		// buildcount.cpp
+	void	CountPlace(struct SideLook* pLook);
+	void	CountGo(int step);
+	void	CountJump(int step);
+	void	CountSwap();
+	void	CountPress(int what, int value, BOOL bRight);
+	void	CountDrawRow(int row, RECT rect);
+	void	CountDraw(RECT foot);
+	void	JumpShow(RECT area);		// buildjump.cpp
 	void	ToolsShow();			// buildtool.cpp
 	void	ToolsPlace();
 	void	ToolsTurn(int panel);
@@ -303,7 +336,7 @@ protected:
 	void	PickItem(POINT pos);
 	void	PickTake(DWORD rgb);
 	void	PickUpdate();
-	void	BuildIgnore();
+	void	BuildIgnore(BOOL bIgnore = TRUE);
 	void	BoxPlace();				// buildcustom.cpp
 	void	ChipPlace();
 	void	BoxUpdate(BOOL bNow);
@@ -374,9 +407,13 @@ protected:
 	BOOL	WriteDoors(int gamer, int game, const BYTE* pDoors);
 	char*	GetNetName();
 	BOOL	SetNetName();
+	void	NetNameSetExport(BOOL bExport);
+	BOOL	NetNameIsExport();
 	void	NetNameInit();
 	void	NetNameDraw();
 	void	NetNameDrawMenu();
+	BOOL	MakerIsMine();
+	void	MakerDraw();
 	BOOL	AddressJoin();
 	void	PortInit();
 	void	PortDraw();
@@ -501,6 +538,20 @@ protected:
 	void	LobbyDrawInput();
 	void	CoopDrawKeys();
 	BOOL	TalkKey(WPARAM wParam, LPARAM lParam);
+	BOOL	NpcKey(WPARAM wParam, LPARAM lParam);
+	void	NpcEditOpen();		// buildnpc.cpp, like the next ones
+	void	NpcEditApply();
+	void	NpcEditClose(BOOL bKeep);
+	void	NpcEditLeave();
+	void	NpcEditStepTo(int step);
+	void	NpcEditDraw();
+	void	NpcEditShow(int emote);
+	void	NpcEditPress(int what, int value, RECT rect);
+	BOOL	NpcEditMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	NpcEditWheel(int turn);
+	void	NpcEditPaste();
+	BOOL	NpcEditKey(WPARAM key, LPARAM lParam);
+	BOOL	NpcEditChar(WPARAM letter);
 	BOOL	IdleKey(WPARAM wParam, LPARAM lParam);
 	void	IdleMenu();
 	void	IdleButton();
@@ -546,7 +597,7 @@ protected:
 	void	LevelsDrawFolder(int folder, RECT rect);
 	void	LevelsDrawLarge();
 	void	LevelsDrawPanel();
-	BOOL	ImportFile(BYTE* pData, int size, const WCHAR* pName, char* pPath, BOOL* pbTitle);	// many levels at once, see evimport.cpp
+	BOOL	ImportPrepare(BYTE* pData, int size, const WCHAR* pName, BOOL* pbTitle);	// many levels at once, see evimport.cpp
 	void	ImportAll(BOOL bStay = FALSE);
 	int		ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue);
 	BOOL	DropIsPossible();	// see evdrop.cpp

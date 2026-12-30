@@ -46,6 +46,67 @@ BOOL LevelIsThere(int gamer, int level)
 	return GetFileAttributes(path) != INVALID_FILE_ATTRIBUTES;
 }
 
+static int CompareNumbers(const void* pA, const void* pB)
+{
+	return *(const int*)pA - *(const int*)pB;		// LevelFile begins with it too
+}
+
+// "u001-023.blp". From the level 1000 on, it has more digits.
+
+static BOOL IsLevelFile(const char* pName, int gamer, const char* pEnd, int* pLevel)
+{
+	int		save, lg = 0;
+
+	if (sscanf(pName + 1, "%d-%d%n", &save, pLevel, &lg) != 2 || save != gamer) return FALSE;
+	return *pLevel >= 1 && *pLevel <= NBCUSTOM && _stricmp(pName + 1 + lg, pEnd) == 0;
+}
+
+// Most of the numbers are not used, so it looks at the files that are there.
+
+int LevelsFind(int gamer, LevelFile** ppList)
+{
+	WIN32_FIND_DATA	data;
+	HANDLE		hFind;
+	LevelFile*	pList = NULL;
+	LevelFile*	pNew;
+	char		path[MAX_PATH];
+	int			nb = 0, max = 0, level;
+
+	*ppList = NULL;
+	sprintf(path, "data\\u%.3d-*.blp", gamer);
+	AddUserPath(path);
+	hFind = FindFirstFile(path, &data);
+	if (hFind == INVALID_HANDLE_VALUE) return 0;
+	do
+	{
+		if (!IsLevelFile(data.cFileName, gamer, ".blp", &level)) continue;
+		if (nb == max)
+		{
+			max = 2 * max + 100;
+			pNew = (LevelFile*)realloc(pList, max * sizeof(LevelFile));
+			if (pNew == NULL) break;
+			pList = pNew;
+		}
+		pList[nb].number = level;
+		pList[nb].size = data.nFileSizeLow;
+		pList[nb++].time = data.ftLastWriteTime;
+	}
+	while (FindNextFile(hFind, &data));
+	FindClose(hFind);
+	if (nb > 1) qsort(pList, nb, sizeof(LevelFile), CompareNumbers);
+	*ppList = pList;
+	return nb;
+}
+
+int LevelsFindNext(int gamer, int number)
+{
+	for (; number <= NBCUSTOM; number++)
+	{
+		if (!LevelIsThere(gamer, number)) return number;
+	}
+	return 0;
+}
+
 static void TakeName(char* pName, const char* pText)
 {
 	int		i, lg = 0;
@@ -75,9 +136,12 @@ static void ReadNumbers(const char* pText, int folder)
 
 void FoldersRead(int gamer)
 {
-	char	path[MAX_PATH], line[NBCUSTOM * 4 + 100];
+	static char	line[NBCUSTOM * 6 + 100];
+	static BOOL	bThere[NBCUSTOM + 1];
+	char	path[MAX_PATH];
 	char*	pNumber;
 	FILE*	file;
+	LevelFile*	pList;
 	int		i;
 	BOOL	bGone = FALSE;
 
@@ -97,9 +161,12 @@ void FoldersRead(int gamer)
 		ReadNumbers(pNumber, ++g_nbFolder);
 	}
 	fclose(file);
+	ZeroMemory(bThere, sizeof(bThere));
+	for (i = LevelsFind(gamer, &pList) - 1; i >= 0; i--) bThere[pList[i].number] = TRUE;
+	free(pList);
 	for (i = 1; i <= NBCUSTOM; i++)		// a new level with this number doesn't belong to the folder
 	{
-		if (g_folder[i] == 0 || LevelIsThere(gamer, i)) continue;
+		if (g_folder[i] == 0 || bThere[i]) continue;
 		g_folder[i] = 0;
 		bGone = TRUE;
 	}
@@ -120,7 +187,7 @@ void FoldersForget()
 
 BOOL FoldersWrite()
 {
-	static char	text[MAXFOLDER * (MAXFOLDERNAME + 10) + NBCUSTOM * 5];
+	static char	text[MAXFOLDER * (MAXFOLDERNAME + 10) + NBCUSTOM * 6];
 	char	path[MAX_PATH];
 	int		folder, i, last, lg = 0;
 	BOOL	bFirst;
@@ -228,7 +295,7 @@ void FoldersPut(int level, int folder)
 
 void FoldersChange(const int* pNew)
 {
-	BYTE	old[NBCUSTOM + 1];
+	static BYTE	old[NBCUSTOM + 1];
 	int		i;
 
 	memcpy(old, g_folder, sizeof(old));
@@ -275,11 +342,6 @@ int LevelsRecycle(int gamer, const int* pList, int nb)
 	free(pFrom);
 	for (i = 0; i < nb; i++) gone += !LevelIsThere(gamer, pList[i]);
 	return gone;
-}
-
-static int CompareNumbers(const void* pA, const void* pB)
-{
-	return *(const int*)pA - *(const int*)pB;
 }
 
 static void GetTempPath_(int gamer, int level, char* pPath)
@@ -342,8 +404,9 @@ void LevelsRepair(int gamer)
 {
 	WIN32_FIND_DATA	data;
 	HANDLE	hFind;
+	static int	found[NBCUSTOM];
 	char	path[MAX_PATH], from[MAX_PATH], to[MAX_PATH];
-	int		found[NBCUSTOM], nb = 0, i, save, level;
+	int		nb = 0, i, level;
 
 	LevelGetPath(gamer, 1, path);
 	strcpy(path + strlen(path) - 7, "*.blp.new");		// instead of "001.blp"
@@ -351,8 +414,7 @@ void LevelsRepair(int gamer)
 	if (hFind == INVALID_HANDLE_VALUE) return;
 	do
 	{
-		if (sscanf(data.cFileName + 1, "%3d-%3d", &save, &level) != 2 || save != gamer || level < 1 || level > NBCUSTOM) continue;
-		if (nb < NBCUSTOM) found[nb++] = level;
+		if (IsLevelFile(data.cFileName, gamer, ".blp.new", &level) && nb < NBCUSTOM) found[nb++] = level;
 	}
 	while (FindNextFile(hFind, &data));
 	FindClose(hFind);
@@ -362,8 +424,8 @@ void LevelsRepair(int gamer)
 		level = found[i];
 		if (LevelIsThere(gamer, level))
 		{
-			for (level = 1; level <= NBCUSTOM && LevelIsThere(gamer, level); level++);
-			if (level > NBCUSTOM) return;
+			level = LevelsFindNext(gamer, 1);
+			if (level == 0) return;
 		}
 		LevelGetPath(gamer, level, to);
 		MoveFile(from, to);

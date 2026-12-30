@@ -26,6 +26,7 @@
 #include "event.h"
 #include "aihelp.h"
 #include "build.h"
+#include "buildnpc.h"
 #include "record.h"
 #include "solo.h"
 #include "network.h"
@@ -74,6 +75,13 @@ int			g_something;
 MMRESULT    g_updateTimer;			// timer général
 BOOL		g_bActive = TRUE;		// is application active ?
 BOOL		g_bNetwork = FALSE;		// not in the original: with others, it goes on if it isn't active
+
+// Not in the original: does the game go on? In the editor, it also does while another window is in front.
+
+static BOOL IsRunning()
+{
+	return g_bActive || g_bNetwork || (g_pEvent != NULL && g_pEvent->GetPhase() == WM_PHASE_BUILD);
+}
 BOOL		g_bTermInit = FALSE;	// initialisation en cours
 int			g_timer;
 
@@ -465,7 +473,7 @@ void UpdateView()
 	POINT dimHud = GetHudDim();
 	POINT dimWindow = { 0, 0 };
 	RECT client, rect;
-	BOOL bChange;
+	BOOL bChange, bStep;
 	static RECT last = { 0, 0, 0, 0 };	// where the picture was the last time
 
 	ZeroMemory(&view, sizeof(view));
@@ -480,6 +488,8 @@ void UpdateView()
 		GetView(dimWindow, g_pDecor->GetDim(), &view);
 	}
 
+	bStep = ZoomIsStep() && g_pEvent->GetPhase() == WM_PHASE_BUILD;
+	if (bStep) g_pEvent->BuildZoomBegin();
 	bChange = (dim.x != view.dim.x || dim.y != view.dim.y || g_pPixmap->GetShrink() != view.shrink || dimHud.x != view.dimHud.x || dimHud.y != view.dimHud.y);
 	if (bChange && !g_pPixmap->SetDim(view.dim, view.dimHud, view.shrink)) return; // not enough memory
 	SetPictureRect(dimWindow, view.rect, view.rectHud);
@@ -491,6 +501,7 @@ void UpdateView()
 	if (!bChange && EqualRect(&rect, &last)) return; // nothing has changed for the mouse
 	last = rect;
 	g_pEvent->AdaptView();
+	if (bStep) g_pEvent->BuildZoomEnd();
 }
 
 void SetDecor()
@@ -559,7 +570,7 @@ static double GetElapsed(LONGLONG start)
 
 static BOOL IsFreeRate()
 {
-	return g_pEvent != NULL && (g_bActive || g_bNetwork) && GetFrameRate() != RATE_ORIGINAL &&
+	return g_pEvent != NULL && IsRunning() && GetFrameRate() != RATE_ORIGINAL &&
 		!g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease();
 }
 
@@ -643,6 +654,7 @@ static void FinishObjects(void)
 {
 	SoloLeave(TRUE); // not in the original: the game that is still being recorded
 	if (g_pEvent != NULL) g_pEvent->JointFlush();
+	if (g_pEvent != NULL) g_pEvent->BuildSaveNow();
 	RecordClose();
 
 	if ( g_pMovie != NULL )
@@ -703,7 +715,7 @@ static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
 {
 	if (!IsLevel(g_pEvent->GetPhase()) || g_pEvent->IsMovie()) return FALSE;
 	if (key != VK_ADD && key != VK_OEM_PLUS && key != VK_SUBTRACT && key != VK_OEM_MINUS && key != VK_F9) return FALSE;
-	if ((g_pEvent->IsTalking() || BoxIsText()) && key != VK_F9) return FALSE; // he is typing them
+	if ((g_pEvent->IsTalking() || BoxIsText() || NpcEditIsOpen()) && key != VK_F9) return FALSE; // he is typing them
 
 	if (message == WM_KEYDOWN)
 	{
@@ -737,6 +749,14 @@ BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT
 
 	switch (message)
 	{
+	case WM_ENDSESSION: // Windows ends now, and perhaps the window is never closed
+		if (wParam && g_pEvent != NULL)
+		{
+			g_pEvent->JointFlush();
+			g_pEvent->BuildSaveNow();
+		}
+		break;
+
 	case WM_GETMINMAXINFO:
 		pInfo = (MINMAXINFO*)*pParam;
 		SetRect(&rect, 0, 0, LXIMAGE / 2, LYIMAGE / 2);
@@ -829,6 +849,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 	static HINSTANCE   hInstance;
 	POINT 			   mousePos, totalDim, iconDim;
 	LRESULT			   result;
+	static BOOL		   bGoesOn = FALSE;	// not in the original: the music has not been stopped
 
 #if 0
 	if (message != WM_TIMER)
@@ -870,7 +891,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 				break;
 			}
 			NetStep(); // not in the original
-			if (g_bActive || g_bNetwork) // original: g_bActive
+			if (IsRunning()) // original: g_bActive
 			{
 				UpdateView(); // the sounds of this step depend on the view
 				UpdateTime(GetStepTime(STEPONE - g_stepClock, TRUE)); // the original only has UpdateFrame here
@@ -882,17 +903,13 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		if (g_timer > 0) g_timer--;
 		break;
 	case WM_AIHELP: // not in the original: an AI app has asked for something
-		if (g_pEvent == NULL || g_pEvent->IsMovie()) break;
-		g_pEvent->AiStep();
-		if (g_bActive || g_bNetwork || g_pEvent->GetPhase() != WM_PHASE_BUILD) break;
-		SetDecor(); // the player can also see it while another window is in front
-		g_pPixmap->Display();
+		if (g_pEvent != NULL && !g_pEvent->IsMovie()) g_pEvent->AiStep();
 		break;
 	case WM_DROPFILES: // not in the original: see evdrop.cpp
 		SetForegroundWindow(hWnd);
 		if (g_pEvent != NULL && !g_pEvent->IsMovie()) g_pEvent->DropFiles((HDROP)wParam);
 		DragFinish((HDROP)wParam);
-		if (g_pEvent == NULL || g_bActive || g_bNetwork || g_pEvent->IsMovie()) return 0;
+		if (g_pEvent == NULL || IsRunning() || g_pEvent->IsMovie()) return 0;
 		SetDecor(); // the other window is still in front, but he sees what has happened
 		g_pPixmap->Display();
 		return 0;
@@ -922,7 +939,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 				g_pPixmap->InitSysPalette();
 			}
 			SetWindowText(hWnd, "Blupi");
-			if (g_pSound != NULL) g_pSound->RestartMusic();
+			if (g_pSound != NULL && !bGoesOn) g_pSound->RestartMusic(); // original: always
+			bGoesOn = FALSE;
 		}
 		else // désactive ?
 		{
@@ -930,6 +948,8 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 			{
 				FlushGame();
 			}
+			bGoesOn = (g_pEvent != NULL && g_pEvent->GetPhase() == WM_PHASE_BUILD); // not in the original, see IsRunning
+			if (bGoesOn) return 0;
 			SetWindowText(hWnd, "Blupi -- stop");
 			if (g_pSound != NULL) g_pSound->SuspendMusic();
 		}
@@ -1039,7 +1059,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 void CALLBACK TimerStep(UINT wTimerID, UINT msg,
 	DWORD dwUser, DWORD dw1, DWORD dw2)
 {
-	if ((g_bActive || g_bNetwork) && g_timer == 0) // original: g_bActive
+	if (IsRunning() && g_timer == 0) // original: g_bActive
 	{
 		g_timer = 1;
 		PostMessage(g_hWnd, WM_UPDATE, 0, 0);

@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aibuild.h"
+#include "emote.h"
+#include "npc.h"
+#include "misc.h"
 #include "chest.h"
 #include "chestdoor.h"
 #include "custom.h"
@@ -261,7 +264,7 @@ int AiHelper::GetLift(const AiItem* pItem)
 static const char* const	table_key[] =	// what an operation can have. See GetKeys
 {
 	"op", "x", "y", "to_x", "to_y",
-	"item", "at", "look", "color", "slime_color", "length", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "seconds",
+	"item", "at", "look", "color", "slime_color", "length", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "seconds",
 	"direction", "player", "made_of", "wind", "offset_x", "offset_y",
 	"rows", "legend", "what", "at_x", "at_y", "mirror", "with_empty", "only",
 };
@@ -451,6 +454,8 @@ BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
 		if ((BYTE)pPut->text[i] < ' ') pPut->text[i] = ' ';
 	}
 
+	pPut->npc = json.Has("talk") ? ReadTalk(json.Get("talk")) : 0;
+
 	pPut->shift = POINT(0, 0);
 	if (json.Has("offset_x") && GetWhole(json.Get("offset_x"), &x)) pPut->shift.x = x;
 	if (json.Has("offset_y") && GetWhole(json.Get("offset_y"), &y)) pPut->shift.y = y;
@@ -586,6 +591,115 @@ void AiHelper::Shift(int rank, POINT shift)
 	m_pDecor->ObjectMoveTo(rank, pos);
 }
 
+// What a talking Blupi says: a list of texts, or an object with "texts" and what else there is
+
+void AiHelper::TakeText(const Json& json, char* pText, int max)
+{
+	std::string	text = JsonAnsi(json.text);
+	size_t		i;
+
+	if ((int)text.size() > max)
+	{
+		Problem("talk: \"%s...\" has more than %d letters. The rest was left out", text.substr(0, 20).c_str(), max);
+		text.resize(max);
+	}
+	for (i = 0; i < text.size(); i++)
+	{
+		if ((BYTE)text[i] < ' ' || text[i] == 0x7F) text[i] = ' ';
+	}
+	strcpy(pText, text.c_str());
+}
+
+int AiHelper::TakeEmote(const Json& json)
+{
+	char	name[100];
+	int		i;
+
+	if (json.kind == JSON_NONE || json.kind == JSON_NULL) return 0;
+	for (i = 0; i < EmoteGetNb() && json.IsText(); i++)
+	{
+		LoadString(EmoteGetName(i), name, sizeof(name));
+		if (_stricmp(name, json.text.c_str()) == 0) return i + 1;
+	}
+	if (!json.IsText() || !json.text.empty()) Problem("talk: there is no emote %s, see list_items", JsonWrite(json).substr(0, 40).c_str());
+	return 0;
+}
+
+// nb: how many texts there are
+
+int AiHelper::TakeNext(const Json& json, int usual, int nb)
+{
+	int		next;
+
+	if (json.kind == JSON_NONE) return usual;
+	if (json.kind == JSON_NULL) return NPC_END;
+	if (GetWhole(json, &next) && next >= 0 && next <= nb) return (next == 0) ? NPC_END : next - 1;
+	Problem("talk: next is the number of a text, from 1 to %d, or 0 for the end", nb);
+	return NPC_END;
+}
+
+DWORD64 AiHelper::ReadTalk(const Json& json)
+{
+	Npc*		pNpc;
+	const Json&	list = json.IsObject() ? json.Get("texts") : json;
+	DWORD64		key;
+	int			i, k, nb = list.item.size();
+	NpcBox*		pBox;
+
+	if (!list.IsList() || nb == 0)
+	{
+		Problem("talk: a list of texts, or an object with \"texts\"");
+		return 0;
+	}
+	if (nb > MAXNPCBOX)
+	{
+		Problem("talk: at most %d texts. The others were left out", MAXNPCBOX);
+		nb = MAXNPCBOX;
+	}
+	pNpc = (Npc*)calloc(1, sizeof(Npc));
+	if (pNpc == NULL) return 0;
+	NpcNew(pNpc);
+	if (json.IsObject())
+	{
+		TakeText(json.Get("name"), pNpc->name, NPCNAME);
+		if (json.Has("size") && (!GetWhole(json.Get("size"), &pNpc->size) || pNpc->size < NPCSIZEMIN || pNpc->size > NPCSIZEMAX))
+		{
+			Problem("talk: size is from %d to %d percent", NPCSIZEMIN, NPCSIZEMAX);
+			pNpc->size = 100;
+		}
+		if (json.Has("come")) pNpc->come = TakeEmote(json.Get("come"));
+		if (json.Has("go"))   pNpc->go = TakeEmote(json.Get("go"));
+	}
+	pNpc->nbBox = nb;
+	for (i = 0; i < nb; i++)
+	{
+		const Json&	one = list.item[i];
+		pBox = &pNpc->box[i];
+		NpcClear(pBox);
+		pBox->next = (i < nb - 1) ? i + 1 : NPC_END;
+		if (!one.IsObject())
+		{
+			TakeText(one, pBox->text, NPCTEXT);
+			continue;
+		}
+		TakeText(one.Get("text"), pBox->text, NPCTEXT);
+		pBox->emote = TakeEmote(one.Get("emote"));
+		pBox->next  = TakeNext(one.Get("next"), pBox->next, nb);
+		const Json&	answer = one.Get("answers");
+		if (answer.item.size() > MAXNPCANSWER) Problem("talk: at most %d answers for one text. The others were left out", MAXNPCANSWER);
+		for (k = 0; k < (int)answer.item.size() && k < MAXNPCANSWER; k++)
+		{
+			TakeText(answer.item[k].IsObject() ? answer.item[k].Get("text") : answer.item[k], pBox->answer[k].text, NPCANSWER);
+			pBox->answer[k].next = TakeNext(answer.item[k].Get("next"), NPC_END, nb);
+			pBox->nbAnswer = k + 1;
+		}
+		if (pBox->nbAnswer != 0) pBox->next = NPC_END;
+	}
+	key = NpcKeep(pNpc);
+	free(pNpc);
+	return key;
+}
+
 // Everything about an object that isn't in the menus
 
 void AiHelper::ChangeObject(int rank, const AiPut* pPut, POINT cel)
@@ -597,6 +711,8 @@ void AiHelper::ChangeObject(int rank, const AiPut* pPut, POINT cel)
 	SetTimes(rank, pPut);
 	if (pPut->bText && pObject->type != TYPE_SIGN) Problem("text is only for a sign");
 	else if (pPut->bText && !m_pDecor->SignSetText(pObject->posStart, pPut->text.c_str())) Problem("no more objects are possible");
+	if (pPut->npc != 0 && pObject->type != TYPE_NPC) Problem("talk is only for a talking_blupi");
+	else if (pPut->npc != 0) NpcSetKey(pObject, pPut->npc);
 	if (pPut->shift.x != 0 || pPut->shift.y != 0) Shift(rank, pPut->shift);
 }
 
@@ -730,6 +846,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 		ChangeObject(now, pPut, cel);
 		if (pItem->kind == AIKIND_MOVE && !ObjectGetWay(&m_pDecor->m_moveObject[now]) && !(pItem->menu == 6 && pItem->index == 4)) Problem("%s at (%d, %d) has no way: give it end_x and end_y", pItem->pName, cel.x, cel.y);
 		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_SIGN && !pPut->bText) Problem("a sign needs a text");
+		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC && pPut->npc == 0) Problem("a talking_blupi needs talk, see list_items");
 		return TRUE;
 	}
 
@@ -741,7 +858,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	else if (pPut->length != 0) Problem("length is only for lightning");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
 	else if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (pCell->icon == -1) ? 0 : (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
-	if (pPut->bEnd || pPut->bText || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
+	if (pPut->bEnd || pPut->bText || pPut->npc != 0 || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
 	if (pItem->menu == 5 && pItem->index == 4) PutWind(look, pPut->wind, cel);
 	else if (pPut->wind > 0) Problem("wind is only for a fan");
 	return TRUE;
@@ -1029,7 +1146,7 @@ void AiHelper::DoSet(const Json& json)
 		if (put.bPaint && SlimeHas(pObject->type) && !BodyHas(pObject->type)) SlimeSet(pObject, put.paint);
 		else if (put.bPaint && PaintHasObject(pObject)) ObjectSetPaint(pObject, put.paint);
 		else if (put.bSlime && BodyHas(pObject->type)) ;
-		else if (!put.bEnd && !put.bText && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
+		else if (!put.bEnd && !put.bText && put.npc == 0 && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
 		if (put.bEnd && !ObjectCanMove(pObject->type)) Problem("%s can't move by itself", (BuildFindObject(pObject, &item) && AiItemOf(item.menu, item.index) != NULL) ? AiItemOf(item.menu, item.index)->pName : "this");
 		else ChangeObject(i, &put, cel);
 		nb++;
@@ -1251,6 +1368,7 @@ void AiHelper::SetLevel(const Json& argument, AiAnswer* pAnswer)
 		}
 	}
 	pAnswer->bError = FALSE;
+	m_pEvent->BuildTouch();
 	if (!name.empty()) m_pDecor->SetMissionTitle((char*)name.c_str());
 	if (music != -1) m_pDecor->SetMusic(music);
 	if (region != -1)

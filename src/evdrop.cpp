@@ -132,6 +132,7 @@ void CEvent::TuneTake(const WCHAR* pPath)
 		if (tune != 0) ChangePhase(m_phase);
 		return;
 	}
+	if (tune != 0) BuildTouch();
 	if (tune != 0) ShowNoteName(TX_TUNE, TuneGetName(tune));
 	else           ShowNote(g_problem);
 	g_problem = 0;

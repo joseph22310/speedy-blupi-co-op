@@ -32,7 +32,7 @@ extern void		PieceTour(int what);				// decbuild.cpp: a piece isn't a file then
 
 // Where the second pointer can go. Returns FALSE if it isn't there now. The place is in the layer of the counters.
 
-enum { SPOT_CHIP, SPOT_PLUS, SPOT_MINUS, SPOT_SWATCH, SPOT_PENCILTURN, SPOT_PENCILMODE, SPOT_PENCILPLUS, SPOT_PIECE, SPOT_MAP, SPOT_JUMP, SPOT_LOOK, SPOT_TOOL };
+enum { SPOT_CHIP, SPOT_PLUS, SPOT_MINUS, SPOT_SWATCH, SPOT_PENCILTURN, SPOT_PENCILMODE, SPOT_PENCILPLUS, SPOT_PIECE, SPOT_MAP, SPOT_JUMP, SPOT_LOOK, SPOT_TOOL, SPOT_SIDE };
 
 extern BOOL		BoxGetSpot(int spot, int value, POINT* pPos);		// buildcustom.cpp
 extern RECT		ColorGetSwatch(int i);								// buildpaint.cpp

@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "buildbox.h"
+#include "buildside.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "def.h"
@@ -587,7 +588,7 @@ BOOL CEvent::TourGetPlace(const TourOp* pOp, POINT* pPos)
 
 		case OP_SPOT:
 			if ( !PanelGetSpot(pOp->value, POINT((int)pOp->x, (int)pOp->y), pPos) && !BoxGetSpot(pOp->value, (int)pOp->x, pPos) && !JumpGetSpot(pOp->value, pPos) &&
-				 !LooksGetSpot(pOp->value, (int)pOp->x, pPos) && !ToolsGetSpot(pOp->value, (int)pOp->x, pPos) )  return FALSE;
+				 !LooksGetSpot(pOp->value, (int)pOp->x, pPos) && !ToolsGetSpot(pOp->value, (int)pOp->x, pPos) && !SideGetSpot(pOp->value, (int)pOp->x, pPos) )  return FALSE;
 			*pPos = HudToView(*pPos);
 			return TRUE;
 	}
@@ -833,6 +834,7 @@ BOOL CEvent::TourBegin()
 	BuildDragStop();
 	BuildPanel(PANEL_NONE);
 	BoxClose();
+	BuildSaveNow();
 	if ( !m_pDecor->LevelTour(TOUR_KEEP) )  return FALSE;		// not enough memory
 	g_kept.tool = g_build;
 	g_kept.zoom = GetZoom();

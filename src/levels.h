@@ -23,6 +23,25 @@
 
 #define MAPSFOLDER	L"Maps"		// in the folder User: the pictures of levels, see evmaps.cpp
 
+class CDecor;
+struct LevelFile;
+
+enum { LEVEL_BAD, LEVEL_USUAL, LEVEL_BATTLE };
+
+struct LevelInfo				// what doesn't change as long as its file is the same
+{
+	BOOL		bGood;			// it can be played
+	ULONGLONG	mark;			// two levels with the same one are the same, except for their titles
+	char		title[100];
+};
+
+int				LevelGetKind(int gamer, const LevelFile* pFile);			// levelinfo.cpp, like the next ones
+const LevelInfo*	LevelGetInfo(CDecor* pDecor, int gamer, const LevelFile* pFile);
+ULONGLONG		LevelGetMark(const void* pLevel, int size);
+BOOL			LevelGetMaker(const void* pLevel, char* pName);				// FALSE: it doesn't tell
+void			LevelSetMaker(void* pLevel, const char* pName);
+BOOL			LevelPutMaker(const char* pPath, const char* pName);		// for a file, only if it doesn't tell
+
 const WCHAR*	GetUserFolder();
 void			GetFolderText(char* pText);		// "C:\\User"
 int				LevelsGetChosen(int* pList);	// what is selected on the page of all levels. pList can be NULL

@@ -64,6 +64,7 @@ struct AiPut
 	double		seconds;
 	BOOL		bText;
 	std::string	text;			// of a sign
+	DWORD64		npc;			// what a talking Blupi says, see npc.h. 0: nothing is given
 	BOOL		bPaint;
 	DWORD		paint;			// see paint.h
 	BOOL		bSlime;
@@ -90,6 +91,7 @@ struct Chosen
 class AiHelper
 {
 public:
+	static void		CheckFor(CDecor* pDecor, std::vector<struct LevelProblem>* pList, int time);	// aicheck.cpp
 	static void		Do(CEvent* pEvent, const std::string& tool, const Json& argument, AiAnswer* pAnswer);
 	static RECT		GetTouched();			// what the last edit_level has changed, in cells
 
@@ -117,6 +119,10 @@ protected:
 	static void		SetTimes(int rank, const AiPut* pPut);
 	static void		SetEnd(int rank, POINT end);
 	static void		Shift(int rank, POINT shift);
+	static void		TakeText(const Json& json, char* pText, int max);
+	static int		TakeEmote(const Json& json);
+	static int		TakeNext(const Json& json, int usual, int nb);
+	static DWORD64	ReadTalk(const Json& json);
 	static void		ChangeObject(int rank, const AiPut* pPut, POINT cel);
 	static void		Place(int menu, int index, POINT cel);
 	static void		PutStart(const AiPut* pPut, POINT cel);
@@ -147,17 +153,23 @@ protected:
 	// aicheck.cpp
 	static void		Check(AiAnswer* pAnswer);
 	static void		Hint(int kind, const char* pText, ...);
+	static void		Tell(int text, int menu, int index, int channel, int icon, DWORD paint, RECT area, int value = 0, int value2 = 0);
+	static void		TellCell(int text, int x, int y, BOOL bBig = FALSE, int value = 0, int value2 = 0);
+	static void		TellObject(int text, int rank, const POINT* pCel = NULL, int value = 0, int value2 = 0);
 	static BOOL		HasSwitch(int x, int y);
 	static BOOL		IsGround(int x, int y);
+	static void		CheckBegin();
 	static void		CheckBig();
 	static void		CheckBlocks();
 	static void		CheckIslands();
 	static void		CheckTeleporters();
 	static void		CheckObjects();
 	static BOOL		IsFree(int x, int y);
-	static int		Fall(int from, int x, int y);
+	static BOOL		IsStop(int x, int y);
+	static void		Fall(int from, int x, int y);
 	static void		Walk(int cell);
-	static void		Fly(int cell);
+	static void		Fly(int cell, BOOL bHover);
+	static BOOL		WayFind(int rank);
 	static void		PrepareWay();
 	static void		CheckWay();
 };

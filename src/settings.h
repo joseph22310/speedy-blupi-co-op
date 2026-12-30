@@ -6,8 +6,8 @@
 // Not in the original: the choices of the settings screens. They are kept in data\settings.def as
 // soon as they are changed, and are the same for all players.
 
-#define OWNBATTLE	100000	// for SET_BATTLE: + OWNSAVE * the number of the save + the number of the level
-#define OWNSAVE		1000	// (up to version 1.41: 1000 + 100 * the number of the save + the number of the level)
+#define OWNBATTLE	10000000	// for SET_BATTLE: + OWNSAVE * the number of the save + the number of the level
+#define OWNSAVE		100000		// (up to version 1.41: 1000 + 100 * ..., and up to 1.64: 100000 + 1000 * ...)
 
 enum
 {

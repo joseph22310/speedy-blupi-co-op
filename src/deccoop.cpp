@@ -31,15 +31,13 @@
 #define CELLSIZE	(OLDCELX * OLDCELY * sizeof(FileCell))
 #define LEVELSIZE	((int)(sizeof(DescFile) + 2 * CELLSIZE + OLDOBJECT * sizeof(MoveObject)))
 
-static BYTE* ReadCustom(const char* pFilename, int* pSize)
+static BYTE* MakeCustom(BYTE* pData, int size, int* pSize)
 {
-	BYTE*	pData;
 	BYTE*	pNew;
 	BYTE*	pObject;
-	int		size, need, half = OLDOBJECT / 2 * sizeof(MoveObject);
+	int		need, half = OLDOBJECT / 2 * sizeof(MoveObject);
 	short	minRev;
 
-	pData = LevelReadFile(pFilename, MAXLEVELFILE, &size);
 	if (pData == NULL) return NULL;
 	if (size < LEVELSIZE) // a very old one can become longer
 	{
@@ -67,11 +65,22 @@ static BYTE* ReadCustom(const char* pFilename, int* pSize)
 	return NULL;
 }
 
-// The same for a file that isn't in its place yet, see CEvent::ImportAll.
-
-BYTE* CDecor::ReadLevelFile(const char* pFilename, int* pSize)
+static BYTE* ReadCustom(const char* pFilename, int* pSize)
 {
-	return ReadCustom(pFilename, pSize);
+	int		size;
+	BYTE*	pData = LevelReadFile(pFilename, MAXLEVELFILE, &size);
+
+	return MakeCustom(pData, size, pSize);
+}
+
+// The same for one that has no file yet, see CEvent::ImportAll.
+
+BYTE* CDecor::ReadLevelData(const BYTE* pData, int size, int* pSize)
+{
+	int		sizeLevel;
+	BYTE*	pLevel = LevelUnpack(pData, size, &sizeLevel);
+
+	return MakeCustom(pLevel, sizeLevel, pSize);
 }
 
 // Is there a level of the editor with this number, for battles or not?

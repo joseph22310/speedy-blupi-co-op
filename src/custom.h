@@ -116,6 +116,7 @@ typedef enum
 	CUSTOM_SLIMEMOVE,
 	CUSTOM_ELECBOMB,
 	CUSTOM_ELECMOVE,
+	CUSTOM_NPC,							// see npc.h
 	NBCUSTOMITEM
 }
 CustomItem;
@@ -141,6 +142,6 @@ extern COLORREF		SlimeGetColor(int slime);
 extern DWORD		SlimeChange(DWORD pixel, int slime);	// the slime in a picture gets this color
 
 extern CSurface*	MakeCustomIcons(CSurface* pObject, CSurface* pElement);
-extern CSurface*	MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement);
+extern CSurface*	MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElement, CSurface* pBlupi);
 
 #endif

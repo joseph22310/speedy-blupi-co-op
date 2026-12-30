@@ -29,6 +29,7 @@ struct BuildItem
 	DWORD	paint;		// what the player has chosen instead of its color, see NextGetPaint
 	DWORD	slime;		// the color of its slime, if it also has its own color
 	int		length;		// of lightning, see lightning.h
+	DWORD64	npc;		// what this Blupi says (npc.h). 0: he is a new one
 };
 
 // One of the looks of an item, see buildlook.cpp.
@@ -82,6 +83,7 @@ extern int		g_buildSlime;	// these two stay for the next items
 extern int		g_buildKeyMore;
 extern int		g_buildChest;	// the next connected chest gets this number+1, see chest.h
 extern int		g_buildTime;
+extern DWORD64	g_buildNpc;		// what the next talking Blupi says, see npc.h. 0: he is a new one
 extern BOOL		CustomHasWay(int index);		// buildcustom.cpp
 extern BOOL		CustomIsObjectItem(int index);
 extern BOOL		BoxIsOpen();					// the box above an item
@@ -135,6 +137,21 @@ extern BOOL		PieceDelete(int number);
 extern int		PieceList(int* pList, int max);
 
 #define MAXPIECE		99
+
+// The older versions of a level, see buildsave.cpp.
+
+#define MAXVERSION		20
+
+struct LevelVersion
+{
+	DWORD		number;			// LevelGetNumber
+	LONGLONG	time;			// in seconds
+};
+
+extern int		VersionList(DWORD number, LevelVersion* pList, int max);
+extern BYTE*	VersionRead(const LevelVersion* pVersion, int* pSize);
+extern void		VersionGetText(const LevelVersion* pVersion, char* pText);
+extern BOOL		BuildGetSaveTime(SYSTEMTIME* pTime);
 
 // The level, without what belongs to its page (its name, its music, its background and its size).
 

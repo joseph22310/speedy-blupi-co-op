@@ -96,7 +96,7 @@ static const AiTool	table_tool[] =
 		"\"walk_through\":{\"type\":\"boolean\"},"
 		"\"end_x\":{\"type\":\"integer\"},\"end_y\":{\"type\":\"integer\"},\"move_x\":{\"type\":\"integer\"},\"move_y\":{\"type\":\"integer\"},"
 		"\"wait_start\":{\"type\":\"number\"},\"go\":{\"type\":\"number\"},\"wait_end\":{\"type\":\"number\"},\"back\":{\"type\":\"number\"},"
-		"\"text\":{\"type\":\"string\"},\"seconds\":{\"type\":\"number\"},"
+		"\"text\":{\"type\":\"string\"},\"talk\":{\"description\":\"for talking_blupi, see list_items\"},\"seconds\":{\"type\":\"number\"},"
 		"\"direction\":{\"type\":\"string\",\"enum\":[\"left\",\"right\"]},\"player\":{\"type\":\"integer\"},"
 		"\"made_of\":{\"type\":\"string\"},\"wind\":{\"type\":\"integer\"},\"offset_x\":{\"type\":\"integer\"},\"offset_y\":{\"type\":\"integer\"},"
 		"\"rows\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"legend\":{\"type\":\"object\"},"

@@ -225,7 +225,7 @@ void CDecor::CoopSaveStep()
 		if (pNow != NULL)
 		{
 			pData = pNow;
-			pNow = LevelPack(pData, size - LevelGetTune(pData, size), &head.now); // its music is in the other one
+			pNow = LevelPack(pData, size - LevelGetTail(pData, size), &head.now); // its music is in the other one, and what its Blupis say
 			free((void*)pData);
 		}
 		pState = JoinSave(CoopGetSelf(), &head.state);

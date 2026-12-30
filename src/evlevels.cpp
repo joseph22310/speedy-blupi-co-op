@@ -47,7 +47,7 @@ typedef struct
 	DWORD		size;
 	BOOL		bThere;
 }
-LevelFile;
+FileState;
 
 typedef struct
 {
@@ -58,6 +58,7 @@ typedef struct
 	BOOL		bGood;			// it isn't damaged
 	BOOL		bBattle;
 	char		title[100];
+	char		maker[COOP_NAME + 1];	// or empty
 	DWORD		tile[TILEDX * TILEDY];
 	DWORD		big[BIGDX * BIGDY];
 }
@@ -94,7 +95,8 @@ typedef struct			// where it goes when the player lets it go here
 }
 Drop;
 
-static LevelFile		g_file[NBCUSTOM + 1];
+static FileState		g_file[NBCUSTOM + 1];
+static int				g_nbFile = 0;		// the highest number with a file
 static LevelPicture*	g_picture[MAXPICTURE];
 static DWORD			g_used = 0;
 static Entry			g_entry[MAXFOLDER + NBCUSTOM + 2];
@@ -116,10 +118,16 @@ static POINT			g_pressPos;
 static BOOL				g_bDrag = FALSE;	// it goes with the mouse
 static DWORD			g_turnTime = 0;		// since when is the mouse on one of the arrows then?
 static int				g_turn = 0;
+static BOOL				g_bBar = FALSE;		// the mouse moves the bar of the pages
 static int				g_panel = PANEL_NONE;
 static int				g_panelFolder;		// for PANEL_NAME
 
 #define DRAGMOVE	6				// so far, it's still a click
+#define BARPAGES	4				// with so many pages, there is a bar to go through them
+#define BARX		(GRIDX + 4)
+#define BARDX		(COLUMNS * STEPX - 8)
+#define BARY		388
+#define BARDY		10
 #define TURNTIME	600
 #define PANELX		150
 #define PANELY		150
@@ -157,7 +165,7 @@ static void MakeEntries()
 	g_nbEntry = 0;
 	if (g_folder != 0) AddEntry(ENTRY_BACK, 0);
 	for (i = 1; i <= FoldersGetNb() && g_folder == 0; i++) AddEntry(ENTRY_FOLDER, i);
-	for (i = 1; i <= NBCUSTOM; i++)
+	for (i = 1; i <= g_nbFile; i++)
 	{
 		if (!g_file[i].bThere || FoldersGet(i) != g_folder) continue;
 		AddEntry(ENTRY_LEVEL, i);
@@ -170,27 +178,19 @@ static void MakeEntries()
 
 static void FindFiles(int gamer)
 {
-	WIN32_FIND_DATA	data;
-	HANDLE			hFind;
-	char			path[MAX_PATH];
-	int				save, number;
+	LevelFile*	pList;
+	int			i, nb = LevelsFind(gamer, &pList);
 
 	ZeroMemory(g_file, sizeof(g_file));
-	sprintf(path, "data\\u%.3d-*.blp", gamer);
-	AddUserPath(path);
-	hFind = FindFirstFile(path, &data);
-	if (hFind != INVALID_HANDLE_VALUE)
+	g_nbFile = 0;
+	for (i = 0; i < nb; i++)
 	{
-		do
-		{
-			if (sscanf(data.cFileName + 1, "%3d-%3d", &save, &number) != 2 || save != gamer || number < 1 || number > NBCUSTOM) continue;
-			g_file[number].time = data.ftLastWriteTime;
-			g_file[number].size = data.nFileSizeLow;
-			g_file[number].bThere = TRUE;
-		}
-		while (FindNextFile(hFind, &data));
-		FindClose(hFind);
+		g_nbFile = pList[i].number;
+		g_file[g_nbFile].time = pList[i].time;
+		g_file[g_nbFile].size = pList[i].size;
+		g_file[g_nbFile].bThere = TRUE;
 	}
+	free(pList);
 }
 
 static LevelPicture* FindPicture(int gamer, int number)
@@ -334,7 +334,7 @@ static int GetSelected(int* pList, BOOL bAll)
 {
 	int		i, nb = 0;
 
-	for (i = 1; i <= NBCUSTOM; i++)
+	for (i = 1; i <= g_nbFile; i++)
 	{
 		if (g_file[i].bThere && (g_bSelected[i] || (bAll && g_bFolderSelected[FoldersGet(i)]))) pList[nb++] = i;
 	}
@@ -519,9 +519,11 @@ void CEvent::LevelsButton(int message)
 
 // Is there something to click?
 
+static BOOL IsInBar(POINT pos);
+
 BOOL CEvent::LevelsIsOn(POINT pos)
 {
-	return m_phase == WM_PHASE_LEVELS && g_panel == PANEL_NONE && (g_bDrag || GetAt(pos) != -1);
+	return m_phase == WM_PHASE_LEVELS && g_panel == PANEL_NONE && (g_bDrag || GetAt(pos) != -1 || IsInBar(pos));
 }
 
 void CEvent::LevelsOpen(int index)
@@ -561,8 +563,8 @@ void CEvent::LevelsDelete()
 	for (i = FoldersGetNb(); i > 0; i--)
 	{
 		if (!g_bFolderSelected[i]) continue;
-		for (j = 1; j <= NBCUSTOM && FoldersGet(j) != i; j++);
-		if (j > NBCUSTOM) FoldersRemove(i);
+		for (j = 1; j <= g_nbFile && FoldersGet(j) != i; j++);
+		if (j > g_nbFile) FoldersRemove(i);
 	}
 	FoldersWrite();
 	SelectNone();
@@ -732,6 +734,29 @@ void CEvent::LevelsClick(int index)
 	LevelsPage(0);
 }
 
+// The bar below the levels, if there are many pages: which part of it is the present one?
+
+static RECT GetBar()
+{
+	int		dx = max(BARDX / g_nbPage, 24), x = BARX + (BARDX - dx) * g_page / max(g_nbPage - 1, 1);
+
+	return RECT(x, BARY, x + dx, BARY + BARDY);
+}
+
+static int GetBarPage(int x)
+{
+	RECT	rect = GetBar();
+	int		dx = rect.right - rect.left, room = max(BARDX - dx, 1);
+
+	x -= BARX + dx / 2;
+	return min(max((x * (g_nbPage - 1) + room / 2) / room, 0), g_nbPage - 1);
+}
+
+static BOOL IsInBar(POINT pos)
+{
+	return g_nbPage >= BARPAGES && pos.x >= BARX && pos.x < BARX + BARDX && pos.y >= BARY - 4 && pos.y < BARY + BARDY + 4;
+}
+
 // Returns TRUE if the message is only for this.
 
 BOOL CEvent::LevelsMouse(UINT message, WPARAM wParam, POINT pos)
@@ -740,8 +765,22 @@ BOOL CEvent::LevelsMouse(UINT message, WPARAM wParam, POINT pos)
 
 	if (m_phase != WM_PHASE_LEVELS || g_panel != PANEL_NONE)
 	{
-		g_bDrag = FALSE;
+		g_bDrag = g_bBar = FALSE;
 		return FALSE;
+	}
+	if (message == WM_LBUTTONDOWN && IsInBar(pos))
+	{
+		g_bBar = TRUE;
+		g_press = -1;
+		LevelsPage(GetBarPage(pos.x) - g_page);
+		return TRUE;
+	}
+	if (message == WM_LBUTTONDOWN) g_bBar = FALSE;	// he let it go outside of the window
+	if (g_bBar)
+	{
+		if (message == WM_LBUTTONUP || (message == WM_MOUSEMOVE && !(wParam & MK_LBUTTON))) g_bBar = FALSE;
+		else if (message == WM_MOUSEMOVE) LevelsPage(GetBarPage(pos.x) - g_page);
+		return TRUE;
 	}
 	if (message == WM_LBUTTONDOWN)
 	{
@@ -896,7 +935,7 @@ static int GetFolderLevels(int folder, int* pList, int max)
 {
 	int		i, nb = 0;
 
-	for (i = 1; i <= NBCUSTOM; i++)
+	for (i = 1; i <= g_nbFile; i++)
 	{
 		if (!g_file[i].bThere || FoldersGet(i) != folder) continue;
 		if (nb < max) pList[nb] = i;
@@ -968,6 +1007,7 @@ void CEvent::LevelsStep()
 			pDesc = (DescFile*)pLevel;
 			p->bBattle = IsBattleFile((DescFile*)pDesc);
 			strcpy(p->title, m_pDecor->GetMissionTitle());
+			LevelGetMaker(pLevel, p->maker);
 			for (i = 0; p->title[i] != 0; i++)
 			{
 				if ((BYTE)p->title[i] < ' ') p->title[i] = ' ';
@@ -1110,6 +1150,11 @@ void CEvent::LevelsDraw()
 		sprintf(text, res, g_page + 1, g_nbPage);
 		DrawTextLeft(m_pPixmap, POINT(142, 421), text, FONTWHITE);
 	}
+	if (g_nbPage >= BARPAGES)
+	{
+		m_pPixmap->FillPart(RECT(BARX - 1, BARY - 1, BARX + BARDX + 1, BARY + BARDY + 1), RGB(0, 0, 0), 150);
+		m_pPixmap->FillPart(GetBar(), (g_bBar || IsInBar(m_oldMousePos)) ? RGB(255, 225, 90) : RGB(230, 180, 40));
+	}
 	nb = CountSelected();
 	if (nb > 0)
 	{
@@ -1125,7 +1170,7 @@ void CEvent::LevelsDraw()
 	}
 
 	if (m_oldMousePos.x != g_mouse.x || m_oldMousePos.y != g_mouse.y) g_bKeys = FALSE;
-	if (g_bDrag || g_panel != PANEL_NONE || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_SHIFT) < 0) g_large = -1;
+	if (g_bDrag || g_bBar || g_panel != PANEL_NONE || GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_SHIFT) < 0) g_large = -1;
 	else if (!g_bKeys) SetLarge(GetAt(m_oldMousePos));
 
 	for (index = GetFirst(); index <= GetLast(); index++)
@@ -1158,7 +1203,7 @@ void CEvent::LevelsDraw()
 	}
 	if (g_entry[g_press].kind == ENTRY_LEVEL)	// not the folders that are selected too
 	{
-		for (index = 1, nb = 0; index <= NBCUSTOM; index++) nb += (g_file[index].bThere && g_bSelected[index]);
+		for (index = 1, nb = 0; index <= g_nbFile; index++) nb += (g_file[index].bThere && g_bSelected[index]);
 	}
 	pos = POINT(m_oldMousePos.x + 14, m_oldMousePos.y + 10);
 	if (nb > 1) m_pPixmap->FillPart(RECT(pos.x + 5, pos.y + 5, pos.x + TILEDX + 5, pos.y + TILEDY + 5), RGB(0, 0, 0));
@@ -1219,6 +1264,7 @@ void CEvent::LevelsDrawLarge()
 	dx = TILEDX + (int)((BIGDX - TILEDX) * part);
 	dy = TILEDY + (int)((BIGDY - TILEDY) * part);
 	dyText = (int)(BIGTEXT * part);
+	if (p != NULL && p->maker[0] != 0) dyText += (int)(DIMTEXTY * part);
 	if (p == NULL || !p->bGood)		// there is nothing to see
 	{
 		dx = 230;
@@ -1264,4 +1310,8 @@ void CEvent::LevelsDrawLarge()
 		sprintf(text + lg, "  -  %s", res);
 	}
 	DrawMiddle(m_pPixmap, middle, rect.bottom + 21, text, FONTGOLD);
+	if (p->maker[0] == 0) return;
+	LoadString(TX_MAKER, res, 100);
+	sprintf(text, res, p->maker);
+	DrawMiddle(m_pPixmap, middle, rect.bottom + 21 + DIMTEXTY, text, FONTWHITE);
 }

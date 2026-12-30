@@ -52,6 +52,8 @@ public:
 	void    SetInk(int part, COLORREF color = CLR_INVALID);
 	void    SetTint(int part, COLORREF color);
 	void    SetZoom(double zoom, POINT pos);
+	BOOL    LayerBegin(POINT dim);
+	void    LayerEnd(POINT pos, double zoom, int part);
 	void    DrawBubble(RECT rect, POINT tip, COLORREF color, int part);
 	void    DrawCell(RECT rect, COLORREF color);
 	void    SmallReset();

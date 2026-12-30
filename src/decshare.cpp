@@ -2153,14 +2153,17 @@ static int OwnFind(int slime)
 static void OwnInit()
 {
 	BOOL	bOriginal;
-	int		i, slime, size;
+	int		i, j, slime, size;
 	void*	pLevel = (void*)CoopGetLevel(&size, &bOriginal);
 
 	g_nbSlimeOwn = 0;
-	for (i = 0; pLevel != NULL && i < LevelGetNbObject(pLevel, size) && g_nbSlimeOwn < MAXOWN; i++)
+	for (j = 0; j < 2; j++)	// those of the slime creatures come last: up to version 1.64, they are not there
 	{
-		slime = SlimeGet(LevelGetObject(pLevel, i));
-		if ((slime & PAINT_ON) && OwnFind(slime) == -1) g_slimeOwn[g_nbSlimeOwn++] = slime;
+		for (i = 0; pLevel != NULL && i < LevelGetNbObject(pLevel, size) && g_nbSlimeOwn < MAXOWN; i++)
+		{
+			slime = (j == 0) ? SlimeGet(LevelGetObject(pLevel, i)) : SlimeGetCreature(LevelGetObject(pLevel, i));
+			if ((slime & PAINT_ON) && OwnFind(slime) == -1) g_slimeOwn[g_nbSlimeOwn++] = slime;
+		}
 	}
 }
 

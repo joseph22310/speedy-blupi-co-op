@@ -270,6 +270,11 @@ void KeysGetName(BOOL bPad, int action, char* pName)
 	else GetKeyName(key, pName);
 }
 
+BOOL KeysIsPad()
+{
+	return g_bPad;
+}
+
 BOOL KeysGetHint(int action, char* pName)
 {
 	BOOL	bPad = g_bPad && KeysGet(TRUE, action) != 0;

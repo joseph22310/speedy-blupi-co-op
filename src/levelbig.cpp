@@ -177,16 +177,16 @@ static BYTE* TakePaint(BYTE* pLevel, int* pSize, const BYTE* pData, int size, in
 	return pNew;
 }
 
-// Frees pData too. A level without its music is better than none.
+// Frees pData too. A level without its music, or what its Blupis say, is better than none.
 
-static BYTE* AddTune(BYTE* pData, int* pSize, const BYTE* pTune, int size)
+static BYTE* AddTail(BYTE* pData, int* pSize, const BYTE* pTail, int size)
 {
 	BYTE*	pNew;
 
 	if ( pData == NULL || size == 0 )  return pData;
 	pNew = (BYTE*)realloc(pData, *pSize+size);
 	if ( pNew == NULL )  return pData;
-	memcpy(pNew+*pSize, pTune, size);
+	memcpy(pNew+*pSize, pTail, size);
 	*pSize += size;
 	return pNew;
 }
@@ -207,7 +207,7 @@ BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 	BYTE*		pPacked;
 	BYTE*		pResult;
 	BYTE*		p;
-	int			paint = LevelGetPaint(pLevel, size), tune = LevelGetTune(pLevel, size), end = LevelGetSize(pLevel, size);
+	int			paint = LevelGetPaint(pLevel, size), tail = LevelGetTail(pLevel, size), end = LevelGetSize(pLevel, size);
 
 	*pSize = size;
 	if ( nbCell == OLDCELX*OLDCELY )  return Copy(pLevel, size);
@@ -254,8 +254,8 @@ BYTE* LevelPack(const void* pLevel, int size, int* pSize)
 		memcpy(pResult+OLDSIZE+sizeof(big), pPacked, big.packed);
 	}
 	free(pPacked);
-	if ( paint != 0 && pResult != NULL )  pResult = AddPaint(pResult, (const BYTE*)pLevel+paint, end-tune-paint, pSize);
-	return AddTune(pResult, pSize, (const BYTE*)pLevel+end-tune, tune);
+	if ( paint != 0 && pResult != NULL )  pResult = AddPaint(pResult, (const BYTE*)pLevel+paint, end-tail-paint, pSize);
+	return AddTail(pResult, pSize, (const BYTE*)pLevel+end-tail, tail);
 }
 
 // From a file to the memory. Everything that isn't such a level stays as it is. Returns NULL if it is damaged. The result must
@@ -328,7 +328,7 @@ BYTE* LevelUnpack(const void* pData, int size, int* pSize)
 	pFrom  = (const BYTE*)pData+OLDSIZE+sizeof(big)+big.packed;
 	end   -= OLDSIZE+(int)sizeof(big)+(int)big.packed;
 	pLevel = TakePaint(pLevel, pSize, pFrom, end, nbCell, &used);
-	return AddTune(pLevel, pSize, pFrom+used, TuneCheck(pFrom+used, end-used));
+	return AddTail(pLevel, pSize, pFrom+used, LevelCheckTail(pFrom+used, end-used));
 }
 
 // Reads a whole file. Returns NULL if there is none, or if it is empty. More than max bytes are never a part of a level.
@@ -358,19 +358,29 @@ BYTE* LevelReadFile(const char* pFilename, int max, int* pSize)
 	return pLevel;
 }
 
-// Writes one. If something goes wrong, there is no file.
+// Writes one. If something goes wrong, the file is the same as before.
 
 BOOL LevelWriteFile(const char* pFilename, const void* pLevel, int size)
 {
 	BYTE*	pData = LevelPack(pLevel, size, &size);
-	FILE*	file = (pData != NULL) ? fopen(pFilename, "wb") : NULL;
+	char	temp[MAX_PATH];
+	FILE*	file;
 	BOOL	bOK = FALSE;
+	int		i;
+
+	sprintf(temp, "%s.%u.tmp", pFilename, GetCurrentProcessId());
+	file = (pData != NULL) ? fopen(temp, "wb") : NULL;
 
 	if ( file != NULL )
 	{
 		bOK = (fwrite(pData, size, 1, file) == 1);
 		if ( fclose(file) != 0 )  bOK = FALSE;
-		if ( !bOK )  remove(pFilename);
+		for ( i=0 ; bOK && !MoveFileExA(temp, pFilename, MOVEFILE_REPLACE_EXISTING) ; i++ )		// another program can look at the file just now
+		{
+			if ( i == 5 )  bOK = FALSE;
+			else           Sleep(20);
+		}
+		if ( !bOK )  remove(temp);
 	}
 	free(pData);
 	return bOK;

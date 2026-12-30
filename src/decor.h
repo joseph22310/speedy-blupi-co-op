@@ -165,6 +165,9 @@ DescFile;
 
 #define LEVELDIMX		reserve2[2]	// not in the original: how many cells it has, if it is a large one. Never in a file, see levelbig.cpp
 #define LEVELDIMY		reserve2[3]
+#define LEVELNUMBER		reserve2[4]	// not in the original: and [5], a number that only this level has, or 0. See buildsave.cpp
+
+#define LEVELMAKER		reserve1[2]	// not in the original: and what follows, who has made it. See levelinfo.cpp
 
 #define FILE_BATTLE		1		// not in the original, in reserve2[1]: a level of the player that is made for battles
 
@@ -399,6 +402,7 @@ public:
 	BOOL	Undo(BOOL bRedo);
 	void	UndoCancel();
 	int		UndoGetStep();
+	int		UndoGetChange();
 	void	TurnBegin();		// for CEvent::BuildTurn
 	void	TurnEnd();
 	BOOL	TurnIsLast();
@@ -540,6 +544,12 @@ public:
 	void	SetMusic(int music);
 	int		GetTune();			// not in the original: what is really played, also an own one (tune.h)
 	void	SetTune(int tune);
+	DWORD	GetLevelNumber();
+	void	SetLevelNumber(DWORD number);
+	const char*	GetMaker();
+	void	SetMaker(const char* pName);
+	POINT	GetCamera();
+	void	SetCamera(POINT pos);
 	POINT	GetDim();
 	void	SetDim(POINT dim);
 	int		GetNbVies();
@@ -631,6 +641,7 @@ public:
 	POINT	GetPosView();
 	POINT	GetPosView(POINT pos);
 	POINT	GetPosExact(POINT pos);
+	void	ViewKeep(POINT place, POINT pos);
 	BOOL	ViewHasPos(POINT pos);
 	POINT	ViewLimitPos(POINT pos);
 	void	ViewDrawEdges(POINT posDecor);
@@ -701,6 +712,22 @@ public:
 	BOOL	OneWayIsOpen(int icon, int x, int y);
 	int		OneWayGetPicture(int icon, int x, int y);
 	void	CustomInit();
+	void	NpcReset();
+	void	NpcUpdate();
+	void	NpcPlayStep();
+	void	NpcQuiet(int play);
+	void	NpcShow(POINT place, int emote, int then, BOOL bOnce);
+	void	NpcCalm(POINT place);
+	void	NpcGoTo(int box);
+	void	NpcGoOn();
+	BOOL	NpcIsMine();
+	BOOL	NpcKey(WPARAM key, BOOL bRepeat);
+	UINT	NpcStick(UINT key);
+	void	NpcDraw(int i, POINT pos);
+	void	NpcDrawInfo();
+	BOOL	NpcSet(const BoxItem* pItem, DWORD64 key, BOOL bNew);
+	void	NpcOpen(const BoxItem* pItem);
+	void	EmoteShow(int emote, double time, POINT pos);
 	void	CustomPrepare();
 	void	CustomStep();
 	void	CustomStepIcon(int i);
@@ -790,6 +817,14 @@ public:
 	void	FillDraw();
 	void	BuildDropGoal(POINT place);		// buildfree.cpp
 	int		BuildCountGoals();
+	void	CountMake();						// all items of the level, see buildcount.cpp
+	void	CountFind(int key);
+	int		SwapFind(int key, BOOL bWay);
+	void	SwapErase();
+	void	SwapBegin();
+	BOOL	SwapTake(int place, BOOL bWay);
+	void	SwapEnd();
+	void	SwapOpen(POINT cel, BOOL bOpen);
 	void	SignDrawText(POINT cel, int part);
 	void	SignDraw();
 
@@ -797,7 +832,7 @@ public:
 	BYTE*	CoopReadLevel(int gamer, int mission, int* pSize, BOOL* pbOriginal);
 	BOOL	CoopIsLevel(int gamer, int mission);
 	BOOL	CoopIsCustom(int gamer, int mission, BOOL bBattle = FALSE);
-	BYTE*	ReadLevelFile(const char* pFilename, int* pSize);
+	BYTE*	ReadLevelData(const BYTE* pData, int size, int* pSize);
 	void	CoopStep();
 	void	CoopFillNet();
 	POINT	CoopGetPos(const CoopSample* pSample);
@@ -1041,7 +1076,8 @@ public:
 	// DecIO.cpp
 	void	GetMissionPath(char *out, int gamer, int mission, BOOL bUser);
 	void	GetMissionReadPath(char* str, int user, int mission, BOOL bUser);	// not in the original
-	void	ImportMission(char* filename);	// not in the original
+	void	ImportLevel(BYTE* pData, int size);	// not in the original
+	void	ImportMission(char* filename);
 	int		GetSavedGame(int gamer, int mission);								// not in the original
 	BOOL	Write(int gamer, int mission, BOOL bUser);
 	BOOL	Read(int gamer, int mission, BOOL bUser);
@@ -1186,6 +1222,8 @@ protected:
 	BOOL        m_bDrawSecret;  	// showsecret
 	BOOL        m_bBuildOfficialMissions; 	// xmission/xnjttjpo
 	int			m_tune;						// not in the original: the own music of this level, or 0. See tune.h
+	DWORD		m_levelNumber;				// not in the original: see LEVELNUMBER
+	char		m_maker[24];				// not in the original: see LEVELMAKER. Empty: the level doesn't tell
 	BOOL		m_bBattleLevel;				// not in the original: this level of the player is one for battles, see FILE_BATTLE
 	BOOL		m_bBuildBattle;				// not in the original: the editor has a level for battles, with NBTEAM teams
 	int			m_startCoop;				// not in the original: the same for co-op, but from the second color on
@@ -1260,8 +1298,15 @@ extern BYTE*	LevelUnpack(const void* pData, int size, int* pSize);
 extern BYTE*	LevelReadFile(const char* pFilename, int max, int* pSize);
 extern BOOL		LevelWriteFile(const char* pFilename, const void* pLevel, int size);
 #define MAXLEVELFILE	4000000		// no file of a level is larger
+extern DWORD	LevelGetNumber(const void* pLevel);		// buildsave.cpp
+extern void		LevelSetNumber(void* pLevel, DWORD number);
+extern DWORD	LevelNewNumber();
+extern BOOL		LevelPutNumber(const char* pPath, DWORD number);	// the same for a file
+extern void		VersionKeep(DWORD number, const char* pPath, const BYTE* pNew, int sizeNew, BOOL bAlways);
+extern DWORD	VersionBefore(const char* pPath);
 extern int		LevelGetPaint(const void* pLevel, int size);	// where the colors of its blocks begin, or 0: see paint.h
-extern int		LevelGetTune(const void* pLevel, int size);	// so many bytes at its end are its own music: see tune.h. Its packed form ends with them too
+extern int		LevelGetTail(const void* pLevel, int size);	// so many bytes at its end are what its Blupis say (npc.h) and its own music (tune.h). Its packed form ends with them too
+extern int		LevelCheckTail(const void* pTail, int size);
 extern BOOL		LevelIsLarge(const void* pLevel, int size);
 extern int		LevelGetPlaces(const void* pLevel, int size);
 extern int		LevelGetNbObject(const void* pLevel, int size);

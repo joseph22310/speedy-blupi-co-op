@@ -247,8 +247,13 @@
     <ClCompile Include="src\buildpencil.cpp" />
     <ClCompile Include="src\buildfill.cpp" />
     <ClCompile Include="src\buildjump.cpp" />
+    <ClCompile Include="src\buildside.cpp" />
+    <ClCompile Include="src\buildnpc.cpp" />
+    <ClCompile Include="src\buildcheck.cpp" />
+    <ClCompile Include="src\buildcount.cpp" />
     <ClCompile Include="src\buildlook.cpp" />
     <ClCompile Include="src\buildpick.cpp" />
+    <ClCompile Include="src\buildsave.cpp" />
     <ClCompile Include="src\buildtool.cpp" />
     <ClCompile Include="src\teleport.cpp" />
     <ClCompile Include="src\chest.cpp" />
@@ -271,6 +276,7 @@
     <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
     <ClCompile Include="src\deccustom.cpp" />
+    <ClCompile Include="src\decnpc.cpp" />
     <ClCompile Include="src\decterrain.cpp" />
     <ClCompile Include="src\paint.cpp" />
     <ClCompile Include="src\pixpaint.cpp" />
@@ -287,7 +293,9 @@
     <ClCompile Include="src\tune.cpp" />
     <ClCompile Include="src\evmaps.cpp" />
     <ClCompile Include="src\folders.cpp" />
+    <ClCompile Include="src\levelinfo.cpp" />
     <ClCompile Include="src\mapfile.cpp" />
+    <ClCompile Include="src\npc.cpp" />
     <ClCompile Include="src\pickfile.cpp" />
     <ClCompile Include="src\evsize.cpp" />
     <ClCompile Include="src\unzip.cpp" />

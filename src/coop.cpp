@@ -519,6 +519,7 @@ static int GetMissionFor(int player)
 {
 	if ( g_bBattle && g_mission > COOP_CUSTOM && !(g_player[player].know & HELLO_MODE) )  return COOP_BATTLE+1;
 	if ( g_mission > COOP_CUSTOM+OLDCUSTOM && !(g_player[player].know & HELLO_LARGE) )  return COOP_CUSTOM+OLDCUSTOM; // he doesn't know this number
+	if ( g_mission > COOP_CUSTOM+NEWCUSTOM && !(g_player[player].know & HELLO_NEWEST) )  return COOP_CUSTOM+NEWCUSTOM;
 	return g_mission;
 }
 
@@ -2156,7 +2157,7 @@ static BOOL SendLevel(int player)
 {
 	MsgLevel	msg;
 	BYTE*		pBuffer;
-	int			i, size, tune = LevelGetTune(g_pLevelData, g_levelSize);
+	int			i, size, tune = LevelGetTail(g_pLevelData, g_levelSize);
 
 	pBuffer = (BYTE*)malloc(sizeof(msg)+g_levelPacked);
 	if ( pBuffer == NULL )  return FALSE;
@@ -2702,7 +2703,7 @@ static void Enter(int player)
 	if ( (pTeams != NULL && pTeams->bUse && !(g_player[player].know & HELLO_TEAMS)) ||
 		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) ||
 		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) ||
-		 (CustomIsNewestFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_NEWEST)) )
+		 ((CustomIsNewestFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+NEWCUSTOM) && !(g_player[player].know & HELLO_NEWEST)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2931,7 +2932,7 @@ static void SendPreview(int player)
 	SendPreviewTo(player, g_pPreview, g_previewSize, g_pPreviewPacked, g_previewPacked, FALSE);
 	for ( i=1 ; i<MAXCOOP && !IsPreviewFor(i, player, TRUE) ; i++ );
 	if ( i == MAXCOOP )  return;
-	tune = LevelGetTune(g_pPreview, g_previewSize);
+	tune = LevelGetTail(g_pPreview, g_previewSize);
 	size = g_previewSize-tune;
 	if ( !CustomIsNewestFile(g_pPreview, g_previewSize) )
 	{
