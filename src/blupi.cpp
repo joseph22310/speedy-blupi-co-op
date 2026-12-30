@@ -726,8 +726,10 @@ static BOOL TreatViewKey(UINT message, WPARAM key, LPARAM lParam)
 
 BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT* pResult)
 {
+	static BOOL		bPressed[2] = { FALSE, FALSE };	// the left and the right button of the mouse, in this window
 	PAINTSTRUCT		ps;
 	MINMAXINFO*		pInfo;
+	int				button;
 	RECT			rect;
 	POINT			pos;
 
@@ -803,6 +805,16 @@ BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT
 	case WM_MOUSEMOVE:
 		pos.x = (short)LOWORD(*pParam);
 		pos.y = (short)HIWORD(*pParam);
+		// A window where the player picks files closes when he presses the button the second time. Only its release comes
+		// here, and it would be a click on what is below: a button of the game doesn't look for more.
+		if (message == WM_LBUTTONDOWN || message == WM_LBUTTONDBLCLK) bPressed[0] = TRUE;
+		if (message == WM_RBUTTONDOWN || message == WM_RBUTTONDBLCLK) bPressed[1] = TRUE;
+		if (message == WM_LBUTTONUP || message == WM_RBUTTONUP)
+		{
+			button = (message == WM_RBUTTONUP);
+			if (!bPressed[button]) return TRUE;
+			bPressed[button] = FALSE;
+		}
 		if ((message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN) && !IsInPicture(pos)) return TRUE;
 		pos = ClientToPicture(pos);
 		*pParam = MAKELPARAM(pos.x, pos.y);

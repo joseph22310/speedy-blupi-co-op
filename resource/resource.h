@@ -355,6 +355,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_IMPORTSAME                   5678
 #define TX_TOURPICK2                    5677
 #define TX_TOURPICK1                    5676
 #define TX_TOURLOOKS2                   5675

@@ -617,7 +617,7 @@ F1 or the button with the question mark shows all keys.
   window of Windows, where you can choose zip files, levels (`.xch`) or folders anywhere on your PC, also several. What
   is in the folder `User` (see below) is in the list without that. Each zip file and each folder gets a folder of its own
   on the page with your levels. They go into the free places, so nothing is overwritten. Levels that you already have are
-  left out.
+  left out, and if several files are exact copies of each other, you get the level once.
 - **Levels as pictures:** the button with the map, on this page and on the page of a level, saves whole levels as PNG
   files: one, those that are selected, a folder, all of your own, or all of one of the two games. They are as large as in
   the game, 64 pixels for each cell. Only very large levels are made smaller. The pictures are in `User\Maps`. All levels

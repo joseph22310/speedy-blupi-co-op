@@ -71,6 +71,7 @@ typedef struct ImportState		// while they are being imported
 	BOOL	bUsed[NBCUSTOM + 1];
 	Mark	mark[NBCUSTOM];
 	int		nbMark;
+	int		nbOld;			// so many of them were there before
 	int		place;			// the numbers before this one are used
 	int		first;			// the first new level
 	char	temp[MAX_PATH];
@@ -90,7 +91,7 @@ static int		g_nbFree = 0;
 static Item**	g_item = NULL;
 static int		g_nbItem = 0;
 static BOOL		g_bDone = FALSE;	// what has happened, for the page
-static int		g_nbNew, g_nbHave, g_nbFull, g_nbBad;
+static int		g_nbNew, g_nbHave, g_nbSame, g_nbFull, g_nbBad;
 static BOOL		g_bMusic = FALSE;	// he has dropped a MIDI file here
 
 const WCHAR* GetUserFolder()
@@ -531,7 +532,8 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 		}
 		if (j < p->nbMark)
 		{
-			g_nbHave++;
+			if (j < p->nbOld) g_nbHave++;
+			else g_nbSame++;		// several files have the same level: it is imported once
 			continue;
 		}
 		for (; p->place <= NBCUSTOM && p->bUsed[p->place]; p->place++);
@@ -568,7 +570,7 @@ void CEvent::ImportAll(BOOL bStay)
 	BOOL	bOriginal;
 
 	if (p == NULL) return;
-	g_nbNew = g_nbHave = g_nbFull = g_nbBad = 0;
+	g_nbNew = g_nbHave = g_nbSame = g_nbFull = g_nbBad = 0;
 	WaitMouse(TRUE);
 
 	// What is already there?
@@ -582,6 +584,7 @@ void CEvent::ImportAll(BOOL bStay)
 		free(pLevel);
 	}
 
+	p->nbOld = p->nbMark;
 	if (bStay) p->bUsed[m_private] = TRUE;
 
 	FoldersRead(m_gamer);
@@ -657,7 +660,7 @@ int CEvent::ImportDrop(WCHAR** ppPath, int nb, BOOL bStay, int* pValue)
 	AddPick();
 	g_choice = 0;
 	g_bDone = FALSE;
-	g_nbNew = g_nbHave = g_nbFull = g_nbBad = 0;
+	g_nbNew = g_nbHave = g_nbSame = g_nbFull = g_nbBad = 0;
 	if (g_nbPick > 0 && g_nbSource > 0)
 	{
 		CountSource(&g_source[0]);
@@ -845,10 +848,10 @@ static int DrawLines(CPixmap* pPixmap, POINT pos, const char* pText, int width, 
 
 void CEvent::ImportDraw()
 {
-	static const int	result[4] = { TX_IMPORTED, TX_IMPORTHAVE, TX_IMPORTFULL, TX_IMPORTBAD };
+	static const int	result[5] = { TX_IMPORTED, TX_IMPORTSAME, TX_IMPORTHAVE, TX_IMPORTFULL, TX_IMPORTBAD };
 	const Source*	p;
 	char	text[600], res[300], folder[MAX_PATH];
-	int		i, y, nb[4], first = g_choice / IMPORTROWS * IMPORTROWS;
+	int		i, y, nb[5], first = g_choice / IMPORTROWS * IMPORTROWS;
 
 	LoadString(TX_IMPORTALL, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 36), text, FONTGOLD);
@@ -895,10 +898,11 @@ void CEvent::ImportDraw()
 	if (g_bDone)
 	{
 		nb[0] = g_nbNew;
-		nb[1] = g_nbHave;
-		nb[2] = g_nbFull;
-		nb[3] = g_nbBad;
-		for (i = 0; i < 4; i++)
+		nb[1] = g_nbSame;
+		nb[2] = g_nbHave;
+		nb[3] = g_nbFull;
+		nb[4] = g_nbBad;
+		for (i = 0; i < 5; i++)
 		{
 			if (nb[i] == 0 && i > 0) continue;
 			LoadString(result[i], res, sizeof(res));
