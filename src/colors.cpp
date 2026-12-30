@@ -2125,6 +2125,78 @@ static const char* table_picture[DIMSYMBOL] =		// a picture of a level
 	"....................",
 };
 
+static const char* table_pictureclear[DIMSYMBOL] =		// without its background
+{
+	"....................",
+	"....................",
+	".##################.",
+	".#oooooooooooooooo#.",
+	".#oooooooooooooooo#.",
+	".#oowwoowwoowwoooo#.",
+	".#oooowwoowwyywwoo#.",
+	".#oooowwoowyyyywoo#.",
+	".#oowwoowwoyyyyooo#.",
+	".#oowwoowwooyyoooo#.",
+	".#ooggwwoowwoowwoo#.",
+	".#ooggggoowggggwoo#.",
+	".#ooggggggggggggoo#.",
+	".#ooggggggggggggoo#.",
+	".#ooggggggggggggoo#.",
+	".#oooooooooooooooo#.",
+	".#oooooooooooooooo#.",
+	".##################.",
+	"....................",
+	"....................",
+};
+
+static const char* table_picturepart[DIMSYMBOL] =		// only an area
+{
+	"....................",
+	".##..##..##..##..##.",
+	".#................#.",
+	"....................",
+	"....############....",
+	".#..#bbbbbbbbbb#..#.",
+	".#..#bbbbbyyybb#..#.",
+	"....#bbbbbyyybb#....",
+	"....#bbbbbyyybb#....",
+	".#..#bbbbbbbbbb#..#.",
+	".#..#bbbbbbbbbb#..#.",
+	"....#gggbbbbbbb#....",
+	"....#gggggggggg#....",
+	".#..#gggggggggg#..#.",
+	".#..#gggggggggg#..#.",
+	"....############....",
+	"....................",
+	".#................#.",
+	".##..##..##..##..##.",
+	"....................",
+};
+
+static const char* table_picturepartclear[DIMSYMBOL] =
+{
+	"....................",
+	".##..##..##..##..##.",
+	".#................#.",
+	"....................",
+	"....############....",
+	".#..#woowwoowwo#..#.",
+	".#..#owwooyyyow#..#.",
+	"....#owwooyyyow#....",
+	"....#woowwyyywo#....",
+	".#..#woowwoowwo#..#.",
+	".#..#owwoowwoow#..#.",
+	"....#gggoowwoow#....",
+	"....#gggggggggg#....",
+	".#..#gggggggggg#..#.",
+	".#..#gggggggggg#..#.",
+	"....############....",
+	"....................",
+	".#................#.",
+	".##..##..##..##..##.",
+	"....................",
+};
+
 static const char* table_corner[DIMSYMBOL] =		// a small map in the corner
 {
 	"....................",
@@ -2703,6 +2775,9 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_LINE,	table_line,	0x000000 },
 		{ IC_BT_PLACE,	table_place,	0x000000 },
 		{ IC_BT_PICTURE,	table_picture,	0x000000 },
+		{ IC_BT_PICTURECLEAR,		table_pictureclear,	0x000000 },
+		{ IC_BT_PICTUREPART,		table_picturepart,	0x000000 },
+		{ IC_BT_PICTUREPARTCLEAR,	table_picturepartclear,	0x000000 },
 		{ IC_BT_CORNER,	table_corner,	0x000000 },
 		{ IC_BT_STATUS,	table_status,	0x000000 },
 		{ IC_BT_TRACE,	table_trace,	0x000000 },
@@ -2777,6 +2852,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 				c = symbol[i].pTable[y][x];
 				if ( c == '#' )  pRow[x] = symbol[i].color;
 				if ( c == 'o' )  pRow[x] = 0xFFFFFF;
+				if ( c == 'w' )  pRow[x] = 0xB8B8B8;
 				if ( c == 'r' )  pRow[x] = 0xFF0000;
 				if ( c == 'y' )  pRow[x] = 0xFFDC30;
 				if ( c == 'b' )  pRow[x] = 0x60B0FF;

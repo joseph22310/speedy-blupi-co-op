@@ -1345,7 +1345,7 @@ BOOL CDecor::BuildDraw()
 	char	text[50];
 	BOOL	bRect = (g_build.drag == DRAG_FILL || g_build.drag == DRAG_AREA);
 
-	if ( g_build.panel == PANEL_ALIGN && g_build.bArea )  m_pPixmap->DrawFrame(BuildToScreen(g_build.area), COLORFRAME);
+	if ( (g_build.panel == PANEL_ALIGN || g_build.panel == PANEL_PICTURE) && g_build.bArea )  m_pPixmap->DrawFrame(BuildToScreen(g_build.area), COLORFRAME);
 	if ( g_build.panel != PANEL_NONE )  return TRUE;
 	if ( PlaceIsBox() )
 	{

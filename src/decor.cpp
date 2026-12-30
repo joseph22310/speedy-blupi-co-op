@@ -824,7 +824,11 @@ void CDecor::Build(RECT rect)
 	POINT pos = { posDecor.x * 2 / 3 % DIMDECORX, posDecor.y * 2 / 3 % DIMDECORY };
 	if (g_bMap) pos = POINT(posDecor.x % DIMDECORX, posDecor.y % DIMDECORY); // not in the original, see mapfile.cpp
 
-	if (GetViewShrink() != 1) // not in the original: always the whole picture, so that it is made smaller only once
+	if (g_mapBack != -1) // not in the original, like the next one: a picture without the background
+	{
+		m_pPixmap->FillPart(RECT(0, 0, g_viewDim.x, g_viewDim.y), g_mapBack);
+	}
+	else if (GetViewShrink() != 1) // always the whole picture, so that it is made smaller only once
 	{
 		pos.x = FarDiv(((pos.x + DIMDECORX) % DIMDECORX), GetViewShrink()) * GetViewShrink();
 		pos.y = FarDiv(((pos.y + DIMDECORY) % DIMDECORY), GetViewShrink()) * GetViewShrink();
@@ -968,15 +972,15 @@ void CDecor::Build(RECT rect)
 		}
 	}
 
-	for (i = NBTEAM - 1; i > 0 && g_bMap; i--) // not in the original
+	for (i = NBTEAM - 1; i >= (g_bMapEdit ? 0 : 1) && g_bMap; i--) // not in the original
 	{
 		if (MapHasStart(i)) m_pPixmap->QuickIcon(GetBlupiChannel(i), (m_blupiStartDir[i] == DIR_RIGHT) ? 0 : 4, m_blupiStartPos[i] - posDecor);
 	}
 	if (m_phase == WM_PHASE_PLAY && !g_bQuiet) CoopDraw(posDecor, FALSE); // not in the original, like the next one. Not in the picture of another level
-	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, FALSE);
+	if (m_phase == WM_PHASE_PLAY && !g_bMapEdit) GhostDraw(posDecor, FALSE);
 
 	if (m_phase != WM_PHASE_BUILD) m_blupiSec = 0; // original: 0x4045a2
-	if (!BlupiIsFront() && m_phase != WM_PHASE_BUILD)
+	if (!BlupiIsFront() && m_phase != WM_PHASE_BUILD && !g_bMapEdit) // original: without g_bMapEdit
 	{
 		BOOL bDrawBlupi = TRUE;
 		// original: 0x4045ca, no offset for the jeep
@@ -1351,8 +1355,8 @@ void CDecor::Build(RECT rect)
 #endif
 	}
 	if (m_phase == WM_PHASE_PLAY && !g_bQuiet) CoopDraw(posDecor, TRUE); // not in the original, like the next one
-	if (m_phase == WM_PHASE_PLAY) GhostDraw(posDecor, TRUE);
-	if (BlupiIsFront() && m_phase != WM_PHASE_BUILD) // original: 0x4051f3
+	if (m_phase == WM_PHASE_PLAY && !g_bMapEdit) GhostDraw(posDecor, TRUE);
+	if (BlupiIsFront() && m_phase != WM_PHASE_BUILD && !g_bMapEdit) // original: 0x4051f3, without g_bMapEdit
 	{
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
 		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);

@@ -80,7 +80,8 @@ static const RECT	table_panel[] =
 	{ 0, 0, 0, 0 },				// items: see builditem.cpp
 	{ 68, 28, 540, 396 },		// AI helper
 	{ 0, 0, 0, 0 },				// looks: see buildlook.cpp
-	{ 0, 0, 0, 0 },				// tools, options and lining up: see buildtool.cpp
+	{ 0, 0, 0, 0 },				// tools, options, lining up and pictures: see buildtool.cpp
+	{ 0, 0, 0, 0 },
 	{ 0, 0, 0, 0 },
 	{ 0, 0, 0, 0 },
 };
@@ -281,7 +282,8 @@ BOOL CEvent::BuildHasNewest()
 
 BOOL BuildIsMenu()
 {
-	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS || g_build.panel == PANEL_ALIGN;
+	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS ||
+		g_build.panel == PANEL_ALIGN || g_build.panel == PANEL_PICTURE;
 }
 
 // The menus at the left need the whole width of a small window. The other panels are in the middle.
@@ -497,6 +499,9 @@ void CEvent::BuildButton(int message)
 			break;
 		case WM_BUILDALIGN:
 			if ( AlignIsPossible() )  ToolsTurn(PANEL_ALIGN);
+			break;
+		case WM_BUILDPICTURE:
+			ToolsTurn(PANEL_PICTURE);
 			break;
 		case WM_BUILDVERSIONS:
 			SideTurn(SIDE_VERSIONS);
@@ -1433,6 +1438,7 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		{ 'N', WM_BUILDCORNER },
 		{ 'U', WM_BUILDSTATUS },
 		{ 'W', WM_BUILDTRACE },
+		{ 'Z', WM_BUILDPICTURE },
 	};
 	BOOL	bCtrl = TourIsOn() ? TourHasCtrl() : ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0);
 	BOOL	bRepeat = (lParam & KEYREPEAT) != 0;

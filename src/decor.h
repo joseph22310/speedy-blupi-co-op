@@ -902,7 +902,12 @@ public:
 	BOOL	MapHasStart(int i);					// a picture of the whole level, see mapfile.cpp
 	RECT	MapGetRect();
 	BOOL	MapBegin(const WCHAR* pName);
-	int		MapStep();
+	int		MapStep(int time = 0);
+	void	MapDrawStrip(int time);
+	BOOL	MapGetPart(POINT place, DWORD* pPixel, POINT dim);
+	void	MapTake(const BuildState* pState);
+	BOOL	PictureBegin(const WCHAR* pName, const RECT* pCells, BOOL bClear);
+	BOOL	PictureIsHere();
 	void	MapEnd();
 	void	DrawStarts(POINT posDecor);
 	void	BattlePrepare(const int* pTeam);

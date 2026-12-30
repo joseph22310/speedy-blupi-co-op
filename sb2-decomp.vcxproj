@@ -254,6 +254,7 @@
     <ClCompile Include="src\buildcount.cpp" />
     <ClCompile Include="src\buildlook.cpp" />
     <ClCompile Include="src\buildpick.cpp" />
+    <ClCompile Include="src\buildpicture.cpp" />
     <ClCompile Include="src\buildsave.cpp" />
     <ClCompile Include="src\buildtool.cpp" />
     <ClCompile Include="src\buildtrace.cpp" />

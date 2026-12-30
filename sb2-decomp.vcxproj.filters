@@ -425,6 +425,9 @@
     <ClCompile Include="src\buildpick.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildpicture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildsave.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

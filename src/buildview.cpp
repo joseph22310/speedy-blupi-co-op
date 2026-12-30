@@ -12,6 +12,7 @@
 #include "buildview.h"
 #include "def.h"
 #include "event.h"
+#include "mapfile.h"
 #include "joint.h"
 #include "misc.h"
 #include "pixmap.h"
@@ -61,6 +62,7 @@ static double	g_slideWay;						// from one zoom to the next one, in the window
 static int		g_wheel = 0;
 
 static RECT		g_chip = { 0, 0, 0, 0 };		// which layers are hidden or locked: a click opens their window
+static RECT		g_picture;			// the same for a picture that is being made, see buildpicture.cpp
 
 BOOL CornerIsOn()
 {
@@ -89,7 +91,7 @@ BOOL ViewHasMouse(POINT pos)
 {
 	if ( g_build.panel != PANEL_NONE )  return FALSE;
 	pos = ViewToTools(pos);
-	return PtInRect(&g_corner, pos) || PtInRect(&g_chip, pos) || PtInRect(&g_status, pos);
+	return PtInRect(&g_corner, pos) || PtInRect(&g_chip, pos) || PtInRect(&g_picture, pos) || PtInRect(&g_status, pos);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -251,26 +253,36 @@ void CEvent::SlideMove(POINT pos)
 
 // For each picture, before the window with a list and before the panels.
 
-void CEvent::LayersChip()
+void CEvent::HintDraw(RECT* pChip, char* pText, int row)
 {
-	char	text[200];
-	int		bottom = GetToolsDim().y-4-STATUSDY-4;
+	int		bottom = GetToolsDim().y-4-(row+1)*(STATUSDY+4);
 
-	LayersGetText(text, sizeof(text));
-	g_chip = RECT(STATUSLEFT, bottom-STATUSDY, STATUSLEFT+GetTextWidth(text, FONTLITTLE)+2*STATUSEDGE, bottom);
-	m_pPixmap->HudCut(g_chip);
-	m_pPixmap->DrawPanel(g_chip, PtInRect(&g_chip, ViewToTools(BuildGetMouse())) ? RGB(255, 255, 255) : COLOREDGE, 250);
-	DrawText(m_pPixmap, POINT(g_chip.left+STATUSEDGE, g_chip.top+3), text, FONTLITTLE);
+	*pChip = RECT(STATUSLEFT, bottom-STATUSDY, STATUSLEFT+GetTextWidth(pText, FONTLITTLE)+2*STATUSEDGE, bottom);
+	m_pPixmap->HudCut(*pChip);
+	m_pPixmap->DrawPanel(*pChip, PtInRect(pChip, ViewToTools(BuildGetMouse())) ? RGB(255, 255, 255) : COLOREDGE, 250);
+	DrawText(m_pPixmap, POINT(pChip->left+STATUSEDGE, pChip->top+3), pText, FONTLITTLE);
 }
 
 void CEvent::ViewDraw()
 {
+	char	text[200];
+
 	SetRectEmpty(&g_corner);
 	SetRectEmpty(&g_status);
 	SetRectEmpty(&g_chip);
-	if ( !CornerIsOn() && !StatusIsOn() && !LayersAreUsed() )  return;
+	SetRectEmpty(&g_picture);
+	if ( !CornerIsOn() && !StatusIsOn() && !LayersAreUsed() && !PictureGoes() )  return;
 	m_pPixmap->ToolsBegin();
-	if ( LayersAreUsed() && SideGet() != SIDE_LAYERS && g_build.panel == PANEL_NONE )  LayersChip();
+	if ( LayersAreUsed() && SideGet() != SIDE_LAYERS && g_build.panel == PANEL_NONE )
+	{
+		LayersGetText(text, sizeof(text));
+		HintDraw(&g_chip, text, 0);
+	}
+	if ( PictureGoes() && g_build.panel == PANEL_NONE )
+	{
+		PictureGetText(text, sizeof(text));
+		HintDraw(&g_picture, text, IsRectEmpty(&g_chip) ? 0 : 1);
+	}
 	if ( CornerIsOn() && g_build.panel == PANEL_NONE )                      CornerDraw();
 	if ( StatusIsOn() && (g_build.panel == PANEL_NONE || BuildIsMenu()) )  StatusDraw();
 	m_pPixmap->ToolsEnd();
@@ -303,6 +315,12 @@ BOOL CEvent::ViewMouse(UINT message, POINT pos, int fwKeys)
 		{
 			BuildClick();
 			SideTurn(SIDE_LAYERS);
+			return TRUE;
+		}
+		if ( PtInRect(&g_picture, at) )
+		{
+			BuildClick();
+			PictureStop();
 			return TRUE;
 		}
 		if ( bCorner )                                                                                      g_bGo = TRUE;

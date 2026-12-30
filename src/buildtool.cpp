@@ -12,6 +12,7 @@
 #include "def.h"
 #include "event.h"
 #include "joint.h"
+#include "mapfile.h"
 #include "misc.h"
 #include "pixmap.h"
 #include "resource.h"
@@ -62,6 +63,7 @@ static const ToolTile	table_tool[] =
 	{ WM_BUILDMAP,		IC_BT_MAP,		TX_TOOLMAP,		TX_BUILDMAP,	"Tab" },
 	{ WM_BUILDHERE,		IC_BT_TESTHERE,	TX_BUILDHERE,	TX_TOOLHERETIP,	NULL },
 	{ WM_BUILDVERSIONS,	IC_BT_VERSIONS,	TX_TOOLVERSIONS,	TX_VERSIONSTIP,	"O" },
+	{ WM_BUILDPICTURE,	IC_BT_PICTURE,	TX_TOOLPICTURE,	TX_PICTURETIP,	"Z" },
 	{ WM_BUILDTOUR,		IC_BT_TOUR,		TX_TOOLTOUR,	TX_TOURTIP,		NULL },
 	{ WM_BUILDAI,		IC_BT_AI,		TX_TOOLAI,		TX_AITIP,		NULL },
 	{ 0 }
@@ -96,6 +98,20 @@ static const ToolTile	table_align[] =
 	{ ALIGNTILE+ALIGN_MIDDLE,	IC_BT_ALIGNMIDDLE,	TX_ALIGNMIDDLE,	TX_ALIGNMIDDLETIP },
 	{ ALIGNTILE+ALIGN_BOTTOM,	IC_BT_ALIGNBOTTOM,	TX_ALIGNBOTTOM,	TX_ALIGNBOTTOMTIP },
 	{ ALIGNTILE+ALIGN_SPREADY,	IC_BT_ALIGNSPREADY,	TX_ALIGNSPREADY,	TX_ALIGNSPREADYTIP },
+	{ 0 }
+};
+
+// What should be in the picture: see buildpicture.cpp
+
+#define PICTURETILE		1			// message: PICTURE_...+PICTURETILE
+
+static const ToolTile	table_picture[] =
+{
+	{ PICTURETILE+PICTURE_ALL,			IC_BT_PICTURE,			TX_PICALL,			TX_PICALLTIP },
+	{ PICTURETILE+PICTURE_ALLCLEAR,		IC_BT_PICTURECLEAR,		TX_PICALLCLEAR,		TX_PICALLCLEARTIP },
+	{ PICTURETILE+PICTURE_AREA,			IC_BT_PICTUREPART,		TX_PICAREA,			TX_PICAREATIP },
+	{ PICTURETILE+PICTURE_AREACLEAR,	IC_BT_PICTUREPARTCLEAR,	TX_PICAREACLEAR,	TX_PICAREACLEARTIP },
+	{ PICTURETILE+PICTURE_FOLDER,		IC_BT_OPEN,				TX_PICFOLDER,		TX_PICFOLDERTIP },
 	{ 0 }
 };
 
@@ -226,7 +242,7 @@ static int GetTileAt(POINT pos)
 
 void CEvent::ToolsPlace()
 {
-	const ToolTile*	pTile = (g_build.panel == PANEL_OPTIONS) ? table_option : (g_build.panel == PANEL_ALIGN) ? table_align : table_tool;
+	const ToolTile*	pTile = (g_build.panel == PANEL_OPTIONS) ? table_option : (g_build.panel == PANEL_ALIGN) ? table_align : (g_build.panel == PANEL_PICTURE) ? table_picture : table_tool;
 	int		dy = (g_build.panel == PANEL_OPTIONS) ? TILEDYSTATE : TILEDY, i, x, y, width, height, bottom;
 
 	g_nbTile = 0;
@@ -278,6 +294,15 @@ void CEvent::ToolsChoose(int tile)
 	{
 		BuildClick();
 		AlignDo(message-ALIGNTILE);
+		return;
+	}
+	if ( g_build.panel == PANEL_PICTURE )
+	{
+		BuildClick();
+		message -= PICTURETILE;
+		if ( PictureNeedsArea(message) && !g_build.bArea )  return;		// the text at the bottom says it
+		BuildPanel(PANEL_NONE);
+		PictureDo(message);
 		return;
 	}
 	if ( !IsOption(message) || IsWindow(message) )  BuildPanel(PANEL_NONE);
@@ -355,14 +380,14 @@ void CEvent::ToolsDraw()
 {
 	char	text[200];
 	RECT	rect, tag;
-	int		i, width;
-	BOOL	bOn, bOptions = (g_build.panel == PANEL_OPTIONS), bAlign = (g_build.panel == PANEL_ALIGN);
+	int		i, width, tip;
+	BOOL	bOn, bOptions = (g_build.panel == PANEL_OPTIONS), bAlign = (g_build.panel == PANEL_ALIGN), bPicture = (g_build.panel == PANEL_PICTURE);
 
 	ToolsPlace();		// the size of the window can be another one
 	if ( g_over >= g_nbTile )  g_over = -1;
 	m_pPixmap->HudCut(g_rect);
 	m_pPixmap->DrawPanel(g_rect, COLOREDGE, 250);
-	LoadString(bAlign ? TX_TOOLALIGN : bOptions ? TX_OPTIONS : TX_TOOLS, text, sizeof(text));
+	LoadString(bAlign ? TX_TOOLALIGN : bPicture ? TX_TOOLPICTURE : bOptions ? TX_OPTIONS : TX_TOOLS, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.top+PANELEDGE-1), text, FONTGOLD);
 	for ( i=0 ; i<g_nbTile ; i++ )
 	{
@@ -389,6 +414,8 @@ void CEvent::ToolsDraw()
 		m_pPixmap->FillPart(tag, RGB(40, 36, 30));
 		BoxDrawMiddle(m_pPixmap, (tag.left+tag.right)/2, tag.top-1, text, FONTLITTLE);
 	}
-	LoadString((g_over != -1) ? g_tile[g_over]->tip : bAlign ? TX_ALIGNHELP : bOptions ? TX_OPTIONSHELP : TX_TOOLSHELP, text, sizeof(text));
+	tip = (g_over != -1) ? g_tile[g_over]->tip : 0;
+	if ( bPicture && tip != 0 && PictureNeedsArea(g_tile[g_over]->message-PICTURETILE) && !g_build.bArea )  tip = TX_PICNOAREA;
+	LoadString((tip != 0) ? tip : bAlign ? TX_ALIGNHELP : bPicture ? TX_PICHELP : bOptions ? TX_OPTIONSHELP : TX_TOOLSHELP, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.bottom-PANELEDGE-PANELFOOT+6), text, FONTWHITE);
 }

@@ -16,4 +16,15 @@ extern BOOL	g_bMap;				// a map is being drawn: no counters, and all at the same
 
 int		MapGetPercent();		// how much of it is there
 
+// Those of the editor, see buildpicture.cpp
+
+extern BOOL	g_bMapEdit;			// the level is open in the editor: nobody plays there, so Blupi is at his start
+extern int	g_mapBack;			// instead of the background, only this color. -1: the background
+
+enum { PICTURE_ALL, PICTURE_ALLCLEAR, PICTURE_AREA, PICTURE_AREACLEAR, PICTURE_FOLDER };
+
+BOOL	PictureGoes();
+BOOL	PictureNeedsArea(int what);
+void	PictureGetText(char* pText, int size);
+
 #endif

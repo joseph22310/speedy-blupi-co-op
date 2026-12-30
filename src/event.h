@@ -331,7 +331,7 @@ protected:
 	void	LayersDrawRow(int row, RECT rect);
 	void	LayersDraw(RECT foot);
 	void	CornerDraw();				// buildview.cpp
-	void	LayersChip();
+	void	HintDraw(RECT* pChip, char* pText, int row);
 	void	CornerGo(POINT pos);
 	void	StatusDraw();
 	void	SlideBegin(POINT pos);
@@ -361,6 +361,14 @@ protected:
 	void	PlaceNudge(POINT way);
 	BOOL	AlignIsPossible();
 	void	AlignDo(int how);
+	void	PictureDo(int what);	// buildpicture.cpp
+	void	PictureStop();
+	void	PictureStep();
+	BOOL	PictureGetFile(BOOL bArea, BOOL bClear, WCHAR* pPath);
+	void	MapsGetFolder(WCHAR* pPath);
+	void	MapsAddFile(WCHAR* pPath, char* pName);
+	void	MapsShowFolder(const WCHAR* path);
+	void	MapsOpenFolder();
 	void	PickTake(DWORD rgb);
 	void	PickUpdate();
 	void	BuildIgnore(BOOL bIgnore = TRUE);

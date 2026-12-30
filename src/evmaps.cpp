@@ -250,6 +250,44 @@ BOOL CEvent::MapsBegin(int level)
 	return m_pDecor->MapBegin(path);
 }
 
+// For the pictures of the editor, see buildpicture.cpp.
+
+static int GetEditKind(BOOL bOfficial)
+{
+	return !bOfficial ? SET_THIS : (GetGame() == GAME_FIRST) ? SET_FIRST : SET_SECOND;
+}
+
+void CEvent::MapsGetFolder(WCHAR* pPath)
+{
+	GetMapFolder(GetEditKind(m_bBuildOfficialMissions), GetWorld(), m_name, pPath);
+}
+
+void CEvent::MapsAddFile(WCHAR* pPath, char* pName)
+{
+	int		i;
+
+	for (i = 0; pName[i] != 0; i++)
+	{
+		if ((BYTE)pName[i] < ' ') pName[i] = ' ';
+	}
+	wcscat(pPath, L"\\");
+	AddName(pPath, pName);
+	wcscat(pPath, L".png");
+}
+
+void CEvent::MapsShowFolder(const WCHAR* path)
+{
+	ShellExecuteW(m_hWnd, L"open", path, NULL, NULL, SW_SHOWNORMAL);
+}
+
+void CEvent::MapsOpenFolder()
+{
+	WCHAR	path[3 * MAX_PATH];
+
+	MapsGetFolder(path);
+	MapsShowFolder(path);
+}
+
 // Before the page is drawn, because a level is drawn at the same place.
 
 void CEvent::MapsStep()
@@ -257,6 +295,7 @@ void CEvent::MapsStep()
 	DWORD	start = GetTickCount();
 	int		kind, old = GetGame(), result;
 
+	PictureStep();
 	if (m_phase != WM_PHASE_MAPS || !g_bRun) return;
 	kind = MapsGetKind();
 	if (kind == SET_SECOND) SetGame(GAME_SECOND);
@@ -300,7 +339,7 @@ void CEvent::MapsButton(int message)
 	if (message == WM_BUTTON14 && !g_bRun && g_done > 0)
 	{
 		GetMapFolder(MapsGetKind(), (g_nbList == 1 || g_set[g_choice].kind == SET_FOLDER) ? g_list[0] : 0, m_name, path);
-		ShellExecuteW(m_hWnd, L"open", path, NULL, NULL, SW_SHOWNORMAL);
+		MapsShowFolder(path);
 	}
 	if (message == WM_BUTTON15) MapsLeave();
 }

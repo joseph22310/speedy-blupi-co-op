@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "build.h"
 #include "coop.h"
 #include "decor.h"
 #include "mapfile.h"
@@ -17,6 +18,10 @@
 // together. What is around the level and has nothing in it is left out.
 //
 // Each cell has 64 pixels, as in the game. Only if the picture would be too large for most programs, they get smaller.
+//
+// The editor also makes pictures (CDecor::PictureBegin, see buildpicture.cpp): the level is as it was at that moment, and one
+// can go on building. Without the background, each part is drawn twice, once on black and once on white. So it is known
+// how much one can see through each pixel, also through water or ice.
 
 #define PARTX		512			// so much of what is drawn is taken: near the edges, large things can be missing
 #define PARTY		352
@@ -24,11 +29,14 @@
 #define MAXSIDE		16384
 #define MAXPIXEL	110000000
 #define AROUND		2			// empty cells around what is there
+#define PACKSIZE		500000		// bytes that are packed at once, if there is not much time
 #define MAPTIME		32			// the moment that it shows: bridges are there then, and nothing is being crushed
 
 extern BOOL		g_bQuiet;			// decor.cpp
 
 BOOL			g_bMap = FALSE;
+BOOL			g_bMapEdit = FALSE;
+int				g_mapBack = -1;
 
 typedef struct
 {
@@ -36,7 +44,13 @@ typedef struct
 	WCHAR	name[2 * MAX_PATH];
 	WCHAR	temp[2 * MAX_PATH];
 	RECT	rect;				// the part of the level
-	int		y;					// how far it is
+	int		x, y;				// how far it is
+	int		row;				// of the strip that is ready: so many are in the file
+	BOOL	bEdit;				// from the editor: g_shown is the level
+	int		level;				// ...with this number
+	int		region;
+	BOOL	bClear;				// without the background
+	int		size;				// bytes for each pixel in the file
 	int		part;				// a pixel of the picture has so many of the level, in both directions
 	int		dx, dy;				// of the picture
 	DWORD*	pStrip;				// PARTY of the level
@@ -46,7 +60,9 @@ typedef struct
 }
 Map;
 
-static Map		g_map;
+static Map			g_map;
+static BuildState	g_shown;		// the level in the picture, if it comes from the editor
+static BuildState	g_here;			// the one that is there while a part is being drawn
 
 /////////////////////////////////////////////////////////////////////////////
 // PNG
@@ -97,7 +113,7 @@ static void PutHead()
 	Put32(head, g_map.dx);
 	Put32(head + 4, g_map.dy);
 	head[8] = 8;		// bits
-	head[9] = 2;		// red, green and blue
+	head[9] = g_map.bClear ? 6 : 2;		// red, green and blue. 6: and how much one can see
 	if (fwrite(sign, 8, 1, g_map.file) != 1) g_map.bBad = TRUE;
 	PutChunk("IHDR", head, 13);
 }
@@ -115,7 +131,7 @@ static int GetPaeth(int a, int b, int c)
 static void PutRow(const DWORD* pPixel, BYTE* pOut)
 {
 	static const int	table_kind[] = { 0, 1, 2, 4 };
-	int		size = g_map.dx * 3, i, k, a, b, c, kind, value;
+	int		nb = g_map.size, size = g_map.dx * nb, i, k, a, b, c, kind, value;
 	DWORD	sum, best = 0xFFFFFFFF;
 	BYTE*	pNow = pOut + 1 + size;			// here is more space, see PutStrip
 	BYTE*	pTry = pNow + size;
@@ -123,18 +139,19 @@ static void PutRow(const DWORD* pPixel, BYTE* pOut)
 
 	for (i = 0; i < g_map.dx; i++)
 	{
-		pNow[3 * i] = (BYTE)(pPixel[i] >> 16);
-		pNow[3 * i + 1] = (BYTE)(pPixel[i] >> 8);
-		pNow[3 * i + 2] = (BYTE)pPixel[i];
+		pNow[nb * i] = (BYTE)(pPixel[i] >> 16);
+		pNow[nb * i + 1] = (BYTE)(pPixel[i] >> 8);
+		pNow[nb * i + 2] = (BYTE)pPixel[i];
+		if (nb == 4) pNow[nb * i + 3] = (BYTE)(pPixel[i] >> 24);
 	}
 	for (k = 0; k < sizeof(table_kind) / sizeof(table_kind[0]); k++)
 	{
 		kind = table_kind[k];
 		for (i = 0, sum = 0; i < size && sum < best; i++)
 		{
-			a = (i >= 3) ? pNow[i - 3] : 0;
+			a = (i >= nb) ? pNow[i - nb] : 0;
 			b = pUp[i];
-			c = (i >= 3) ? pUp[i - 3] : 0;
+			c = (i >= nb) ? pUp[i - nb] : 0;
 			value = pNow[i] - ((kind == 0) ? 0 : (kind == 1) ? a : (kind == 2) ? b : GetPaeth(a, b, c));
 			pTry[i] = (BYTE)value;
 			sum += abs((signed char)value);
@@ -166,16 +183,16 @@ static void AddSum(const BYTE* pData, int size)
 	g_map.adler = b << 16 | a;
 }
 
-static void PutStrip(int nb)
+static void PutStrip(int first, int nb)
 {
-	int		line = 1 + g_map.dx * 3, i;
+	int		line = 1 + g_map.dx * g_map.size, i;
 	BYTE*	pAll = (BYTE*)malloc((nb + 2) * line);
 	BYTE*	pPacked = NULL;
 	DWORD	size;
 
 	if (pAll != NULL)
 	{
-		for (i = 0; i < nb; i++) PutRow(g_map.pStrip + i * g_map.dx, pAll + i * line);
+		for (i = 0; i < nb; i++) PutRow(g_map.pStrip + (first + i) * g_map.dx, pAll + i * line);
 		AddSum(pAll, nb * line);
 		pPacked = Deflate(pAll, nb * line, &size, FALSE);
 	}
@@ -256,20 +273,19 @@ RECT CDecor::MapGetRect()
 	return rect;
 }
 
-// The level has just been read. Returns FALSE if the file can't be written.
-
-BOOL CDecor::MapBegin(const WCHAR* pName)
+static BOOL MapOpen(const WCHAR* pName, RECT rect, BOOL bClear)
 {
 	int		dx, dy;
 
-	MapEnd();
 	if (wcslen(pName) + 5 > sizeof(g_map.temp) / sizeof(WCHAR)) return FALSE;
-	PlayPrepare(TRUE);
 	wcscpy(g_map.name, pName);
 	wcscpy(g_map.temp, pName);
 	wcscat(g_map.temp, L".tmp");
-	g_map.rect = MapGetRect();
+	g_map.rect = rect;
+	g_map.x = g_map.rect.left;
 	g_map.y = g_map.rect.top;
+	g_map.bClear = bClear;
+	g_map.size = bClear ? 4 : 3;
 	dx = g_map.rect.right - g_map.rect.left;
 	dy = g_map.rect.bottom - g_map.rect.top;
 	if (dx <= 0 || dy <= 0) return FALSE;
@@ -281,7 +297,7 @@ BOOL CDecor::MapBegin(const WCHAR* pName)
 	g_map.dy = dy / g_map.part;
 	g_map.adler = 1;
 	g_map.pStrip = (DWORD*)malloc(g_map.dx * (PARTY / g_map.part) * sizeof(DWORD));
-	g_map.pRow = (BYTE*)calloc(g_map.dx, 3);
+	g_map.pRow = (BYTE*)calloc(g_map.dx, g_map.size);
 	if (g_map.pStrip == NULL || g_map.pRow == NULL) return FALSE;
 	g_map.file = _wfopen(g_map.temp, L"wb");
 	if (g_map.file == NULL) return FALSE;
@@ -290,16 +306,101 @@ BOOL CDecor::MapBegin(const WCHAR* pName)
 	return TRUE;
 }
 
+// The level has just been read. Returns FALSE if the file can't be written.
+
+BOOL CDecor::MapBegin(const WCHAR* pName)
+{
+	MapEnd();
+	PlayPrepare(TRUE);
+	return MapOpen(pName, MapGetRect(), FALSE);
+}
+
+// The other level takes the place of the one in the editor. Nothing else is told about it, so it has to be back very soon.
+
+void CDecor::MapTake(const BuildState* pState)
+{
+	m_decor.Copy(pState->decor);
+	m_bigDecor.Copy(pState->bigDecor);
+	SetPlaces(pState->nbPlace);
+	memcpy(m_moveObject, pState->moveObject, min(g_nbPlace, pState->nbPlace) * sizeof(MoveObject));
+	memcpy(m_blupiStartPos, pState->blupiStartPos, sizeof(m_blupiStartPos));
+	memcpy(m_blupiStartDir, pState->blupiStartDir, sizeof(m_blupiStartDir));
+	m_startTeams = pState->startTeams;
+	m_startCoop = pState->startCoop;
+}
+
+// The level in the editor, or only these cells of it. Everything is where it begins, and in the order in which a game has it.
+
+BOOL CDecor::PictureBegin(const WCHAR* pName, const RECT* pCells, BOOL bClear)
+{
+	RECT	rect;
+	int		i;
+
+	MapEnd();
+	UndoKeep(&g_here);
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		m_moveObject[i].posCurrent = m_moveObject[i].posStart;
+		m_moveObject[i].step = STEP_STOPSTART;
+		m_moveObject[i].phase = 0;
+		m_moveObject[i].time = 0;
+	}
+	MoveObjectSort();
+	UndoKeep(&g_shown);
+	MapTake(&g_here);
+
+	g_map.bEdit = TRUE;
+	g_map.level = GetLevelNumber();
+	g_map.region = GetRegion();
+	rect = MapGetRect();
+	if (pCells != NULL) rect = RECT(pCells->left * DIMOBJX, pCells->top * DIMOBJY, pCells->right * DIMOBJX, pCells->bottom * DIMOBJY);
+	return MapOpen(pName, rect, bClear);
+}
+
+// Is it still the same level, with the same background?
+
+BOOL CDecor::PictureIsHere()
+{
+	return g_map.bEdit && g_map.file != NULL && g_map.level == GetLevelNumber() && g_map.region == GetRegion() && g_shown.decor.IsSameDim(m_decor);
+}
+
+// The same part on black and on white: what one can see through is lighter on white. The result is the part on black, with how
+// much one can see of it.
+
+static void MixClear(const DWORD* pWhite, DWORD* pBlack, int nb)
+{
+	int		i, k, diff, less;
+
+	for (i = 0; i < nb; i++)
+	{
+		for (k = 0, less = 255; k < 24; k += 8)
+		{
+			diff = (int)(pWhite[i] >> k & 0xFF) - (int)(pBlack[i] >> k & 0xFF);
+			less = min(less, max(diff, 0));
+		}
+		pBlack[i] = (pBlack[i] & 0xFFFFFF) | (DWORD)(255 - less) << 24;
+	}
+}
+
+static DWORD GetClear(int r, int g, int b, int part)
+{
+	if (part == 0) return 0;
+	r = min((r * 255 + part / 2) / part, 255);
+	g = min((g * 255 + part / 2) / part, 255);
+	b = min((b * 255 + part / 2) / part, 255);
+	return (DWORD)part << 24 | r << 16 | g << 8 | b;
+}
+
 static void ReducePart(const DWORD* pSrc, int dx, int dy, DWORD* pDst)
 {
-	int		x, y, i, j, r, g, b, part = g_map.part, nb = part * part;
+	int		x, y, i, j, r, g, b, a, part = g_map.part, nb = part * part;
 	const DWORD*	p;
 
 	for (y = 0; y < dy / part; y++)
 	{
 		for (x = 0; x < dx / part; x++)
 		{
-			for (j = 0, r = g = b = nb / 2; j < part; j++)
+			for (j = 0, r = g = b = a = nb / 2; j < part; j++)
 			{
 				p = pSrc + (y * part + j) * PARTX + x * part;
 				for (i = 0; i < part; i++)
@@ -307,23 +408,38 @@ static void ReducePart(const DWORD* pSrc, int dx, int dy, DWORD* pDst)
 					r += p[i] >> 16 & 0xFF;
 					g += p[i] >> 8 & 0xFF;
 					b += p[i] & 0xFF;
+					a += p[i] >> 24;
 				}
 			}
-			pDst[y * g_map.dx + x] = r / nb << 16 | g / nb << 8 | b / nb;
+			pDst[y * g_map.dx + x] = g_map.bClear ? GetClear(r / nb, g / nb, b / nb, a / nb) : r / nb << 16 | g / nb << 8 | b / nb;
 		}
 	}
 }
 
-// The next rows of it. Until it is done, no other level may be read.
-
-int CDecor::MapStep()
+BOOL CDecor::MapGetPart(POINT place, DWORD* pPixel, POINT dim)
 {
-	static DWORD	part[PARTX * PARTY];
+	m_posDecor = POINT(max(place.x - EDGE, 0), max(place.y - EDGE, 0));
+	m_time = MAPTIME;
+	Build(RECT(0, 0, LXIMAGE, LYIMAGE));
+	return m_pPixmap->GetBack(place - m_posDecor, pPixel, dim, PARTX);
+}
+
+// Draws the parts of the next strip, from the left to the right.
+
+void CDecor::MapDrawStrip(int time)
+{
+	static DWORD	part[PARTX * PARTY], white[PARTX * PARTY];
+	DWORD	start = GetTickCount();
 	POINT	oldPosDecor = m_posDecor, oldViewDim = g_viewDim, place;
 	int		oldPhase = m_phase, oldChannel = m_blupiChannel, oldTeam = m_team, oldTime = m_time, dx, dy;
 	BOOL	bOldMulti = m_bMulti;
 
-	if (g_map.file == NULL) return MAP_BAD;
+	if (g_map.bEdit)
+	{
+		UndoKeep(&g_here);
+		MapTake(&g_shown);
+		g_bMapEdit = TRUE;
+	}
 	m_phase = WM_PHASE_PLAY;
 	m_blupiChannel = CHBLUPI;
 	m_team = 0;
@@ -333,16 +449,22 @@ int CDecor::MapStep()
 	LoadImages();
 	g_bQuiet = g_bMap = TRUE;
 	dy = min(PARTY, g_map.rect.bottom - g_map.y);
-	for (place = POINT(g_map.rect.left, g_map.y); place.x < g_map.rect.right; place.x += PARTX)
+	for (; g_map.x < g_map.rect.right && (time == 0 || GetTickCount() - start < (DWORD)time); g_map.x += PARTX)
 	{
-		m_posDecor = POINT(max(place.x - EDGE, 0), max(place.y - EDGE, 0));
-		m_time = MAPTIME;
-		Build(RECT(0, 0, LXIMAGE, LYIMAGE));
+		place = POINT(g_map.x, g_map.y);
 		dx = min(PARTX, g_map.rect.right - place.x);
-		if (!m_pPixmap->GetBack(place - m_posDecor, part, POINT(dx, dy), PARTX)) g_map.bBad = TRUE;
+		if (g_map.bClear)
+		{
+			g_mapBack = RGB(255, 255, 255);
+			if (!MapGetPart(place, white, POINT(dx, dy))) g_map.bBad = TRUE;
+			g_mapBack = RGB(0, 0, 0);
+		}
+		if (!MapGetPart(place, part, POINT(dx, dy))) g_map.bBad = TRUE;
+		if (g_map.bClear) MixClear(white, part, PARTX * PARTY);
 		ReducePart(part, dx, dy, g_map.pStrip + (place.x - g_map.rect.left) / g_map.part);
 	}
-	g_bQuiet = g_bMap = FALSE;
+	g_bQuiet = g_bMap = g_bMapEdit = FALSE;
+	g_mapBack = -1;
 	EnableHud(TRUE);
 	g_viewDim = oldViewDim;
 	m_posDecor = oldPosDecor;
@@ -351,8 +473,29 @@ int CDecor::MapStep()
 	m_team = oldTeam;
 	m_time = oldTime;
 	m_bMulti = bOldMulti;
+	if (g_map.bEdit) MapTake(&g_here);
+}
 
-	PutStrip(dy / g_map.part);
+// The next rows of it, or as much as is possible in this time (ms). Until it is done, no other level may be read.
+
+int CDecor::MapStep(int time)
+{
+	DWORD	start = GetTickCount();
+	int		dy = min(PARTY, g_map.rect.bottom - g_map.y), dx, nb;
+
+	if (g_map.file == NULL) return MAP_BAD;
+	if (g_map.x < g_map.rect.right) MapDrawStrip(time);
+	if (g_map.x < g_map.rect.right && !g_map.bBad) return MAP_GOES;
+	while (g_map.row < dy / g_map.part && !g_map.bBad)
+	{
+		if (time != 0 && GetTickCount() - start >= (DWORD)time) return MAP_GOES;
+		nb = dy / g_map.part - g_map.row;
+		if (time != 0) nb = min(nb, PACKSIZE / (g_map.dx * g_map.size) + 1);
+		PutStrip(g_map.row, nb);
+		g_map.row += nb;
+	}
+	g_map.row = 0;
+	g_map.x = g_map.rect.left;
 	g_map.y += dy;
 	if (g_map.y < g_map.rect.bottom && !g_map.bBad) return MAP_GOES;
 	if (!g_map.bBad) PutEnd();
