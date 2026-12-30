@@ -476,20 +476,25 @@ static BOOL IsUsualMusic(const BYTE* pData, long size)
 	return FALSE;
 }
 
-// Opens a music, without starting it. All musics have their reverb, also the ones of the game, which had none up to
-// version 1.64 (like the synthesizer of Windows).
+// Opens a music, without starting it. The synthesizer of Windows has no reverb, so the musics of the game have none
+// here. But the ones that the players have made for other synthesizers need it.
 
 static HSTREAM OpenMusic(int music)
 {
 	DWORD	flags = BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP;
+	HSTREAM	hStream;
 	long	size;
+	BOOL	bUsual;
 
 	free(g_pMusic);
 	g_pMusic = ReadMusic(music, &size);
 	if (g_pMusic == NULL)  return 0;
 
-	if (IsUsualMusic(g_pMusic, size))  FixMusicEnd(g_pMusic, size);
-	return BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
+	bUsual = IsUsualMusic(g_pMusic, size);
+	if (bUsual)  FixMusicEnd(g_pMusic, size);
+	hStream = BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
+	if (hStream != 0 && bUsual)  BASS_ChannelSetAttribute(hStream, BASS_ATTRIB_MIDI_REVERB, 0);
+	return hStream;
 }
 
 // The soundfont "GM.DLS.sf2" has the instruments of Windows, but it lost the links between the drums
