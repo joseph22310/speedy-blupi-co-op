@@ -420,9 +420,8 @@ public:
 	void	FieldDraw(int x, int y, POINT pos);
 	void	FieldAdapt(POINT cel);
 	void	PlaceBomb(POINT cel, int kind, BOOL bMix);
-	void	ElectricDie();
+	void	ElectricDie(BOOL bBomb);
 	void	SlimeDie();
-	BOOL	ElectricIsNear(POINT pos);
 	int		BuildCellDim();
 	BOOL	BuildIsLift();
 	void	BuildNoLift();

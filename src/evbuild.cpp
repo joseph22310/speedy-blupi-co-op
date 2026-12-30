@@ -1394,6 +1394,16 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		return FALSE;	// it can be the first letter of a cheat
 	}
 
+	if ( key == 'S' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('S')) )
+	{
+		if ( !bRepeat && g_build.drag == DRAG_NONE )
+		{
+			BuildButton(WM_BUILDAREA);
+			BuildClick();
+		}
+		return FALSE;	// it can be the first letter of a cheat
+	}
+
 	if ( key == 'V' && !bCtrl && !(m_posCheat > 0 && IsCheatKey('V')) )
 	{
 		if ( !bRepeat && g_build.drag == DRAG_NONE )  LooksTurn();

@@ -374,6 +374,7 @@ static const DWORD	table_swatch[NBSWATCH] =
 
 static Hsv		g_color;				// what is shown
 static DWORD	g_shown = 0;			// the paint that it belongs to
+static DWORD	g_set = 0;				// the same, as he has chosen it: an enemy with two colors only has BodyRound of it
 static BOOL		g_bShown = FALSE;
 static int		g_drag = DRAG_NOTHING;
 static DWORD	g_last[NBSWATCH];		// what the player has chosen before: PAINT_ON | color
@@ -461,16 +462,17 @@ void ColorKeep(DWORD paint)
 	if ( !(paint & PAINT_ON) )  return;
 	for ( i=0 ; i<NBSWATCH ; i++ )
 	{
-		if ( (paint & 0xFFFFFF) == table_swatch[i] )  return;
+		if ( (paint & 0xFFFFFF) == table_swatch[i] || paint == BodyRound(table_swatch[i]) )  return;
 	}
-	for ( i=0 ; i<NBSWATCH-1 && g_last[i] != paint ; i++ );
+	for ( i=0 ; i<NBSWATCH-1 && g_last[i] != paint && (g_last[i] == 0 || BodyRound(g_last[i]) != paint) ; i++ );
+	if ( g_last[i] != 0 && BodyRound(g_last[i]) == paint )  paint = g_last[i];
 	memmove(&g_last[1], &g_last[0], i*sizeof(DWORD));
 	g_last[0] = paint;
 }
 
 static void KeepLast()
 {
-	if ( g_bShown )  ColorKeep(g_shown);
+	if ( g_bShown )  ColorKeep(g_set);
 }
 
 void ColorClose()
@@ -489,7 +491,7 @@ void CEvent::ColorUpdate()
 
 	if ( g_bShown && paint == g_shown )  return;
 	g_bShown = TRUE;
-	g_shown  = paint;
+	g_shown  = g_set = paint;
 	if ( paint & PAINT_ON )  ToHsv(paint & 0xFFFFFF, &g_color);
 	else                     ToHsv(m_pDecor->BoxGetUsual(&g_box.item), &g_color);
 }
@@ -516,9 +518,10 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 
 void CEvent::ColorSet(DWORD paint, BOOL bNew)
 {
-	if ( paint == g_shown && !bNew )  return;
-	g_shown = paint;
+	if ( paint == g_set && !bNew )  return;
+	g_shown = g_set = paint;
 	m_pDecor->BoxSetPaint(&g_box.item, paint, bNew);
+	if ( (paint & PAINT_ON) && m_pDecor->BoxGetPaint(&g_box.item) == BodyRound(paint) )  g_shown = BodyRound(paint);	// else the hue would jump
 	BuildButtons();
 }
 

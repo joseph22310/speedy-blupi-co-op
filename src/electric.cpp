@@ -202,18 +202,20 @@ void CDecor::FieldDraw(int x, int y, POINT pos)
 /////////////////////////////////////////////////////////////////////////////
 // What happens to Blupi
 
-// He is electrocuted. What does it stays there, so he comes back where he was safe.
+// He is electrocuted. A field stays there, so he comes back where he was safe. A bomb explodes, and he comes back like after a
+// usual one.
 
-void CDecor::ElectricDie()
+void CDecor::ElectricDie(BOOL bBomb)
 {
+	BOOL	bFall = (!bBomb || m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase);
 	BOOL	bVehicle = (m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate);
 
 	BlupiDead(ACTION_ELECTRO, -1);
 	RecordDied(STAT_DIEDELECTRO);
-	m_blupiRestart = TRUE;
-	m_blupiAir = TRUE;
+	m_blupiRestart = !bBomb;
+	if ( bFall )  m_blupiAir = TRUE;
 	StopVehicleSound();
-	if ( bVehicle )
+	if ( bVehicle && !bBomb )
 	{
 		ObjectStart(POINT(m_blupiPos.x-34, m_blupiPos.y-34), TYPE_EXPLO3, 0, TRUE);
 		PlaySound(SOUND_BOUM, m_blupiPos);
@@ -233,32 +235,6 @@ void CDecor::SlimeDie()
 	StopVehicleSound();
 	ObjectStart(m_blupiPos, TYPE_TENTACULE, 0, TRUE);
 	PlaySound(SOUND_GLU, m_blupiPos);
-}
-
-// He can't come back here: there is a field, also one that is off at the moment, or an electric bomb. If one moves, its whole
-// way counts.
-
-#define NEARBOMB	8			// pixels
-
-BOOL CDecor::ElectricIsNear(POINT pos)
-{
-	const MoveObject*	pObject;
-	RECT	blupi = BlupiRect(pos), rect, both;
-	int		i;
-
-	if ( IsField(pos, TRUE) )  return TRUE;
-	InflateRect(&blupi, NEARBOMB, NEARBOMB);
-	for ( i=0 ; i<g_nbPlace ; i++ )
-	{
-		pObject = &m_moveObject[i];
-		if ( pObject->type == 0 || BombGetKind(pObject) != BOMB_ELECTRIC )  continue;
-		rect.left   = min(pObject->posStart.x, pObject->posEnd.x);
-		rect.top    = min(pObject->posStart.y, pObject->posEnd.y);
-		rect.right  = max(pObject->posStart.x, pObject->posEnd.x)+DIMOBJX;
-		rect.bottom = max(pObject->posStart.y, pObject->posEnd.y)+DIMOBJY;
-		if ( IntersectRect(&both, &rect, &blupi) )  return TRUE;
-	}
-	return FALSE;
 }
 
 /////////////////////////////////////////////////////////////////////////////

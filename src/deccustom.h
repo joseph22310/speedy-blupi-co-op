@@ -70,6 +70,7 @@ extern BOOL		BodyHas(int type);
 extern BOOL		BodyCan();									// not in the editor of a host with an older version
 extern DWORD	BodyGet(const MoveObject* pObject);			// PAINT_ON | color, or 0: one of the usual ones (its channel)
 extern void		BodySet(MoveObject* pObject, DWORD paint);
+extern DWORD	BodyRound(DWORD color);					// what is left of a color if the object has two of them (PAINT_BOTH)
 
 extern BOOL		SlimeHas(int type);
 extern int		SlimeGet(const MoveObject* pObject);

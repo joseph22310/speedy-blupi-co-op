@@ -476,6 +476,11 @@ static DWORD Lengthen(DWORD part)
 	return PAINT_ON | ((part >> 11 & 31) * 255 + 15) / 31 << 16 | ((part >> 5 & 63) * 255 + 31) / 63 << 8 | ((part & 31) * 255 + 15) / 31;
 }
 
+DWORD BodyRound(DWORD color)
+{
+	return Lengthen(Shorten(color));
+}
+
 static DWORD GetBoth(const MoveObject* pObject)
 {
 	return ObjectGetRaw(pObject) << 5 | (max(pObject->timeStopEnd, 0) / SLIMESTOP & 31);

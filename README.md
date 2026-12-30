@@ -649,7 +649,7 @@ F1 or the button with the question mark shows all keys.
 - **Fill a closed room:** press F or choose "Fill" in the tools, choose an item and click into the room: it gets full, up to the
   blocks around it. A frame shows before how far it goes. A click on a block changes all blocks of the same kind that
   touch each other into the chosen one. The right mouse button deletes them.
-- **Select an area:** choose it in the tools and draw a box. You can move it with the mouse, or copy it,
+- **Select an area:** press S, or choose it in the tools, and draw a box. You can move it with the mouse, or copy it,
   cut it out, mirror it, turn it by 90 degrees, delete it or keep it as a piece with the buttons at the top. Ctrl+C,
   Ctrl+X, Ctrl+V, Ctrl+M (mirror) and Ctrl+R (turn) work too, and a copy can also go to another level. When you turn an
   area, things that only exist upright, such as trees and enemies, stay upright at their new places.
@@ -747,7 +747,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
 | Electric field | It is deadly like lava. A switch in its row turns it off and on again, and you choose how it is at first. |
 | Slime bomb | It covers Blupi with slime, also in a vehicle. It can be on the ground, at a wall or below a ceiling, or move. |
-| Electric bomb | It kills Blupi and stays there. Only a jeep, a tank or a skateboard crushes it. It has the same places. |
+| Electric bomb | It kills Blupi with an electric shock. Otherwise it is like the bombs of the game, and it has the same places as the slime bomb. |
 | Bomb on a wall | It hangs on the wall at its left or right side. |
 | Moving saw | It goes back and forth like a lift. A switch in its row stops it. |
 | Bird nest, wasp nest | A bird or a wasp flies out every few seconds. When the nest is blown up, three come out at once, and then no more. |

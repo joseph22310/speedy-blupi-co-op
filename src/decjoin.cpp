@@ -308,7 +308,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	if (safe == 0) return TRUE;
 
 	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos)) return FALSE;
-	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos) != -1 || ElectricIsNear(pos)) return FALSE;
+	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos) != -1 || IsField(pos, TRUE)) return FALSE;
 	if (safe == 2 && (IsBalleTraj(pos) || IsMoveTraj(pos))) return FALSE;
 	if (IsDeepWater(pos) || IsSurfWater(pos)) return TRUE;
 	rect.top = pos.y + DIMBLUPIY - 2;
@@ -496,7 +496,7 @@ BOOL CDecor::IdleIsPlace(POINT* pPos, BOOL bAir)
 		pos.y++;
 		if (i == IDLEDOWN || !GoalIsPlace(pos, FALSE)) return FALSE;
 	}
-	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos) || ElectricIsNear(pos)) return FALSE;
+	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos) || IsField(pos, TRUE)) return FALSE;
 	*pPos = pos;
 	return TRUE;
 }
@@ -675,11 +675,11 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 #define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him
 #define BACKSIZE	(2 * BACKFAR + 1)
 
-// Is he in a saw that runs, or between two of them? It is the same with electric fields, and electric bombs (electric.h).
+// Is he in a saw that runs, or between two of them? It is the same with electric fields (electric.h).
 
 BOOL CDecor::BackIsBad(POINT pos)
 {
-	if (IsField(pos, FALSE) || (!IsField(pos, TRUE) && ElectricIsNear(pos))) return TRUE;
+	if (IsField(pos, FALSE)) return TRUE;
 	return IsScie(pos) || (IsScie(POINT(pos.x - 8, pos.y)) && IsScie(POINT(pos.x + 8, pos.y)));
 }
 
@@ -689,7 +689,7 @@ BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe)
 {
 	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
 
-	if (icon == 378 || icon == 379 || icon == 317 || ElectricIsNear(pos)) return FALSE; // a saw, also one that is off at the moment, or a crusher
+	if (icon == 378 || icon == 379 || icon == 317 || IsField(pos, TRUE)) return FALSE; // a saw, also one that is off at the moment, or a crusher
 	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, -1) >= 0);
 }
 

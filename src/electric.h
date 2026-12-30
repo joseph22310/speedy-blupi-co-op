@@ -18,7 +18,7 @@ enum
 {
 	BOMB_USUAL,
 	BOMB_SLIME,			// covers him with slime, also in a vehicle
-	BOMB_ELECTRIC		// kills him and stays there. Only a jeep, a tank or a skateboard crushes it
+	BOMB_ELECTRIC		// kills him with a shock. A jeep, a tank or a skateboard only sets it off, like a usual one
 };
 
 #define BOMBKINDS		3			// for ObjectSetPaint: numbers below this one can be there

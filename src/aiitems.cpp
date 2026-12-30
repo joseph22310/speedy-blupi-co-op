@@ -85,7 +85,7 @@ static const AiItem	table_item[] =
 	{ "hanging_bomb",		5, 1,	O, "the same, below a ceiling", NULL },
 	{ "wall_bomb",			11, CUSTOM_WALLBOMB,	O, "the same at the side of a wall. It finds the wall by itself", NULL },
 	{ "slime_bomb",			11, CUSTOM_SLIMEBOMB,	O, "the usual bomb, but it covers Blupi with slime, and he loses a life, also in a vehicle. On the ground, below a ceiling or at a wall", NULL },
-	{ "electric_bomb",		11, CUSTOM_ELECBOMB,	O, "gives Blupi a deadly electric shock, and stays there afterwards. On the ground, below a ceiling or at a wall", NULL },
+	{ "electric_bomb",		11, CUSTOM_ELECBOMB,	O, "explodes and gives Blupi a deadly electric shock. On the ground, below a ceiling or at a wall", NULL },
 	{ "homing_bomb",		5, 2,	O, "wakes up when Blupi is near, and follows him slowly. It explodes at walls", NULL },
 	{ "moving_bomb",		6, 10,	M, "goes to and fro", NULL },
 	{ "moving_slime_bomb",	11, CUSTOM_SLIMEMOVE,	M, "a slime_bomb that goes to and fro", NULL },
