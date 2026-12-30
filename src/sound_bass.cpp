@@ -447,19 +447,54 @@ static BYTE* ReadMusic(int music, long *pSize)
 	return pData;
 }
 
-// Opens a music, without starting it.
+// The ten musics of both games. The players can replace the files with their own ones.
+
+static const struct { long size; DWORD sum; } table_music[] =
+{
+	{ 43037, 0x3A0F1813 },
+	{ 26359, 0xE4FCFDAE },
+	{ 30299, 0x3250D8BB },
+	{ 51786, 0xD2D26EC5 },
+	{ 58074, 0x6E493F44 },
+	{ 37807, 0x1A21CDF7 },
+	{ 19828, 0xC6AC93C5 },
+	{ 36549, 0x707AE858 },
+	{ 42791, 0xA985862D },
+	{ 24582, 0x954AEC0E },
+};
+
+static BOOL IsUsualMusic(const BYTE* pData, long size)
+{
+	DWORD	sum = 2166136261;
+	long	i;
+
+	for (i = 0; i < size; i++)  sum = (sum ^ pData[i]) * 16777619;
+	for (i = 0; i < sizeof(table_music) / sizeof(table_music[0]); i++)
+	{
+		if (size == table_music[i].size && sum == table_music[i].sum)  return TRUE;
+	}
+	return FALSE;
+}
+
+// Opens a music, without starting it. The synthesizer of Windows has no reverb, so the musics of the game have none
+// here. But the ones that the players have made for other synthesizers need it.
 
 static HSTREAM OpenMusic(int music)
 {
 	DWORD	flags = BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP;
+	HSTREAM	hStream;
 	long	size;
+	BOOL	bUsual;
 
 	free(g_pMusic);
 	g_pMusic = ReadMusic(music, &size);
 	if (g_pMusic == NULL)  return 0;
 
-	if (music < TUNE_FIRST)  FixMusicEnd(g_pMusic, size);
-	return BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
+	bUsual = IsUsualMusic(g_pMusic, size);
+	if (bUsual)  FixMusicEnd(g_pMusic, size);
+	hStream = BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
+	if (hStream != 0 && bUsual)  BASS_ChannelSetAttribute(hStream, BASS_ATTRIB_MIDI_REVERB, 0);
+	return hStream;
 }
 
 // The soundfont "GM.DLS.sf2" has the instruments of Windows, but it lost the links between the drums
@@ -665,6 +700,8 @@ static BOOL UseFontFile()
 	return FALSE;
 }
 
+static BOOL UseWindowsFont();
+
 // Uses the soundfont with the links added. The file itself is not changed.
 
 static BOOL UseLinkedFont()
@@ -683,6 +720,17 @@ static BOOL UseLinkedFont()
 		bOK = (fread(g_fontFile.pData, 1, size, file) == (size_t)size && FontLinkDrums());
 	}
 	fclose(file);
+
+	if (bOK)		// Windows has the same instruments, but with the right banks: see winfont.cpp
+	{
+		FontFile	font = g_fontFile;
+		if (UseWindowsFont())
+		{
+			free(font.pData);
+			return TRUE;
+		}
+		g_fontFile = font;
+	}
 
 	if (bOK)  return UseFontFile();
 	FontClose(NULL);
@@ -1059,7 +1107,6 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 		if (m_hBassStream) BASS_ChannelFree(m_hBassStream);
 
 		m_hBassStream = OpenMusic(music);
-		BASS_ChannelSetAttribute(m_hBassStream, BASS_ATTRIB_MIDI_REVERB, 0);
 	}
 
 	// The volume belongs to the stream, and it can have changed since the stream was created.

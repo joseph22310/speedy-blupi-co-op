@@ -4,6 +4,8 @@
 // the file DRIVERS\GM.DLS of every Windows. BASS can't read this file: MakeWindowsFont makes a
 // soundfont (SF2) from it, in memory. The settings are translated in the same way as in the file
 // "GM.DLS.sf2" made by the program "dls_cnv", with its peculiarities, so the music sounds the same.
+// Except for the banks: "dls_cnv" only counts the variations of an instrument (0, 1, 2...), and then a
+// music that selects one of them (for example the bank 8 or 16) gets another one.
 
 #include <windows.h>
 #include <stdlib.h>
@@ -221,7 +223,6 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 	Chunk	file = { pDls, dlsSize }, dls, list, item;
 	Grow	smpl, shdr, phdr, pbag, pgen, inst, ibag, igen, zero, out;
 	Grow	keys;				// key of each sample
-	Grow	number;				// number of variations for each program
 	DWORD	pos, nbSample = 0, nbInst = 0;
 	char	name[4], text[24];
 
@@ -267,7 +268,6 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 
 	// The instruments.
 	if (!dls.Find("lins", list))  return NULL;
-	number.Add(NULL, 256 * 2);
 	for (pos = 0; list.Next(pos, name, item); )
 	{
 		Chunk	insh, regions, region;
@@ -278,16 +278,14 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 		if (!item.Find("insh", insh) || !item.Find("lrgn", regions))  return NULL;
 		BOOL	bDrum = (insh.Dword(4) & 0x80000000) != 0;
 		int		program = insh.Dword(8) & 0x7F;
-		WORD*	pNumber = (WORD*)number.pData + program + (bDrum ? 128 : 0);
-		if (number.bError)  return NULL;
+		int		bank = (insh.Dword(4) >> 8) & 0x7F;		// what a file selects with the controller 0
 
 		GetName(item, text, sizeof(text));
 		phdr.AddName(text);
 		phdr.AddWord(program);
-		phdr.AddWord(bDrum ? 128 : *pNumber);
+		phdr.AddWord(bDrum ? 128 : bank);
 		phdr.AddWord(nbInst);
 		phdr.Add(NULL, 12);
-		(*pNumber)++;
 		pbag.AddWord(nbInst);
 		pbag.AddWord(0);
 		pgen.AddWord(41);
