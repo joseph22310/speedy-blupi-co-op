@@ -142,11 +142,11 @@ static int GetNewNumber(int last)
 
 	for (i = last + 1; i <= NBCUSTOM; i++)
 	{
-		if (!g_file[i].bThere) return i;
+		if (ISCUSTOM(i) && !g_file[i].bThere) return i;
 	}
 	for (i = 1; i <= last; i++)
 	{
-		if (!g_file[i].bThere) return i;
+		if (ISCUSTOM(i) && !g_file[i].bThere) return i;
 	}
 	return 0;
 }
@@ -368,7 +368,7 @@ void CEvent::LevelsInit()
 
 	LevelsRepair(m_gamer);
 	FindFiles(m_gamer);
-	if (m_private < 1 || m_private > NBCUSTOM) m_private = 1;
+	if (!ISCUSTOM(m_private)) m_private = 1;
 	FoldersNeed(m_gamer);
 	g_folder = FoldersGet(m_private);		// also if it has not been made
 	FoldersRead(m_gamer);
@@ -628,7 +628,7 @@ int CEvent::LevelsNext(int step)
 		i += (step > 0) ? 1 : -1;
 		if (i < 1 || i > NBCUSTOM) break;
 		to = FoldersGet(i);
-		if (to != folder || (to != 0 && !LevelIsThere(m_gamer, i))) continue;
+		if (!ISCUSTOM(i) || to != folder || (to != 0 && !LevelIsThere(m_gamer, i))) continue;
 		number = i;
 		step += (step > 0) ? -1 : 1;
 	}

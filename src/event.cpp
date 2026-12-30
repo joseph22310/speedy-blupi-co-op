@@ -97,6 +97,7 @@ static int g_savePage = 0;
 static char g_saveDoors[SAVEPAGE][100];
 static int g_saves[MAXGAMER];		// what the list shows, see SaveList
 static int g_nbSaves = 0;
+static BOOL g_bTestSaved = TRUE;		// is the level that is tried out in its own file too?
 static BOOL g_bSavedMap = FALSE;		// is the small picture that of the saved game that is chosen? See ReadAll
 
 // With more saves than in the original, the list has two columns. Otherwise it looks like there.
@@ -7461,7 +7462,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (JointPhase(&phase)) return TRUE; // not in the original
 	if (phase == WM_PHASE_QUITPLAYTEST)
 	{
-		m_pDecor->Read(m_gamer, 999, TRUE);
+		m_pDecor->Read(m_gamer, TESTCUSTOM, TRUE);
 		phase = WM_PHASE_BUILD;
 	}
 
@@ -7685,7 +7686,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_INFO && m_bPrivate)
 	{
 		// not in the original: with xmission, the editor also has the levels of the game, and the save keeps which one it was
-		if (m_private > GetNbMissions()) m_private = 1;
+		if (m_private > GetNbMissions() || (!m_bBuildOfficialMissions && !ISCUSTOM(m_private))) m_private = 1;
 		m_bDrawMap = m_pDecor->Read(m_gamer, GetWorld(), !m_bBuildOfficialMissions);
 		if (m_bDrawMap)
 		{
@@ -7725,7 +7726,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PLAYTEST)
 	{
 		if (!JointIsHere() && !BuildIsSaved()) BuildSave(); // not in the original
-		if (!JointIsHere()) m_pDecor->Write(m_gamer, 999, TRUE); // original: always
+		if (!JointIsHere()) m_pDecor->Write(m_gamer, TESTCUSTOM, TRUE); // original: always
+		g_bTestSaved = JointIsHere() || BuildIsSaved();
 		m_pDecor->PlayPlaces(); // not in the original
 		m_pDecor->PlayPrepare(TRUE);
 	}
@@ -7785,8 +7787,9 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (BuildFindMenu(MENUCUSTOM, GetMenu(WM_DECOR12)) == -1) SetMenu(WM_DECOR12, 0);
 		m_pDecor->SetIconLiftAndStuff(m_menuIndex + 1, GetMenu(m_menuIndex + WM_DECOR1));
 		BuildEnter(); // not in the original, like the next ones
-		m_pDecor->UndoOpen(BuildGetLevel()); // not in the original, like the next one
+		m_pDecor->UndoOpen(BuildGetLevel()); // not in the original, like the next ones
 		BuildSaved();
+		if (oldPhase == WM_PHASE_PLAYTEST && !g_bTestSaved) BuildTouch(); // that was not possible before the test, so it tries again
 		BuildButtons();
 	}
 	if (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST || m_phase == WM_PHASE_BUILD)

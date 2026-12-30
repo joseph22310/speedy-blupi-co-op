@@ -586,6 +586,7 @@ void CEvent::ImportAll(BOOL bStay)
 	}
 	free(pList);
 
+	p->bUsed[TESTCUSTOM] = TRUE;
 	p->nbOld = p->nbMark;
 	if (bStay) p->bUsed[m_private] = TRUE;
 

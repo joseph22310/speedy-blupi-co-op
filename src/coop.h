@@ -156,6 +156,8 @@ enum // COOPEVENT_JOINT
 #define NBBATTLE_FIRST	10	// the first game has only 201..210: its files are world101..110, see GetWorldPath
 #define COOP_CUSTOM	300		// the levels that the host has made himself are 301..30300
 #define NBCUSTOM	30000	// so many can be in a save: in many places the number of a mission has 16 bits
+#define TESTCUSTOM	999		// no level has this number: like in the original, the editor keeps the level in this file while it is tried out
+#define ISCUSTOM(number)	((number) >= 1 && (number) <= NBCUSTOM && (number) != TESTCUSTOM)
 #define NEWCUSTOM	500		// up to version 1.64
 #define OLDCUSTOM	20		// original, and up to version 1.41
 

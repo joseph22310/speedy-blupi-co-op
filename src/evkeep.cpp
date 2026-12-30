@@ -45,7 +45,7 @@ int CEvent::TakeLevel(BYTE* pLevel, int size, int* pNumber)
 	nb = LevelsFind(m_gamer, &pList);
 	for (i = 0; i < nb && have == 0; i++)
 	{
-		if (pList[i].number == place) place++;
+		if (pList[i].number == place && ++place == TESTCUSTOM) place++;
 		pInfo = LevelGetInfo(m_pDecor, m_gamer, &pList[i]);
 		if (pInfo->bGood && pInfo->mark == mark && strcmp(pInfo->title, ((DescFile*)pLevel)->name) == 0) have = pList[i].number;
 	}

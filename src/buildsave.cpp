@@ -19,6 +19,7 @@
 #include "paint.h"
 #include "pixmap.h"
 #include "resource.h"
+#include "settings.h"
 #include "text.h"
 #include "unzip.h"
 #include "view.h"
@@ -461,7 +462,7 @@ void VersionGetText(const LevelVersion* pVersion, char* pText)
 
 int CEvent::BuildGetLevel()
 {
-	return GetWorld() + 1000 * m_gamer + (m_bBuildOfficialMissions ? 100000 * (1 + GetGame()) : 0);
+	return GetWorld() + OWNSAVE * m_gamer + (m_bBuildOfficialMissions ? OWNBATTLE * (1 + GetGame()) : 0);
 }
 
 // Writes the file of this level. The name, the background and the music can also have changed. FALSE: that is not possible.

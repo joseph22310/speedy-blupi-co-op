@@ -58,7 +58,7 @@ static BOOL IsLevelFile(const char* pName, int gamer, const char* pEnd, int* pLe
 	int		save, lg = 0;
 
 	if (sscanf(pName + 1, "%d-%d%n", &save, pLevel, &lg) != 2 || save != gamer) return FALSE;
-	return *pLevel >= 1 && *pLevel <= NBCUSTOM && _stricmp(pName + 1 + lg, pEnd) == 0;
+	return ISCUSTOM(*pLevel) && _stricmp(pName + 1 + lg, pEnd) == 0;
 }
 
 // Most of the numbers are not used, so it looks at the files that are there.
@@ -102,7 +102,7 @@ int LevelsFindNext(int gamer, int number)
 {
 	for (; number <= NBCUSTOM; number++)
 	{
-		if (!LevelIsThere(gamer, number)) return number;
+		if (ISCUSTOM(number) && !LevelIsThere(gamer, number)) return number;
 	}
 	return 0;
 }
