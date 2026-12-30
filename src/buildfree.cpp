@@ -232,6 +232,27 @@ static int GetLayer(const MoveObject* pObject)
 	return 1+ObjectGetDepth(pObject)+(CustomIsBack(pObject->type) ? MAXDEPTH+1 : 0);
 }
 
+// All objects here, from the front to the back. Returns how many there are.
+
+int CDecor::BuildFindAll(POINT pos, int* pRank, int max)
+{
+	POINT	place = GetPosView()+pos;
+	int		i, j, nb = 0;
+
+	if ( place.x < 0 || place.y < 0 )  return 0;
+	for ( i=0 ; i<g_nbPlace ; i++ )
+	{
+		if ( m_moveObject[i].type == 0 || CustomIsText(m_moveObject[i].type) || !IsOnPicture(place, m_moveObject[i].posCurrent) )  continue;
+		for ( j=nb ; j>0 && GetLayer(&m_moveObject[i]) < GetLayer(&m_moveObject[pRank[j-1]]) ; j-- )
+		{
+			if ( j < max )  pRank[j] = pRank[j-1];
+		}
+		if ( j < max )  pRank[j] = i;
+		if ( nb < max )  nb ++;
+	}
+	return nb;
+}
+
 // Finds an object. Its picture comes first, then where its way begins and where it ends (*pPart: PART_...).
 
 int CDecor::BuildFindAt(POINT pos, int* pPart)

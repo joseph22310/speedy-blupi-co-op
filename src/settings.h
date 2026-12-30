@@ -45,6 +45,9 @@ enum
 	SET_BUILDGRID,
 	SET_BUILDSTACK,
 	SET_BUILDLOCK,		// a click on an item keeps its look, see BuildIsLock
+	SET_BUILDCORNER,	// what else the editor shows, see buildview.h
+	SET_BUILDSTATUS,
+	SET_BUILDTRACE,
 	SET_PENCILCOLOR,	// the color pencil of the editor, see buildpencil.cpp
 	SET_PENCILALL,
 	SET_PENCILRANGE,

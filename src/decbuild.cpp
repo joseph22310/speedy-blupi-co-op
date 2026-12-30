@@ -13,6 +13,7 @@
 #include "def.h"
 #include "build.h"
 #include "buildbox.h"
+#include "buildview.h"
 #include "chest.h"
 #include "electric.h"
 #include "colors.h"
@@ -367,7 +368,7 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 {
 	static const POINT	table_around[4] = { { 0, 0 }, { 0, -1 }, { -1, 0 }, { -1, -1 } };
 	POINT		place = GetPosView()+pos, cel = GetCel(place), at;
-	int			i, part, icon;
+	int			i, part;
 
 	if ( place.x < 0 || place.y < 0 || !IsValidCel(cel) )  return FALSE;
 
@@ -378,32 +379,91 @@ BOOL CDecor::BuildPick(POINT pos, BuildItem* pItem)
 		return TRUE;
 	}
 	i = BuildFindAt(pos, &part);
-	if ( i != -1 && BuildFindObject(&m_moveObject[i], pItem) )
-	{
-		pItem->paint = (SlimeHas(m_moveObject[i].type) && !BodyHas(m_moveObject[i].type)) ? SlimeGet(&m_moveObject[i]) : ObjectGetPaint(&m_moveObject[i]);
-		if ( BodyHas(m_moveObject[i].type) )  pItem->slime = SlimeGet(&m_moveObject[i]);
-		return TRUE;
-	}
-
-	icon = m_decor[cel.x][cel.y].icon;
-	if ( icon != -1 && BuildFindBlock(FALSE, icon, pItem) )
-	{
-		pItem->paint = CellGetPaint(&m_decor[cel.x][cel.y]) & ~PAINT_KEEP;
-		if ( icon == ICON_LIGHTNINGMAKER )  pItem->length = LightningGetLength(cel);
-		return TRUE;
-	}
-
+	if ( i != -1 && BuildTakeObject(i, pItem) )  return TRUE;
+	if ( BuildTakeBlock(FALSE, cel, pItem) )     return TRUE;
 	for ( i=0 ; i<4 ; i++ )
 	{
 		at = cel+table_around[i];
-		if ( !IsValidCel(at) )  continue;
-		icon = m_bigDecor[at.x][at.y].icon;
-		if ( icon == -1 || (icon == BIGMARINE && i != 0) )  continue;
-		if ( !BuildFindBlock(TRUE, icon, pItem) )  continue;
-		pItem->paint = CellGetPaint(&m_bigDecor[at.x][at.y]);
-		return TRUE;
+		if ( i != 0 && IsValidCel(at) && m_bigDecor[at.x][at.y].icon == BIGMARINE )  continue;
+		if ( BuildTakeBlock(TRUE, at, pItem) )  return TRUE;
 	}
 	return FALSE;
+}
+
+BOOL CDecor::BuildTakeObject(int rank, BuildItem* pItem)
+{
+	const MoveObject*	pObject = &m_moveObject[rank];
+
+	if ( !BuildFindObject(pObject, pItem) )  return FALSE;
+	pItem->paint = (SlimeHas(pObject->type) && !BodyHas(pObject->type)) ? SlimeGet(pObject) : ObjectGetPaint(pObject);
+	if ( BodyHas(pObject->type) )  pItem->slime = SlimeGet(pObject);
+	return TRUE;
+}
+
+BOOL CDecor::BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem)
+{
+	const Cellule*	pCell;
+
+	if ( !IsValidCel(cel) )  return FALSE;
+	pCell = bBig ? &m_bigDecor[cel.x][cel.y] : &m_decor[cel.x][cel.y];
+	if ( pCell->icon == -1 || !BuildFindBlock(bBig, pCell->icon, pItem) )  return FALSE;
+	pItem->paint = CellGetPaint(pCell);
+	if ( bBig )  return TRUE;
+	pItem->paint &= ~PAINT_KEEP;
+	if ( pCell->icon == ICON_LIGHTNINGMAKER )  pItem->length = LightningGetLength(cel);
+	return TRUE;
+}
+
+// All that is here, from the front to the back, but each one only once.
+
+static BOOL IsSameItem(const BuildItem* pA, const BuildItem* pB)
+{
+	return pA->menu == pB->menu && pA->index == pB->index && pA->variant == pB->variant && pA->lift == pB->lift && pA->key == pB->key && pA->channel == pB->channel &&
+		   pA->color == pB->color && pA->paint == pB->paint && pA->slime == pB->slime;
+}
+
+int CDecor::BuildPickAll(POINT pos, PileItem* pItem, int max)
+{
+	static const POINT	table_around[4] = { { 0, 0 }, { 0, -1 }, { -1, 0 }, { -1, -1 } };
+	POINT	place = GetPosView()+pos, cel, at;
+	int		rank[20], nbRank, nb = 0, i, j;
+
+	if ( place.x < 0 || place.y < 0 )  return 0;
+	cel = GetCel(place);
+	if ( !IsValidCel(cel) )  return 0;
+	nbRank = BuildFindAll(pos, rank, 20);
+	for ( i=-1 ; i<nbRank+5 && nb<max ; i++ )
+	{
+		if ( i == -1 )
+		{
+			j = BuildFindStart(pos);
+			if ( j == -1 )  continue;
+			SetItem(&pItem[nb].item, 10, (j < MAXTEAM) ? j+1 : j-MAXTEAM+DESIGN_BLUPI5, -1, 0);
+			pItem[nb].channel = -1;
+			pItem[nb].paint   = 0;
+		}
+		else if ( i < nbRank )
+		{
+			if ( !BuildTakeObject(rank[i], &pItem[nb].item) )  continue;
+			pItem[nb].channel = ObjectGetChannel(&m_moveObject[rank[i]]);
+			pItem[nb].icon    = ObjectGetIcon(&m_moveObject[rank[i]]);
+			pItem[nb].paint   = ObjectGetPaint(&m_moveObject[rank[i]]);
+		}
+		else
+		{
+			j  = i-nbRank-1;		// -1: the block, then the large ones that reach here
+			at = (j == -1) ? cel : cel+table_around[j];
+			if ( j > 0 && IsValidCel(at) && m_bigDecor[at.x][at.y].icon == BIGMARINE )  continue;
+			if ( !BuildTakeBlock(j != -1, at, &pItem[nb].item) )  continue;
+			pItem[nb].icon    = (j == -1) ? m_decor[at.x][at.y].icon : m_bigDecor[at.x][at.y].icon;
+			pItem[nb].channel = (j == -1 || pItem[nb].icon == BIGMARINE) ? CHOBJECT : CHEXPLO;
+			if ( j == -1 )  pItem[nb].icon = GetShownIcon(pItem[nb].icon);
+			pItem[nb].paint   = pItem[nb].item.paint;
+		}
+		for ( j=0 ; j<nb && !IsSameItem(&pItem[j].item, &pItem[nb].item) ; j++ );
+		if ( j == nb )  nb ++;
+	}
+	return nb;
 }
 
 // How the next one of this item will look.
@@ -1371,6 +1431,7 @@ void CDecor::BuildTestBegin()
 	POINT	cel, pos, best = { -1, -1 };
 	int		dx, dy, way, bestWay = 0;
 
+	TraceBegin(GetLevelNumber());
 	if ( !g_bTestHere )  return;
 	g_bTestHere = FALSE;
 	for ( dx=-TESTFAR ; dx<=TESTFAR ; dx++ )

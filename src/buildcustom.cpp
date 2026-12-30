@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "buildbox.h"
+#include "buildview.h"
 #include "chest.h"
 #include "chestdoor.h"
 #include "electric.h"
@@ -1024,6 +1025,11 @@ void CEvent::BoxUpdate(BOOL bNow)
 	last = pos;
 	if ( bMoved )  moved = GetTickCount();
 	if ( !m_bMousePress )  g_box.bPress = FALSE;
+	if ( PileIsOpen() && !PlaceIsBox() )
+	{
+		BoxClose();
+		return;
+	}
 	if ( PencilUpdate() )
 	{
 		if ( bMoved && !m_bMousePress && BoxHasMouse(pos) )  SelectRow(GetRowAt(mouse));

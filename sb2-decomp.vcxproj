@@ -246,6 +246,7 @@
     <ClCompile Include="src\builditem.cpp" />
     <ClCompile Include="src\buildpencil.cpp" />
     <ClCompile Include="src\buildfill.cpp" />
+    <ClCompile Include="src\buildline.cpp" />
     <ClCompile Include="src\buildjump.cpp" />
     <ClCompile Include="src\buildside.cpp" />
     <ClCompile Include="src\buildnpc.cpp" />
@@ -255,6 +256,7 @@
     <ClCompile Include="src\buildpick.cpp" />
     <ClCompile Include="src\buildsave.cpp" />
     <ClCompile Include="src\buildtool.cpp" />
+    <ClCompile Include="src\buildtrace.cpp" />
     <ClCompile Include="src\teleport.cpp" />
     <ClCompile Include="src\chest.cpp" />
     <ClCompile Include="src\farview.cpp" />
@@ -273,8 +275,11 @@
     <ClCompile Include="src\aitools.cpp" />
     <ClCompile Include="src\json.cpp" />
     <ClCompile Include="src\buildturn.cpp" />
+    <ClCompile Include="src\buildview.cpp" />
     <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
+    <ClCompile Include="src\buildplace.cpp" />
+    <ClCompile Include="src\buildpile.cpp" />
     <ClCompile Include="src\deccustom.cpp" />
     <ClCompile Include="src\decnpc.cpp" />
     <ClCompile Include="src\decterrain.cpp" />

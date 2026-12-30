@@ -480,6 +480,12 @@ public:
 	RECT	BuildToScreen(RECT area);
 	void	BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb);
 	POINT	BuildThumb(int thumb, const BuildPiece* pPiece, double cell);
+	int		BuildFindAll(POINT pos, int* pRank, int max);	// buildfree.cpp
+	BOOL	BuildTakeObject(int rank, BuildItem* pItem);
+	BOOL	BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem);
+	int		BuildPickAll(POINT pos, struct PileItem* pItem, int max);
+	void	TraceStep();			// buildtrace.cpp, like the next one
+	void	TraceDraw();
 	BOOL	BuildDraw();
 	void	BuildTestAt(POINT cel);
 	void	BuildTestBegin();

@@ -18,6 +18,7 @@
 #include "deccustom.h"
 #include "joint.h"
 #include "build.h"
+#include "buildview.h"
 #include "keys.h"
 #include "cheats.h"
 #include "text.h"
@@ -443,6 +444,7 @@ void CDecor::MoveStep()
 			BlupiStep();
 			GoalMove();
 			EmoteStep();
+			if (g_bStepEnd) TraceStep();
 			if (CheatIsOn(CHEAT_FREECAM)) m_keyPress = keys;
 		}
 		if (g_bStepEnd) TeamStep(); // not in the original
@@ -1490,6 +1492,7 @@ void CDecor::DrawInfo()
 		m_pPixmap->HudBegin();
 		CustomDrawInfo();
 		m_pPixmap->HudEnd();
+		TraceDraw(); // not in the original
 		if (!BuildDraw() && m_posCelHili.x != -1) // original: without BuildDraw
 		{
 			pos.x = POSDRAWX + m_posCelHili.x * DIMOBJX - GetPosView().x;
@@ -1509,7 +1512,7 @@ void CDecor::DrawInfo()
 				}
 			}
 		}
-		if (m_phase == WM_PHASE_BUILD && (!BuildIsMenu() || g_build.panel >= PANEL_TOOLS)) // again??? original: only the first condition
+		if (m_phase == WM_PHASE_BUILD && !StatusIsOn() && (!BuildIsMenu() || g_build.panel >= PANEL_TOOLS)) // again??? original: only the first condition
 		{
 			LoadString(0x66, text, 100);
 			m_pPixmap->HudBegin();

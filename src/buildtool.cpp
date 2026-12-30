@@ -8,6 +8,7 @@
 #include "buildbox.h"
 #include "buildside.h"
 #include "buildtour.h"
+#include "buildview.h"
 #include "def.h"
 #include "event.h"
 #include "joint.h"
@@ -73,6 +74,9 @@ static const ToolTile	table_option[] =
 	{ WM_BUILDFREE,		IC_BT_FREE,		TX_OPTFREE,		TX_BUILDFREE,	"M" },
 	{ WM_BUILDSTACK,	IC_BT_STACK,	TX_OPTSTACK,	TX_BUILDSTACK,	"B" },
 	{ WM_BUILDSPEED,	IC_BT_SPEED1,	TX_BUILDSPEED,	TX_OPTSPEEDTIP,	NULL },
+	{ WM_BUILDCORNER,	IC_BT_CORNER,	TX_OPTCORNER,	TX_CORNERTIP,	"N" },
+	{ WM_BUILDSTATUS,	IC_BT_STATUS,	TX_OPTSTATUS,	TX_STATUSTIP,	"U" },
+	{ WM_BUILDTRACE,	IC_BT_TRACE,	TX_OPTTRACE,	TX_TRACETIP,	"W" },
 	{ 0 }
 };
 
@@ -137,6 +141,9 @@ static BOOL IsOn(int message)
 		case WM_BUILDFREE:		return BuildIsFree();
 		case WM_BUILDSTACK:		return BuildIsStack();
 		case WM_BUILDSPEED:		return BuildGetPercent() != 100;
+		case WM_BUILDCORNER:	return CornerIsOn();
+		case WM_BUILDSTATUS:	return StatusIsOn();
+		case WM_BUILDTRACE:		return TraceIsOn();
 		case WM_BUILDVERSIONS:	return SideGet() == SIDE_VERSIONS;
 		case WM_BUILDCHECK:		return SideGet() == SIDE_CHECK;
 		case WM_BUILDCOUNT:		return SideGet() == SIDE_COUNT;

@@ -267,6 +267,8 @@ protected:
 	void	BuildListPieces();
 	void	BuildPiecePage(int step);
 	void	BuildPanelPress(POINT pos, int key);
+	void	BuildMapRead(int thumb, int width, int height, double* pCell);
+	void	BuildMapMarks(POINT pos, double cell, int size);
 	void	BuildDrawMap(POINT origin);
 	void	BuildDrawPieces(POINT origin);
 	void	BuildDrawHelp(POINT origin);
@@ -324,6 +326,18 @@ protected:
 	void	CountDrawRow(int row, RECT rect);
 	void	CountDraw(RECT foot);
 	void	JumpShow(RECT area);		// buildjump.cpp
+	void	CornerDraw();				// buildview.cpp
+	void	CornerGo(POINT pos);
+	void	StatusDraw();
+	void	SlideBegin(POINT pos);
+	void	SlideMove(POINT pos);
+	void	ViewDraw();
+	BOOL	ViewMouse(UINT message, POINT pos, int fwKeys);
+	BOOL	ViewWheel(int turn);
+	void	PileOpen(POINT pos);		// buildpile.cpp
+	void	PileChoose(int row);
+	BOOL	PileMouse(UINT message, POINT pos, int fwKeys);
+	void	PileDraw();
 	void	ToolsShow();			// buildtool.cpp
 	void	ToolsPlace();
 	void	ToolsTurn(int panel);

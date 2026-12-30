@@ -32,6 +32,15 @@ struct BuildItem
 	DWORD64	npc;		// what this Blupi says (npc.h). 0: he is a new one
 };
 
+// One of several items in the same place, see buildpile.cpp.
+
+struct PileItem
+{
+	BuildItem	item;
+	int			channel, icon;	// its picture. -1: that of the menu
+	DWORD		paint;
+};
+
 // One of the looks of an item, see buildlook.cpp.
 
 #define MAXLOOKS		160

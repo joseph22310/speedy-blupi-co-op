@@ -638,6 +638,9 @@ void CEvent::TourScene()
 	SetSetting(SET_BUILDGRID, NOSETTING);
 	SetSetting(SET_BUILDSTACK, NOSETTING);
 	SetSetting(SET_BUILDLOCK, NOSETTING);
+	SetSetting(SET_BUILDCORNER, NOSETTING);
+	SetSetting(SET_BUILDSTATUS, NOSETTING);
+	SetSetting(SET_BUILDTRACE, NOSETTING);
 	SetSetting(SET_BUILDSPEED, NOSETTING);
 	g_buildSlime   = 1;
 	g_buildKeyMore = 0;

@@ -9,6 +9,7 @@
 #include "buildbox.h"
 #include "buildside.h"
 #include "buildtour.h"
+#include "buildview.h"
 #include "def.h"
 #include "event.h"
 #include "joint.h"
@@ -196,7 +197,7 @@ void CEvent::SideTurn(int list)
 
 void CEvent::SidePlace()
 {
-	int		x = GetButtonPos(GetButtonIndex(WM_PHASE_INFO)).x+DIMBUTTONX+2-SIDEDX, bottom, room, nb;
+	int		x = GetButtonPos(GetButtonIndex(WM_PHASE_INFO)).x+DIMBUTTONX+2-SIDEDX, top = CornerIsOn() ? CornerGetBottom()+SIDETOP : SIDETOP, bottom, room, nb;
 
 	if ( g_side == SIDE_CHECK && CheckStep(g_bOpen) )  g_bRefresh = TRUE;
 	if ( g_side == SIDE_COUNT && CountStep(g_bOpen) )  g_bRefresh = TRUE;
@@ -210,11 +211,11 @@ void CEvent::SidePlace()
 		if ( g_side == SIDE_COUNT )     CountPlace(&g_look);
 	}
 	bottom = min(GetButtonPos(GetButtonIndex(WM_BUILDUNDO)).y-SIDEABOVE, (int)(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom())-2);
-	room   = bottom-SIDETOP-2*SIDEEDGE-HEADDY-g_look.dyHead-g_look.dyFoot;
+	room   = bottom-top-2*SIDEEDGE-HEADDY-g_look.dyHead-g_look.dyFoot;
 	g_nbShown = max(room/max(g_look.dyRow, 1), 1);
 	nb     = (g_look.nbRow == 0) ? 0 : min(g_look.nbRow, g_nbShown)*g_look.dyRow;
 	if ( g_look.nbRow == 0 )  nb = (g_look.empty != 0) ? 6*DIMLITTLEY+4 : 0;
-	g_rect = RECT(x, SIDETOP, x+SIDEDX, SIDETOP+2*SIDEEDGE+HEADDY+g_look.dyHead+nb+g_look.dyFoot);
+	g_rect = RECT(x, top, x+SIDEDX, top+2*SIDEEDGE+HEADDY+g_look.dyHead+nb+g_look.dyFoot);
 	ScrollTo(g_first);
 }
 
@@ -257,7 +258,7 @@ BOOL CEvent::SideMouse(UINT message, POINT pos, int fwKeys)
 {
 	BOOL	bDown = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN), bIn;
 
-	if ( NpcEditMouse(message, pos, fwKeys) )  return TRUE;
+	if ( NpcEditMouse(message, pos, fwKeys) || PileMouse(message, pos, fwKeys) || ViewMouse(message, pos, fwKeys) )  return TRUE;
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE )  return FALSE;
 	bIn = SideHasMouse(pos);
 	if ( !(fwKeys & MK_LBUTTON) || !IsShown() )  g_bBar = FALSE;

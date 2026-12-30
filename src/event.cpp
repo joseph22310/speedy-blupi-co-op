@@ -38,6 +38,7 @@ extern void ToggleFullScreen(HWND hWnd);
 #include "build.h"
 #include "buildnpc.h"
 #include "buildside.h"
+#include "buildview.h"
 #include "custom.h"
 #include "emote.h"
 #include "text.h"
@@ -7197,7 +7198,7 @@ BOOL CEvent::MouseOnButton(POINT pos)
 {
 	int 	i;
 
-	if (m_phase == WM_PHASE_BUILD && SideHasMouse(pos)) return TRUE; // not in the original, like the next one
+	if (m_phase == WM_PHASE_BUILD && (SideHasMouse(pos) || ViewHasMouse(pos) || PileHasMouse(pos))) return TRUE; // not in the original, like the next one
 	pos = ViewToTools(pos);
 	i = 0;
 	while ( table[m_index].buttons[i].message != 0 )

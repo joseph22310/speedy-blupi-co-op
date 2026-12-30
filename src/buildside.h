@@ -38,7 +38,8 @@ extern int		SideGetOver(int what);				// the value of this one if the mouse is o
 extern void		SideTour(int what);					// TOUR_...
 extern BOOL		SideGetSpot(int spot, int value, POINT* pPos);	// for the tutorial
 
-extern double	GetFitCell(POINT dim, int width, int height, int most);	// evbuild.cpp
+extern double	GetFitCell(POINT dim, int width, int height, int most);	// evbuild.cpp, like the next one
+extern POINT	BuildMapGetDim(double cell);
 
 // For each of them: how many rows there are, how high each one is, and what is above and below the rows.
 

@@ -401,6 +401,9 @@
     <ClCompile Include="src\buildfill.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildline.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildjump.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -426,6 +429,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildtool.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildtrace.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\teleport.cpp">
@@ -482,10 +488,19 @@
     <ClCompile Include="src\buildturn.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildview.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildpaint.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildfree.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildplace.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\buildpile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\deccustom.cpp">

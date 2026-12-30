@@ -204,6 +204,15 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_PILE                         5822
+#define TX_STATUSCELL                   5821
+#define TX_TRACEASK                     5820
+#define TX_TRACETIP                     5819
+#define TX_OPTTRACE                     5818
+#define TX_STATUSTIP                    5817
+#define TX_OPTSTATUS                    5816
+#define TX_CORNERTIP                    5815
+#define TX_OPTCORNER                    5814
 #define TX_COOPSTARTWAIT                5813
 #define TX_ALIGNDONE                    5812
 #define TX_ALIGNTHREE                   5811

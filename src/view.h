@@ -26,6 +26,8 @@ extern int		GetZoom();
 extern void		SetZoom(int zoom);
 extern int		GetZoomNumber();
 extern BOOL		CanStepZoom(int step);
+extern int		ZoomGetSteps(int* pNow);	// how many different ones there are, and which one is chosen
+extern void		ZoomSetStep(int step);
 extern void		StepZoom(int step);
 extern BOOL		ZoomIsStep();		// has StepZoom changed the zoom of the editor since the last call?
 extern BOOL		GetOriginalView();

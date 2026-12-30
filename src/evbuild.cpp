@@ -10,6 +10,7 @@
 #include "buildbox.h"
 #include "buildnpc.h"
 #include "buildside.h"
+#include "buildview.h"
 #include "cheats.h"
 #include "custom.h"
 #include "event.h"
@@ -157,6 +158,8 @@ void CEvent::BuildInit()
 	g_bSpace  = FALSE;
 	g_bIgnore = FALSE;
 	g_wheel   = 0;
+	ViewReset();
+	PileClose();
 	BoxClose();
 	PencilLeave();
 }
@@ -216,7 +219,7 @@ void CEvent::BuildZoomBegin()
 		GetCursorPos(&mouse);
 		ScreenToClient(m_hWnd, &mouse);
 	}
-	if ( !PtInRect(&rect, mouse) )  mouse = POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);
+	if ( !PtInRect(&rect, mouse) || ViewHasMouse(ClientToPicture(mouse)) )  mouse = POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);
 	place = m_pDecor->GetPosView() + m_pDecor->ViewLimitPos(ClientToPicture(mouse));
 
 	// A pixel of a far view is several ones of the level. So after some steps, the place would be another one.
@@ -467,6 +470,18 @@ void CEvent::BuildButton(int message)
 			ShowNote(BuildIsLock() ? TX_LOCKON : TX_LOCKOFF);
 			BuildShow();
 			break;
+		case WM_BUILDCORNER:
+			SetSetting(SET_BUILDCORNER, !CornerIsOn());
+			ViewReset();
+			break;
+		case WM_BUILDSTATUS:
+			SetSetting(SET_BUILDSTATUS, !StatusIsOn());
+			ViewReset();
+			break;
+		case WM_BUILDTRACE:
+			SetSetting(SET_BUILDTRACE, !TraceIsOn());
+			ShowNote((TraceIsOn() && !TraceIsThere(m_pDecor->GetLevelNumber())) ? TX_TRACEASK : 0);
+			break;
 		case WM_BUILDLOOKS:
 			LooksTurn();
 			break;
@@ -600,6 +615,7 @@ void CEvent::BuildPickItem(POINT pos)
 	pMenu = BuildGetButton(WM_DECOR1+item.menu);
 	if ( pMenu != NULL )  ShowNote(pMenu->GetTip(pMenu->GetMenu()));
 	m_pDecor->SetCelHiliFromScreenPos(pos);
+	PileOpen(pos);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1358,7 +1374,8 @@ BOOL CEvent::BuildWheel(int turn, int fwKeys)
 	int		way;
 
 	if ( m_phase != WM_PHASE_BUILD )  return FALSE;
-	if ( NpcEditWheel(turn) || BoxWheel(turn) || SideWheel(turn) )  return TRUE;
+	PileClose();
+	if ( NpcEditWheel(turn) || BoxWheel(turn) || SideWheel(turn) || ViewWheel(turn) )  return TRUE;
 	g_wheel += turn;
 	if ( g_build.panel != PANEL_NONE || (fwKeys & MK_CONTROL) )
 	{
@@ -1409,11 +1426,19 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		{ 'G', WM_BUILDGRID },
 		{ 'M', WM_BUILDFREE },
 		{ 'B', WM_BUILDSTACK },
+		{ 'N', WM_BUILDCORNER },
+		{ 'U', WM_BUILDSTATUS },
+		{ 'W', WM_BUILDTRACE },
 	};
 	BOOL	bCtrl = TourIsOn() ? TourHasCtrl() : ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0);
 	BOOL	bRepeat = (lParam & KEYREPEAT) != 0;
 	int		number, i, step;
 
+	if ( PileIsOpen() && key != VK_CONTROL && key != VK_SHIFT )
+	{
+		PileClose();
+		if ( key == VK_ESCAPE )  return TRUE;
+	}
 	if ( ItemsKey(key) )  return TRUE;
 	if ( g_build.panel != PANEL_NONE )
 	{
@@ -1598,14 +1623,14 @@ double GetFitCell(POINT dim, int width, int height, int most)
 	return (cell >= 1) ? min((int)cell, most) : cell;
 }
 
-static POINT GetMapDim()
+POINT BuildMapGetDim(double cell)
 {
-	return POINT((int)(g_map.dim.x*g_mapCell+0.5), (int)(g_map.dim.y*g_mapCell+0.5));
+	return POINT(max((int)(g_map.dim.x*cell+0.5), 1), max((int)(g_map.dim.y*cell+0.5), 1));
 }
 
 static POINT GetMapPos()
 {
-	POINT	dim = GetMapDim();
+	POINT	dim = BuildMapGetDim(g_mapCell);
 
 	return POINT(MAPLEFT+(MAPDIM-dim.x)/2, MAPTOP+(MAPDIM-dim.y)/2);
 }
@@ -1784,51 +1809,66 @@ static void DrawLine(CPixmap* pPixmap, POINT origin, int x, int y, int text, int
 	DrawText(pPixmap, POINT(origin.x+x, origin.y+y), line, font);
 }
 
-static void DrawMark(CPixmap* pPixmap, POINT pos, COLORREF color)
+static void DrawMark(CPixmap* pPixmap, POINT pos, COLORREF color, int size = 3)
 {
-	pPixmap->FillPart(RECT(pos.x-4, pos.y-4, pos.x+4, pos.y+4), RGB(0, 0, 0));
-	pPixmap->FillPart(RECT(pos.x-3, pos.y-3, pos.x+3, pos.y+3), color);
+	pPixmap->FillPart(RECT(pos.x-size-1, pos.y-size-1, pos.x+size+1, pos.y+size+1), RGB(0, 0, 0));
+	pPixmap->FillPart(RECT(pos.x-size, pos.y-size, pos.x+size, pos.y+size), color);
 }
 
 #define COLORSTART		RGB(255, 230, 60)
 #define COLORGOAL		RGB(255, 70, 60)
 #define COLORCHEST		RGB(90, 200, 255)
 
-void CEvent::BuildDrawMap(POINT origin)
-{
-	static const int		text[3]  = { TX_BUILDMAPSTART, TX_BUILDMAPGOAL, TX_BUILDMAPCHEST };
-	static const COLORREF	color[3] = { COLORSTART, COLORGOAL, COLORCHEST };
-	POINT		pos, mark;
-	RECT		view, map;
-	int			i, x;
+// The whole level as a small picture. *pCell: how large a cell is in it
 
-	if ( g_mapTime == 0 || GetTickCount()-g_mapTime > (DWORD)((g_mapCell < 1) ? MAPTIMELARGE : MAPTIME) )
-	{
-		m_pDecor->BuildCopy(m_pDecor->BuildGetAll(), &g_map);
-		g_mapCell = GetFitCell(g_map.dim, MAPDIM, MAPDIM, 32);
-		m_pDecor->BuildThumb(0, &g_map, g_mapCell);
-		g_mapTime = max(GetTickCount(), (DWORD)1);
-	}
-	pos = GetMapPos()+origin;
-	m_pPixmap->ThumbDraw(0, pos);
-	map = RECT(pos.x, pos.y, pos.x+GetMapDim().x, pos.y+GetMapDim().y);
+void CEvent::BuildMapRead(int thumb, int width, int height, double* pCell)
+{
+	m_pDecor->BuildCopy(m_pDecor->BuildGetAll(), &g_map);
+	*pCell = GetFitCell(g_map.dim, width, height, 32);
+	m_pDecor->BuildThumb(thumb, &g_map, *pCell);
+}
+
+// What matters most, and what is seen now
+
+void CEvent::BuildMapMarks(POINT pos, double cell, int size)
+{
+	POINT	mark, dim = BuildMapGetDim(cell);
+	RECT	view, map = RECT(pos.x, pos.y, pos.x+dim.x, pos.y+dim.y);
+	int		i;
 
 	for ( i=0 ; i<g_map.nbObject ; i++ )
 	{
 		if ( g_map.object[i].type != TYPE_TRESOR && g_map.object[i].type != TYPE_GOAL && g_map.object[i].type != TYPE_CLE )  continue;
-		mark = POINT(pos.x+(int)((g_map.object[i].posStart.x+DIMOBJX/2)*g_mapCell/DIMOBJX), pos.y+(int)((g_map.object[i].posStart.y+DIMOBJY/2)*g_mapCell/DIMOBJY));
-		DrawMark(m_pPixmap, mark, (g_map.object[i].type == TYPE_TRESOR) ? COLORCHEST : COLORGOAL);
+		mark = POINT(pos.x+(int)((g_map.object[i].posStart.x+DIMOBJX/2)*cell/DIMOBJX), pos.y+(int)((g_map.object[i].posStart.y+DIMOBJY/2)*cell/DIMOBJY));
+		DrawMark(m_pPixmap, mark, (g_map.object[i].type == TYPE_TRESOR) ? COLORCHEST : COLORGOAL, size);
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
 		if ( !(g_map.starts & 1<<i) )  continue;
-		mark = POINT(pos.x+(int)((g_map.startPos[i].x+DIMOBJX/2)*g_mapCell/DIMOBJX), pos.y+(int)((g_map.startPos[i].y+DIMOBJY/2)*g_mapCell/DIMOBJY));
-		DrawMark(m_pPixmap, mark, COLORSTART);
+		mark = POINT(pos.x+(int)((g_map.startPos[i].x+DIMOBJX/2)*cell/DIMOBJX), pos.y+(int)((g_map.startPos[i].y+DIMOBJY/2)*cell/DIMOBJY));
+		DrawMark(m_pPixmap, mark, COLORSTART, size);
 	}
 
 	view = m_pDecor->BuildGetView();
-	view = RECT(pos.x+(int)(view.left*g_mapCell/DIMOBJX), pos.y+(int)(view.top*g_mapCell/DIMOBJY), pos.x+(int)(view.right*g_mapCell/DIMOBJX), pos.y+(int)(view.bottom*g_mapCell/DIMOBJY));
+	view = RECT(pos.x+(int)(view.left*cell/DIMOBJX), pos.y+(int)(view.top*cell/DIMOBJY), pos.x+(int)(view.right*cell/DIMOBJX), pos.y+(int)(view.bottom*cell/DIMOBJY));
 	if ( IntersectRect(&view, &view, &map) )  m_pPixmap->DrawFrame(view, RGB(255, 255, 255));
+}
+
+void CEvent::BuildDrawMap(POINT origin)
+{
+	static const int		text[3]  = { TX_BUILDMAPSTART, TX_BUILDMAPGOAL, TX_BUILDMAPCHEST };
+	static const COLORREF	color[3] = { COLORSTART, COLORGOAL, COLORCHEST };
+	POINT		pos;
+	int			i, x;
+
+	if ( g_mapTime == 0 || GetTickCount()-g_mapTime > (DWORD)((g_mapCell < 1) ? MAPTIMELARGE : MAPTIME) )
+	{
+		BuildMapRead(THUMBMAP, MAPDIM, MAPDIM, &g_mapCell);
+		g_mapTime = max(GetTickCount(), (DWORD)1);
+	}
+	pos = GetMapPos()+origin;
+	m_pPixmap->ThumbDraw(THUMBMAP, pos);
+	BuildMapMarks(pos, g_mapCell, 3);
 
 	x = MAPLEFT+20;
 	for ( i=0 ; i<3 ; i++ )
@@ -1914,7 +1954,9 @@ void CEvent::BuildDrawPanel()
 		NpcEditDraw();
 		return;
 	}
+	ViewDraw();
 	if ( g_build.panel == PANEL_NONE )  SideDraw();
+	PileDraw();
 	BoxDraw();
 	PickUpdate();
 	if ( g_build.panel == PANEL_NONE )  return;

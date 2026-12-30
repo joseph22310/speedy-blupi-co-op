@@ -232,6 +232,46 @@ void StepZoom(int step)
 	SetZoom(GetNextZoom(step));
 }
 
+// For the slider of the editor (buildview.cpp). The zooms are counted from the one that shows most of the level.
+
+static int GetStepZoom(int step)
+{
+	int		zoom, last = GetFirstZoom(g_bEditor);
+
+	for ( zoom=last+1 ; zoom<=ZOOM_NEAR && step>0 ; zoom++ )
+	{
+		if ( IsSameZoom(zoom, last) )  continue;
+		last = zoom;
+		step --;
+	}
+	return last;
+}
+
+int ZoomGetSteps(int* pNow)
+{
+	int		nb = 0, last;
+
+	*pNow = 0;
+	if ( g_bOriginalView )  return 1;
+	do
+	{
+		last = GetStepZoom(nb);
+		if ( last == GetZoom() || IsSameZoom(last, GetZoom()) )  *pNow = nb;
+		nb ++;
+	}
+	while ( GetStepZoom(nb) != last );
+	return nb;
+}
+
+void ZoomSetStep(int step)
+{
+	int		zoom = GetStepZoom(step);
+
+	if ( g_bOriginalView || zoom == GetZoom() )  return;
+	g_bZoomStep = TRUE;
+	SetZoom(zoom);
+}
+
 BOOL ZoomIsStep()
 {
 	BOOL	bStep = g_bZoomStep;
