@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "aibuild.h"
+#include "buildview.h"
 #include "emote.h"
 #include "npc.h"
 #include "misc.h"
@@ -1255,6 +1256,11 @@ void AiHelper::Edit(const Json& argument, AiAnswer* pAnswer)
 	pAnswer->text = AiFormat("Done: %d operation%s, %d blocks and pictures, %d objects.", i, (i == 1) ? "" : "s", g_nbBlock, g_nbObject);
 	if (g_nbEmpty > 0 || g_nbErase > 0) pAnswer->text += AiFormat(" Erased: %d blocks and pictures, %d objects.", max(g_nbEmpty, 0), g_nbErase);
 	if (m_pDecor->UndoGetStep() == step) pAnswer->text += " But the level is the same as before.";
+	if (LayersAreUsed())
+	{
+		pAnswer->text += " The player has locked these layers of the level, and nothing changes there:";
+		for (i = 0; i < NBLAYER; i++) if (LayerIsClosed(i)) pAnswer->text += (i == LAYER_OBJECTS) ? " objects." : (i == LAYER_BLOCKS) ? " blocks." : " large pictures.";
+	}
 	if (gone > 0) pAnswer->text += AiFormat(" %d object%s gone, because something else is at the same place now.", gone, (gone == 1) ? " is" : "s are");
 	if (g_problem.empty()) return;
 	pAnswer->text += "\nProblems (the rest was done):";

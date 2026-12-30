@@ -449,16 +449,19 @@ BOOL CDecor::BoxGetAt(POINT pos, BOOL bSlime, BOOL bPaint, BoxItem* pItem, POINT
 
 BOOL CDecor::BoxGetBlockAt(POINT cel, BOOL bPaint, BoxItem* pItem, POINT* pAnchor)
 {
+	BOOL	bBlock;
 	int		i;
 
 	if ( !IsValidCel(cel) )  return FALSE;
+	bBlock = (m_decor[cel.x][cel.y].icon != -1);
 	ZeroMemory(pItem, sizeof(*pItem));
 	*pAnchor = POINT(cel.x*DIMOBJX, cel.y*DIMOBJY);
 	pItem->kind = BOX_BLOCK;
 	pItem->cel  = cel;
-	if ( KindFind(m_decor[cel.x][cel.y].icon) != NULL || ChestDoorGet(m_decor[cel.x][cel.y].icon) != 0 || (m_decor[cel.x][cel.y].icon == ICON_LIGHTNINGMAKER && BodyCan()) || (bPaint && BoxHasPaint(pItem)) )  return TRUE;
+	if ( LayerIsClosed(LAYER_BLOCKS) )  bBlock = FALSE;
+	else if ( KindFind(m_decor[cel.x][cel.y].icon) != NULL || ChestDoorGet(m_decor[cel.x][cel.y].icon) != 0 || (m_decor[cel.x][cel.y].icon == ICON_LIGHTNINGMAKER && BodyCan()) || (bPaint && BoxHasPaint(pItem)) )  return TRUE;
 	pItem->bBig = TRUE;
-	for ( i=0 ; i<4 && bPaint && m_decor[cel.x][cel.y].icon == -1 ; i++ )		// most of these pictures are larger than a cell
+	for ( i=0 ; i<4 && bPaint && !bBlock && !LayerIsClosed(LAYER_BACK) ; i++ )		// most of these pictures are larger than a cell
 	{
 		pItem->cel = POINT(cel.x-i%2, cel.y-i/2);
 		if ( IsValidCel(pItem->cel) && BoxHasPaint(pItem) && (i == 0 || PaintGetChannel(TRUE, BoxGetCell(pItem)->icon) == CHEXPLO) )  return TRUE;

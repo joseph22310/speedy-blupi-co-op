@@ -497,6 +497,9 @@
     <ClCompile Include="src\buildfree.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\buildlayer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\buildplace.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

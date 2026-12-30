@@ -433,7 +433,7 @@ public:
 	RECT	BuildGetView();
 	void	BuildLookAt(POINT cel);
 	BOOL	BuildCanScroll(BOOL bVertical);
-	void	BuildCopy(RECT area, BuildPiece* pPiece);
+	void	BuildCopy(RECT area, BuildPiece* pPiece, BOOL bAll = FALSE);
 	void	BuildLightning(RECT area);		// lightning.cpp, like the next ones
 	int		LightningGetLength(POINT cel);
 	void	LightningSetLength(POINT cel, int length);
@@ -484,6 +484,8 @@ public:
 	BOOL	BuildTakeObject(int rank, BuildItem* pItem);
 	BOOL	BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem);
 	int		BuildPickAll(POINT pos, struct PileItem* pItem, int max);
+	BOOL	LayerHides(int layer);	// buildlayer.cpp
+	BOOL	LayersKeep();			// decundo.cpp
 	void	TraceStep();			// buildtrace.cpp, like the next one
 	void	TraceDraw();
 	BOOL	BuildDraw();

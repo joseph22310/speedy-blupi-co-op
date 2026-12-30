@@ -404,7 +404,7 @@ BOOL CDecor::BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem)
 {
 	const Cellule*	pCell;
 
-	if ( !IsValidCel(cel) )  return FALSE;
+	if ( !IsValidCel(cel) || LayerIsClosed(bBig ? LAYER_BACK : LAYER_BLOCKS) )  return FALSE;
 	pCell = bBig ? &m_bigDecor[cel.x][cel.y] : &m_decor[cel.x][cel.y];
 	if ( pCell->icon == -1 || !BuildFindBlock(bBig, pCell->icon, pItem) )  return FALSE;
 	pItem->paint = CellGetPaint(pCell);
@@ -432,6 +432,11 @@ int CDecor::BuildPickAll(POINT pos, PileItem* pItem, int max)
 	cel = GetCel(place);
 	if ( !IsValidCel(cel) )  return 0;
 	nbRank = BuildFindAll(pos, rank, 20);
+	if ( nbRank == 0 )		// where it goes to, or beside its picture: like BuildPick
+	{
+		rank[0] = BuildFindAt(pos, &j);
+		nbRank  = (rank[0] != -1);
+	}
 	for ( i=-1 ; i<nbRank+5 && nb<max ; i++ )
 	{
 		if ( i == -1 )
@@ -582,8 +587,11 @@ static BOOL IsInside(RECT area, POINT cel)
 	return cel.x >= area.left && cel.x < area.right && cel.y >= area.top && cel.y < area.bottom;
 }
 
-void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
+// bAll: with what the player has hidden or locked, too
+
+void CDecor::BuildCopy(RECT area, BuildPiece* pPiece, BOOL bAll)
 {
+	BOOL	bBlock = bAll || !LayerIsClosed(LAYER_BLOCKS), bBack = bAll || !LayerIsClosed(LAYER_BACK), bObject = bAll || !LayerIsClosed(LAYER_OBJECTS);
 	POINT	origin;
 	int		i, x, y;
 
@@ -598,11 +606,12 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 	{
 		for ( y=0 ; y<pPiece->dim.y ; y++ )
 		{
-			pPiece->decor[x][y]    = m_decor[area.left+x][area.top+y];
-			pPiece->bigDecor[x][y] = m_bigDecor[area.left+x][area.top+y];
+			pPiece->decor[x][y].icon = pPiece->bigDecor[x][y].icon = -1;
+			if ( bBlock )  pPiece->decor[x][y]    = m_decor[area.left+x][area.top+y];
+			if ( bBack )   pPiece->bigDecor[x][y] = m_bigDecor[area.left+x][area.top+y];
 		}
 	}
-	for ( i=0 ; i<g_nbPlace ; i++ )
+	for ( i=0 ; i<g_nbPlace && bObject ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 || !IsInside(area, ObjectGetCel(m_moveObject[i].posStart)) )  continue;
 		MoveObject* pObject = &pPiece->object[pPiece->nbObject++];
@@ -614,7 +623,7 @@ void CDecor::BuildCopy(RECT area, BuildPiece* pPiece)
 		pObject->time  = 0;
 		pObject->phase = 0;
 	}
-	for ( i=0 ; i<NBTEAM ; i++ )
+	for ( i=0 ; i<NBTEAM && bObject ; i++ )
 	{
 		if ( !BuildHasStart(i) || !IsInside(area, ObjectGetCel(m_blupiStartPos[i])) )  continue;
 		pPiece->starts |= 1<<i;

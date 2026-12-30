@@ -77,6 +77,7 @@ static const ToolTile	table_option[] =
 	{ WM_BUILDCORNER,	IC_BT_CORNER,	TX_OPTCORNER,	TX_CORNERTIP,	"N" },
 	{ WM_BUILDSTATUS,	IC_BT_STATUS,	TX_OPTSTATUS,	TX_STATUSTIP,	"U" },
 	{ WM_BUILDTRACE,	IC_BT_TRACE,	TX_OPTTRACE,	TX_TRACETIP,	"W" },
+	{ WM_BUILDLAYERS,	IC_BT_LAYERS,	TX_LAYERS,		TX_LAYERSTIP,	"Y" },
 	{ 0 }
 };
 
@@ -147,6 +148,7 @@ static BOOL IsOn(int message)
 		case WM_BUILDVERSIONS:	return SideGet() == SIDE_VERSIONS;
 		case WM_BUILDCHECK:		return SideGet() == SIDE_CHECK;
 		case WM_BUILDCOUNT:		return SideGet() == SIDE_COUNT;
+		case WM_BUILDLAYERS:	return SideGet() == SIDE_LAYERS || LayersAreUsed();
 	}
 	return FALSE;
 }
@@ -278,7 +280,7 @@ void CEvent::ToolsChoose(int tile)
 		AlignDo(message-ALIGNTILE);
 		return;
 	}
-	if ( !IsOption(message) )  BuildPanel(PANEL_NONE);
+	if ( !IsOption(message) || IsWindow(message) )  BuildPanel(PANEL_NONE);
 	BuildClick();
 	BuildButton(message);
 }

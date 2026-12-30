@@ -278,6 +278,7 @@
     <ClCompile Include="src\buildview.cpp" />
     <ClCompile Include="src\buildpaint.cpp" />
     <ClCompile Include="src\buildfree.cpp" />
+    <ClCompile Include="src\buildlayer.cpp" />
     <ClCompile Include="src\buildplace.cpp" />
     <ClCompile Include="src\buildpile.cpp" />
     <ClCompile Include="src\deccustom.cpp" />

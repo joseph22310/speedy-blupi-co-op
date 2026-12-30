@@ -204,6 +204,17 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_LAYERNOTE                    5833
+#define TX_LAYERSFOOT                   5832
+#define TX_LAYERLOCKED                  5831
+#define TX_LAYERFREE                    5830
+#define TX_LAYERHIDDEN                  5829
+#define TX_LAYERSHOWN                   5828
+#define TX_LAYERBACK                    5827
+#define TX_LAYERBLOCKS                  5826
+#define TX_LAYEROBJECTS                 5825
+#define TX_LAYERSTIP                    5824
+#define TX_LAYERS                       5823
 #define TX_PILE                         5822
 #define TX_STATUSCELL                   5821
 #define TX_TRACEASK                     5820

@@ -863,7 +863,7 @@ void CDecor::Build(RECT rect)
 			{
 				int num2 = m_bigDecor[i][j].icon;
 				int channel = 9;
-				if (num2 != -1)
+				if (num2 != -1 && !LayerHides(LAYER_BACK)) // original: only the first condition
 				{
 					pos = tinyPoint;
 					if (num2 == 203)
@@ -911,7 +911,7 @@ void CDecor::Build(RECT rect)
 	}
 	CustomDrawBack(posDecor); // not in the original
 
-	if (m_phase == WM_PHASE_BUILD)
+	if (m_phase == WM_PHASE_BUILD && !LayerHides(LAYER_OBJECTS)) // original: only the first condition
 	{
 		DrawStarts(posDecor); // not in the original
 		for (int i = 3; i >= 0; i--)
@@ -1165,7 +1165,7 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
-	if (m_phase == WM_PHASE_BUILD) BuildDrawPaths(posDecor); // not in the original
+	if (m_phase == WM_PHASE_BUILD && !LayerHides(LAYER_OBJECTS)) BuildDrawPaths(posDecor); // not in the original
 	for (int num3 = 0; num3 < g_nbPlace; num3++)
 	{
 		if ((m_moveObject[num3].type == TYPE_ASCENSEUR ||
@@ -1183,7 +1183,7 @@ void CDecor::Build(RECT rect)
 		}
 		// original: 0x404afc, end (31) and start (30) markers of moving objects in the editor
 		// original: the types are here, now see IsMovingType. Now other ones can also have a way.
-		if (m_phase == WM_PHASE_BUILD && m_moveObject[num3].type != 0 && ObjectIsMoving(&m_moveObject[num3]))
+		if (m_phase == WM_PHASE_BUILD && m_moveObject[num3].type != 0 && ObjectIsMoving(&m_moveObject[num3]) && !LayerHides(LAYER_OBJECTS))
 		{
 			POINT start, end; // original: posStart and posEnd
 			BuildGetEnds(num3, &start, &end);
@@ -1324,10 +1324,11 @@ void CDecor::Build(RECT rect)
 		tinyPoint.x += DIMOBJX;
 	}
 	GhostDrawFrames(posDecor); // not in the original, like the next one
-	AirDraw(posDecor);
+	if (!LayerHides(LAYER_OBJECTS)) AirDraw(posDecor);
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type != 0 &&
+			!LayerHides(LAYER_OBJECTS) && // not in the original
 			m_moveObject[i].posCurrent.x >= posDecor.x - DIMOBJX &&
 			m_moveObject[i].posCurrent.y >= posDecor.y - DIMOBJY &&
 			m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x &&
@@ -1490,7 +1491,7 @@ void CDecor::DrawInfo()
 	{
 		if (PickIsOn()) PickSee(m_pPixmap); // not in the original, like CustomDrawInfo
 		m_pPixmap->HudBegin();
-		CustomDrawInfo();
+		if (!LayerHides(LAYER_OBJECTS)) CustomDrawInfo();
 		m_pPixmap->HudEnd();
 		TraceDraw(); // not in the original
 		if (!BuildDraw() && m_posCelHili.x != -1) // original: without BuildDraw

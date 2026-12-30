@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <string.h>
 #include "build.h"
+#include "buildview.h"
 #include "coop.h"
 #include "custom.h"
 #include "deccustom.h"
@@ -323,6 +324,7 @@ void CDecor::GhostShow()
 
 int CDecor::GetShownCell(int x, int y)
 {
+	if ( LayerHides(LAYER_BLOCKS) )  return -1;
 	return (m_decor[x][y].icon == -1) ? m_ghost[x][y] : m_decor[x][y].icon;
 }
 

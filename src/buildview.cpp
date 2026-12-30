@@ -60,6 +60,8 @@ static int		g_slideX, g_slideStep;			// the mouse was here then (in the window),
 static double	g_slideWay;						// from one zoom to the next one, in the window
 static int		g_wheel = 0;
 
+static RECT		g_chip = { 0, 0, 0, 0 };		// which layers are hidden or locked: a click opens their window
+
 BOOL CornerIsOn()
 {
 	return GetSetting(SET_BUILDCORNER) == TRUE;
@@ -87,7 +89,7 @@ BOOL ViewHasMouse(POINT pos)
 {
 	if ( g_build.panel != PANEL_NONE )  return FALSE;
 	pos = ViewToTools(pos);
-	return PtInRect(&g_corner, pos) || PtInRect(&g_status, pos);
+	return PtInRect(&g_corner, pos) || PtInRect(&g_chip, pos) || PtInRect(&g_status, pos);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -249,12 +251,26 @@ void CEvent::SlideMove(POINT pos)
 
 // For each picture, before the window with a list and before the panels.
 
+void CEvent::LayersChip()
+{
+	char	text[200];
+	int		bottom = GetToolsDim().y-4-STATUSDY-4;
+
+	LayersGetText(text, sizeof(text));
+	g_chip = RECT(STATUSLEFT, bottom-STATUSDY, STATUSLEFT+GetTextWidth(text, FONTLITTLE)+2*STATUSEDGE, bottom);
+	m_pPixmap->HudCut(g_chip);
+	m_pPixmap->DrawPanel(g_chip, PtInRect(&g_chip, ViewToTools(BuildGetMouse())) ? RGB(255, 255, 255) : COLOREDGE, 250);
+	DrawText(m_pPixmap, POINT(g_chip.left+STATUSEDGE, g_chip.top+3), text, FONTLITTLE);
+}
+
 void CEvent::ViewDraw()
 {
 	SetRectEmpty(&g_corner);
 	SetRectEmpty(&g_status);
-	if ( !CornerIsOn() && !StatusIsOn() )  return;
+	SetRectEmpty(&g_chip);
+	if ( !CornerIsOn() && !StatusIsOn() && !LayersAreUsed() )  return;
 	m_pPixmap->ToolsBegin();
+	if ( LayersAreUsed() && SideGet() != SIDE_LAYERS && g_build.panel == PANEL_NONE )  LayersChip();
 	if ( CornerIsOn() && g_build.panel == PANEL_NONE )                      CornerDraw();
 	if ( StatusIsOn() && (g_build.panel == PANEL_NONE || BuildIsMenu()) )  StatusDraw();
 	m_pPixmap->ToolsEnd();
@@ -283,6 +299,12 @@ BOOL CEvent::ViewMouse(UINT message, POINT pos, int fwKeys)
 	{
 		BuildIgnore();
 		if ( message != WM_LBUTTONDOWN )  return TRUE;
+		if ( PtInRect(&g_chip, at) )
+		{
+			BuildClick();
+			SideTurn(SIDE_LAYERS);
+			return TRUE;
+		}
 		if ( bCorner )                                                                                      g_bGo = TRUE;
 		else if ( at.x >= g_slider.left-SLIDERSTEP && at.x < g_slider.right+SLIDERSTEP )  SlideBegin(pos);
 	}

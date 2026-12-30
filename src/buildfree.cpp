@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
+#include "buildview.h"
 #include "electric.h"
 #include "colors.h"
 #include "def.h"
@@ -239,7 +240,7 @@ int CDecor::BuildFindAll(POINT pos, int* pRank, int max)
 	POINT	place = GetPosView()+pos;
 	int		i, j, nb = 0;
 
-	if ( place.x < 0 || place.y < 0 )  return 0;
+	if ( place.x < 0 || place.y < 0 || LayerIsClosed(LAYER_OBJECTS) )  return 0;
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
 		if ( m_moveObject[i].type == 0 || CustomIsText(m_moveObject[i].type) || !IsOnPicture(place, m_moveObject[i].posCurrent) )  continue;
@@ -262,7 +263,7 @@ int CDecor::BuildFindAt(POINT pos, int* pPart)
 	int			i, part, layer, best = -1, bestLayer = 0;
 
 	*pPart = PART_ALL;
-	if ( place.x < 0 || place.y < 0 )  return -1;
+	if ( place.x < 0 || place.y < 0 || LayerIsClosed(LAYER_OBJECTS) )  return -1;
 	for ( part=PART_ALL ; part<=PART_END && best == -1 ; part++ )
 	{
 		for ( i=0 ; i<g_nbPlace ; i++ )
@@ -300,6 +301,7 @@ int CDecor::BuildFindStart(POINT pos)
 	POINT	place = GetPosView()+pos;
 	int		i;
 
+	if ( LayerIsClosed(LAYER_OBJECTS) )  return -1;
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{
 		if ( BuildHasStart(i) && IsOnPicture(place, m_blupiStartPos[i]) )  return i;
@@ -356,6 +358,7 @@ int CDecor::BuildDragFind()
 
 BOOL CDecor::BuildDragHides(int rank)
 {
+	if ( LayerHides(LAYER_OBJECTS) )  return TRUE;
 	return m_phase == WM_PHASE_BUILD && g_build.drag == DRAG_OBJECT && g_build.bMoved && g_build.start == -1 && g_build.part == PART_ALL && rank == BuildDragFind();
 }
 

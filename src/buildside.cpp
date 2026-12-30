@@ -209,6 +209,7 @@ void CEvent::SidePlace()
 		if ( g_side == SIDE_VERSIONS )  VersionsPlace(&g_look, m_pDecor->GetLevelNumber());
 		if ( g_side == SIDE_CHECK )     CheckPlace(&g_look);
 		if ( g_side == SIDE_COUNT )     CountPlace(&g_look);
+		if ( g_side == SIDE_LAYERS )    LayersPlace(&g_look);
 	}
 	bottom = min(GetButtonPos(GetButtonIndex(WM_BUILDUNDO)).y-SIDEABOVE, (int)(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom())-2);
 	room   = bottom-top-2*SIDEEDGE-HEADDY-g_look.dyHead-g_look.dyFoot;
@@ -241,6 +242,7 @@ void CEvent::SidePress(const SideHit& hit, BOOL bRight)
 	}
 	if ( g_side == SIDE_CHECK && !bRight )  CheckPress(hit.what, hit.value);
 	if ( g_side == SIDE_COUNT )             CountPress(hit.what, hit.value, bRight);
+	if ( g_side == SIDE_LAYERS && !bRight ) LayersPress(hit.what, hit.value);
 	if ( g_side == SIDE_VERSIONS && hit.what == HIT_ROW && !bRight )
 	{
 		pVersion = VersionsGet(hit.value);
@@ -313,6 +315,7 @@ void SideTour(int what)
 		list  = g_side;
 		first = g_first;
 	}
+	LayersTour(what);
 	SideOpen((what == TOUR_BACK) ? list : SIDE_NONE);
 	if ( what == TOUR_BACK )  g_first = first;
 }
@@ -371,10 +374,12 @@ void CEvent::SideDraw()
 		if ( g_side == SIDE_VERSIONS )  VersionsDrawRow(m_pPixmap, g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 		if ( g_side == SIDE_CHECK )     CheckDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 		if ( g_side == SIDE_COUNT )     CountDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
+		if ( g_side == SIDE_LAYERS )    LayersDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 	}
 	if ( g_side == SIDE_VERSIONS )  VersionsDraw(m_pPixmap, m_pDecor, head, foot);
 	if ( g_side == SIDE_CHECK )     CheckDraw(foot);
 	if ( g_side == SIDE_COUNT )     CountDraw(foot);
+	if ( g_side == SIDE_LAYERS )    LayersDraw(foot);
 	m_pPixmap->ToolsEnd();
 }
 

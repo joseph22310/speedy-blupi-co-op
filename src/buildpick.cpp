@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include "build.h"
+#include "buildview.h"
 #include "buildbox.h"
 #include "custom.h"
 #include "deccustom.h"
@@ -105,10 +106,10 @@ BOOL CDecor::PickGetRect(POINT pos, RECT* pRect)
 		at = ((part == PART_END) ? pObject->posEnd : (part == PART_START) ? pObject->posStart : pObject->posCurrent)-ObjectGetRest(pObject->type);
 	}
 	else if ( !IsValidCel(cel) )  bFound = FALSE;
-	else if ( m_decor[cel.x][cel.y].icon == -1 )
+	else if ( m_decor[cel.x][cel.y].icon == -1 || LayerIsClosed(LAYER_BLOCKS) )
 	{
 		bFound = FALSE;
-		for ( i=0 ; i<4 && !bFound ; i++ )
+		for ( i=0 ; i<4 && !bFound && !LayerIsClosed(LAYER_BACK) ; i++ )
 		{
 			if ( !IsValidCel(cel+table_around[i]) )  continue;
 			icon = m_bigDecor[cel.x+table_around[i].x][cel.y+table_around[i].y].icon;

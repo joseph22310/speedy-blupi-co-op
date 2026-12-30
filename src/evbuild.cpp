@@ -507,6 +507,9 @@ void CEvent::BuildButton(int message)
 		case WM_BUILDCOUNT:
 			SideTurn(SIDE_COUNT);
 			break;
+		case WM_BUILDLAYERS:
+			SideTurn(SIDE_LAYERS);
+			break;
 		case WM_BUILDTOOLS:
 			ToolsTurn(PANEL_TOOLS);
 			break;
@@ -1420,6 +1423,7 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		{ 'R', WM_BUILDPIECES },
 		{ 'X', WM_BUILDPLACE },
 		{ 'A', WM_BUILDCOUNT },
+		{ 'Y', WM_BUILDLAYERS },
 		{ 'K', WM_BUILDCHECK },
 		{ 'O', WM_BUILDVERSIONS },
 		{ 'L', WM_BUILDLOCK },
@@ -1823,7 +1827,7 @@ static void DrawMark(CPixmap* pPixmap, POINT pos, COLORREF color, int size = 3)
 
 void CEvent::BuildMapRead(int thumb, int width, int height, double* pCell)
 {
-	m_pDecor->BuildCopy(m_pDecor->BuildGetAll(), &g_map);
+	m_pDecor->BuildCopy(m_pDecor->BuildGetAll(), &g_map, TRUE);
 	*pCell = GetFitCell(g_map.dim, width, height, 32);
 	m_pDecor->BuildThumb(thumb, &g_map, *pCell);
 }

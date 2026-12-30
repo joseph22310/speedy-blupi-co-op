@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
+#include "buildview.h"
+#include "resource.h"
 #include "chest.h"
 #include "decor.h"
 #include "game.h"
@@ -315,6 +317,7 @@ void CDecor::UndoOpen(int level)
 	g_bStroke = FALSE;
 	g_step ++;
 	g_change ++;
+	LayersOpen(level);
 	if ( JointIsHere() )  return;
 	UndoKeep(&g_now);
 	if ( level != g_level || !IsSameState(&g_now, &g_left) )
@@ -368,14 +371,45 @@ void CDecor::PaintClean()
 	}
 }
 
+// The layers that the player has closed are like before this change again (see buildlayer.cpp). Returns TRUE if they were not.
+
+BOOL CDecor::LayersKeep()
+{
+	static BuildState	level;
+	BOOL				bSame;
+
+	if ( !LayersAreUsed() || !g_before.decor.IsSameDim(m_decor) )  return FALSE;
+	UndoKeep(&g_now);
+	BuildCopyState(&level, LayerIsClosed(LAYER_OBJECTS) ? &g_before : &g_now);
+	level.decor.Copy(LayerIsClosed(LAYER_BLOCKS) ? g_before.decor : g_now.decor);
+	level.bigDecor.Copy(LayerIsClosed(LAYER_BACK) ? g_before.bigDecor : g_now.bigDecor);
+	bSame = IsSameState(&level, &g_now);
+	if ( bSame && (!LayerIsClosed(LAYER_OBJECTS) || (g_before.nbPlace == g_now.nbPlace &&
+		 memcmp(g_before.moveObject, g_now.moveObject, g_now.nbPlace*sizeof(MoveObject)) == 0)) )  return FALSE;
+	UndoTake(&level);
+	if ( LayerIsClosed(LAYER_OBJECTS) )		// also in the same order, and where they are at the moment
+	{
+		SetPlaces(g_before.nbPlace);
+		memcpy(m_moveObject, g_before.moveObject, g_nbPlace*sizeof(MoveObject));
+	}
+	return !bSame;
+}
+
 void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 {
+	BOOL	bKept;
+
 	if ( JointIsHere() && !JointIsNew() )          CustomRemoveAll(JointIsLarge());
 	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
 	PaintClean();
 	if ( bEdges )  EdgeFollow(&g_before);
+	bKept = LayersKeep();
 	UndoKeep(&g_now);
-	if ( IsSameState(&g_before, &g_now) )  return;
+	if ( IsSameState(&g_before, &g_now) )
+	{
+		if ( bKept )  ShowNote(TX_LAYERNOTE);
+		return;
+	}
 	g_step ++;
 	g_change ++;
 	if ( g_bLift && !bDelete )  g_bStroke = TRUE; // the second click

@@ -326,7 +326,12 @@ protected:
 	void	CountDrawRow(int row, RECT rect);
 	void	CountDraw(RECT foot);
 	void	JumpShow(RECT area);		// buildjump.cpp
+	void	LayersPlace(struct SideLook* pLook);	// buildlayer.cpp
+	void	LayersPress(int what, int value);
+	void	LayersDrawRow(int row, RECT rect);
+	void	LayersDraw(RECT foot);
 	void	CornerDraw();				// buildview.cpp
+	void	LayersChip();
 	void	CornerGo(POINT pos);
 	void	StatusDraw();
 	void	SlideBegin(POINT pos);
