@@ -106,6 +106,8 @@ struct TourOp
 #define OPTION(m)		{ OP_SPOT, m, 0, SPOT_TOOL }		// they stay open
 #define SPOT(s, i)		{ OP_SPOT, i, 0, s }
 #define MAPAT(x, y)		{ OP_SPOT, x, y, SPOT_MAP }
+#define CORNERAT(x, y)	{ OP_SPOT, x, y, SPOT_CORNER }
+#define SIDE(hit, i)	{ OP_SPOT, (hit)*100+(i), 0, SPOT_SIDE }		// in the window at the right
 #define LDOWN			{ OP_DOWN, 0, 0, MK_LBUTTON }
 #define LUP				{ OP_UP, 0, 0, MK_LBUTTON }
 #define RDOWN			{ OP_DOWN, 0, 0, MK_RBUTTON }
@@ -161,6 +163,8 @@ struct TourItem
 #define WATER		3, 9
 #define TELEPORTER	8, 3
 #define LIGHTNING	5, 10
+#define NPC			MENUCUSTOM, CUSTOM_NPC
+#define KEYDOOR		MENUCUSTOM, CUSTOM_KEYDOOR
 
 static const TourItem	scene_none[] = { NOTHING };
 static const TourItem	scene_first[] = { THING(PALM, 0, 2), THING(CHEST, 2, 3), FIELD(TECH, 3, 3, 1, 1), THING(CRATE, 4, 3), THING(CHEST, 3, 2), WAY(LIFT, 5, 1, 5, 3), NOTHING };
@@ -183,6 +187,10 @@ static const TourItem	scene_room[] = { FIELD(TECH, 1, 1, 5, 1), FIELD(TECH, 1, 2
 static const TourItem	scene_field[] = { THING(TIMED, 1, 3), NOTHING };
 static const TourItem	scene_light[] = { FIELD(TECH, 1, 0, 5, 1), NOTHING };
 static const TourItem	scene_sign[] = { THING(SIGN, 1, 3), THING(TIMED, 5, 3), NOTHING };
+static const TourItem	scene_exact[] = { THING(CHEST, 1, 3), THING(CRATE, 4, 3), NOTHING };
+static const TourItem	scene_layer[] = { FIELD(TECH, 1, 3, 4, 1), THING(CHEST, 1, 2), THING(PALM, 3, 2), THING(CRATE, 4, 2), NOTHING };
+static const TourItem	scene_talk[] = { THING(PALM, 0, 2), THING(NPC, 2, 3), NOTHING };
+static const TourItem	scene_check[] = { THING(CHEST, 0, 3), FIELD(TECH, 1, 2, 1, 2), THING(KEYDOOR, 2, 3), THING(BOMB, 4, 1), THING(START, 5, 3), NOTHING };
 static const TourItem	scene_test[] = { THING(PALM, 0, 2), THING(CHEST, 2, 3), THING(CRATE, 3, 3), WAY(LIFT, 4, 3, 4, 1), THING(START, 1, 3), THING(GOAL, 5, 3), NOTHING };
 static const TourItem	scene_friends[] = { THING(START, 0, 3), THING(START2, 1, 3), THING(START3, 2, 3), THING(START4, 3, 3), THING(HEAVY, 4, 3), THING(GOAL, 5, 3), NOTHING };
 
@@ -220,6 +228,35 @@ static const TourOp	do_pipette[] =
 };
 static const TourOp	do_fill[] = { GO(1.3, 1.3), HOLD(VK_SHIFT), LDOWN, GO(5.7, 3.7), LUP, WAIT(700), GO(2.3, 2.3), RDOWN, GO(4.7, 3.7), RUP, FREE, { OP_END } };
 static const TourOp	do_room[] = { TOOL(WM_BUILDFILL), CLICK, GO(3.5, 2.6), WAIT(700), CLICK, WAIT(1000), RCLICK, WAIT(700), CLICK, WAIT(500), { OP_END } };
+static const TourOp	do_line[] =
+{
+	KEY('D'), WAIT(300), GO(0.5, 3.5), LDOWN, GO(5.5, 1.5), WAIT(300), LUP, WAIT(700), GO(0.5, 0.5), HOLD(VK_SHIFT), LDOWN, GO(5.5, 0.9), WAIT(300), LUP, FREE, WAIT(400), { OP_END }
+};
+static const TourOp	do_exact[] =
+{
+	GO(1.5, 3.5), WAIT(500), HOLD(VK_SHIFT), CTRL(VK_UP), CTRL(VK_UP), CTRL(VK_RIGHT), CTRL(VK_RIGHT), CTRL(VK_RIGHT), FREE, WAIT(600), KEY('X'), WAIT(700), SPOT(SPOT_PLUS, 0), WAIT(200), CLICK, CLICK, CLICK, WAIT(300), SPOT(SPOT_MINUS, 1), CLICK, CLICK, WAIT(300),
+	{ OP_TYPE, 0, 0, 0, "2700" }, WAIT(1000), { OP_END }
+};
+static const TourOp	do_view[] =
+{
+	KEY('U'), GO(3.5, 2.6), WAIT(900), GO(2.5, 3.5), WAIT(700), SPOT(SPOT_ZOOM, 0), WAIT(1200), GO(4.5, 1.5), KEY('N'), WAIT(500), CORNERAT(44, 39), WAIT(400), LDOWN, CORNERAT(56, 37), CORNERAT(60, 36), LUP, WAIT(700), { OP_END }
+};
+static const TourOp	do_layer[] =
+{
+	KEY('Y'), WAIT(700), SIDE(HIT_LOCK, 0), WAIT(200), CLICK, WAIT(300), GO(1.5, 2.5), RCLICK, WAIT(900), GO(2.5, 3.5), RCLICK, WAIT(500), SIDE(HIT_SHOW, 1), WAIT(200), CLICK, WAIT(1300), CLICK, WAIT(300), KEY('Y'), WAIT(300), { OP_END }
+};
+static const TourOp	do_talk[] =
+{
+	GO(2.5, 3.5), WAIT(900), SPOT(SPOT_TALK, 0), WAIT(1500), SPOT(SPOT_PLUS, 0), CLICK, WAIT(300), CLICK, WAIT(300), CLICK, WAIT(700), SPOT(SPOT_CHIP, 0), WAIT(300), CLICK, SPOT(SPOT_SWATCH, 4), WAIT(300), CLICK, WAIT(900), { OP_END }
+};
+static const TourOp	do_check[] =
+{
+	KEY('K'), WAIT(1200), SIDE(HIT_ROW, 3), WAIT(300), CLICK, WAIT(1000), SIDE(HIT_ROW, 2), WAIT(300), CLICK, WAIT(1200), KEY('A'), WAIT(900), SIDE(HIT_ROW, 1), WAIT(300), CLICK, WAIT(1200), KEY('A'), WAIT(300), { OP_END }
+};
+static const TourOp	do_save[] =
+{
+	FRAME(WM_BUILDTOOLS), TOOL(WM_BUILDVERSIONS), WAIT(2200), OPTION(WM_BUILDPICTURE), WAIT(2200), FRAME(0), KEY(VK_ESCAPE), WAIT(300), { OP_END }
+};
 static const TourOp	do_pick[] =
 {
 	GO(1.5, 3.5), WAIT(200), MCLICK, WAIT(500), GO(3.5, 3.5), CLICK, GO(2.5, 3.5), WAIT(200), KEY('Q'), WAIT(500), GO(4.5, 3.5), CLICK, KEY('1'), GO(3.5, 2.5), CLICK,
@@ -346,6 +383,7 @@ static const TourPart	table_part[] =
 	{ scene_none,		do_looks,	TX_TOURLOOKS1,	TECH },
 	{ scene_none,		do_fill,	TX_TOUR9,		TECH },
 	{ scene_room,		do_room,	TX_TOURROOM1,	WATER },
+	{ scene_none,		do_line,	TX_TOURLINE1,	TECH },
 	{ scene_pick,		do_pick,	TX_TOUR11,	TECH },
 	{ scene_area,		do_area,	TX_TOUR13,	TECH },
 	{ scene_area,		do_copy,	TX_TOUR15,	TECH },
@@ -354,10 +392,13 @@ static const TourPart	table_part[] =
 	{ scene_area,		do_piece,	TX_TOUR21,	TECH },
 	{ scene_move,		do_move,	TX_TOUR23,	TECH },
 	{ scene_move,		do_speed,	TX_TOURSPEED1,	TECH },
+	{ scene_move,		do_view,	TX_TOURVIEW1,	TECH },
 	{ scene_none,		do_lift,	TX_TOUR25,	LIFT },
 	{ scene_time,		do_time,	TX_TOUR27,	TECH },
 	{ scene_way,		do_way,		TX_TOUR29,	LIFT },
 	{ scene_free,		do_free,	TX_TOUR31,	CHEST },
+	{ scene_exact,		do_exact,	TX_TOUREXACT1,	CHEST },
+	{ scene_layer,		do_layer,	TX_TOURLAYER1,	TECH },
 	{ scene_color,		do_color,	TX_TOUR33,	TECH },
 	{ scene_pencil,		do_pencil,	TX_TOUR35,	TECH },
 	{ scene_pick,		do_pipette,	TX_TOURPICK1,	CRATE },
@@ -368,8 +409,11 @@ static const TourPart	table_part[] =
 	{ scene_none,		do_tele,	TX_TOURTELE1,	TELEPORTER },
 	{ scene_ghost,		do_ghost,	TX_TOUR39,	TECH },
 	{ scene_sign,		do_sign,	TX_TOUR41,	TECH },
+	{ scene_talk,		do_talk,	TX_TOURTALK1,	TECH },
 	{ scene_none,		do_start,	TX_TOUR43,	TECH },
 	{ scene_test,		do_test,	TX_TOUR45,	TECH },
+	{ scene_check,		do_check,	TX_TOURCHECK1,	TECH },
+	{ scene_test,		do_save,	TX_TOURSAVE1,	TECH },
 	{ scene_test,		do_page,	TX_TOUR47,	TECH },
 	{ scene_friends,	do_friends,	TX_TOUR49,	TECH },
 	{ scene_test,		do_last,	TX_TOUR51,	TECH },
@@ -439,6 +483,11 @@ BOOL TourIsOn()
 BOOL TourHasCtrl()
 {
 	return g_tour.bCtrl;
+}
+
+BOOL TourHasShift()
+{
+	return (g_tour.keys & MK_SHIFT) != 0;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -588,7 +637,8 @@ BOOL CEvent::TourGetPlace(const TourOp* pOp, POINT* pPos)
 
 		case OP_SPOT:
 			if ( !PanelGetSpot(pOp->value, POINT((int)pOp->x, (int)pOp->y), pPos) && !BoxGetSpot(pOp->value, (int)pOp->x, pPos) && !JumpGetSpot(pOp->value, pPos) &&
-				 !LooksGetSpot(pOp->value, (int)pOp->x, pPos) && !ToolsGetSpot(pOp->value, (int)pOp->x, pPos) && !SideGetSpot(pOp->value, (int)pOp->x, pPos) )  return FALSE;
+				 !LooksGetSpot(pOp->value, (int)pOp->x, pPos) && !ToolsGetSpot(pOp->value, (int)pOp->x, pPos) && !SideGetSpot(pOp->value, (int)pOp->x, pPos) &&
+				 !ViewGetSpot(pOp->value, POINT((int)pOp->x, (int)pOp->y), pPos) )  return FALSE;
 			*pPos = HudToView(*pPos);
 			return TRUE;
 	}
@@ -1184,6 +1234,10 @@ static void GetKeyName(int key, char* pText)
 		case VK_RETURN:		strcpy(pText, "Enter");	break;
 		case VK_DELETE:		strcpy(pText, "Del");	break;
 		case VK_F1:			strcpy(pText, "F1");	break;
+		case VK_LEFT:		strcpy(pText, "Left");	break;
+		case VK_RIGHT:		strcpy(pText, "Right");	break;
+		case VK_UP:			strcpy(pText, "Up");	break;
+		case VK_DOWN:		strcpy(pText, "Down");	break;
 		default:			sprintf(pText, "%c", key);
 	}
 }

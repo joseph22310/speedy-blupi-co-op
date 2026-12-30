@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <vector>
 #include "build.h"
+#include "buildtour.h"
 #include "decor.h"
 #include "def.h"
 #include "event.h"
@@ -61,7 +62,7 @@ static void LineFind(POINT to, BOOL bStraight)
 
 static BOOL IsStraight()
 {
-	return GetKeyState(VK_SHIFT) < 0;
+	return TourIsOn() ? TourHasShift() : GetKeyState(VK_SHIFT) < 0;
 }
 
 void CEvent::LinePress(POINT pos, int key, int fwKeys)

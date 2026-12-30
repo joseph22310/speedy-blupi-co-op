@@ -772,7 +772,8 @@ void BoxClose()
 
 void CustomTour(int what)
 {
-	static int	kept[7];
+	static int		kept[7];
+	static DWORD64	npc;
 
 	if ( what == TOUR_KEEP )
 	{
@@ -783,6 +784,7 @@ void CustomTour(int what)
 		kept[4] = g_buildChest;
 		kept[5] = g_buildField;
 		kept[6] = g_buildLightning;
+		npc     = g_buildNpc;
 		return;
 	}
 	g_buildColor  = (what == TOUR_BACK) ? kept[0] : 0;
@@ -792,6 +794,7 @@ void CustomTour(int what)
 	g_buildChest  = (what == TOUR_BACK) ? kept[4] : 0;
 	g_buildField  = (what == TOUR_BACK) ? kept[5] : 0;
 	g_buildLightning = (what == TOUR_BACK) ? kept[6] : 0;
+	g_buildNpc    = (what == TOUR_BACK) ? npc : 0;
 }
 
 BOOL BoxIsInside(RECT rect, POINT pos)
@@ -1157,6 +1160,7 @@ BOOL BoxGetSpot(int spot, int value, POINT* pPos)
 	if ( g_box.item.kind == BOX_NONE )  return FALSE;
 	if ( spot == SPOT_CHIP && !bPencil && g_box.view != VIEW_COLOR && g_box.bPaint )  rect = ChipGetRect();
 	else if ( (spot == SPOT_PLUS || spot == SPOT_MINUS) && g_box.view == VIEW_ITEM && value < g_box.nbRow )  rect = GetTimeButton(value, (spot == SPOT_PLUS) ? 1 : -1);
+	else if ( spot == SPOT_TALK && g_box.view == VIEW_ITEM && g_box.talk.right > g_box.talk.left )  rect = g_box.talk;
 	else if ( spot == SPOT_SWATCH && g_box.view == VIEW_COLOR && (!bPencil || PencilIsOpen()) )  rect = ColorGetSwatch(value);
 	else if ( !bPencil || !PencilGetSpot(spot, value, &rect) )  return FALSE;
 	*pPos = POINT((rect.left+rect.right)/2, (rect.top+rect.bottom)/2);

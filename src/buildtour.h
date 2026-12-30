@@ -22,6 +22,7 @@ enum
 extern BOOL		TourIsOn();
 extern void		TourAgain();						// this step begins again
 extern BOOL		TourHasCtrl();						// does the second pointer hold it?
+extern BOOL		TourHasShift();
 extern int		TourGetRoom(int bottom, BOOL bHud);	// what is said is at the lower edge: the boxes and menus end above it
 
 
@@ -32,7 +33,7 @@ extern void		PieceTour(int what);				// decbuild.cpp: a piece isn't a file then
 
 // Where the second pointer can go. Returns FALSE if it isn't there now. The place is in the layer of the counters.
 
-enum { SPOT_CHIP, SPOT_PLUS, SPOT_MINUS, SPOT_SWATCH, SPOT_PENCILTURN, SPOT_PENCILMODE, SPOT_PENCILPLUS, SPOT_PIECE, SPOT_MAP, SPOT_JUMP, SPOT_LOOK, SPOT_TOOL, SPOT_SIDE };
+enum { SPOT_CHIP, SPOT_PLUS, SPOT_MINUS, SPOT_SWATCH, SPOT_PENCILTURN, SPOT_PENCILMODE, SPOT_PENCILPLUS, SPOT_PIECE, SPOT_MAP, SPOT_JUMP, SPOT_LOOK, SPOT_TOOL, SPOT_SIDE, SPOT_TALK, SPOT_CORNER, SPOT_ZOOM };
 
 extern BOOL		BoxGetSpot(int spot, int value, POINT* pPos);		// buildcustom.cpp
 extern RECT		ColorGetSwatch(int i);								// buildpaint.cpp
@@ -40,5 +41,6 @@ extern BOOL		PencilGetSpot(int spot, int value, RECT* pRect);	// buildpencil.cpp
 extern BOOL		LooksGetSpot(int spot, int value, POINT* pPos);		// buildlook.cpp
 extern BOOL		ToolsGetSpot(int spot, int value, POINT* pPos);		// buildtool.cpp
 extern BOOL		PanelGetSpot(int spot, POINT value, POINT* pPos);	// evbuild.cpp
+extern BOOL		ViewGetSpot(int spot, POINT value, POINT* pPos);	// buildview.cpp
 
 #endif

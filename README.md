@@ -57,16 +57,18 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
 - **[Level editor](#level-editor):** build a level together with friends online, copy and move whole areas, keep pieces
   for other levels, fill rooms with one click, take an item or a color out of the level with a pipette, test from any
   place, and find your way with a map. New menus show all items of both games, and all looks of each, with pictures.
-  Drop level files on the window to import them, and a MIDI file to give a level its own music. There are missions for
-  battles, undo and redo, and it never writes over the game's own levels. A tutorial shows you all of it when you open
-  the editor for the first time.
+  Drop level files on the window to import them, and a MIDI file to give a level its own music. It checks your level for
+  mistakes, lists and replaces items, hides or locks layers, saves pictures of the level, and keeps older versions while
+  it saves by itself. There are missions for battles, undo and redo, and it never writes over the game's own levels. A
+  tutorial shows you all of it when you open the editor for the first time.
 - **[Any color](#colors):** give blocks, lava, enemies and other things the color that you want, one by one or with a
   pencil. Teleporters with the same color belong together, so a level can have as many as you like.
 - **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
   more keys with their doors, colored water, connected chests, electric fields, bombs with slime or electricity, bombs on
-  walls, signs, moving saws, timed switches, team doors, heavy crates, nests, one-way teleporters and air bubbles.
+  walls, signs, moving saws, timed switches, team doors, heavy crates, nests, one-way teleporters, air bubbles, and
+  Blupis who talk to you and wait for your answer.
 - **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, 20,000 objects instead
-  of 200, and up to 500 levels in a save instead of 20, on a page with a small picture of each.
+  of 200, and as many levels in a save as you like instead of 20, on a page with a small picture of each.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
 
 With the original view and 20 FPS, the levels look and play like in the original. All of this is in the branch `co-op`;
@@ -610,7 +612,7 @@ F1 or the button with the question mark shows all keys.
 - **Lock the look:** with the key L ("Lock looks" in the options), another click on the same place doesn't change the look
   any more, and all that you place looks the same. L again brings the usual way back.
 - **All levels on one page:** before the page of a level, there is one with a small picture of each level and its name.
-  Point at one to see it larger, click to open it. A save can have 500 levels.
+  Point at one to see it larger, click to open it. A save can have as many levels as you like (up to 30,000).
 - **Folders for levels:** the button with the folder makes a new one, and F2 or the button with the letters in a folder
   changes its name. If you delete a folder, the levels in it are deleted too; the game asks first.
 - **Several levels at once:** Ctrl + click selects a level or takes it out again, Shift + click selects all up to there, and
@@ -628,13 +630,17 @@ F1 or the button with the question mark shows all keys.
 - **Drop files on the window:** drag levels, zip files or folders from Windows onto the game, and they are imported in the
   same way. This works on the title screen, on the page with the players and in the editor. If you are on the page of a
   level or build in it, you stay there.
+- **Who has made it:** when you export a level, your name is kept in the file: the one that you use online. If you have
+  none yet, the game asks for it. "Made by" and this name are on the page of the level, and in the lobby next to the name
+  of the level. If a friend keeps one of your levels, it still has your name.
 - **Own music:** a level can have a MIDI file of yours as its music. Drop it on the page of the level or in its editor, or
   press the button with the folder on the page with the music. It becomes a part of the level file, so everybody who plays
   the level hears it, also in co-op and in recordings. It can have up to 1 MB. Version 1.64 and older play the track that
-  was chosen before instead. Only use music that you may share.
+  was chosen before instead. Only use music that you may share. Your files have their reverb and all variations of the
+  instruments, also if you put them in the place of the game's own ones in the folder `sound`.
 - **Size:** the page with the backgrounds also has the width and the height of the level, from 100x100 to 1000x1000
   cells.
-- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 35
+- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 42
   short steps and on a level of its own. Yours stays as it is. The arrow keys go back and on, Space is for a pause, a
   click on the bar goes to any step, and Esc ends it. "Tutorial" in the tools plays it again.
 
@@ -643,7 +649,8 @@ F1 or the button with the question mark shows all keys.
 </p>
 
 - **Pick from the level:** point at an item and press Q, or click on it with the middle mouse button (the wheel), to go on
-  with it. Its color comes with it. Q also works while you use another tool.
+  with it. Its color comes with it. Q also works while you use another tool. If several items are in the same place, a
+  small list shows all of them, and you can click on another one.
 - **Pipette:** press I. A left click takes an item out of the level, with its look and its color, so you can build with it.
   A right click takes only the color and gives it to the [color pencil](#colors). A small square next to the mouse shows
   which color it is.
@@ -652,6 +659,8 @@ F1 or the button with the question mark shows all keys.
 - **Fill a closed room:** press F or choose "Fill" in the tools, choose an item and click into the room: it gets full, up to the
   blocks around it. A frame shows before how far it goes. A click on a block changes all blocks of the same kind that
   touch each other into the chosen one. The right mouse button deletes them.
+- **Lines:** press D and draw from one place to another, and your item is placed all the way. With Shift the line is
+  straight or goes at an angle of 45 degrees. The right mouse button empties the line instead.
 - **Select an area:** press S, or choose it in the tools, and draw a box. You can move it with the mouse, or copy it,
   cut it out, mirror it, turn it by 90 degrees, delete it or keep it as a piece with the buttons at the top. Ctrl+C,
   Ctrl+X, Ctrl+V, Ctrl+M (mirror) and Ctrl+R (turn) work too, and a copy can also go to another level. When you turn an
@@ -659,15 +668,34 @@ F1 or the button with the question mark shows all keys.
 - **Ready-made pieces:** keep up to 99 things that you have built, and use them in all your levels. They are small files
   in `data` (`piece001.blp` and so on), which you can also give to friends.
 - **Test from here:** Ctrl+T begins a test at the mouse. "Test from here" in the tools lets you click the place. After
-  it, you are back where you were.
+  it, you are back where you were. With W ("Test path" in the options), a line shows where you ran in the last test, and
+  crosses where you died: good for finding out how far Blupi jumps.
 - **Moving around:** drag the level with the middle mouse button, or with Space and the left one. The wheel scrolls,
-  with Shift sideways and with Ctrl it zooms. This zoom is only for the editor: a test has the zoom of the game. With
-  Shift, the arrow keys are faster. "Camera speed" in the options sets how fast the wheel and the arrow keys are, from
-  50 % to 400 %.
+  with Shift sideways. With Ctrl it zooms, like the keys + and -, and the place under the mouse stays where it is. This
+  zoom is only for the editor: a test has the zoom of the game. With Shift, the arrow keys are faster. "Camera speed" in
+  the options sets how fast the wheel and the arrow keys are, from 50 % to 400 %.
 - **More space:** H hides the buttons at the bottom right, and shows them again. You can build there then.
-- **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there.
+- **Map:** Tab shows the whole level with its start, its end and the chests. Click on it to go there. N keeps a small one
+  in the upper right corner while you build.
+- **Status line:** with U, a line at the bottom shows the cell and the pixel under the mouse, what is there, how many
+  objects the level has, and a slider for the zoom.
+- **Layers:** Y opens a small window for the objects, the blocks and the decoration. What is locked stays as it is,
+  whatever you do. What is hidden is only hidden in the editor.
+- **Item list:** A lists everything in the level, with the number of each. Click on one to go to the first of them, and
+  again for the next. All of a kind can be replaced with the item that you have chosen, or deleted.
+- **Level check:** K lists what could be wrong: things that hang in the air, a door without a key, a chest that Blupi
+  can't reach, a place that he can't get out of, no goal and more. Click on one to go there. The check is simple, so it
+  isn't always right.
+- **Saved by itself:** the level is saved while you build. O ("Older versions" in the tools) shows how it was before you
+  went on with it, and then every ten minutes. Click on one to go back to it: what you have now stays in the list.
+- **Pictures:** Z saves the whole level or only the selected area as a PNG file, with its background or without it, so that
+  one can see through where nothing is. You can go on building meanwhile.
+- **Other windows:** the editor goes on when you click on another window, for example to look at a drawing or a video.
 - **Items between the cells:** with "Grid" in the options, you can place items every 64, 32, 16 or 8 pixels. With "Move
   freely", you can drag an item anywhere: hold the middle mouse button on it.
+- **Exact places:** Ctrl and the arrow keys move the item under the mouse by one pixel, with Shift by 8. X opens a box
+  where you type its place. If an area is selected, the arrow keys move all items in it, and a button at the top lines
+  them up: at one side, in the middle, with the same gaps, or to the grid.
 - **Items behind others:** with this option, a new item goes behind the one that is already there, for example a
   bomb behind a crate. Without it, the new one takes its place, as in the original.
 - **Ways of the lifts:** a dotted line shows where a lift or an enemy goes. With the lift tool, you can drag both ends
@@ -726,7 +754,7 @@ should have it, or hold the mouse button and draw. With "All connected", one cli
 kind that touch each other, up to as many cells away as you type. All blocks of slime are one kind, for example,
 whatever their shape. The right mouse button brings the original color back.
 
-Enemies in a tank or a helicopter have two colors: their own one, and that of their slime, which is below the times in the
+The slime creature can have any color, and its slime has the same one. Enemies in a tank or a helicopter have two colors: their own one, and that of their slime, which is below the times in the
 box. The last square there is for any color. A tank and a helicopter for Blupi and a glue supply keep their look, but the
 slime that comes out of them gets the color.
 
@@ -744,7 +772,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
 | Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |
-| More keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
+| New keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
 | Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
 | Air bubbles | They rise from the ground under water and fill Blupi's air. |
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
@@ -756,14 +784,20 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Bird nest, wasp nest | A bird or a wasp flies out every few seconds. When the nest is blown up, three come out at once, and then no more. |
 | Timed switch | It stops the saws and electric fields in its row for some seconds. |
 | Team switch, team door | The door opens when players stand at all switches of its color. |
-| One-way teleporter | From the entrance to the exit of the same color. There is no way back. |
+| One-way teleporter | From the entrance to the exit of the same color. There is no way back. Both are solid like the usual ones. |
 | Heavy crate | It takes two players to push it. Who plays alone can push it too. |
 | Sign | Blupi reads your text when he stands at it. |
+| Talking Blupi | He talks to whoever comes near, in bubbles like those of the chat in co-op. He has a name, any color, and a size from 30 to 400 %. |
+
+What a talking Blupi says is on a page of its own: point at him and press "What he says...". Each text is a box there.
+The player can choose one of up to four answers, and each answer leads to another text: drag from its yellow dot to the
+box that comes next. With each text, and when somebody comes or goes away, he can also do something, such as wave or
+laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
 
-Version 1.64 and older don't know connected chests, electric fields, the bombs with slime or electricity, chest doors for
-more than 20 chests, enemies with a color of their own, teleporters that belong together by their color, and more than
+Version 1.64 and older don't know connected chests, electric fields, the bombs with slime or electricity, talking
+Blupis, chest doors for more than 20 chests, enemies with a color of their own, teleporters that belong together by their color, and more than
 10,000 objects. In co-op, a level with one of these only begins if everybody has a newer version. If somebody uses one of
 them while you [build together](#building-together), a player with an older version goes back to the lobby. Longer or
 shorter lightning and several goals work in older versions too, and so does colored lava, but they show it in its usual

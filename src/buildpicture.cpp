@@ -8,6 +8,7 @@
 #include <wchar.h>
 #include "build.h"
 #include "buildview.h"
+#include "buildtour.h"
 #include "decor.h"
 #include "event.h"
 #include "mapfile.h"
@@ -117,7 +118,7 @@ void CEvent::PictureStep()
 {
 	int		result;
 
-	if ( !g_bGoes || m_phase == WM_PHASE_PLAYTEST )  return;
+	if ( !g_bGoes || m_phase == WM_PHASE_PLAYTEST || TourIsOn() )  return;		// then it waits
 	if ( m_phase != WM_PHASE_BUILD || !m_pDecor->PictureIsHere() )
 	{
 		PictureStop();

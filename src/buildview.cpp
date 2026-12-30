@@ -94,6 +94,26 @@ BOOL ViewHasMouse(POINT pos)
 	return PtInRect(&g_corner, pos) || PtInRect(&g_chip, pos) || PtInRect(&g_picture, pos) || PtInRect(&g_status, pos);
 }
 
+// For the tutorial. value: a cell of the level, or how many steps from the middle of the slider to one of its signs.
+
+BOOL ViewGetSpot(int spot, POINT value, POINT* pPos)
+{
+	POINT	pos;
+
+	if ( g_build.panel != PANEL_NONE )  return FALSE;
+	if ( spot == SPOT_CORNER && !IsRectEmpty(&g_corner) )
+	{
+		pos = POINT(g_corner.left+CORNEREDGE+(int)((value.x+0.5)*g_cell), g_corner.top+CORNEREDGE+(int)((value.y+0.5)*g_cell));
+	}
+	else if ( spot == SPOT_ZOOM && !IsRectEmpty(&g_status) )
+	{
+		pos = POINT((g_slider.left+g_slider.right)/2+value.x*(SLIDERDX+SLIDERSTEP)/2, (g_status.top+g_status.bottom)/2);
+	}
+	else  return FALSE;
+	*pPos = ViewToHud(ToolsToView(pos));
+	return TRUE;
+}
+
 /////////////////////////////////////////////////////////////////////////////
 // The corner map
 
@@ -165,6 +185,7 @@ void CEvent::StatusDraw()
 	RECT	rect;
 	BOOL	bHere = !MouseOnButton(mouse) && place.x >= 0 && place.y >= 0 && place.x < g_celX*DIMOBJX && place.y < g_celY*DIMOBJY && m_pDecor->ViewHasPos(mouse);
 
+	if ( TourIsOn() )  bottom = min(bottom, (int)ViewToTools(POINT(0, TourGetRoom(g_viewDim.y, FALSE))).y-4);
 	g_status = RECT(STATUSLEFT, bottom-STATUSDY, right, bottom);
 	m_pPixmap->HudCut(g_status);
 	m_pPixmap->DrawPanel(g_status, COLOREDGE, 250);
@@ -278,7 +299,7 @@ void CEvent::ViewDraw()
 		LayersGetText(text, sizeof(text));
 		HintDraw(&g_chip, text, 0);
 	}
-	if ( PictureGoes() && g_build.panel == PANEL_NONE )
+	if ( PictureGoes() && !TourIsOn() && g_build.panel == PANEL_NONE )
 	{
 		PictureGetText(text, sizeof(text));
 		HintDraw(&g_picture, text, IsRectEmpty(&g_chip) ? 0 : 1);
