@@ -1661,7 +1661,7 @@ void CEvent::CoopDrawLobby()
 		if (line[0] != 0) DrawText(m_pPixmap, pos, line, FONTLITTLE);
 		pos.y += DIMLITTLEY;
 	}
-	PutTextInputBox(POINT(221, 418));
+	LobbyDrawInput();
 	SetEnable(WM_BUTTON20, m_textInput[0] != '\0');
 	CoopDrawKeys();
 	EnterDraw();
@@ -2608,6 +2608,92 @@ void CEvent::BattleEnd()
 }
 
 /////////////////////////////////////////////////////////////////////////////
+// The message that he is typing
+
+// It can have two lines (CHATTEXT). In the original, it has one with 40 letters.
+
+#define MAXINPUTLINE	4		// one that comes from a level can have more than two in the lobby, or the other way round
+#define TALKWIDTH		330
+#define INPUTX			76		// in the lobby: the place there is as high as one line, or as two with small letters
+#define INPUTY			412
+#define INPUTDY			11
+#define INPUTWIDTH		292
+#define INPUTONELINE	285		// as long as it isn't wider, it looks like in the original
+
+// Where each line begins.
+
+static int GetInputLines(const char* pText, int width, int font, int* pStart = NULL)
+{
+	const char*	pNext = pText;
+	char		line[100];
+	int			nb = 0;
+
+	do
+	{
+		if (pStart != NULL) pStart[nb] = pNext - pText;
+		nb++;
+		pNext = GetTextLine(pNext, line, width, font);
+	}
+	while (*pNext != 0 && nb < MAXINPUTLINE);
+	return nb;
+}
+
+BOOL CEvent::IsChatInput()
+{
+	return m_phase == WM_PHASE_COOP || m_phase == WM_PHASE_MULTI || IsTalking();
+}
+
+BOOL CEvent::ChatHasPlace(char letter)
+{
+	char	text[sizeof(m_textInput) + 1];
+
+	if (strlen(m_textInput) >= CHATTEXT) return FALSE;
+	memcpy(text, m_textInput, m_textHiliStart);
+	text[m_textHiliStart] = letter;
+	strcpy(text + m_textHiliStart + 1, m_textInput + m_textHiliStart);
+
+	if (IsTalking()) return GetInputLines(text, TALKWIDTH, FONTWHITE) <= 2;
+	return GetTextWidth(text) <= INPUTONELINE || GetInputLines(text, INPUTWIDTH, FONTLITTLE) <= 2;
+}
+
+// Draws it with the place where he is typing. pos: the first line.
+
+void CEvent::ChatDrawInput(POINT pos, int width, int font, int dy)
+{
+	int		start[MAXINPUTLINE], nb, i;
+	char	line[100];
+
+	nb = GetInputLines(m_textInput, width, font, start);
+	for (i = 0; i < nb; i++, pos.y += dy)
+	{
+		GetTextLine(m_textInput + start[i], line, width, font);
+		DrawText(m_pPixmap, pos, line, font);
+		if (m_textCursorIndex % 16 >= 8 || m_textHiliEnd < start[i] || (i + 1 < nb && m_textHiliEnd >= start[i + 1])) continue;
+		if (m_textHiliEnd - start[i] < (int)strlen(line)) line[m_textHiliEnd - start[i]] = 0;
+		DrawText(m_pPixmap, POINT(pos.x + GetTextWidth(line, font), pos.y), (char*)"|", font);
+	}
+}
+
+void CEvent::LobbyDrawInput()
+{
+	static const POINT	table[] = { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 0, 0 } };	// a shadow, and then the text
+	int		y = INPUTY + (2 - GetInputLines(m_textInput, INPUTWIDTH, FONTLITTLE)) * INPUTDY / 2, i;
+
+	if (GetTextWidth(m_textInput) <= INPUTONELINE)
+	{
+		PutTextInputBox(POINT(221, 418));
+		return;
+	}
+	for (i = 0; i < 4; i++)
+	{
+		m_pPixmap->SetInk(256, (i < 3) ? RGB(16, 16, 16) : RGB(255, 255, 255));
+		ChatDrawInput(POINT(INPUTX + table[i].x, y + table[i].y), INPUTWIDTH, FONTLITTLE, INPUTDY);
+	}
+	m_pPixmap->SetInk(256);
+	if (g_bStepPicture) m_textCursorIndex++;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 // Chat in a level
 
 // The key T opens a line below the picture to type a message. As long as it is there, the keys are for the
@@ -2616,7 +2702,6 @@ void CEvent::BattleEnd()
 
 #define MAXTALK		6
 #define TALKTIME	10000	// ms
-#define TALKWIDTH	330
 
 typedef struct
 {
@@ -2735,8 +2820,10 @@ void CEvent::TalkDraw()
 	if (IsTalking())
 	{
 		LoadString(TX_COOPTALK, text, 100);
+		pos.y -= (GetInputLines(m_textInput, TALKWIDTH, FONTWHITE) - 1) * DIMTEXTY;
 		DrawTextLeft(m_pPixmap, HudPos(pos.x, pos.y), text, FONTGOLD);
-		PutTextInputBox(HudPos(pos.x + GetTextWidth(text) + 6 + GetTextWidth(m_textInput) / 2, pos.y));
+		ChatDrawInput(HudPos(pos.x + GetTextWidth(text) + 6, pos.y), TALKWIDTH, FONTWHITE, DIMTEXTY);
+		if (g_bStepPicture) m_textCursorIndex++;
 	}
 	for (i = g_nbTalk - 1; i >= 0; i--)
 	{
@@ -2995,7 +3082,6 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 	case COOPEVENT_CHAT:
 		if (CoopIsPlaying()) NoticeSay(pEvent->player, pEvent->text);
 		sprintf(text, "<%s> %s", CoopGetName(pEvent->player), pEvent->text);
-		text[99] = 0;
 		for (pNext = text; *pNext != 0; )
 		{
 			pNext = GetTextLine(pNext, res, TALKWIDTH, FONTWHITE);

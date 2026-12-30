@@ -459,6 +459,10 @@ protected:
 	int		ListGet();
 	void	ListButton(int step);
 	void	CoopSendChat();
+	BOOL	IsChatInput();
+	BOOL	ChatHasPlace(char letter);
+	void	ChatDrawInput(POINT pos, int width, int font, int dy);
+	void	LobbyDrawInput();
 	void	CoopDrawKeys();
 	BOOL	TalkKey(WPARAM wParam, LPARAM lParam);
 	BOOL	IdleKey(WPARAM wParam, LPARAM lParam);

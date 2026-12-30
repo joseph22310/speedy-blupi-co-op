@@ -408,6 +408,8 @@ network or the internet. They can go through a whole game together, or play one 
 - T opens a line to write to the others during a level. Enter sends it, Esc closes it. What somebody writes appears in a
   bubble above their Blupi for a few seconds. The last messages are also at the bottom left for ten seconds, and again
   while you write.
+- T opens the chat, also in battles and in the editor, and Enter sends the message. It can have 80 letters on two lines,
+  twice as many as in the original.
 - V is for emotes, also in battles: hold it, choose one with the arrow keys or the mouse wheel, and let go. A short tap
   on V shows the last one again. There are 38 of them, all made from the game's own animations and sounds, from waving
   to exploding. The levels of the first game have them all too, also those that come from the second game. They change

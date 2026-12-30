@@ -5111,7 +5111,7 @@ BOOL CEvent::DrawButtons()
 			}
 			pos.y += DIMLITTLEY;
 		}
-		PutTextInputBox(POINT(221, 418));
+		LobbyDrawInput(); // original: PutTextInputBox(POINT(221, 418))
 		SetEnable(WM_BUTTON20, m_textInput[0] != '\0');
 		EnterDraw(); // not in the original
 	}
@@ -5348,10 +5348,10 @@ BOOL CEvent::TreatTextInput(UINT message, WPARAM wParam, LPARAM lParam)
 	{
 		TextInputDelete();
 		len = strlen(m_textInput);
-		if (m_phase == WM_PHASE_COOP && GetTextWidth(m_textInput) > 285) return TRUE; // not in the original: no place for more
+		if (IsChatInput() && wParam >= 0x20 && !ChatHasPlace((char)wParam)) return TRUE; // not in the original, like the next ones
 		if (m_phase == WM_PHASE_SESSION && GetTextWidth(m_textInput) > 330) return TRUE;
 		if (m_phase == WM_PHASE_NETNAME && len >= COOP_NAME) return TRUE; // the others don't get more
-		if (len < 40 && wParam >= 0x20 && wParam <= 0xff)
+		if (len < (IsChatInput() ? CHATTEXT : 40) && wParam >= 0x20 && wParam <= 0xff) // original: always 40
 		{
 			for (i = len + 1; i > m_textHiliStart; i--)
 			{

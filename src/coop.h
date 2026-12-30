@@ -68,6 +68,7 @@
 #define MAXCOOP			LINK_MAXPEER	// players in a game. The host is number 0
 #define COOP_NAME		20				// longest name
 #define COOP_TEXT		90				// longest message of the lobby
+#define CHATTEXT		80				// so many letters can be typed. With the name before it, the older versions show 99 of them
 #define COOP_LIVES		1				// what CDecor has as long as the lives are not counted
 #define COOP_MAXLIVES	10				// CoopSetLives
 
