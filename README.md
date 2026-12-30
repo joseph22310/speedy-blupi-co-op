@@ -859,6 +859,8 @@ The game doesn't show anything of this until you switch it on in a file:
 
 - Music is played with BASS, which avoids the pause the original has when music starts. To get the original Windows
   music code, set `USE_BASS` to `FALSE` in [`src/def.h`](src/def.h).
+- All music is made with 44.1 kHz instead of 22.05 kHz, so hi-hats and cymbals are clearer, and with reverb, which the
+  synthesizer of Windows doesn't have. The tunes and their instruments are the same.
 - Music always comes back when you return to a level. In the original it stays off if you change the music volume
   and put it back, or if you open a menu while the game is paused.
 - Leaving or losing the last level (199) leads back to the first one, and the golden doors stay open. The original

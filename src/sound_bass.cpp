@@ -476,25 +476,20 @@ static BOOL IsUsualMusic(const BYTE* pData, long size)
 	return FALSE;
 }
 
-// Opens a music, without starting it. The synthesizer of Windows has no reverb, so the musics of the game have none
-// here. But the ones that the players have made for other synthesizers need it.
+// Opens a music, without starting it. All musics have their reverb, also the ones of the game, which had none up to
+// version 1.64 (like the synthesizer of Windows).
 
 static HSTREAM OpenMusic(int music)
 {
 	DWORD	flags = BASS_SAMPLE_LOOP | BASS_MIDI_DECAYEND | BASS_MIDI_NOCROP;
-	HSTREAM	hStream;
 	long	size;
-	BOOL	bUsual;
 
 	free(g_pMusic);
 	g_pMusic = ReadMusic(music, &size);
 	if (g_pMusic == NULL)  return 0;
 
-	bUsual = IsUsualMusic(g_pMusic, size);
-	if (bUsual)  FixMusicEnd(g_pMusic, size);
-	hStream = BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
-	if (hStream != 0 && bUsual)  BASS_ChannelSetAttribute(hStream, BASS_ATTRIB_MIDI_REVERB, 0);
-	return hStream;
+	if (IsUsualMusic(g_pMusic, size))  FixMusicEnd(g_pMusic, size);
+	return BASS_MIDI_StreamCreateFile(TRUE, g_pMusic, 0, size, flags, 0);
 }
 
 // The soundfont "GM.DLS.sf2" has the instruments of Windows, but it lost the links between the drums
@@ -762,7 +757,7 @@ CSound::CSound()
 	m_midiVolume = 10;	// original: 0x42a660
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
-	BASS_Init(-1, 22050, BASS_DEVICE_FREQ, m_hWnd, NULL);
+	BASS_Init(-1, 44100, BASS_DEVICE_FREQ, m_hWnd, NULL);	// up to version 1.64: 22050, and the cymbals were duller
 	// BASS has no instruments of its own. Without this file it gets those of Windows, and
 	// if there are none, Windows plays the music (MCI).
 	HSOUNDFONT font = BASS_MIDI_FontInit(FONTNAME, 0);
