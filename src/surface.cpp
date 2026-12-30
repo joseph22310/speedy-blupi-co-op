@@ -548,7 +548,7 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 // covers. If it gets bigger, the pixels stay sharp.
 
 // A picture that is partly transparent (see NOPIXEL), with another size: each pixel is the mean of a part of it that is at least
-// as large as one of its pixels.
+// as large as one of its pixels. With a whole number, they stay sharp.
 
 void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, int part)
 {
@@ -559,14 +559,15 @@ void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, in
 	if ( zoom <= 0 )  return;
 	dim.x = min((int)dim.x, pSrc->m_dx);
 	dim.y = min((int)dim.y, pSrc->m_dy);
-	if ( zoom == 1 )
+	if ( zoom == floor(zoom) )
 	{
-		for ( j=max(-y, 0) ; j<dim.y && y+j<m_dy ; j++ )
+		c = (int)zoom;
+		for ( j=max(-y, 0) ; j<dim.y*c && y+j<m_dy ; j++ )
 		{
-			s = pSrc->ReadRow(j);
-			for ( i=max(-x, 0) ; i<dim.x && x+i<m_dx ; i++ )
+			s = pSrc->ReadRow(j/c);
+			for ( i=max(-x, 0) ; i<dim.x*c && x+i<m_dx ; i++ )
 			{
-				if ( s[i] != NOPIXEL )  Blend(GetRow(y+j)+x+i, s[i] & 0xFFFFFF, part*(255-(int)(s[i] >> 24))/255);
+				if ( s[i/c] != NOPIXEL )  Blend(GetRow(y+j)+x+i, s[i/c] & 0xFFFFFF, part*(255-(int)(s[i/c] >> 24))/255);
 			}
 		}
 		return;

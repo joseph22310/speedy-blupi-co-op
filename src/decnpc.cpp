@@ -421,23 +421,23 @@ void CDecor::NpcDraw(int i, POINT pos)
 	m_pPixmap->SetZoom(1, POINT(0, 0));
 }
 
-// How large are the texts of one with this size?
+// How large are the texts of one with this size? Always a whole number, so that the letters stay sharp.
 
-static double GetTextZoom(double zoom)
+static int GetTextZoom(double zoom)
 {
-	return (zoom < 1) ? 0.5+0.5*zoom : 1+(zoom-1)*0.6;
+	return max((int)floor(1.5+(zoom-1)*0.6), 1);
 }
 
 // pos is in the layer of the counters. ink: CLR_INVALID for the usual colors.
 
-static void DrawScaled(CPixmap* pPixmap, POINT pos, char* pText, double zoom, int part, COLORREF ink)
+static void DrawScaled(CPixmap* pPixmap, POINT pos, char* pText, int zoom, int part, COLORREF ink)
 {
 	pPixmap->SetInk((zoom == 1) ? part : 256, ink);
 	if ( zoom == 1 )  DrawText(pPixmap, pos, pText, FONTLITTLE);
 	else if ( pPixmap->LayerBegin(POINT(GetTextWidth(pText, FONTLITTLE)+4, DIMLITTLEY+4)) )
 	{
 		DrawText(pPixmap, POINT(1, 1), pText, FONTLITTLE);
-		pPixmap->LayerEnd(POINT(pos.x-(int)floor(zoom+0.5), pos.y-(int)floor(zoom+0.5)), zoom, part);
+		pPixmap->LayerEnd(POINT(pos.x-zoom, pos.y-zoom), zoom, part);
 	}
 	pPixmap->SetInk(256);
 }
@@ -468,7 +468,7 @@ static int AddLines(const char* pText, int answer, int width)
 
 // A bubble with all lines of g_line. tip and other: the places above and below the one who says it.
 
-static void DrawLines(CPixmap* pPixmap, POINT tip, POINT other, double zoom, int part, COLORREF color, int select)
+static void DrawLines(CPixmap* pPixmap, POINT tip, POINT other, int zoom, int part, COLORREF color, int select)
 {
 	static const COLORREF	ink = RGB(24, 20, 16);
 	POINT	dimHud = IsHud() ? GetHudDim() : POINT(LXIMAGE, LYIMAGE), dim = { 0, 0 }, pos;
@@ -487,32 +487,31 @@ static void DrawLines(CPixmap* pPixmap, POINT tip, POINT other, double zoom, int
 	if ( g_nbLine == 0 || part <= 0 )  return;
 	dim.x += 2*NPCX;
 	dim.y += 2*NPCY;
-	zoom = min(zoom, min((dimHud.x-8)/(double)dim.x, (dimHud.y-60)/(double)dim.y));
-	k    = max((int)tip.y-NPCTIP-2, (int)dimHud.y-NPCFLOOR-(int)other.y-NPCTIP);
-	if ( zoom > 1 && dim.y*zoom > k )  zoom = max(k/(double)dim.y, 1.0);		// so much room is there above or below a giant
+	k = max((int)tip.y-NPCTIP-2, (int)dimHud.y-NPCFLOOR-(int)other.y-NPCTIP);		// so much room is there above or below a giant
+	while ( zoom > 1 && (dim.x*zoom > dimHud.x-8 || dim.y*zoom > min(k, (int)dimHud.y-60)) )  zoom --;
 
-	width = (int)(dim.x*zoom);
-	pos.y = tip.y-NPCTIP-(int)(dim.y*zoom);
-	if ( pos.y < 2 && (other.y+NPCTIP+(int)(dim.y*zoom) <= dimHud.y-2 || pos.y < 2-(int)(dim.y*zoom)/2) )
+	width = dim.x*zoom;
+	pos.y = tip.y-NPCTIP-dim.y*zoom;
+	if ( pos.y < 2 && (other.y+NPCTIP+dim.y*zoom <= dimHud.y-2 || pos.y < 2-dim.y*zoom/2) )
 	{
 		tip   = other;
 		pos.y = tip.y+NPCTIP;
 	}
-	pos.y = max(min((int)pos.y, (int)dimHud.y-2-(int)(dim.y*zoom)), 2);
+	pos.y = max(min((int)pos.y, (int)dimHud.y-2-(int)dim.y*zoom), 2);
 	tip.x = max(6, min(tip.x, dimHud.x-7));
 	pos.x = max(2, min(tip.x-width/2, dimHud.x-width-2));
-	rect  = RECT(pos.x, pos.y, pos.x+width, pos.y+(int)(dim.y*zoom));
+	rect  = RECT(pos.x, pos.y, pos.x+width, pos.y+dim.y*zoom);
 	pPixmap->DrawBubble(rect, tip, color, part);
 
 	y = NPCY;
 	for ( i=0 ; i<g_nbLine ; i++ )
 	{
-		pos.y = rect.top+(int)(y*zoom);
+		pos.y = rect.top+y*zoom;
 		if ( g_line[i].answer < 0 )
 		{
-			if ( g_line[i].answer == -2 )  pos.y += (int)(2*zoom);
-			width = (int)(GetTextWidth(g_line[i].text, FONTLITTLE)*zoom);
-			DrawScaled(pPixmap, POINT((g_line[i].answer == -2) ? rect.right-(int)(NPCX*zoom)-width : (rect.left+rect.right-width+1)/2, pos.y), g_line[i].text, zoom, (g_line[i].answer == -2) ? part/2 : part, ink);
+			if ( g_line[i].answer == -2 )  pos.y += 2*zoom;
+			width = GetTextWidth(g_line[i].text, FONTLITTLE)*zoom;
+			DrawScaled(pPixmap, POINT((g_line[i].answer == -2) ? rect.right-NPCX*zoom-width : (rect.left+rect.right-width+1)/2, pos.y), g_line[i].text, zoom, (g_line[i].answer == -2) ? part/2 : part, ink);
 			y += DIMLITTLEY;
 			continue;
 		}
@@ -520,13 +519,13 @@ static void DrawLines(CPixmap* pPixmap, POINT tip, POINT other, double zoom, int
 		{
 			for ( k=i+1 ; k<g_nbLine && !g_line[k].bFirst && g_line[k].answer >= 0 ; k++ );
 			if ( i > 0 && g_line[i-1].answer == -1 )  y += 3;
-			row = RECT(rect.left+(int)(NPCX*zoom)-3, rect.top+(int)(y*zoom), rect.right-(int)(NPCX*zoom)+3, rect.top+(int)((y+(k-i)*DIMLITTLEY+2*NPCROW-1)*zoom));
+			row = RECT(rect.left+NPCX*zoom-3, rect.top+y*zoom, rect.right-NPCX*zoom+3, rect.top+(y+(k-i)*DIMLITTLEY+2*NPCROW-1)*zoom);
 			if ( g_line[i].answer == select && part == 256 )  pPixmap->DrawCell(row, color);
 			y += NPCROW;
 			sprintf(text, "%d", g_line[i].answer+1);
-			DrawScaled(pPixmap, POINT(rect.left+(int)((NPCX+3)*zoom), rect.top+(int)(y*zoom)), text, zoom, part*5/8, ink);
+			DrawScaled(pPixmap, POINT(rect.left+(NPCX+3)*zoom, rect.top+y*zoom), text, zoom, part*5/8, ink);
 		}
-		DrawScaled(pPixmap, POINT(rect.left+(int)((NPCX+3+number)*zoom), rect.top+(int)(y*zoom)), g_line[i].text, zoom, part, ink);
+		DrawScaled(pPixmap, POINT(rect.left+(NPCX+3+number)*zoom, rect.top+y*zoom), g_line[i].text, zoom, part, ink);
 		y += DIMLITTLEY;
 		if ( i+1 == g_nbLine || g_line[i+1].bFirst || g_line[i+1].answer < 0 )  y += NPCROW;
 	}
@@ -553,8 +552,8 @@ void CDecor::NpcDrawInfo()
 	POINT		view = GetPosView(), pos, head, foot, dim = IsHud() ? GetHudDim() : POINT(LXIMAGE, LYIMAGE);
 	COLORREF	color;
 	DWORD		paint;
-	double		zoom, sizeText;
-	int			i, k, width, higher;
+	double		zoom;
+	int			i, k, width, higher, sizeText;
 	char		name[NPCNAME+1];
 	BOOL		bPlay = (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST);
 
@@ -571,8 +570,8 @@ void CDecor::NpcDrawInfo()
 		NpcGetName(NpcGetKey(&m_moveObject[i]), name);
 		if ( name[0] != 0 && !BuildDragHides(i) )
 		{
-			width  = (int)(GetTextWidth(name, FONTLITTLE)*sizeText);
-			head.y = max(2, head.y-(int)(DIMLITTLEY*sizeText));
+			width  = GetTextWidth(name, FONTLITTLE)*sizeText;
+			head.y = max(2, head.y-DIMLITTLEY*sizeText);
 			DrawScaled(m_pPixmap, POINT(max(2, min(head.x-width/2, dim.x-width-2)), head.y), name, sizeText, 256, CLR_INVALID);
 		}
 		if ( !bPlay || !IsAt(&m_moveObject[i], g_talk.place) || g_talk.part <= 0 || g_talk.shown == NPC_END )  continue;
