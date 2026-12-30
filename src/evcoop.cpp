@@ -1092,6 +1092,7 @@ void CEvent::CoopChange()
 		SetHide(WM_BUTTON1 + i, !CoopIsPlayer(i));
 		SetEnable(WM_BUTTON1 + i, i == CoopGetSelf());
 	}
+	LobbyTicks();
 	SetHide(WM_PHASE_COOPSET, !bHost);
 	SetHide(WM_PHASE_PLAYERS, !bHost);
 	SetHide(WM_PHASE_COOPREAD, !bHost || !CoopSaveIsThere(m_gamer));
@@ -1100,6 +1101,34 @@ void CEvent::CoopChange()
 	SetHide(WM_PHASE_COOPSTART, !bHost);
 	SetEnable(WM_PHASE_COOPSTART, CoopGetNbPlayer() > 1);
 	LobbyTip();
+}
+
+#define LOBBYNAME	60		// width of a name, also in a battle
+
+// Who is ready? Like in a battle, everybody says it for himself. Somebody with an older version can't: he has no button then.
+
+static BOOL HasTick(int player)
+{
+	if (!CoopIsPlayer(player) || CoopGetState() != COOP_LOBBY || !CoopKnowsNewest(0)) return FALSE;
+	return !CoopIsHost() || CoopKnowsNewest(player);
+}
+
+void CEvent::LobbyTicks()
+{
+	int		i, icon, button, nb = 0, nbTick = 0;
+
+	for (i = 0; i < MAXCOOP; i++)
+	{
+		button = BattleGetButton(i, TRUE);
+		icon = CoopIsTicked(i) ? IC_BT_READY : IC_BT_NOTREADY;
+		SetIconMenu(button, &icon, 1);
+		SetHide(button, !HasTick(i));
+		SetEnable(button, i == CoopGetSelf());
+		if (i == 0 || !CoopIsPlayer(i)) continue;
+		nb++;
+		if (CoopIsTicked(i)) nbTick++;
+	}
+	SetTip(WM_PHASE_COOPSTART, (nb > 0 && nbTick < nb) ? TX_COOPSTARTWAIT : TX_BUTTON_COOPSTART);
 }
 
 // Makes the small picture, if it is another level now.
@@ -1654,10 +1683,10 @@ void CEvent::PlayersDraw()
 
 // What there is to say about a player, below his name.
 
-void CEvent::GetPlayerText(int player, char* pText)
+void CEvent::GetPlayerText(int player, char* pText, BOOL bPing)
 {
 	char	res[100];
-	int		ping = CoopGetPing(player);
+	int		ping = bPing ? CoopGetPing(player) : -1;
 
 	pText[0] = 0;
 	if (player == 0) LoadString(TX_COOPHOST, pText, 100);
@@ -1672,29 +1701,46 @@ void CEvent::GetPlayerText(int player, char* pText)
 void CEvent::CoopDrawLobby()
 {
 	char	res[100], text[100], line[CHATLINE];
+	const char*	pName;
 	POINT	pos;
-	int		i;
+	int		i, nb;
 
 	LobbyDrawTitle();
 	LoadString(TX_COOPPLAYERS, res, 100);
 	sprintf(text, res, CoopGetNbPlayer(), MAXCOOP);
-	DrawTextLeft(m_pPixmap, POINT(66, 78), text, FONTWHITE);
+	DrawTextLeft(m_pPixmap, POINT(60, 78), text, FONTWHITE);
 
 	for (i = 0; i < MAXCOOP; i++)
 	{
 		if (!CoopIsPlayer(i)) continue;
 		pos = GetButtonPos(GetButtonIndex(WM_BUTTON1 + i));
 		m_pPixmap->DrawIcon(-1, CHCOLOR, ICON_COLORHEAD + CoopGetColor(i), pos);
+		if (HasTick(i) && i != CoopGetSelf()) m_pPixmap->DrawIcon(-1, CHBUTTON, (CoopIsTicked(i) ? IC_BT_READY : IC_BT_NOTREADY) + 6, GetButtonPos(GetButtonIndex(BattleGetButton(i, TRUE))));
 
+		// A name that is too long gets small letters, and then a second line.
+		pos.x += DIMBUTTONX + 3;
 		strcpy(text, CoopGetName(i));
-		FitText(text, 100);
-		pos.x += DIMBUTTONX + 4;
-		pos.y += 8;
-		if (i == CoopGetSelf()) DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y), text, FONTGOLD);
-		else DrawTextLeft(m_pPixmap, POINT(pos.x, pos.y), text, FONTWHITE);
+		if (GetTextWidth(text) <= LOBBYNAME)
+		{
+			pos.y += 7;
+			DrawText(m_pPixmap, pos, text, (i == CoopGetSelf()) ? FONTGOLD : FONTWHITE);
+			pos.y += DIMTEXTY;
+		}
+		else
+		{
+			m_pPixmap->SetInk(256, RGB(24, 20, 16)); // like in a battle
+			for (pName = CoopGetName(i), nb = 0; *pName != 0 && nb < 2; nb++)
+			{
+				pName = GetTextLine(pName, text, LOBBYNAME, FONTLITTLE);
+				if (nb == 0) pos.y += (*pName != 0) ? 2 : 8;
+				DrawText(m_pPixmap, pos, text, FONTLITTLE);
+				pos.y += DIMLITTLEY;
+			}
+			m_pPixmap->SetInk(256);
+		}
 
 		GetPlayerText(i, text);
-		pos.y += 16;
+		if (GetTextWidth(text, FONTLITTLE) > LOBBYNAME) GetPlayerText(i, text, FALSE);
 		DrawText(m_pPixmap, pos, text, FONTLITTLE);
 	}
 
@@ -1761,7 +1807,7 @@ static BOOL GetKeyLine(int i, char* pKey, char* pWhat)
 	return TRUE;
 }
 
-#define KEYX		204
+#define KEYX		210
 #define KEYWHAT		52		// from a key to what it does
 #define KEYLINE		14
 #define KEYRIGHT	600		// for those below everything
@@ -1851,6 +1897,11 @@ void CEvent::CoopButton(int message)
 	BOOL	bOn;
 	char	text[100];
 
+	if (m_phase == WM_PHASE_COOP && message > WM_BUTTON8 && BattleGetPlayer(message) != -1)	// on the page with the settings, these are other buttons
+	{
+		CoopTick();
+		return;
+	}
 	if (message >= WM_BUTTON1 && message <= WM_BUTTON8)
 	{
 		g_bColor = TRUE;
@@ -2416,7 +2467,6 @@ void CEvent::BattleChange()
 #define LOBBYX		56		// the first column of two
 #define LOBBYDX		149		// the next one
 #define LOBBYTICK	104		// from the button for the team to the other one
-#define LOBBYNAME	60		// width of a name
 
 // Returns whose button this is, or -1.
 

@@ -51,13 +51,15 @@ static const ToolTile	table_tool[] =
 	{ WM_BUILDPICK,		IC_BT_PICK,		TX_TOOLPICK,	TX_PICKTIP,		"I" },
 	{ WM_BUILDPENCIL,	IC_BT_PENCIL,	TX_TOOLPENCIL,	TX_PENCILTIP,	"P" },
 	{ WM_BUILDFILL,		IC_BT_FILL,		TX_TOOLFILL,	TX_FILLTIP,		"F" },
+	{ WM_BUILDLINE,		IC_BT_LINE,		TX_TOOLLINE,	TX_LINETIP,		"D" },
 	{ WM_BUILDAREA,		IC_BT_AREA,		TX_BUILDAREA,	TX_TOOLAREATIP,	"S" },
-	{ WM_BUILDPIECES,	IC_BT_PIECES,	TX_BUILDPIECES,	TX_TOOLPIECETIP, NULL },
+	{ WM_BUILDPIECES,	IC_BT_PIECES,	TX_BUILDPIECES,	TX_TOOLPIECETIP, "R" },
 	{ WM_BUILDLOOKS,	IC_BT_LOOKS,	TX_TOOLLOOKS,	TX_LOOKSTIP,	"V" },
-	{ WM_BUILDMAP,		IC_BT_MAP,		TX_TOOLMAP,		TX_BUILDMAP,	"Tab" },
-	{ WM_BUILDHERE,		IC_BT_TESTHERE,	TX_BUILDHERE,	TX_TOOLHERETIP,	NULL },
+	{ WM_BUILDPLACE,	IC_BT_PLACE,	TX_TOOLPLACE,	TX_PLACETIP,	"X" },
 	{ WM_BUILDCOUNT,	IC_BT_COUNT,	TX_TOOLCOUNT,	TX_COUNTTIP,	"A" },
 	{ WM_BUILDCHECK,	IC_BT_CHECK,	TX_TOOLCHECK,	TX_CHECKTIP,	"K" },
+	{ WM_BUILDMAP,		IC_BT_MAP,		TX_TOOLMAP,		TX_BUILDMAP,	"Tab" },
+	{ WM_BUILDHERE,		IC_BT_TESTHERE,	TX_BUILDHERE,	TX_TOOLHERETIP,	NULL },
 	{ WM_BUILDVERSIONS,	IC_BT_VERSIONS,	TX_TOOLVERSIONS,	TX_VERSIONSTIP,	"O" },
 	{ WM_BUILDTOUR,		IC_BT_TOUR,		TX_TOOLTOUR,	TX_TOURTIP,		NULL },
 	{ WM_BUILDAI,		IC_BT_AI,		TX_TOOLAI,		TX_AITIP,		NULL },
@@ -67,10 +69,28 @@ static const ToolTile	table_tool[] =
 static const ToolTile	table_option[] =
 {
 	{ WM_BUILDLOCK,		IC_BT_UNLOCK,	TX_OPTLOCK,		TX_LOCKTIP,		"L" },
-	{ WM_BUILDGRID,		IC_BT_GRID64,	TX_OPTGRID,		TX_OPTGRIDTIP,	NULL },
-	{ WM_BUILDFREE,		IC_BT_FREE,		TX_OPTFREE,		TX_BUILDFREE,	NULL },
-	{ WM_BUILDSTACK,	IC_BT_STACK,	TX_OPTSTACK,	TX_BUILDSTACK,	NULL },
+	{ WM_BUILDGRID,		IC_BT_GRID64,	TX_OPTGRID,		TX_OPTGRIDTIP,	"G" },
+	{ WM_BUILDFREE,		IC_BT_FREE,		TX_OPTFREE,		TX_BUILDFREE,	"M" },
+	{ WM_BUILDSTACK,	IC_BT_STACK,	TX_OPTSTACK,	TX_BUILDSTACK,	"B" },
 	{ WM_BUILDSPEED,	IC_BT_SPEED1,	TX_BUILDSPEED,	TX_OPTSPEEDTIP,	NULL },
+	{ 0 }
+};
+
+// The selected objects are lined up: see buildplace.cpp. This menu is where the buttons of the area are, and it stays open too.
+
+#define ALIGNTILE		1			// message: ALIGN_...+ALIGNTILE
+
+static const ToolTile	table_align[] =
+{
+	{ ALIGNTILE+ALIGN_LEFT,		IC_BT_ALIGNLEFT,	TX_ALIGNLEFT,	TX_ALIGNLEFTTIP },
+	{ ALIGNTILE+ALIGN_CENTER,	IC_BT_ALIGNCENTER,	TX_ALIGNCENTER,	TX_ALIGNCENTERTIP },
+	{ ALIGNTILE+ALIGN_RIGHT,	IC_BT_ALIGNRIGHT,	TX_ALIGNRIGHT,	TX_ALIGNRIGHTTIP },
+	{ ALIGNTILE+ALIGN_SPREADX,	IC_BT_ALIGNSPREADX,	TX_ALIGNSPREADX,	TX_ALIGNSPREADXTIP },
+	{ ALIGNTILE+ALIGN_GRID,		IC_BT_ALIGNGRID,	TX_ALIGNGRID,	TX_ALIGNGRIDTIP },
+	{ ALIGNTILE+ALIGN_TOP,		IC_BT_ALIGNTOP,		TX_ALIGNTOP,	TX_ALIGNTOPTIP },
+	{ ALIGNTILE+ALIGN_MIDDLE,	IC_BT_ALIGNMIDDLE,	TX_ALIGNMIDDLE,	TX_ALIGNMIDDLETIP },
+	{ ALIGNTILE+ALIGN_BOTTOM,	IC_BT_ALIGNBOTTOM,	TX_ALIGNBOTTOM,	TX_ALIGNBOTTOMTIP },
+	{ ALIGNTILE+ALIGN_SPREADY,	IC_BT_ALIGNSPREADY,	TX_ALIGNSPREADY,	TX_ALIGNSPREADYTIP },
 	{ 0 }
 };
 
@@ -108,6 +128,8 @@ static BOOL IsOn(int message)
 		case WM_BUILDPENCIL:	return g_build.tool == TOOL_PENCIL;
 		case WM_BUILDFILL:		return g_build.tool == TOOL_FILL;
 		case WM_BUILDAREA:		return g_build.tool == TOOL_AREA;
+		case WM_BUILDLINE:		return g_build.tool == TOOL_LINE;
+		case WM_BUILDPLACE:		return g_build.tool == TOOL_PLACE;
 		case WM_BUILDPIECES:	return g_build.tool == TOOL_PASTE;
 		case WM_BUILDHERE:		return g_build.tool == TOOL_HERE;
 		case WM_BUILDLOCK:		return BuildIsLock();
@@ -195,7 +217,7 @@ static int GetTileAt(POINT pos)
 
 void CEvent::ToolsPlace()
 {
-	const ToolTile*	pTile = (g_build.panel == PANEL_OPTIONS) ? table_option : table_tool;
+	const ToolTile*	pTile = (g_build.panel == PANEL_OPTIONS) ? table_option : (g_build.panel == PANEL_ALIGN) ? table_align : table_tool;
 	int		dy = (g_build.panel == PANEL_OPTIONS) ? TILEDYSTATE : TILEDY, i, x, y, width, height, bottom;
 
 	g_nbTile = 0;
@@ -212,6 +234,11 @@ void CEvent::ToolsPlace()
 	x      = GetButtonPos(GetButtonIndex(WM_PHASE_INFO)).x+DIMBUTTONX+2-width;
 	bottom = min(GetButtonPos(GetButtonIndex(WM_BUILDUNDO)).y-PANELABOVE, (int)(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom())-2);
 	y      = max(bottom-height, 2);
+	if ( g_build.panel == PANEL_ALIGN )
+	{
+		x = GetButtonPos(GetButtonIndex(WM_BUILDCOPY)).x-4;
+		y = GetButtonPos(GetButtonIndex(WM_BUILDCOPY)).y-4;
+	}
 	g_rect = RECT(x, y, x+width, y+height);
 	for ( i=0 ; i<g_nbTile ; i++ )
 	{
@@ -238,6 +265,12 @@ void CEvent::ToolsChoose(int tile)
 {
 	int		message = g_tile[tile]->message;
 
+	if ( g_build.panel == PANEL_ALIGN )
+	{
+		BuildClick();
+		AlignDo(message-ALIGNTILE);
+		return;
+	}
 	if ( !IsOption(message) )  BuildPanel(PANEL_NONE);
 	BuildClick();
 	BuildButton(message);
@@ -302,7 +335,7 @@ BOOL ToolsGetSpot(int spot, int value, POINT* pPos)
 {
 	int		i;
 
-	if ( spot != SPOT_TOOL || (g_build.panel != PANEL_TOOLS && g_build.panel != PANEL_OPTIONS) )  return FALSE;
+	if ( spot != SPOT_TOOL || g_build.panel < PANEL_TOOLS )  return FALSE;
 	for ( i=0 ; i<g_nbTile && g_tile[i]->message != value ; i++ );
 	if ( i == g_nbTile )  return FALSE;
 	*pPos = ViewToHud(ToolsToView(POINT((g_place[i].left+g_place[i].right)/2, (g_place[i].top+g_place[i].bottom)/2)));
@@ -314,13 +347,13 @@ void CEvent::ToolsDraw()
 	char	text[200];
 	RECT	rect, tag;
 	int		i, width;
-	BOOL	bOn, bOptions = (g_build.panel == PANEL_OPTIONS);
+	BOOL	bOn, bOptions = (g_build.panel == PANEL_OPTIONS), bAlign = (g_build.panel == PANEL_ALIGN);
 
 	ToolsPlace();		// the size of the window can be another one
 	if ( g_over >= g_nbTile )  g_over = -1;
 	m_pPixmap->HudCut(g_rect);
 	m_pPixmap->DrawPanel(g_rect, COLOREDGE, 250);
-	LoadString(bOptions ? TX_OPTIONS : TX_TOOLS, text, sizeof(text));
+	LoadString(bAlign ? TX_TOOLALIGN : bOptions ? TX_OPTIONS : TX_TOOLS, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.top+PANELEDGE-1), text, FONTGOLD);
 	for ( i=0 ; i<g_nbTile ; i++ )
 	{
@@ -347,6 +380,6 @@ void CEvent::ToolsDraw()
 		m_pPixmap->FillPart(tag, RGB(40, 36, 30));
 		BoxDrawMiddle(m_pPixmap, (tag.left+tag.right)/2, tag.top-1, text, FONTLITTLE);
 	}
-	LoadString((g_over != -1) ? g_tile[g_over]->tip : bOptions ? TX_OPTIONSHELP : TX_TOOLSHELP, text, sizeof(text));
+	LoadString((g_over != -1) ? g_tile[g_over]->tip : bAlign ? TX_ALIGNHELP : bOptions ? TX_OPTIONSHELP : TX_TOOLSHELP, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_rect.left+PANELEDGE+2, g_rect.bottom-PANELEDGE-PANELFOOT+6), text, FONTWHITE);
 }

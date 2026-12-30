@@ -18,9 +18,17 @@
 
 enum { VIEW_ITEM, VIEW_CHIP, VIEW_COLOR };
 enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT, BOX_PENCIL };
-enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_SIZE, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
+enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_SIZE, ROW_PLACEX, ROW_PLACEY, ROW_ENDX, ROW_ENDY, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
 
 #define MAXROW		5
+
+// The same box can also have the place of an object instead: see buildplace.cpp.
+
+extern BOOL		PlaceIsBox();
+extern void		PlaceLeave();
+extern BOOL		PlaceIsRow(int row);
+extern int		PlaceGetMost(int row);
+
 #define MAXTYPED	6
 
 #define BOXEDGE		8

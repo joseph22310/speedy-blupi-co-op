@@ -187,7 +187,7 @@ void CEvent::ItemsShow()
 	{
 		pButton = BuildGetButton(WM_DECOR1+i);
 		if ( pButton == NULL )  continue;
-		bCurrent = (i == m_menuIndex && (g_build.tool == TOOL_ITEM || g_build.tool == TOOL_FILL));
+		bCurrent = (i == m_menuIndex && ToolHasItem());
 		if ( i > 0 )  pButton->SetGroup(bCurrent ? 0 : table_group[i].icon, table_group[i].text);
 		BuildSetState(WM_DECOR1+i, (g_build.panel == PANEL_ITEMS) ? i == g_menu : (g_build.panel == PANEL_LOOKS) ? i == LooksGetMenu() : bCurrent);
 	}
@@ -350,7 +350,7 @@ BOOL CEvent::ItemsMouse(UINT message, POINT pos, int fwKeys)
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE )  return FALSE;
 	if ( SideMouse(message, pos, fwKeys) )  return TRUE;
 	if ( g_build.panel == PANEL_LOOKS )  return LooksMouse(message, pos, fwKeys);
-	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS )  return ToolsMouse(message, pos, fwKeys);
+	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS || g_build.panel == PANEL_ALIGN )  return ToolsMouse(message, pos, fwKeys);
 	if ( g_build.panel != PANEL_NONE && !bOpen )  return FALSE;
 	mouse = pos;
 	pos   = ViewToTools(pos);
@@ -405,7 +405,7 @@ BOOL CEvent::ItemsKey(WPARAM key)
 	int		way = (key == VK_LEFT || key == VK_UP) ? -1 : 1, tile = (g_over != -1) ? g_over : ItemsGetCurrent(), i, best = -1, far_, most = 0;
 
 	if ( g_build.panel == PANEL_LOOKS )  return LooksKey(key);
-	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS )  return ToolsKey(key);
+	if ( g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS || g_build.panel == PANEL_ALIGN )  return ToolsKey(key);
 	if ( g_build.panel != PANEL_ITEMS )  return FALSE;
 	switch ( key )
 	{

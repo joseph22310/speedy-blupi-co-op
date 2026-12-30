@@ -53,6 +53,7 @@ extern void		PickEnd();
 extern void		PickClose();
 extern void		PickSee(CPixmap* pPixmap);
 
+extern BOOL		ToolHasItem();
 extern int		LooksGetMenu();			// of the item whose looks are shown
 extern int		ItemsGetMenu();			// builditem.cpp: the menu that is open
 
@@ -177,10 +178,11 @@ extern void		BuildWriteTeams(DescFile* pDesc, MoveObject* pObject, const BuildSt
 
 // What the player is doing.
 
-enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL, TOOL_FILL, TOOL_PICK };	// see buildpencil.cpp, buildfill.cpp and buildpick.cpp
-enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT };
+enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT, ALIGN_TOP, ALIGN_MIDDLE, ALIGN_BOTTOM, ALIGN_SPREADX, ALIGN_SPREADY, ALIGN_GRID, NBALIGN };	// PANEL_ALIGN
+enum { TOOL_ITEM, TOOL_AREA, TOOL_PASTE, TOOL_HERE, TOOL_PENCIL, TOOL_FILL, TOOL_PICK, TOOL_LINE, TOOL_PLACE };	// see buildpencil.cpp, buildfill.cpp, buildpick.cpp, buildline.cpp and buildplace.cpp
+enum { DRAG_NONE, DRAG_VIEW, DRAG_FILL, DRAG_AREA, DRAG_MOVE, DRAG_LIFT, DRAG_NEWLIFT, DRAG_MAP, DRAG_OBJECT, DRAG_LINE };
 enum { PART_ALL, PART_START, PART_END };	// of an object
-enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS, PANEL_AI, PANEL_LOOKS, PANEL_TOOLS, PANEL_OPTIONS };	// see builditem.cpp, aipanel.cpp, buildlook.cpp and buildtool.cpp
+enum { PANEL_NONE, PANEL_MAP, PANEL_PIECES, PANEL_HELP, PANEL_ITEMS, PANEL_AI, PANEL_LOOKS, PANEL_TOOLS, PANEL_OPTIONS, PANEL_ALIGN };	// see builditem.cpp, aipanel.cpp, buildlook.cpp and buildtool.cpp
 
 struct BuildTool
 {

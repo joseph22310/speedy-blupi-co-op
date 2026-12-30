@@ -196,7 +196,7 @@ void CEvent::PickItem(POINT pos)
 		return;
 	}
 	BuildPickItem(pos);
-	if ( g_build.tool == TOOL_ITEM && g_back == TOOL_FILL )  BuildSetTool(TOOL_FILL);
+	if ( g_build.tool == TOOL_ITEM && (g_back == TOOL_FILL || g_back == TOOL_LINE) )  BuildSetTool(g_back);
 }
 
 void CEvent::PickTake(DWORD rgb)

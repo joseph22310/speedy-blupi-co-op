@@ -338,6 +338,9 @@ network or the internet. They can go through a whole game together, or play one 
 - In the lobby, every player has a color. Click on your own Blupi for another one. Red, purple, pink and white are
   new: the game makes them from its own yellow Blupi when it starts. The lobby also shows all keys for the level, and
   below the small map what the host has chosen.
+- The button with the tick, next to your name, says that you are ready, as in the battles. Everybody sees who is ready. The
+  host can begin without waiting for it, so that nobody who is away holds up the others. After each level, everybody says
+  it again. Players with version 1.64 or older don't have this button.
 - The host has a page with all settings of the game. The button with the gauge, below the small map, opens it:
   - **Rules and connection**: the lives for each player, how many players a door needs, who has to reach the end of a
     level, a key to go to a teammate (Tab), who can cheat, who can keep your own levels, and whether friends can

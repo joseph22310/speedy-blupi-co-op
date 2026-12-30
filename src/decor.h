@@ -815,6 +815,19 @@ public:
 	int		FillFind(POINT cel, BOOL bNow);
 	void	FillEmpty();
 	void	FillDraw();
+	void	LineDraw(POINT cel);	// buildline.cpp
+	int		PlaceGetRank(const BoxItem* pItem);	// buildplace.cpp, like the next ones
+	BOOL	PlaceFollow(BoxItem* pItem);
+	int		PlaceGetRows(const BoxItem* pItem, int* pRow);
+	int		PlaceGetValue(const BoxItem* pItem, int row);
+	void	PlaceSetValue(int row, int value, BOOL bNew);
+	BOOL	PlaceGetAt(POINT pos, BoxItem* pItem, POINT* pAnchor);
+	void	PlaceDraw();
+	void	PlaceDrawMouse();
+	BOOL	PlaceIsSame(int rank, const MoveObject* pObject);
+	int		PlaceTake(const RECT* pArea, POINT pos);
+	void	PlaceMove(POINT way);
+	int		PlaceAlign(int how);
 	void	BuildDropGoal(POINT place);		// buildfree.cpp
 	int		BuildCountGoals();
 	void	CountMake();						// all items of the level, see buildcount.cpp

@@ -42,7 +42,7 @@ enum
 	COOPMSG_FINISH,			// player: has reached the goal, or goes through a door
 	COOPMSG_ACTION,			// player: what he has done in the level
 	COOPMSG_TEAM,			// player: another team, please
-	COOPMSG_TICK,			// player: he is ready for the battle, or not
+	COOPMSG_TICK,			// player: he is ready, or not
 	COOPMSG_ENTER,			// player: he wants to come into the level that is running
 	COOPMSG_DIED,			// player: he has lost a life. Without one, when he begins: his version tells it
 	COOPMSG_LOBBY = 20,		// host: all about the lobby
@@ -282,7 +282,7 @@ typedef struct
 	BOOL		bReady;
 	int			color;
 	int			team;
-	BOOL		bTick;				// is he ready for the battle?
+	BOOL		bTick;				// has he said in the lobby that he is ready?
 	BOOL		bOut;				// his Blupi isn't in the level any more
 	BOOL		bAway;				// he is in the lobby, and not in the level
 	BOOL		bIdle;				// he doesn't want to play at the moment: in a level, he is out then
@@ -970,9 +970,16 @@ void CoopNextTeam()
 	else            LinkSend(0, &msg, sizeof(msg), TRUE);
 }
 
+// In co-op, it only tells the host who is ready. He can begin without waiting for it. Up to version 1.64, only the battles had it.
+
+static BOOL MayTick(int player)
+{
+	return IsInLobby(player) || (!g_bBattle && g_state == COOP_LOBBY);
+}
+
 static void ChangeTick(int player, BOOL bTick)
 {
-	if ( !IsInLobby(player) )  return;
+	if ( !MayTick(player) )  return;
 	g_player[player].bTick = bTick;
 	SendLobby();
 }
@@ -981,7 +988,7 @@ void CoopTick()
 {
 	MsgByte		msg = { COOPMSG_TICK, (BYTE)!g_player[g_self].bTick };
 
-	if ( !IsInLobby(g_self) )  return;
+	if ( !MayTick(g_self) )  return;
 	if ( g_bHost )  ChangeTick(0, msg.value);
 	else            LinkSend(0, &msg, sizeof(msg), TRUE);
 }

@@ -193,6 +193,7 @@ public:
 	BOOL	BuildIsChest();
 	int		BuildFindMenu(int menu, int index);
 	BOOL	BuildIsSnap();			// not in the original, see evbuild.cpp
+	BOOL	PlaceSeesMouse();		// buildplace.cpp
 
 	void	BuildZoomBegin();
 	void	BuildZoomEnd();
@@ -334,6 +335,13 @@ protected:
 	void	PickAsk(POINT pos, BOOL bPencil);
 	BOOL	PickPress(POINT pos, int key);
 	void	PickItem(POINT pos);
+	void	LinePress(POINT pos, int key, int fwKeys);	// buildline.cpp
+	void	LineEnd(POINT cel, int fwKeys);
+	BOOL	PlaceOpen(POINT pos);						// buildplace.cpp
+	void	PlaceTurn();
+	void	PlaceNudge(POINT way);
+	BOOL	AlignIsPossible();
+	void	AlignDo(int how);
 	void	PickTake(DWORD rgb);
 	void	PickUpdate();
 	void	BuildIgnore(BOOL bIgnore = TRUE);
@@ -361,6 +369,8 @@ protected:
 	BOOL	ColorDrag(POINT pos, BOOL bPressed);
 	void	ColorDraw(POINT mouse, BOOL bCursor);
 	void	BuildFillCel(POINT cel, int fwKeys, BOOL bMix);
+	void	BuildFillOne(POINT cel, int fwKeys);
+	BOOL	BuildIsFillItem();
 	void	FillPress(POINT pos, int fwKeys, BOOL bErase);
 	void	BuildTellGoals(int before);
 	BOOL	BuildIsPencil();		// buildpencil.cpp
@@ -523,7 +533,8 @@ protected:
 	void	CoopSetChange();
 	void	CoopSetDraw();
 	void	CoopDrawChat();
-	void	GetPlayerText(int player, char* pText);
+	void	GetPlayerText(int player, char* pText, BOOL bPing = TRUE);
+	void	LobbyTicks();
 	void	PlayersInit(UINT from);
 	void	PlayersChange();
 	void	PlayersDraw();

@@ -1890,6 +1890,12 @@ static Phase table[] =
 				{ 1, TX_BUILDKEEP }
 			},
 			{
+				WM_BUILDALIGN,
+				0,{ 1, IC_BT_ALIGN },
+				312, 11,
+				{ 1, TX_TOOLALIGN }
+			},
+			{
 				WM_BUILDITEM1,
 				0,{ 1, IC_BT_HELP },
 				60, 11,
@@ -2993,50 +2999,98 @@ static Phase table[] =
 			{
 				WM_BUTTON1,
 				0,{ 0 },
-				62, 98,
+				56, 98,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON2,
 				0,{ 0 },
-				62, 140,
+				56, 140,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON3,
 				0,{ 0 },
-				62, 182,
+				56, 182,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON4,
 				0,{ 0 },
-				62, 224,
+				56, 224,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON5,
 				0,{ 0 },
-				208, 98,
+				205, 98,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON6,
 				0,{ 0 },
-				208, 140,
+				205, 140,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON7,
 				0,{ 0 },
-				208, 182,
+				205, 182,
 				{ 1, TX_BUTTON_COLOR }
 			},
 			{
 				WM_BUTTON8,
 				0,{ 0 },
-				208, 224,
+				205, 224,
 				{ 1, TX_BUTTON_COLOR }
+			},
+			{
+				WM_BUTTON11,			// is he ready? See BattleGetButton
+				0,{ 1, IC_BT_NOTREADY },
+				160, 98,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_NOTREADY },
+				160, 140,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_NOTREADY },
+				160, 182,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_NOTREADY },
+				160, 224,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON31,
+				0,{ 1, IC_BT_NOTREADY },
+				309, 98,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON32,
+				0,{ 1, IC_BT_NOTREADY },
+				309, 140,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON33,
+				0,{ 1, IC_BT_NOTREADY },
+				309, 182,
+				{ 1, 208 }
+			},
+			{
+				WM_BUTTON34,
+				0,{ 1, IC_BT_NOTREADY },
+				309, 224,
+				{ 1, 208 }
 			},
 			{
 				WM_PREV,				// on the map, see CoopDrawLobby

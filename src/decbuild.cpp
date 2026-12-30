@@ -1276,7 +1276,18 @@ BOOL CDecor::BuildDraw()
 	char	text[50];
 	BOOL	bRect = (g_build.drag == DRAG_FILL || g_build.drag == DRAG_AREA);
 
+	if ( g_build.panel == PANEL_ALIGN && g_build.bArea )  m_pPixmap->DrawFrame(BuildToScreen(g_build.area), COLORFRAME);
 	if ( g_build.panel != PANEL_NONE )  return TRUE;
+	if ( PlaceIsBox() )
+	{
+		PlaceDraw();
+		return TRUE;
+	}
+	if ( g_build.drag == DRAG_LINE )
+	{
+		LineDraw(cel);
+		return TRUE;
+	}
 	if ( cel.x == -1 && bRect )  bRect = FALSE;
 
 	if ( bRect )
@@ -1322,6 +1333,11 @@ BOOL CDecor::BuildDraw()
 	if ( g_build.tool == TOOL_FILL )
 	{
 		FillDraw();
+		return TRUE;
+	}
+	if ( g_build.tool == TOOL_PLACE )
+	{
+		PlaceDrawMouse();
 		return TRUE;
 	}
 	if ( g_build.tool == TOOL_HERE && cel.x != -1 && m_posCelHili.x != -1 )
