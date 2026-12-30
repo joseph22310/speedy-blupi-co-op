@@ -45,7 +45,7 @@ public:
 	void	Clear();
 	void	Fill(DWORD color);
 	void	DrawZoom(int x, int y, CSurface* pSrc, double zoom);
-	void	BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint);
+	void	BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp = FALSE);
 	void	DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, int part);
 	void	BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink, BOOL bTint = FALSE);
 	void	GetSmall(DWORD* pPixel, int dim, const RECT& rect, POINT offset, double zoom);

@@ -366,7 +366,7 @@ void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD 
 		y = FarDiv(y, shrink);
 		clip = RECT(clip.left/shrink, clip.top/shrink, clip.right/shrink, clip.bottom/shrink);
 	}
-	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint);
+	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint, shrink == 1);
 }
 
 // What is drawn between these two gets another size, but still looks smooth: at first, it is in a layer of its own, and nothing

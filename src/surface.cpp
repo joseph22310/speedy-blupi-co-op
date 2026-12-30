@@ -544,9 +544,6 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 	}
 }
 
-// The same with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that it
-// covers. If it gets bigger, the pixels stay sharp.
-
 // A picture that is partly transparent (see NOPIXEL), with another size: each pixel is the mean of a part of it that is at least
 // as large as one of its pixels. With a whole number, they stay sharp.
 
@@ -601,7 +598,10 @@ void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, in
 	}
 }
 
-void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
+// The same as BltPart with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that
+// it covers, or the nearest one of them with bSharp. If it gets bigger, the pixels stay sharp.
+
+void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp)
 {
 	int		i, j, c, sx, sy, left, top, right, bottom, nb, clear, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
 	const DWORD*	s;
@@ -610,14 +610,14 @@ void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zo
 	if ( pSrc == NULL || !pSrc->IsInside(rect) || zoom <= 0 )  return;
 	for ( j=max(y, max(clip.top, 0)) ; j<min(clip.bottom, m_dy) ; j++ )
 	{
-		top = (int)((j - y) / zoom);
+		top = (int)((j - y + (bSharp ? 0.5 : 0)) / zoom);
 		if ( top >= dy )  break;
-		bottom = min(max((int)((j - y + 1) / zoom), top + 1), dy);
+		bottom = bSharp ? top + 1 : min(max((int)((j - y + 1) / zoom), top + 1), dy);
 		for ( i=max(x, max(clip.left, 0)) ; i<min(clip.right, m_dx) ; i++ )
 		{
-			left = (int)((i - x) / zoom);
+			left = (int)((i - x + (bSharp ? 0.5 : 0)) / zoom);
 			if ( left >= dx )  break;
-			right = min(max((int)((i - x + 1) / zoom), left + 1), dx);
+			right = bSharp ? left + 1 : min(max((int)((i - x + 1) / zoom), left + 1), dx);
 
 			nb = clear = sum[0] = sum[1] = sum[2] = 0;
 			for ( sy=top ; sy<bottom ; sy++ )
