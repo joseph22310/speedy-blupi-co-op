@@ -1413,6 +1413,7 @@ extern int		LevelGetPlaces(const void* pLevel, int size);
 extern int		LevelGetNbObject(const void* pLevel, int size);
 extern MoveObject*	LevelGetObject(void* pLevel, int number);
 extern BOOL			IsBattleFile(DescFile* pDesc);
+extern BYTE*		LevelReadData(const BYTE* pData, int size, int* pSize);	// what is in the file of a level of the editor. Free it
 extern BOOL		BattleGetStart(int player, POINT* pPos, int* pDir);
 
 POINT GetCel(int x, int y);

@@ -11,6 +11,7 @@
 #include "deccustom.h"
 #include "emote.h"
 #include "game.h"
+#include "hubcopy.h"
 #include "joint.h"
 #include "misc.h"
 #include "network.h"
@@ -59,7 +60,7 @@ enum
 	COOPMSG_WAKE,			// host with version 1.23: this player can't be idle any longer
 	COOPMSG_RESULT,			// host: how the level was, right before its end
 	COOPMSG_MODE,			// host: it's a battle from now on, or it isn't any more. In the lobby
-							// 34 is COOPMSG_JOINT, see joint.h
+							// 34 is COOPMSG_JOINT, see joint.h, and 35 is COOPMSG_COPY, see hubcopy.h
 	COOPMSG_MOVE = 40,		// player: his Blupi (fast)
 	COOPMSG_MOVES			// host: the Blupis of all the others (fast)
 };
@@ -810,6 +811,7 @@ void CoopClose()
 
 	if ( !g_bReplay )  RecordClose();
 	JointClose();
+	if ( !g_bReplay )  HubCopyClose();
 	g_state = COOP_OFF;
 	if ( !g_bReplay )  g_pLink->Close();
 	g_bReplay = FALSE;
@@ -1328,6 +1330,16 @@ void CoopSendJoint(int player, const void* pData, int size, BOOL bSure)
 		if ( player != -1 && player != i )  continue;
 		if ( g_player[i].bPresent && (g_player[i].know & HELLO_JOINT) && !JointIsOut(i) )  LinkSend(i, pData, size, bSure);
 	}
+}
+
+void CoopSendCopy(int player, const void* pData, int size)
+{
+	if ( g_state != COOP_OFF && !g_bReplay )  LinkSend(g_bHost ? player : 0, pData, size, TRUE);
+}
+
+int CoopGetBacklog(int player)
+{
+	return (g_state != COOP_OFF && !g_bReplay) ? g_pLink->GetBacklog(player) : 0;
 }
 
 void CoopTellJoint(int what, int player)
@@ -3320,6 +3332,11 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		JointReceive(peer, pData, size);
 		return;
 	}
+	if ( pData[0] == COOPMSG_COPY )
+	{
+		HubCopyReceive(peer, pData, size);
+		return;
+	}
 
 	if ( pData[0] == COOPMSG_CHAT && size == sizeof(chat) )
 	{
@@ -3392,6 +3409,12 @@ static void ReceivePlayer(const BYTE* pData, int size)
 	MsgEnd		end;
 	MsgResult	result;
 	MsgOut		out;
+
+	if ( pData[0] == COOPMSG_COPY )
+	{
+		HubCopyReceive(0, pData, size);
+		return;
+	}
 
 	// What this player has done himself was already recorded then.
 	if ( size == sizeof(out) )  memcpy(&out, pData, sizeof(out));
@@ -3572,6 +3595,7 @@ static void PeerLeave(int peer)
 	Release(peer);
 	ClearPlayer(peer);
 	JointLeft(peer);
+	HubSendLeft(peer);
 	g_nbOut[peer] = 0;
 	PushEvent(COOPEVENT_LEAVE, peer, bRemoved, name);
 	SendLobby();

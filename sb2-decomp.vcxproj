@@ -270,6 +270,7 @@
     <ClCompile Include="src\hubsign.cpp" />
     <ClCompile Include="src\hubnew.cpp" />
     <ClCompile Include="src\hubzip.cpp" />
+    <ClCompile Include="src\hubcopy.cpp" />
     <ClCompile Include="src\buildhub.cpp" />
     <ClCompile Include="src\evhubs.cpp" />
     <ClCompile Include="src\evhub.cpp" />

@@ -587,7 +587,9 @@ protected:
 	void	CopyForget(int gamer);
 	void	CopyBegin();
 	void	CopyTell(int text, const char* pName = "");
+	int		CopyOpen(int number, int game, const BYTE* pDoors, char* pName);
 	void	CopySave();
+	void	CopyHubStep();
 	void	EnterLobby();
 	void	EnterDraw();
 	void	EnterState();

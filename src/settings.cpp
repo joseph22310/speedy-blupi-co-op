@@ -68,6 +68,7 @@ g_setting[SET_MAX] =
 	{ "VideoNames=",	NOSETTING },
 	{ "VideoSound=",	NOSETTING },
 	{ "VideoCard=",		NOSETTING },
+	{ "HostNumber=",	NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },

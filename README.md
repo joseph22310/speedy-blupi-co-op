@@ -367,7 +367,7 @@ network or the internet. They can go through a whole game together, or play one 
   host. If the host plays with another saved game than the first one, there is a copy for each: "Bob's Save File 3" is
   the third. Doors are only opened in it and never closed, so you can go on with it alone. Your other saved games are
   never changed. If you give the copy another name, it is yours and stays as it is. A button in the lobby turns this
-  off.
+  off. In a [level hub](#level-hubs) of the host, the copy also gets this hub with all its levels.
 - The host can also choose the levels made in the level editor: "Custom levels" on the settings page. They are those of
   the saved game that is chosen there. Its arrows go to the other ones that have some. The others don't need the files,
   they get the level from the host. You can also [build such a level together](#building-together). "Level hubs" there are
@@ -830,6 +830,13 @@ is never taken back when you open an older saved level.
 **Play it with friends:** in the lobby, choose "Level hubs" on the settings page. The hubs are those of the saved game
 that is chosen there. The others don't need any of the levels, they get them from the host. What you do together is kept
 in the host's saved game, and the host can save in the middle of a level.
+
+Each of the others gets the whole hub as well, with all its levels and the hubs in it. It is in the copy of the host's
+save, "Bob's Save File", next to the two games on its page, and everything that you have done together is done there too.
+So you can go on with it alone. The levels come in the background while you play. If you leave before the last one is
+there, the rest comes the next time. When the host changes the hub, you get the new version in the next game, except for
+levels that you have changed yourself. If the host doesn't let the others keep levels, or if you have turned off the copy
+in the lobby, nothing is copied.
 
 **Give it to others:** export the hub, and you get one zip file with all its levels. When somebody imports this file,
 all doors lead to the right levels again.

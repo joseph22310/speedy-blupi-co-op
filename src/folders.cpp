@@ -9,6 +9,7 @@
 #include "def.h"
 #include "coop.h"
 #include "folders.h"
+#include "hubcopy.h"
 #include "levels.h"
 #include "misc.h"
 
@@ -103,7 +104,7 @@ int LevelsFindNext(int gamer, int number)
 {
 	for (; number <= NBCUSTOM; number++)
 	{
-		if (ISCUSTOM(number) && !LevelIsThere(gamer, number)) return number;
+		if (ISCUSTOM(number) && !LevelIsThere(gamer, number) && !HubCopyIsTaken(gamer, number)) return number;
 	}
 	return 0;
 }

@@ -110,6 +110,7 @@ void CEvent::NetStep()
 	CoopInternetStep();
 	CustomStep();
 	JointStep();
+	CopyHubStep();
 	BuildSaveStep();
 	CoopLogTraffic();
 	m_pNetwork->Update(); // what is new goes out at once
@@ -1476,7 +1477,7 @@ void CEvent::CoopDrawOptions()
 	{
 		if (GetOption(i, name[nb], value[nb])) nb++;
 	}
-	if (!CoopIsHost() && !CoopIsAway() && CoopGetMission() != COOP_HUB) bHint = TRUE;
+	if (!CoopIsHost() && !CoopIsAway() && CoopGetMission() != COOP_HUB && nb < NBLISTOPTION) bHint = TRUE;	// else there is no room for it
 
 	pos = POINT(LISTX, LISTY - (nb + bHint) * DIMLITTLEY / 2);
 	m_pPixmap->SetInk(256, RGB(255, 255, 255));

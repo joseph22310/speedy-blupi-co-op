@@ -77,12 +77,17 @@ static BYTE* ReadCustom(const char* pFilename, int* pSize)
 
 // The same for one that has no file yet, see CEvent::ImportAll.
 
-BYTE* CDecor::ReadLevelData(const BYTE* pData, int size, int* pSize)
+BYTE* LevelReadData(const BYTE* pData, int size, int* pSize)
 {
 	int		sizeLevel;
 	BYTE*	pLevel = LevelUnpack(pData, size, &sizeLevel);
 
 	return MakeCustom(pLevel, sizeLevel, pSize);
+}
+
+BYTE* CDecor::ReadLevelData(const BYTE* pData, int size, int* pSize)
+{
+	return LevelReadData(pData, size, pSize);
 }
 
 // Is there a level of the editor with this number, for battles or not?

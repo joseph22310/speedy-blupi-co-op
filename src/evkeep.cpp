@@ -75,13 +75,17 @@ void CEvent::TakeText(int result, int number, char* pText)
 	else strcpy(pText, res);
 }
 
-// A player who isn't the host. The level is there since the lobby has shown it.
+// A player who isn't the host. The level is there since the lobby has shown it. Of a hub he gets everything (hubcopy.h), unless he
+// doesn't want it.
 
 BOOL CEvent::TakeIsShown()
 {
+	const DescFile*	pLevel;
 	int		size;
 
-	return CoopIsOn() && !CoopIsHost() && CoopMayKeep() && CoopGetMission() > COOP_CUSTOM && CoopGetPreview(CoopGetMission(), &size) != NULL;
+	if (!CoopIsOn() || CoopIsHost() || !CoopMayKeep() || CoopGetMission() <= COOP_CUSTOM) return FALSE;
+	pLevel = (const DescFile*)CoopGetPreview(CoopGetMission(), &size);
+	return pLevel != NULL && (pLevel->LEVELHUB == 0 || CoopIsBattle() || GetSetting(SET_COOPCOPY) == 0);
 }
 
 void CEvent::TakeMenu()

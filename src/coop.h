@@ -335,6 +335,8 @@ extern BOOL		CoopKnowsNewest(int player);
 extern BOOL		CoopKnowsPaint(int player);
 extern BOOL		CoopKnowsLarge(int player);	// does his version know it? A player who isn't the host only knows it of the host and of himself
 extern void		CoopSendJoint(int player, const void* pData, int size, BOOL bSure);	// player: only for the host, -1 = all
+extern void		CoopSendCopy(int player, const void* pData, int size);	// the same, but always to one of them. See hubcopy.h
+extern int		CoopGetBacklog(int player);		// host: so many bytes are still on their way to him
 extern void		CoopTellJoint(int what, int player = 0);
 extern BOOL		CoopSetBattle(BOOL bBattle);	// host, in the lobby
 extern int		CoopGetNbBattle(int game);	// how many levels for battles does this game have?

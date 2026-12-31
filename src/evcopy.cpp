@@ -8,6 +8,7 @@
 #include "decor.h"
 #include "event.h"
 #include "folders.h"
+#include "hubcopy.h"
 #include "hubgame.h"
 #include "game.h"
 #include "misc.h"
@@ -27,6 +28,8 @@
 // The copy is made when the first level begins, in a free save. It gets the new doors with each level that comes
 // next, and in every other game with this save of a host of this name. A door that is open in one of both stays open: nothing is
 // ever closed in the copy, so what the player has done with it alone isn't lost.
+//
+// If the host plays one of his own hubs with them, the hub comes into it too, with all of its levels: see hubcopy.h.
 //
 // No other save may ever be changed. The file data\copies.def tells which ones are copies: the number of the save and
 // that of the host ("5:3"), the name of the host and the name of the save. Without the second number, it's from version
@@ -364,7 +367,7 @@ void CEvent::CopyBegin()
 void CEvent::CopyTell(int text, const char* pName)
 {
 	char	res[100], str[200];
-	int		bit = 1 << (text - TX_COPYSAVED);
+	int		bit = 1 << ((text == TX_COPYHUB) ? 30 : text - TX_COPYSAVED);
 
 	if (g_told & bit) return;
 	g_told |= bit;
@@ -374,20 +377,18 @@ void CEvent::CopyTell(int text, const char* pName)
 	if (CoopIsOn()) CoopPushChat(str);
 }
 
-// The doors of the host have come. This is also called at the end, in case that it has not worked before.
+// The copy of the host's save with this number. If there is none, it begins now. pDoors: they open in it, or NULL. Returns 0 if
+// it isn't possible: then he has been told.
 
-void CEvent::CopySave()
+int CEvent::CopyOpen(int number, int game, const BYTE* pDoors, char* pName)
 {
-	int			gamer, game, number;
-	const BYTE*	pDoors = CoopGetHubDoors(&game, &number);
+	int			gamer;
 	DescInfo	info;
-	char		host[COOP_NAME + 1], name[100];
+	char		host[COOP_NAME + 1];
 	BOOL		bNew, bOK;
 
-	if (pDoors == NULL || GetSetting(SET_COOPCOPY) == 0) return;
-	if (game == GAME_FIRST && !HasFirstGame()) return;
 	TakeHost(host);
-	if (host[0] == 0) return;
+	if (host[0] == 0) return 0;
 
 	for (gamer = 1; gamer <= MAXGAMER && !IsCopy(gamer, host, number); gamer++);
 	bNew = (gamer > MAXGAMER);
@@ -397,21 +398,21 @@ void CEvent::CopySave()
 		if (gamer == 0)
 		{
 			CopyTell(TX_COPYNOSLOT);
-			return;
+			return 0;
 		}
-		MakeName(name, host, number);
-		if (!SetCopy(gamer, host, number, name))
+		MakeName(pName, host, number);
+		if (!SetCopy(gamer, host, number, pName))
 		{
 			CopyTell(TX_COPYFAIL);
-			return;
+			return 0;
 		}
 	}
-	else ReadName(gamer, name);
+	else ReadName(gamer, pName);
 
 	// The same as for a new player, see CEvent::ReadInfo.
 	ZeroMemory(&info, sizeof(info));
 	info.majRev = 1;
-	strcpy(info.name, name);
+	strcpy(info.name, pName);
 	info.mission = 1;
 	info.speed = 1;
 	info.bMovie = TRUE;
@@ -427,17 +428,62 @@ void CEvent::CopySave()
 	bOK = OpenSave(gamer, GAME_SECOND, (game == GAME_SECOND) ? pDoors : NULL, &info);
 	if (!bOK && bNew) SetCopy(gamer, "", 0, "");
 	if (bOK && game == GAME_FIRST) bOK = OpenSave(gamer, GAME_FIRST, pDoors, &info);
-	CopyTell(bOK ? TX_COPYSAVED : TX_COPYFAIL, name);
+	if (bOK) return gamer;
+	CopyTell(TX_COPYFAIL);
+	return 0;
+}
+
+// The doors of the host have come. This is also called at the end, in case that it has not worked before.
+
+void CEvent::CopySave()
+{
+	int			game, number;
+	const BYTE*	pDoors = CoopGetHubDoors(&game, &number);
+	char		name[100];
+
+	if (pDoors == NULL || GetSetting(SET_COOPCOPY) == 0) return;
+	if (game == GAME_FIRST && !HasFirstGame()) return;
+	if (CopyOpen(number, game, pDoors, name) != 0) CopyTell(TX_COPYSAVED, name);
+}
+
+// For every picture: a hub of the host, see hubcopy.h.
+
+void CEvent::CopyHubStep()
+{
+	int		number;
+	char	name[100];
+
+	if (!CoopIsOn() || CoopIsReplay()) return;
+	if (CoopIsHost())
+	{
+		HubSendStep();
+		return;
+	}
+	if (GetSetting(SET_COOPCOPY) == 0) return;
+	if (HubCopyWaits(&number)) HubCopyBegin(CopyOpen(number, GAME_SECOND, NULL, name));
+	if (HubCopyStep() == HUBCOPY_ALL && ReadName(HubCopyGetSave(), name)) CopyTell(TX_COPYHUB, name);
 }
 
 /////////////////////////////////////////////////////////////////////////////
 // Lobby
 
+// The host has one of his own hubs in the lobby.
+
+static BOOL IsHubShown()
+{
+	const DescFile*	pLevel;
+	int		size;
+
+	if (CoopGetMission() <= COOP_CUSTOM || CoopIsBattle() || !CoopMayKeep()) return FALSE;
+	pLevel = (const DescFile*)CoopGetPreview(CoopGetMission(), &size);
+	return pLevel != NULL && pLevel->LEVELHUB != 0;
+}
+
 // While the others are in a level, the lobby doesn't know if they have begun at the hub.
 
 BOOL CEvent::IsCopyShown()
 {
-	return !CoopIsHost() && (CoopGetMission() == COOP_HUB || CoopIsAway());
+	return !CoopIsHost() && (CoopGetMission() == COOP_HUB || CoopIsAway() || IsHubShown());
 }
 
 void CEvent::CopyLobby()
@@ -481,7 +527,7 @@ RenameList;
 
 static void AddFiles(RenameList* pList, int from, int to)
 {
-	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-", "folders%.3d", "hubs%.3d" };
+	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-", "folders%.3d", "hubs%.3d", "copied%.3d" };
 	WIN32_FIND_DATA		find;
 	HANDLE		hFind;
 	Rename*		pNew;

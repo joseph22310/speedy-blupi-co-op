@@ -204,6 +204,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_COPYHUB                      6013
 #define TX_HUBNEWGATES                  6012
 #define TX_HUBNEWFOLDER                 6011
 #define TX_HUBNEWSELECTED               6010

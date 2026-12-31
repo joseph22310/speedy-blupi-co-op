@@ -7,6 +7,7 @@
 #include <string.h>
 #include "coop.h"
 #include "def.h"
+#include "hubcopy.h"
 #include "hubgame.h"
 #include "misc.h"
 
@@ -227,6 +228,7 @@ BOOL HubsRenumber(int owner, const int* pNew)
 		if ( bChange && !HubsWrite() )  bOK = FALSE;
 	}
 	HubsForget();
+	HubCopyRenumber(owner, pNew);
 	return bOK;
 }
 
