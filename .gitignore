@@ -35,3 +35,4 @@ debug.txt
 /Thumbs.db:encryptable
 /debug.txt
 __pycache__/
+!/levels/*.xch

@@ -660,6 +660,7 @@ F1 or the button with the question mark shows all keys.
 - **Drop files on the window:** drag levels, zip files or folders from Windows onto the game, and they are imported in the
   same way. This works on the title screen, on the page with the players and in the editor. If you are on the page of a
   level or build in it, you stay there.
+- **Levels to download:** the folder [levels](levels/README.md) here has some, with a short explanation of how to play them.
 - **Who has made it:** when you export a level, your name is kept in the file: the one that you use online. If you have
   none yet, the game asks for it. "Made by" and this name are on the page of the level, and in the lobby next to the name
   of the level. If a friend keeps one of your levels, it still has your name.
