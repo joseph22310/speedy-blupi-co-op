@@ -504,11 +504,13 @@ public:
 	void	SoloBegin();
 	void	SoloCount();
 	void	PutLevel(int gamer, int mission);
+	void	PutDress();
 	void	GhostBegin(int gamer, const char* pName, BOOL bSaved);	// see ghost.h
 	void	GhostGetPlace(Place16* pX, Place16* pY, short* pIcon, BYTE* pChannel, BOOL* pbFront);
 	void	GhostDraw(POINT posDecor, BOOL bFront);
 	int		GetSoloMission();
 	int		GetKeys();
+	void	SoloDress();
 	void	SoloRewind();
 	void	SoloState(const void* pState);
 	void	SoloDifferent(const DWORD* pNow, const DWORD* pThen);

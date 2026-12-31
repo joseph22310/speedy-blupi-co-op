@@ -86,7 +86,7 @@ static void MoveCount(void* pData, int size, int row, BOOL bCell)
 	g_nbColumn += nbColumn;
 }
 
-// Only their pictures. The colors of the blocks don't change in a game: they are told once (ITEM_PAINT).
+// Only their pictures. The colors of the blocks don't change in a game: they come from the level, see SoloDress.
 
 static void MoveCells(StateMove move, Grid<Cellule>* pCells)
 {
@@ -408,7 +408,7 @@ void CDecor::StateLimit()
 /////////////////////////////////////////////////////////////////////////////
 // What is in the file. In replay.cpp, each context has its own chances
 
-enum { ITEM_STOP, ITEM_PART, ITEM_NEXT, ITEM_PICTURE, ITEM_KEYS, ITEM_SPEED, ITEM_STATE, ITEM_CHECK, ITEM_FROM, ITEM_LEVEL, ITEM_TALK, ITEM_MAX };
+enum { ITEM_STOP, ITEM_PART, ITEM_NEXT, ITEM_PICTURE, ITEM_KEYS, ITEM_SPEED, ITEM_STATE, ITEM_CHECK, ITEM_FROM, ITEM_LEVEL, ITEM_TALK, ITEM_DRESS, ITEM_MAX };
 
 enum { WAY_SAME, WAY_ROW, WAY_LEFT, WAY_NEW };	// a number is like in the last state, like the one a row before, or the last one
 
@@ -654,6 +654,7 @@ void CDecor::SoloBegin()
 	ZeroMemory(&g_talkOut, sizeof(g_talkOut));
 	g_talkOut.bKnown = TRUE;
 	if (m_bPrivate) PutLevel(g_gamer, GetSoloMission());
+	if (m_bPrivate && g_bSaved) PutDress();
 	StateSave(g_now);
 	PutState(ITEM_STATE);
 	memcpy(g_known, g_now, STATESIZE);
@@ -674,6 +675,25 @@ void CDecor::PutLevel(int gamer, int mission)
 	free(pLevel);
 	if (pPacked == NULL) return;
 	PutItem(ITEM_LEVEL);
+	PutNumber(size, 3);
+	PackBlock(pPacked, size);
+	free(pPacked);
+}
+
+// After a saved game, that file can be another one, or there is none any more. So what isn't in the state comes from the memory:
+// this is also a level, but only SoloDress reads it.
+
+void CDecor::PutDress()
+{
+	int		size;
+	BYTE*	pLevel = MakeLevel(&size);
+	BYTE*	pPacked;
+
+	if (pLevel == NULL) return;
+	pPacked = LevelPack(pLevel, size, &size);
+	free(pLevel);
+	if (pPacked == NULL) return;
+	PutItem(ITEM_DRESS);
 	PutNumber(size, 3);
 	PackBlock(pPacked, size);
 	free(pPacked);
@@ -875,6 +895,10 @@ static BOOL		g_bParts = FALSE;	// the step is shown in parts
 static struct { int to; int keys; }	g_stepKeys[64];
 static int		g_nbStepKeys;
 
+static BYTE*	g_pDress = NULL;	// the level as a file, packed: see SoloDress
+static int		g_dressSize;
+static BOOL		g_bDressGame;		// it is from the memory, see PutDress
+
 static int		g_showSpeed = SPEEDONE;
 static BOOL		g_bShowStop = FALSE;
 
@@ -1008,12 +1032,11 @@ static BOOL GetTalk()
 static BOOL Unpack(int last)
 {
 	int		item, number, step = 0;
-	BYTE*	pLevel;
 
 	while (TRUE)
 	{
 		item = UnpackByte(ItemContext(&g_in));
-		if (UnpackIsOver() || (g_nbEvent == 0 && item != ITEM_STATE && item != ITEM_LEVEL)) return FALSE;
+		if (UnpackIsOver() || (g_nbEvent == 0 && item != ITEM_STATE && item != ITEM_LEVEL && item != ITEM_DRESS)) return FALSE;
 		ItemDone(&g_in, min(item, ITEM_MAX - 1));
 		switch (item)
 		{
@@ -1059,10 +1082,12 @@ static BOOL Unpack(int last)
 			break;
 
 		case ITEM_LEVEL: // see SoloReadLevel
+		case ITEM_DRESS:
 			if (g_nbEvent != 0) return FALSE;
-			pLevel = GetLevel(&number);
-			if (pLevel == NULL) return FALSE;
-			free(pLevel);
+			free(g_pDress);
+			g_pDress = GetLevel(&g_dressSize);
+			if (g_pDress == NULL) return FALSE;
+			g_bDressGame = (item == ITEM_DRESS);
 			break;
 
 		default:
@@ -1094,6 +1119,7 @@ BOOL SoloOpen(BYTE* pData, int size, int last)
 	g_bOpen = TRUE;
 	g_showSpeed = SPEEDONE;
 	g_bShowStop = FALSE;
+	g_pDecor->SoloDress();
 	g_pDecor->SoloRewind();
 	return TRUE;
 }
@@ -1106,6 +1132,8 @@ void SoloShut()
 	if (g_pChange != NULL) free(g_pChange);
 	if (g_pChangeAt != NULL) free(g_pChangeAt);
 	if (g_pTalk != NULL) free(g_pTalk);
+	free(g_pDress);
+	g_pDress = NULL;
 	g_pData = NULL;
 	g_pEvent = NULL;
 	g_pChange = NULL;
@@ -1149,6 +1177,38 @@ int SoloGetKeys(int to)
 
 	for (i = 0; i < g_nbStepKeys - 1 && g_stepKeys[i].to < to; i++);
 	return (g_nbStepKeys > 0) ? g_stepKeys[i].keys : 0;
+}
+
+// What isn't in the state, because no step changes it: the colors of the blocks, those that nobody touches, the own music, and
+// what the Blupis say. The levels of the game have nothing of it. Without this, the level that was here before would still have it.
+
+void CDecor::SoloDress()
+{
+	POINT	dim = POINT(g_celX, g_celY);
+	int		nbPlace = g_nbPlace, size, paint;
+	BYTE*	pLevel = (g_pDress != NULL) ? LevelUnpack(g_pDress, g_dressSize, &size) : NULL;
+	BOOL	bMulti = m_bMulti;
+
+	m_bMulti = FALSE;
+	if (pLevel != NULL && CoopCheckLevel(pLevel, size) && ReadLevel(pLevel, size) && g_celX == dim.x && g_celY == dim.y)
+	{
+		paint = LevelGetPaint(pLevel, size);
+		if (paint != 0 && g_bDressGame) PaintRead(pLevel + paint, size - paint, m_decor.cell, m_bigDecor.cell, m_decor.GetNb(), TRUE); // also where there is no block at this moment
+		GhostHide();
+	}
+	else InitDecor();
+	free(pLevel);
+	free(g_pDress);
+	g_pDress = NULL;
+	m_bMulti = bMulti;
+	if (g_celX != dim.x || g_celY != dim.y)
+	{
+		SetCells(dim);
+		CellClear(m_decor.cell, m_decor.GetNb());
+		CellClear(m_bigDecor.cell, m_bigDecor.GetNb());
+	}
+	SetPlaces(nbPlace);
+	StateInit();
 }
 
 void CDecor::SoloRewind()
