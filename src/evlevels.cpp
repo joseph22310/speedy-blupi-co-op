@@ -24,6 +24,9 @@
 // is open, only its levels are there. With Ctrl or Shift, the player selects several levels: he can delete them, or take
 // them with the mouse to another place in the list, or into a folder. The levels are always in the order of their numbers, so
 // they get other ones then.
+//
+// When the player types something, the page only has the levels with it in their title, in the name of who made them, or at
+// the beginning of their number, from all folders, and the folders with such a name. Esc brings all of them back.
 
 #define COLUMNS		5
 #define ROWS		4
@@ -134,6 +137,21 @@ static int				g_panelFolder;		// for PANEL_NAME
 #define PANELDX		340
 #define PANELDY		112
 
+#define MAXFIND		30				// letters
+#define FINDX		140				// the field for them, where the title of the page is
+#define FINDY		32
+#define FINDDX		360
+#define FINDDY		24
+#define FINDTEXT	230				// so wide can they become
+#define FINDICON	478				// the button that opens and closes it
+#define FINDTIME	60				// so long, it looks for levels at once. The others come while the page is there
+
+static BOOL				g_bFind = FALSE;	// the field is there
+static char				g_find[MAXFIND + 1];	// nothing: the page is as usual
+static int				g_findNext;			// the number of the level to look at next
+static int				g_nbFound;			// so many levels
+static int				g_findPage = -1;	// where he was before. -1: he has opened a level since then
+
 // Which numbers are used?
 
 static int GetNewNumber(int last)
@@ -158,11 +176,101 @@ static void AddEntry(int kind, int number)
 	g_nbEntry++;
 }
 
-static void MakeEntries()
+static void CountPages()
+{
+	g_nbPage = max((g_nbEntry - 1) / PERPAGE + 1, 1);
+}
+
+static BOOL IsFinding()
+{
+	return g_find[0] != 0;
+}
+
+// Without its accent, and small.
+
+static char SimpleLetter(char c)
+{
+	static const char	letter[] = "aaaaaaaceeeeiiiidnoooooxouuuuyts";	// from the letter 0xC0 on
+
+	if ((BYTE)c == 0xFF) return 'y';
+	if ((BYTE)c >= 0xC0) return letter[c & 31];
+	return (c >= 'A' && c <= 'Z') ? c + 'a' - 'A' : c;
+}
+
+// Is this word in the text? bBegin: only at its beginning.
+
+static BOOL HasWord(const char* pText, const char* pWord, int lg, BOOL bBegin)
+{
+	int		i;
+
+	for (; *pText != 0; pText++)
+	{
+		for (i = 0; i < lg && pText[i] != 0 && SimpleLetter(pText[i]) == SimpleLetter(pWord[i]); i++);
+		if (i == lg) return TRUE;
+		if (bBegin) break;
+	}
+	return FALSE;
+}
+
+// Each word must be in one of these texts. "#12" is only for the number.
+
+static BOOL IsWanted(const char* pTitle, const char* pMaker, const char* pNumber)
+{
+	const char*	p = g_find;
+	int			lg;
+
+	while (TRUE)
+	{
+		while (*p == ' ') p++;
+		if (*p == 0) return TRUE;
+		for (lg = 0; p[lg] != 0 && p[lg] != ' '; lg++);
+		if (!HasWord(pTitle, p, lg, FALSE) && !HasWord(pMaker, p, lg, FALSE) && !HasWord(pNumber, p, lg, TRUE) &&
+			!(p[0] == '#' && HasWord(pNumber, p + 1, lg - 1, TRUE))) return FALSE;
+		p += lg;
+	}
+}
+
+// Looks at more levels, for so many milliseconds. With thousands of them, the first time takes a while.
+
+static void FindMore(int gamer, DWORD time)
+{
+	const char*	pTitle;
+	const char*	pMaker;
+	LevelFile	file;
+	DWORD		start = GetTickCount();
+	char		number[20];
+
+	while (g_findNext <= g_nbFile && GetTickCount() - start < time)
+	{
+		file.number = g_findNext++;
+		if (!g_file[file.number].bThere) continue;
+		file.size = g_file[file.number].size;
+		file.time = g_file[file.number].time;
+		LevelGetNames(gamer, &file, &pTitle, &pMaker);
+		sprintf(number, "%d", file.number);
+		if (!IsWanted(pTitle, pMaker, number)) continue;
+		AddEntry(ENTRY_LEVEL, file.number);
+		g_nbFound++;
+	}
+	CountPages();
+}
+
+static void MakeEntries(int gamer)
 {
 	int		i, last = 0;
 
 	g_nbEntry = 0;
+	if (IsFinding())
+	{
+		for (i = 1; i <= FoldersGetNb(); i++)
+		{
+			if (IsWanted(FoldersGetName(i), "", "")) AddEntry(ENTRY_FOLDER, i);
+		}
+		g_findNext = 1;
+		g_nbFound = 0;
+		FindMore(gamer, FINDTIME);
+		return;
+	}
 	if (g_folder != 0) AddEntry(ENTRY_BACK, 0);
 	for (i = 1; i <= FoldersGetNb() && g_folder == 0; i++) AddEntry(ENTRY_FOLDER, i);
 	for (i = 1; i <= g_nbFile; i++)
@@ -173,7 +281,7 @@ static void MakeEntries()
 	}
 	i = GetNewNumber(last);
 	if (i != 0) AddEntry(ENTRY_NEW, i);
-	g_nbPage = max((g_nbEntry - 1) / PERPAGE + 1, 1);
+	CountPages();
 }
 
 static void FindFiles(int gamer)
@@ -278,6 +386,16 @@ static int FindEntry(int kind, int number)
 	return -1;
 }
 
+// The page with this level.
+
+static int FindPage(int number)
+{
+	int		index = FindEntry(ENTRY_LEVEL, number);
+
+	if (index == -1) index = FindEntry(ENTRY_NEW, 0);
+	return max(index, 0) / PERPAGE;
+}
+
 static void SetLarge(int index)
 {
 	if (index == g_large) return;
@@ -352,7 +470,7 @@ int LevelsGetChosen(int* pList)
 
 int LevelsGetFolder()
 {
-	return g_folder;
+	return IsFinding() ? 0 : g_folder;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -362,10 +480,16 @@ BOOL CEvent::LevelsAreMine()
 	return m_bPrivate && !m_bBuildOfficialMissions && !CoopIsOn();
 }
 
-void CEvent::LevelsInit()
-{
-	int		index;
+// from: the page he comes from. What he has looked for is still there when he comes back from one of these levels.
 
+void CEvent::LevelsInit(UINT from)
+{
+	if (from != WM_PHASE_INFO && from != WM_PHASE_MAPS)
+	{
+		g_bFind = FALSE;
+		g_find[0] = 0;
+	}
+	g_findPage = -1;
 	LevelsRepair(m_gamer);
 	FindFiles(m_gamer);
 	if (!ISCUSTOM(m_private)) m_private = 1;
@@ -373,14 +497,12 @@ void CEvent::LevelsInit()
 	g_folder = FoldersGet(m_private);		// also if it has not been made
 	FoldersRead(m_gamer);
 	if (g_folder > FoldersGetNb()) g_folder = 0;
-	MakeEntries();
+	MakeEntries(m_gamer);
 	SelectNone();
 	g_anchor = g_press = -1;
 	g_bDrag = FALSE;
 	g_panel = PANEL_NONE;
-	index = FindEntry(ENTRY_LEVEL, m_private);
-	if (index == -1) index = FindEntry(ENTRY_NEW, 0);
-	g_page = max(index, 0) / PERPAGE;
+	g_page = FindPage(m_private);
 	g_large = -1;
 	g_bKeys = FALSE;
 	g_mouse = m_oldMousePos;
@@ -392,7 +514,7 @@ void CEvent::LevelsInit()
 void CEvent::LevelsAgain()
 {
 	FindFiles(m_gamer);
-	MakeEntries();
+	MakeEntries(m_gamer);
 	g_anchor = g_press = g_large = -1;
 	LevelsPage(0);
 }
@@ -407,13 +529,13 @@ void CEvent::LevelsPage(int step)
 	SetHide(WM_BUTTON2, g_nbPage == 1);
 	SetEnable(WM_BUTTON1, g_page > 0);
 	SetEnable(WM_BUTTON2, g_page < g_nbPage - 1);
-	SetHide(WM_BUTTON3, g_folder != 0);
-	SetHide(WM_BUTTON4, g_folder == 0);
+	SetHide(WM_BUTTON3, LevelsGetFolder() != 0);
+	SetHide(WM_BUTTON4, LevelsGetFolder() == 0);
 	SetEnable(WM_BUTTON3, FoldersGetNb() < MAXFOLDER);
 	SetEnable(WM_BUTTON5, CountSelected() > 0);
 	SetHide(WM_BUTTON10, g_panel == PANEL_NONE);
 	SetHide(WM_BUTTON11, g_panel == PANEL_NONE);
-	SetTip(WM_PHASE_GAMER, (g_folder != 0) ? TX_LEVELSBACK : 111);
+	SetTip(WM_PHASE_GAMER, (g_folder != 0 || g_bFind) ? TX_LEVELSBACK : 111);
 }
 
 // Opens a folder, or closes it.
@@ -422,11 +544,35 @@ void CEvent::LevelsFolder(int folder)
 {
 	int		last = g_folder;
 
+	g_bFind = FALSE;
+	g_find[0] = 0;
 	g_folder = folder;
 	SelectNone();
 	g_panel = PANEL_NONE;
 	LevelsAgain();
 	g_page = (folder == 0) ? max(FindEntry(ENTRY_FOLDER, last), 0) / PERPAGE : 0;
+	m_textToolTips[0] = 0;
+	LevelsPage(0);
+}
+
+// Only shows the levels with this. NULL: there is no field for it any more.
+
+void CEvent::LevelsLookFor(const char* pText)
+{
+	BOOL	bBefore = IsFinding();
+
+	if (!bBefore) g_findPage = g_page;
+	g_bFind = (pText != NULL);
+	strcpy(g_find, (pText != NULL) ? pText : "");
+	if (bBefore || IsFinding())
+	{
+		SelectNone();			// some of them are not there any more
+		g_anchor = g_press = g_large = -1;
+		g_bKeys = TRUE;			// nothing becomes larger until he moves the mouse
+		g_mouse = m_oldMousePos;
+		MakeEntries(m_gamer);
+		g_page = IsFinding() ? 0 : (g_findPage != -1) ? g_findPage : FindPage(m_private);
+	}
 	m_textToolTips[0] = 0;
 	LevelsPage(0);
 }
@@ -439,6 +585,11 @@ BOOL CEvent::LevelsBack()
 	{
 		g_panel = PANEL_NONE;
 		LevelsPage(0);
+		return TRUE;
+	}
+	if (g_bFind)
+	{
+		LevelsLookFor(NULL);
 		return TRUE;
 	}
 	if (g_folder == 0) return FALSE;
@@ -470,6 +621,7 @@ void CEvent::LevelsPanelDone()
 	{
 		FoldersSetName(g_panelFolder, m_textInput);
 		FoldersWrite();
+		if (IsFinding()) LevelsAgain();
 	}
 	if (panel == PANEL_NEW)
 	{
@@ -482,6 +634,7 @@ void CEvent::LevelsPanelDone()
 		nb = GetSelected(list, FALSE);
 		if (nb == 0 || folder == 0) FoldersWrite();
 		else LevelsMove(list, nb, folder, 0);
+		if (IsFinding()) LevelsFolder(0);	// where the new one is
 		SelectNone();
 		LevelsAgain();
 		i = FindEntry(ENTRY_FOLDER, folder);
@@ -508,8 +661,8 @@ void CEvent::LevelsButton(int message)
 	if (message == WM_BUTTON1) LevelsPage(-1);
 	if (message == WM_BUTTON2) LevelsPage(1);
 	if (g_panel != PANEL_NONE) return;
-	if (message == WM_BUTTON3 && g_folder == 0) LevelsPanel(PANEL_NEW, 0);
-	if (message == WM_BUTTON4 && g_folder != 0) LevelsPanel(PANEL_NAME, g_folder);
+	if (message == WM_BUTTON3 && LevelsGetFolder() == 0) LevelsPanel(PANEL_NEW, 0);
+	if (message == WM_BUTTON4 && LevelsGetFolder() != 0) LevelsPanel(PANEL_NAME, g_folder);
 	if (message == WM_BUTTON5)
 	{
 		for (i = 0; i < g_nbEntry && !IsSelected(i); i++);
@@ -521,9 +674,14 @@ void CEvent::LevelsButton(int message)
 
 static BOOL IsInBar(POINT pos);
 
+static BOOL IsOnFind(POINT pos)
+{
+	return pos.x >= FINDICON - 4 && pos.x < FINDX + FINDDX && pos.y >= FINDY && pos.y < FINDY + FINDDY;
+}
+
 BOOL CEvent::LevelsIsOn(POINT pos)
 {
-	return m_phase == WM_PHASE_LEVELS && g_panel == PANEL_NONE && (g_bDrag || GetAt(pos) != -1 || IsInBar(pos));
+	return m_phase == WM_PHASE_LEVELS && g_panel == PANEL_NONE && (g_bDrag || GetAt(pos) != -1 || IsInBar(pos) || IsOnFind(pos));
 }
 
 void CEvent::LevelsOpen(int index)
@@ -776,6 +934,13 @@ BOOL CEvent::LevelsMouse(UINT message, WPARAM wParam, POINT pos)
 		return TRUE;
 	}
 	if (message == WM_LBUTTONDOWN) g_bBar = FALSE;	// he let it go outside of the window
+	if (message == WM_LBUTTONDOWN && IsOnFind(pos))
+	{
+		m_pSound->PlayImage(SOUND_CLICK, pos);
+		LevelsLookFor(g_bFind ? NULL : "");
+		g_press = -1;
+		return TRUE;
+	}
 	if (g_bBar)
 	{
 		if (message == WM_LBUTTONUP || (message == WM_MOUSEMOVE && !(wParam & MK_LBUTTON))) g_bBar = FALSE;
@@ -804,6 +969,7 @@ BOOL CEvent::LevelsMouse(UINT message, WPARAM wParam, POINT pos)
 		if (g_bDrag) return TRUE;
 		if (abs(pos.x - g_pressPos.x) < DRAGMOVE && abs(pos.y - g_pressPos.y) < DRAGMOVE) return FALSE;
 		if (g_entry[g_press].kind != ENTRY_LEVEL && g_entry[g_press].kind != ENTRY_FOLDER) return FALSE;
+		if (IsFinding()) return FALSE;		// they are not next to each other
 		if (!IsSelected(g_press) || g_entry[g_press].kind == ENTRY_FOLDER) SelectNone();
 		Select(g_press, TRUE);
 		g_bDrag = TRUE;
@@ -841,17 +1007,40 @@ BOOL CEvent::LevelsMouse(UINT message, WPARAM wParam, POINT pos)
 
 BOOL CEvent::LevelsChar(WPARAM wParam)
 {
-	if (m_phase != WM_PHASE_LEVELS || g_panel == PANEL_NONE) return FALSE;
-	if (g_panel == PANEL_DELETE || wParam < ' ') return TRUE;
+	char	text[MAXFIND + 2];
+	int		lg;
+
+	if (m_phase != WM_PHASE_LEVELS) return FALSE;
+	if (g_panel == PANEL_DELETE || wParam < ' ' || wParam > 0xFF || wParam == 127) return TRUE;
+	if (g_panel == PANEL_NONE)
+	{
+		lg = strlen(g_find);
+		if (g_bDrag || g_bBar || lg >= MAXFIND || (wParam == ' ' && lg == 0)) return TRUE;
+		strcpy(text, g_find);
+		text[lg] = (char)wParam;
+		text[lg + 1] = 0;
+		if (GetTextWidth(text) <= FINDTEXT) LevelsLookFor(text);
+		return TRUE;
+	}
 	if (m_textHiliStart == m_textHiliEnd && (GetTextWidth(m_textInput) > PANELDX - 50 || strlen(m_textInput) >= MAXFOLDERNAME - 1)) return TRUE;
 	TreatTextInput(WM_CHAR, wParam, 0);
 	return TRUE;
+}
+
+// Does it type something? Then it is not for a cheat.
+
+static BOOL IsLetterKey(WPARAM key)
+{
+	return key == VK_SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') || (key >= VK_NUMPAD0 && key <= VK_DIVIDE) ||
+		(key >= VK_OEM_1 && key <= VK_OEM_3) || (key >= VK_OEM_4 && key <= VK_OEM_8) || key == VK_OEM_102;
 }
 
 // With the keys, the large one goes from level to level, and to the next page.
 
 BOOL CEvent::LevelsKey(WPARAM wParam)
 {
+	BOOL	bControl = (m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0;
+	char	text[MAXFIND + 1];
 	int		index = g_large, i;
 
 	if (g_panel != PANEL_NONE)
@@ -884,11 +1073,23 @@ BOOL CEvent::LevelsKey(WPARAM wParam)
 	if (wParam == VK_F2)
 	{
 		for (i = 0; i < g_nbEntry && !(IsSelected(i) && g_entry[i].kind == ENTRY_FOLDER); i++);
-		if (g_folder != 0) LevelsButton(WM_BUTTON4);
+		if (LevelsGetFolder() != 0) LevelsButton(WM_BUTTON4);
 		else if (i < g_nbEntry) LevelsPanel(PANEL_NAME, g_entry[i].number);
 		return TRUE;
 	}
-	if (wParam == 'A' && ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0))
+	if (wParam == VK_BACK)
+	{
+		strcpy(text, g_find);
+		text[bControl ? 0 : max((int)strlen(text) - 1, 0)] = 0;
+		if (IsFinding()) LevelsLookFor(text);
+		return TRUE;
+	}
+	if (wParam == 'F' && bControl)
+	{
+		if (!g_bFind) LevelsLookFor("");
+		return TRUE;
+	}
+	if (wParam == 'A' && bControl)
 	{
 		for (i = 0; i < g_nbEntry; i++) Select(i, g_entry[i].kind == ENTRY_LEVEL);
 		LevelsPage(0);
@@ -899,8 +1100,11 @@ BOOL CEvent::LevelsKey(WPARAM wParam)
 		LevelsPage((wParam == VK_PRIOR) ? -1 : 1);
 		return TRUE;
 	}
+	if (IsLetterKey(wParam)) return TRUE;	// see LevelsChar
+	if (g_nbEntry == 0) return wParam == VK_RETURN;
 	if (wParam == VK_RETURN)
 	{
+		if (index == -1 && IsFinding()) index = GetFirst();
 		if (index == -1) index = FindEntry(ENTRY_LEVEL, m_private);
 		if (index == -1) index = FindEntry(ENTRY_NEW, 0);
 		if (index != -1) LevelsOpen(index);
@@ -912,7 +1116,7 @@ BOOL CEvent::LevelsKey(WPARAM wParam)
 	else if (index == -1)
 	{
 		index = FindEntry(ENTRY_LEVEL, m_private);
-		if (index < GetFirst() || index > GetLast()) index = GetFirst();
+		if (index < GetFirst() || index > GetLast() || IsFinding()) index = GetFirst();
 	}
 	else
 	{
@@ -971,6 +1175,11 @@ void CEvent::LevelsStep()
 	BOOL			bOriginal;
 
 	if (m_phase != WM_PHASE_LEVELS) return;
+	if (IsFinding() && g_findNext <= g_nbFile)
+	{
+		FindMore(m_gamer, STEPTIME);
+		LevelsPage(0);
+	}
 	if (g_bDrag)		// to another page: he waits with the mouse on one of the arrows
 	{
 		turn = 0;
@@ -1131,6 +1340,41 @@ BOOL CEvent::LevelsGetName(int index, char* pText)
 	return FALSE;
 }
 
+// Where the title of the page is: only the button to look for a level, or the field with what he is looking for.
+
+void CEvent::LevelsDrawFind()
+{
+	char	text[200], res[100];
+	RECT	rect = RECT(FINDX, FINDY, FINDX + FINDDX, FINDY + FINDDY);
+	POINT	pos = POINT(FINDX + 8, FINDY + 4);
+
+	if (g_bFind)
+	{
+		m_pPixmap->FillPart(rect, RGB(0, 0, 0));
+		m_pPixmap->DrawFrame(rect, RGB(255, 210, 0));
+		DrawTextLeft(m_pPixmap, pos, g_find, FONTWHITE);
+		if (IsFinding())
+		{
+			GetNumberText(g_nbFound, TX_IMPORTONE, TX_IMPORTNB, text);
+			if (g_findNext <= g_nbFile) strcat(text, "...");	// there can be more
+			DrawTextLeft(m_pPixmap, POINT(FINDICON - 8 - GetTextWidth(text), pos.y), text, FONTGOLD);
+			pos.x += GetTextWidth(g_find);
+		}
+		else
+		{
+			LoadString(TX_FINDWHAT, text, 100);
+			DrawText(m_pPixmap, POINT(pos.x + 8, pos.y + 2), text, FONTLITTLE);
+		}
+		strcpy(text, "|");
+		if (g_panel == PANEL_NONE && GetTickCount() % 800 < 400) DrawTextLeft(m_pPixmap, pos, text, FONTWHITE);
+	}
+	m_pPixmap->DrawIcon(-1, CHBUTTON, 6 + (g_bFind ? IC_BT_FINDOFF : IC_BT_FIND), POINT(FINDICON + 10 - DIMBUTTONX / 2, FINDY + FINDDY / 2 - DIMBUTTONY / 2));
+	if (g_nbEntry > 0 || g_findNext <= g_nbFile) return;
+	LoadString(TX_FINDNONE, res, 100);
+	sprintf(text, res, g_find);
+	DrawMiddle(m_pPixmap, LXIMAGE / 2, 200, text, FONTWHITE);
+}
+
 void CEvent::LevelsDraw()
 {
 	char	text[200], res[100];
@@ -1141,8 +1385,9 @@ void CEvent::LevelsDraw()
 
 	if (g_folder != 0) strcpy(text, FoldersGetName(g_folder));
 	else LoadString(TX_DESIGNMISSION, text, 100);
-	FitWidth(text, 340, FONTGOLD);
-	DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 36), text, FONTGOLD);
+	FitWidth(text, 310, FONTGOLD);
+	if (!g_bFind) DrawTextLeft(m_pPixmap, POINT(LXIMAGE / 2 - GetTextWidth(text) / 2, 36), text, FONTGOLD);
+	LevelsDrawFind();
 
 	if (g_nbPage > 1)
 	{
@@ -1165,7 +1410,7 @@ void CEvent::LevelsDraw()
 
 	if (m_textToolTips[0] == 0)
 	{
-		LoadString(TX_LEVELSHELP, text, 200);
+		LoadString(IsOnFind(m_oldMousePos) ? (g_bFind ? TX_LEVELSBACK : TX_FINDTIP) : g_bFind ? TX_FINDHELP : TX_LEVELSHELP, text, 200);
 		DrawText(m_pPixmap, POINT(LEVELSPREV, 456), text, FONTLITTLE);
 	}
 
@@ -1258,6 +1503,7 @@ void CEvent::LevelsDrawLarge()
 	RECT	rect;
 	double	part = min((double)(GetTickCount() - g_largeTime) / BIGTIME, 1);
 	int		dx, dy, dyText, middle, lg, list[MINI];
+	int		folder = (IsFinding() && entry.kind == ENTRY_LEVEL) ? FoldersGet(entry.number) : 0;
 
 	if (entry.kind == ENTRY_BACK || (entry.kind == ENTRY_LEVEL && p == NULL)) return;
 	part = part * (2 - part);		// slower at the end
@@ -1265,6 +1511,7 @@ void CEvent::LevelsDrawLarge()
 	dy = TILEDY + (int)((BIGDY - TILEDY) * part);
 	dyText = (int)(BIGTEXT * part);
 	if (p != NULL && p->maker[0] != 0) dyText += (int)(DIMTEXTY * part);
+	if (p != NULL && folder != 0) dyText += (int)(DIMTEXTY * part);
 	if (p == NULL || !p->bGood)		// there is nothing to see
 	{
 		dx = 230;
@@ -1310,8 +1557,17 @@ void CEvent::LevelsDrawLarge()
 		sprintf(text + lg, "  -  %s", res);
 	}
 	DrawMiddle(m_pPixmap, middle, rect.bottom + 21, text, FONTGOLD);
-	if (p->maker[0] == 0) return;
-	LoadString(TX_MAKER, res, 100);
-	sprintf(text, res, p->maker);
-	DrawMiddle(m_pPixmap, middle, rect.bottom + 21 + DIMTEXTY, text, FONTWHITE);
+	lg = rect.bottom + 21 + DIMTEXTY;
+	if (p->maker[0] != 0)
+	{
+		LoadString(TX_MAKER, res, 100);
+		sprintf(text, res, p->maker);
+		DrawMiddle(m_pPixmap, middle, lg, text, FONTWHITE);
+		lg += DIMTEXTY;
+	}
+	if (folder == 0) return;
+	LoadString(TX_FINDFOLDER, res, 100);
+	sprintf(text, res, FoldersGetName(folder));
+	FitWidth(text, BIGDX, FONTWHITE);
+	DrawMiddle(m_pPixmap, middle, lg, text, FONTWHITE);
 }

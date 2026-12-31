@@ -8085,7 +8085,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_PLAYERS) PlayersInit(oldPhase);
 	if (m_phase == WM_PHASE_RECORDS) RecInit();
 	if (m_phase == WM_PHASE_BEST) BestInit();
-	if (m_phase == WM_PHASE_LEVELS) LevelsInit();
+	if (m_phase == WM_PHASE_LEVELS) LevelsInit(oldPhase);
 	if (m_phase == WM_PHASE_IMPORT) ImportInit();
 	if (m_phase == WM_PHASE_MAPS) MapsInit(oldPhase);
 	if (m_phase == WM_PHASE_INFO && LevelsAreMine()) SetTip(WM_PHASE_GAMER, TX_LEVELSBACK);

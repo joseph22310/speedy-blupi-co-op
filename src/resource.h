@@ -204,6 +204,11 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_FINDFOLDER                   5922
+#define TX_FINDNONE                     5921
+#define TX_FINDHELP                     5920
+#define TX_FINDWHAT                     5919
+#define TX_FINDTIP                      5918
 #define TX_VIDEOAGAIN                   5917
 #define TX_VIDEOEXPECT                  5916
 #define TX_VIDEOFOLDERTIP               5915

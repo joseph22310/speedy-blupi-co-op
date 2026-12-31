@@ -997,6 +997,8 @@ enum {
 	IC_BT_PICTUREPART,
 	IC_BT_PICTUREPARTCLEAR,
 	IC_BT_VIDEO, // UI: a video of a recorded game
+	IC_BT_FIND, // UI: looks for a level
+	IC_BT_FINDOFF, // UI: and all of them again
 	IC_BT_MAX
 };
 

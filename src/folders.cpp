@@ -9,6 +9,7 @@
 #include "def.h"
 #include "coop.h"
 #include "folders.h"
+#include "levels.h"
 #include "misc.h"
 
 BOOL WriteWhole(const char* pFilename, const void* pData, int size, BOOL bNew);	// evcopy.cpp
@@ -395,6 +396,7 @@ BOOL LevelsRename(int gamer, const int* pList, int nb, int* pNew)
 		pNew[pList[i]] = pPlace[i];
 	}
 	free(pPlace);
+	LevelsForget();
 	return TRUE;
 }
 
@@ -430,4 +432,5 @@ void LevelsRepair(int gamer)
 		LevelGetPath(gamer, level, to);
 		MoveFile(from, to);
 	}
+	LevelsForget();
 }

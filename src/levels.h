@@ -36,7 +36,9 @@ struct LevelInfo				// what doesn't change as long as its file is the same
 };
 
 int				LevelGetKind(int gamer, const LevelFile* pFile);			// levelinfo.cpp, like the next ones
+BOOL			LevelGetNames(int gamer, const LevelFile* pFile, const char** ppTitle, const char** ppMaker);	// FALSE: it's damaged
 const LevelInfo*	LevelGetInfo(CDecor* pDecor, int gamer, const LevelFile* pFile);
+void			LevelsForget();										// they have other numbers now
 ULONGLONG		LevelGetMark(const void* pLevel, int size);
 BOOL			LevelGetMaker(const void* pLevel, char* pName);				// FALSE: it doesn't tell
 void			LevelSetMaker(void* pLevel, const char* pName);

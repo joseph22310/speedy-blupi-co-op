@@ -616,11 +616,12 @@ protected:
 	BOOL	CoopGo(int mission, BOOL bRefill);
 	void	TalkClear();
 	BOOL	LevelsAreMine();	// the page of all own levels, see evlevels.cpp
-	void	LevelsInit();
+	void	LevelsInit(UINT from);
 	void	LevelsAgain();
 	void	LevelsPage(int step);
 	void	LevelsFolder(int folder);
 	BOOL	LevelsBack();
+	void	LevelsLookFor(const char* pText);
 	void	LevelsPanel(int panel, int folder);
 	void	LevelsPanelDone();
 	void	LevelsButton(int message);
@@ -635,6 +636,7 @@ protected:
 	BOOL	LevelsKey(WPARAM wParam);
 	BOOL	LevelsChar(WPARAM wParam);
 	BOOL	LevelsGetName(int index, char* pText);
+	void	LevelsDrawFind();
 	void	LevelsDraw();
 	void	LevelsDrawTile(int index, POINT pos, BOOL bFrame);
 	void	LevelsDrawFolder(int folder, RECT rect);

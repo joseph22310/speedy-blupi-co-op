@@ -32,7 +32,9 @@ struct Known
 {
 	DWORD		size;
 	FILETIME	time;
-	int			kind;			// or -1: not yet
+	int			kind;			// or -1: not yet, like the next two
+	char		title[100];
+	char		maker[COOP_NAME + 1];
 	BOOL		bInfo;
 	LevelInfo	info;
 };
@@ -131,20 +133,50 @@ static Known* GetKnown(int gamer, const LevelFile* pFile)
 
 // Only looks at its beginning.
 
-int LevelGetKind(int gamer, const LevelFile* pFile)
+static Known* ReadBegin(int gamer, const LevelFile* pFile)
 {
 	static DescFile	desc;
 	char	path[MAX_PATH];
 	FILE*	file;
 	Known*	p = GetKnown(gamer, pFile);
+	int		i;
 
-	if (p->kind != -1) return p->kind;
+	if (p->kind != -1) return p;
+	p->title[0] = p->maker[0] = 0;
 	LevelGetPath(gamer, pFile->number, path);
 	file = fopen(path, "rb");
-	if (file == NULL) return LEVEL_BAD;		// it can be another moment
+	if (file == NULL) return p;
 	p->kind = (fread(&desc, sizeof(desc), 1, file) != 1) ? LEVEL_BAD : IsBattleFile(&desc) ? LEVEL_BATTLE : LEVEL_USUAL;
 	fclose(file);
-	return p->kind;
+	if (p->kind == LEVEL_BAD) return p;
+	LevelGetMaker(&desc, p->maker);
+	if (desc.majRev < 1 || desc.minRev < 3) return p;	// it has no title, see CDecor::Read
+	for (i = 0; i < (int)sizeof(p->title) - 1 && desc.name[i] != 0; i++) p->title[i] = ((BYTE)desc.name[i] < ' ') ? ' ' : desc.name[i];
+	p->title[i] = 0;
+	return p;
+}
+
+int LevelGetKind(int gamer, const LevelFile* pFile)
+{
+	const Known*	p = ReadBegin(gamer, pFile);
+
+	return (p->kind != -1) ? p->kind : LEVEL_BAD;	// it can be another moment
+}
+
+BOOL LevelGetNames(int gamer, const LevelFile* pFile, const char** ppTitle, const char** ppMaker)
+{
+	const Known*	p = ReadBegin(gamer, pFile);
+
+	*ppTitle = p->title;
+	*ppMaker = p->maker;
+	return p->kind != -1 && p->kind != LEVEL_BAD;
+}
+
+// Two files can have the same size and time, so it would not notice that they have changed their places.
+
+void LevelsForget()
+{
+	g_known.clear();
 }
 
 const LevelInfo* LevelGetInfo(CDecor* pDecor, int gamer, const LevelFile* pFile)

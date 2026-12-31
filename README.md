@@ -643,6 +643,10 @@ F1 or the button with the question mark shows all keys.
   any more, and all that you place looks the same. L again brings the usual way back.
 - **All levels on one page:** before the page of a level, there is one with a small picture of each level and its name.
   Point at one to see it larger, click to open it. A save can have as many levels as you like (up to 30,000).
+- **Find a level:** type on this page, or click the magnifier. It then only shows the levels with these letters in their
+  name, their number or the name of who made them, from all folders at once, and the folders with such a name. Capital
+  letters and accents don't matter, and of several words, each must be there. `#12` only looks at the numbers. Enter opens
+  the first one, the arrow keys go to the others. Esc brings the usual page back.
 - **Folders for levels:** the button with the folder makes a new one, and F2 or the button with the letters in a folder
   changes its name. If you delete a folder, the levels in it are deleted too; the game asks first.
 - **Several levels at once:** Ctrl + click selects a level or takes it out again, Shift + click selects all up to there, and

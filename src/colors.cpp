@@ -2677,6 +2677,54 @@ static const char* table_video[DIMSYMBOL] =		// a piece of film
 	"....................",
 };
 
+static const char* table_find[DIMSYMBOL] =			// a magnifying glass
+{
+	"....................",
+	"......#####.........",
+	"....##bbbbb##.......",
+	"...#bboobbbbb#......",
+	"..#bboobbbbbbb#.....",
+	"..#boobbbbbbbb#.....",
+	".#bbobbbbbbbbbb#....",
+	".#bbbbbbbbbbbbb#....",
+	".#bbbbbbbbbbbbb#....",
+	".#bbbbbbbbbbbbb#....",
+	".#bbbbbbbbbbbbb#....",
+	"..#bbbbbbbbbbb#.....",
+	"..#bbbbbbbbbbb##....",
+	"...#bbbbbbbbb##y#...",
+	"....##bbbbb####yy#..",
+	"......#####..#yyyy#.",
+	"..............#yyyy#",
+	"...............#yyy#",
+	"................###.",
+	"....................",
+};
+
+static const char* table_findoff[DIMSYMBOL] =
+{
+	"....................",
+	"....................",
+	"....................",
+	"....##........##....",
+	"...#rr#......#rr#...",
+	"...#rrr#....#rrr#...",
+	"....#rrr#..#rrr#....",
+	".....#rrr##rrr#.....",
+	"......#rrrrrr#......",
+	".......#rrrr#.......",
+	".......#rrrr#.......",
+	"......#rrrrrr#......",
+	".....#rrr##rrr#.....",
+	"....#rrr#..#rrr#....",
+	"...#rrr#....#rrr#...",
+	"...#rr#......#rr#...",
+	"....##........##....",
+	"....................",
+	"....................",
+	"....................",
+};
+
 static const char* table_alignsnap[DIMSYMBOL] =
 {
 	"....................",
@@ -2804,6 +2852,8 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_PICTUREPARTCLEAR,	table_picturepartclear,	0x000000 },
 		{ IC_BT_VIDEO,	table_video,	0x000000 },
 		{ IC_BT_CORNER,	table_corner,	0x000000 },
+		{ IC_BT_FIND,	table_find,		0x000000 },
+		{ IC_BT_FINDOFF,	table_findoff,	0x000000 },
 		{ IC_BT_STATUS,	table_status,	0x000000 },
 		{ IC_BT_TRACE,	table_trace,	0x000000 },
 		{ IC_BT_ALIGN,	table_align,	0x000000 },
