@@ -1058,7 +1058,7 @@ public:
 	BOOL	ShareIsNear(POINT pos);
 	void	ShareWatch();
 	BOOL	GoalIsPlace(POINT pos, BOOL bGround);
-	POINT	GoalPlace(int num);
+	POINT	GoalPlace(int num, int player, POINT from);
 	BOOL	GoalTouches();
 	BOOL	GoalIsAir();
 	int		GetRuleTime();
@@ -1067,7 +1067,9 @@ public:
 	void	GoalBegin();
 	void	GoalMove();
 	void	GoalStepEnd();
-	void	GoalAll(int player);
+	void	GoalAll(int player, BOOL bDance);
+	void	GoalDance(BOOL bKey);
+	void	GoalGlad();
 	int		GoalFind(int player);
 	int		GoalGet(int player);
 	BOOL	ShareCanPush(int move);

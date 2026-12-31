@@ -408,8 +408,10 @@ network or the internet. They can go through a whole game together, or play one 
   gets there stops and waits for the others, and nothing can hurt them. This also works where the end hangs in the air,
   and under water nobody needs air there. An arrow key or a jump lets them go on, for example to help somebody, and
   their touch still counts. Players who have no lives left are not needed.
-- On the settings page, the host can also choose that one player at the end is enough. In both cases, the cameras of all
-  the others go there when the level is won (their Blupis stay where they are).
+- When the level is won, everybody does the finish dance there together: who has gone on in the meantime comes back to the
+  end, and who sits in a vehicle gets out.
+- On the settings page, the host can also choose that one player at the end is enough. Then the cameras of all the others
+  go there when the level is won. Their Blupis stay where they are, and dance too.
 - When a level has been won, a table shows how it was: how long it took, without the pauses, and for each player the
   chests and the lost lives. The best number of chests is golden, the most lost lives are red. In the lobby, a click on
   the table or Esc closes it. In a game that began in the hub, everybody sees it for ten seconds in the area after it.
