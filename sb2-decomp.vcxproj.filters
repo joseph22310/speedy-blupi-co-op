@@ -473,6 +473,9 @@
     <ClCompile Include="src\hub.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\hubnew.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\hubzip.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

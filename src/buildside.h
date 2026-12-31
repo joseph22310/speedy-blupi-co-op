@@ -14,7 +14,7 @@ enum { SIDE_NONE, SIDE_VERSIONS, SIDE_CHECK, SIDE_COUNT, SIDE_LAYERS, SIDE_HUB }
 
 // What can be pressed in it
 
-enum { HIT_NONE, HIT_WINDOW, HIT_CLOSE, HIT_BAR, HIT_ROW, HIT_BACK, HIT_NEXT, HIT_SWAP, HIT_AGAIN, HIT_SHOW, HIT_LOCK };
+enum { HIT_NONE, HIT_WINDOW, HIT_CLOSE, HIT_BAR, HIT_ROW, HIT_BACK, HIT_NEXT, HIT_SWAP, HIT_AGAIN, HIT_SHOW, HIT_LOCK, HIT_DOOR };
 
 struct SideHit
 {
@@ -36,6 +36,8 @@ extern int		SideDrawLines(CPixmap* pPixmap, RECT rect, const char* pText, int fo
 extern void		SideDrawFit(CPixmap* pPixmap, POINT pos, char* pText, int width, int font);
 extern RECT		SideGetRect();
 extern int		SideGetOver(int what);				// the value of this one if the mouse is on it, or -1
+extern int		SideGetFirst();						// this row is at the top
+extern void		SideSetFirst(int first);
 extern void		SideTour(int what);					// TOUR_...
 extern BOOL		SideGetSpot(int spot, int value, POINT* pPos);	// for the tutorial
 

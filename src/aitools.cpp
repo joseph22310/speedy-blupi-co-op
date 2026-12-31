@@ -164,7 +164,7 @@ void AiHelper::GetLevel(AiAnswer* pAnswer)
 	{
 		if (level == m_pEvent->m_private || nb++ >= MAXLEVELTEXT) continue;
 		if (nb == 1) text += "- the other levels of the player, for the doors of a hub:";
-		text += m_pEvent->HubGetName(level, name) ? " " + JsonText(JsonUtf8(name)) : AiFormat(" %d", level);
+		text += m_pEvent->HubGetName(level, name, TRUE) ? " " + JsonText(JsonUtf8(name)) : AiFormat(" %d", level);
 	}
 	if (nb > MAXLEVELTEXT) text += AiFormat(" and %d more", nb - MAXLEVELTEXT);
 	if (nb > 0) text += "\n";

@@ -65,6 +65,16 @@ void SideRefresh()
 	g_bRefresh = TRUE;
 }
 
+int SideGetFirst()
+{
+	return g_first;
+}
+
+void SideSetFirst(int first)
+{
+	g_first = first;		// SidePlace knows how far it can go
+}
+
 RECT SideGetRect()
 {
 	return g_rect;
@@ -384,7 +394,7 @@ void CEvent::SideDraw()
 	if ( g_side == SIDE_CHECK )     CheckDraw(foot);
 	if ( g_side == SIDE_COUNT )     CountDraw(foot);
 	if ( g_side == SIDE_LAYERS )    LayersDraw(foot);
-	if ( g_side == SIDE_HUB )       HubListDraw(foot);
+	if ( g_side == SIDE_HUB )       HubListDraw(head, foot);
 	if ( g_side == SIDE_HUB )       HubDragDraw();
 	m_pPixmap->ToolsEnd();
 }

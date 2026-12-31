@@ -1462,7 +1462,7 @@ static void DrawSmall(CPixmap* pPixmap, POINT pos, char* pText)
 
 void CDecor::HubDrawInfo()
 {
-	POINT	view = GetPosView(), pos;
+	POINT	view = GetPosView(), pos, cel;
 	int		i, j, lg, room;
 	char	text[HUBTEXT];
 	HubDoor	door;
@@ -1481,13 +1481,17 @@ void CDecor::HubDrawInfo()
 			room = min(room, abs(m_moveObject[j].posStart.x - m_moveObject[i].posStart.x));
 		}
 		room = ViewToHud(POINT(room, 0)).x - ViewToHud(POINT(0, 0)).x - 4;
-		if (GetTextWidth(text, FONTLITTLE) > room && room < 48) // only its number fits
-		{
-			if (door.level == 0) strcpy(text, "?");
-			else                 sprintf(text, "%d", door.level);
-		}
+		if (door.level == 0 && GetTextWidth(text, FONTLITTLE) > room && room < 48) strcpy(text, "?");
 		for (lg = strlen(text); lg > 3 && GetTextWidth(text, FONTLITTLE) > room; ) strcpy(text + (--lg) - 2, "..");
 		DrawSmall(m_pPixmap, pos, text);
+	}
+	for (cel.x = max(view.x / DIMOBJX, 0); cel.x <= (view.x + g_viewDim.x) / DIMOBJX; cel.x++) // when the gates open
+	{
+		for (cel.y = max(view.y / DIMOBJY, 0); cel.y <= (view.y + g_viewDim.y) / DIMOBJY; cel.y++)
+		{
+			if (!HubGetGateText(cel, text)) continue;
+			DrawSmall(m_pPixmap, POINT(cel.x * DIMOBJX + DIMOBJX / 2 - view.x, cel.y * DIMOBJY + DIMOBJY / 2 + 6 - view.y), text);
+		}
 	}
 }
 

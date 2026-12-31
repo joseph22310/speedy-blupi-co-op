@@ -80,4 +80,10 @@ extern BOOL		HubCanPick(int menu, int index);
 extern void		HubPickEnd();
 extern void		HubTour(int what);
 
+// A new one, with its doors: hubnew.cpp
+
+#define HUBSTART		5			// so many doors, if there is no level for them yet
+
+extern int		HubBuildMost();							// so many doors can it have
+
 #endif

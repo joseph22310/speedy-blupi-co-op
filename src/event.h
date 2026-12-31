@@ -205,7 +205,7 @@ public:
 	void	BuildZoomBegin();
 	void	BuildZoomEnd();
 	void	BuildSaveNow();			// buildsave.cpp
-	BOOL	HubGetName(int level, char* pText);	// buildhub.cpp
+	BOOL	HubGetName(int level, char* pText, BOOL bNumber = FALSE);	// buildhub.cpp
 	void	HubTerm(int term);			// evhub.cpp
 
 protected:
@@ -345,6 +345,8 @@ protected:
 	void	HubTell();
 	void	HubsInit();					// evhubs.cpp, like the next ones: the page with the games
 	void	HubsBegin(BOOL bAdd);
+	void	LevelsNewHub();				// evlevels.cpp, like the next one
+	BOOL	LevelsMakeHub();
 	void	HubsShow(int list);
 	void	HubsPage(int step);
 	BOOL	HubsBack();
@@ -366,7 +368,10 @@ protected:
 	void	HubListPlace(struct SideLook* pLook);
 	void	HubListPress(int what, int value);
 	void	HubListDrawRow(int row, RECT rect);
-	void	HubListDraw(RECT foot);
+	void	HubListDraw(RECT head, RECT foot);
+	void	HubShowList();
+	BOOL	HubCanBeGame();
+	BOOL	HubIsGame();
 	void	HubDragStop();
 	BOOL	HubMouse(UINT message, POINT pos, int fwKeys);
 	void	HubDragDraw();

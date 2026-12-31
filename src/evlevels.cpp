@@ -88,7 +88,8 @@ enum
 	PANEL_NONE,
 	PANEL_DELETE,		// really?
 	PANEL_NEW,			// the name of a new folder
-	PANEL_NAME			// another name for one of them
+	PANEL_NAME,			// another name for one of them
+	PANEL_HUB			// the name of a new hub
 };
 
 typedef struct			// where it goes when the player lets it go here
@@ -126,6 +127,7 @@ static int				g_turn = 0;
 static BOOL				g_bBar = FALSE;		// the mouse moves the bar of the pages
 static int				g_panel = PANEL_NONE;
 static int				g_panelFolder;		// for PANEL_NAME
+static BOOL				g_bHubGame = FALSE;	// the new hub also becomes one of the games of this save
 
 #define DRAGMOVE	6				// so far, it's still a click
 #define BARPAGES	4				// with so many pages, there is a bar to go through them
@@ -138,6 +140,7 @@ static int				g_panelFolder;		// for PANEL_NAME
 #define PANELY		150
 #define PANELDX		340
 #define PANELDY		112
+#define PANELMORE	34			// that for a new hub is higher: it says which doors it gets
 
 #define MAXFIND		30				// letters
 #define FINDX		140				// the field for them, where the title of the page is
@@ -631,6 +634,9 @@ void CEvent::LevelsPanel(int panel, int folder)
 	g_press = -1;
 	if (panel == PANEL_NEW) LoadString(TX_FOLDERDEFAULT, m_textInput, MAXFOLDERNAME);
 	if (panel == PANEL_NAME) strcpy(m_textInput, FoldersGetName(folder));
+	if (panel == PANEL_HUB) LoadString(TX_HUBDEFAULT, m_textInput, MAXFOLDERNAME);
+	if (panel == PANEL_HUB && LevelsGetFolder() != 0) strcpy(m_textInput, FoldersGetName(g_folder));
+	if (panel != PANEL_HUB) g_bHubGame = FALSE;
 	m_textHiliStart = m_textCursorIndex = 0;
 	m_textHiliEnd = strlen(m_textInput);
 	LevelsPage(0);
@@ -643,6 +649,11 @@ void CEvent::LevelsPanelDone()
 
 	g_panel = PANEL_NONE;
 	if (panel == PANEL_DELETE) LevelsDelete();
+	if (panel == PANEL_HUB)
+	{
+		if (LevelsMakeHub()) return;
+		m_pSound->PlayImage(SOUND_JUMPEND, POINT(LXIMAGE / 2, LYIMAGE / 2));
+	}
 	if (panel == PANEL_NAME)
 	{
 		FoldersSetName(g_panelFolder, m_textInput);
@@ -670,6 +681,88 @@ void CEvent::LevelsPanelDone()
 	LevelsPage(0);
 }
 
+// Which levels get a door in a new hub: those that are selected, or else all of the folder that is open.
+
+static int GetHubLevels(int* pList)
+{
+	int		nb = GetSelected(pList, TRUE), i;
+
+	if (nb > 0 || LevelsGetFolder() == 0) return min(nb, HubBuildMost());
+	for (i = 1; i <= g_nbFile && nb < HubBuildMost(); i++)
+	{
+		if (g_file[i].bThere && FoldersGet(i) == g_folder) pList[nb++] = i;
+	}
+	return nb;
+}
+
+// From the page with the hubs: this one shall be there.
+
+void CEvent::LevelsNewHub()
+{
+	if (g_folder != 0) LevelsFolder(0);
+	g_bHubGame = TRUE;
+	LevelsPanel(PANEL_HUB, 0);
+}
+
+// The player goes on with it in the editor.
+
+BOOL CEvent::LevelsMakeHub()
+{
+	static int	list[NBCUSTOM];
+	static BYTE	bHub[NBCUSTOM];
+	const char*	pTitle;
+	const char*	pMaker;
+	LevelFile	file;
+	HubSave*	pSave;
+	char		name[MAXFOLDERNAME + 1];
+	int			nb = GetHubLevels(list), i, nbGood = 0, last = 0, number;
+	BOOL		bGame = g_bHubGame, bOK;
+
+	for (i = 1; i <= g_nbFile; i++)
+	{
+		if (g_file[i].bThere && FoldersGet(i) == LevelsGetFolder()) last = i;
+	}
+	number = GetNewNumber(last);
+	if (number == 0) return FALSE;
+	WaitMouse(TRUE);
+	for (i = 0; i < nb; i++)
+	{
+		file.number = list[i];
+		file.size = g_file[list[i]].size;
+		file.time = g_file[list[i]].time;
+		if (!LevelGetNames(m_gamer, &file, &pTitle, &pMaker)) continue;	// a damaged one
+		bHub[nbGood] = LevelIsHub(m_gamer, &file);
+		list[nbGood++] = list[i];
+	}
+	for (; nb == 0 && nbGood < HUBSTART; nbGood++) list[nbGood] = bHub[nbGood] = 0;
+	strcpy(name, m_textInput);
+	for (i = strlen(name); i > 0 && name[i - 1] == ' '; ) name[--i] = 0;
+	if (name[0] == 0) LoadString(TX_HUBDEFAULT, name, MAXFOLDERNAME);
+	bOK = nbGood > 0;
+	if (bOK)
+	{
+		m_pDecor->HubBuild(name, list, bHub, nbGood);
+		m_pDecor->UndoForget();
+		bOK = m_pDecor->Write(m_gamer, number, TRUE);
+	}
+	WaitMouse(FALSE);
+	if (!bOK) return FALSE;
+	FoldersPut(number, LevelsGetFolder());
+	FoldersWrite();
+	pSave = bGame ? HubsFind(m_gamer, m_gamer, number, TRUE) : NULL;
+	if (pSave != NULL)
+	{
+		pSave->bChosen = TRUE;
+		HubsWrite();
+	}
+	SelectNone();
+	m_private = number;
+	ChangePhase(WM_PHASE_INFO);
+	ChangePhase(WM_PHASE_BUILD);
+	HubShowList();
+	return TRUE;
+}
+
 void CEvent::LevelsButton(int message)
 {
 	int		i;
@@ -688,6 +781,11 @@ void CEvent::LevelsButton(int message)
 	if (message == WM_BUTTON2) LevelsPage(1);
 	if (g_panel != PANEL_NONE) return;
 	if (message == WM_BUTTON3 && LevelsGetFolder() == 0) LevelsPanel(PANEL_NEW, 0);
+	if (message == WM_BUTTON6)
+	{
+		g_bHubGame = FALSE;
+		LevelsPanel(PANEL_HUB, 0);
+	}
 	if (message == WM_BUTTON4 && LevelsGetFolder() != 0) LevelsPanel(PANEL_NAME, g_folder);
 	if (message == WM_BUTTON5)
 	{
@@ -1501,9 +1599,9 @@ void CEvent::LevelsDrawPanel()
 {
 	static int	list[NBCUSTOM];
 	char	text[300], res[200], levels[100], folders[100];
-	int		nb, nbFolder = 0, i, middle = PANELX + PANELDX / 2;
+	int		nb, nbFolder = 0, i, middle = PANELX + PANELDX / 2, more = (g_panel == PANEL_HUB) ? PANELMORE : 0;
 
-	m_pPixmap->DrawPanel(RECT(PANELX, PANELY, PANELX + PANELDX, PANELY + PANELDY), RGB(255, 210, 0), 256);
+	m_pPixmap->DrawPanel(RECT(PANELX, PANELY - more, PANELX + PANELDX, PANELY + PANELDY), RGB(255, 210, 0), 256);
 	if (g_panel == PANEL_DELETE)
 	{
 		nb = GetSelected(list, TRUE);
@@ -1519,8 +1617,18 @@ void CEvent::LevelsDrawPanel()
 	}
 	else
 	{
-		LoadString(TX_FOLDERNAME, text, 100);
-		DrawTextLeft(m_pPixmap, POINT(middle - GetTextWidth(text) / 2, PANELY + 12), text, FONTGOLD);
+		LoadString((g_panel == PANEL_HUB) ? TX_HUBNEWNAME : TX_FOLDERNAME, text, 100);
+		DrawTextLeft(m_pPixmap, POINT(middle - GetTextWidth(text) / 2, PANELY + 12 - more), text, FONTGOLD);
+		if (g_panel == PANEL_HUB)
+		{
+			nb = GetHubLevels(list);
+			i = GetSelected(list, TRUE);
+			LoadString((nb == 0) ? TX_HUBNEWEMPTY : (i == 1) ? TX_HUBNEWONE : (i > 0) ? TX_HUBNEWSELECTED : TX_HUBNEWFOLDER, res, 200);
+			sprintf(text, res, (nb == 0) ? HUBSTART : nb);
+			DrawMiddle(m_pPixmap, middle, PANELY - 2, text, FONTLITTLE);
+			LoadString((nb == 0) ? TX_HUBNEWEMPTY2 : TX_HUBNEWGATES, text, 200);
+			DrawMiddle(m_pPixmap, middle, PANELY + 12, text, FONTLITTLE);
+		}
 		m_pPixmap->FillPart(RECT(PANELX + 14, PANELY + 32, PANELX + PANELDX - 14, PANELY + 54), RGB(0, 0, 0));
 		PutTextInputBox(POINT(middle, PANELY + 36));
 	}

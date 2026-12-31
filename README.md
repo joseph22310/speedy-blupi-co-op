@@ -791,30 +791,37 @@ or both.
   <img src="screenshot-hub.png" width="80%" alt="A hub made in the editor: two world doors that are done, one with lava on it that is open, one that is still locked, and doors with numbers above. The golden columns next to the open doors have gone up">
 </p>
 
-**Make one:**
+**The quick way:** on the page of all your levels, select the levels for the hub (Ctrl + click), or open the folder that
+they are in. Then press "New level hub", the button with the door, and type a name. The game builds the hub: a house with a
+door for each of these levels, and a gate that opens after the level before it. It opens in the editor, and you can change
+everything in it. If nothing is selected, it begins with five doors that don't lead anywhere yet. This button is also on the
+page "Add a hub", see below.
+
+**Make one yourself, or change it:**
 
 1. Open the level that should be the hub in the editor. Press F2, or choose "Level hub" in the tools. A small window
-   lists the other levels of this saved game.
+   lists the other levels of this saved game. Click on a folder to open it, and on its name at the top to go back.
 2. Drag a level from the list into the hub, and it gets a door there. If you drop it on a door, this door leads to it.
-   You can also place a "Level door" or a "World door" with the last button at the left, and type the number of the
-   level.
+   You can also click on a level, and then on the place where its door should be. The doors, the gate and the way back are
+   also above the list: click on one, then into the level.
 3. Point at a door. A box above it has the number of the door (1 to 9999), the level behind it, whether it is always
    open, and its picture. With "Picture...", the door shows any block or item of the editor, in any look and any color
    that it can have. Without one, it is the blue sign with its number.
 4. For a hub in the hub, make a second level with doors of its own, and let a door of the first one lead to it. The "Way
    back" is a sign that brings Blupi back to the hub before. In the main hub, it ends the game.
-5. A "Hub gate" is a column next to a door, up to two cells away. It slides up when the door is open.
+5. A "Gate to next level" is a column next to a door, up to two cells away. It slides up when this door opens, so it shows
+   the way to the next level when the one before is done. The editor writes on it when it opens.
 
 **How the doors open:** in the order of their numbers. The one with the lowest number is open at first. When its level
 is done, the next one opens. Several doors can have the same number: they open together, and the next number needs all
 of them. A hub behind a door is done when all its levels are, or earlier if Blupi finds a golden key in one of them or
 reaches a goal in the hub itself. The whole game is won at a goal in the main hub, or when everything is done if it has
 none. When Blupi has lost all his lives, the doors to the levels of this hub close again, as in the original. Those to
-other hubs stay open. The button at the bottom of the window changes that. With several players, no door closes.
+other hubs stay open. A button at the bottom of the window changes that. With several players, no door closes.
 
 **Play it:** open a saved game. On the page where you choose the first or the second game, press the button with the
 door ("Add a hub"), and choose one: also one from another saved game. It is then on this page next to the games, and you
-can add as many as you like. If you only have the files of one game, the page comes as soon as you have made a hub. A
+can add as many as you like. "Listed with the games" in the window of the editor does the same. If you only have the files of one game, the page comes as soon as you have made a hub. A
 click begins the hub, or goes on with it. Blupi goes through a door when he stands still in front of it, so he can walk
 past the others. After each level he is back in front of its door. A small button in the corner of a hub shows a list of
 all its levels: you can go straight to each one whose door is open. What you have done is kept for each saved game and
@@ -865,7 +872,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
 | Level door, world door | They lead to another level of yours: see [level hubs](#level-hubs). A world door has the picture of an item. |
 | Way back | It leads out of a hub, to the one before. |
-| Hub gate | A column next to a door of a hub. It slides up when this door is open. There is a blue and a golden one. |
+| Gate to next level | A column next to a door of a hub. It slides up when this door opens. There is a blue and a golden one. |
 | Gravity machine | Blupi falls upwards in the glowing field above it, and walks on the ceiling. A jump takes him down from there for a moment. The field ends at the next block, at water or lava, or after as many cells as you type. Put several side by side for a wide one. If there is no ceiling, it throws him out at the top. Crates, enemies and vehicles stay on the ground. |
 | Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |

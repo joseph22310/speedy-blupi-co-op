@@ -110,6 +110,7 @@ int CDecor::HubAt(POINT pos)
 	to = door.bBack ? HUBBACK : door.level;
 	if ( to == 0 || (door.state & HUB_SHUT) )  return -1;
 	if ( m_blupiAction == ACTION_BYE )  return to;
+	if ( m_moveObject[rank].posStart.x/DIMOBJX != g_rules.x || m_moveObject[rank].posStart.y/DIMOBJY != g_rules.y )  return -1;	// he has only just come here
 	return (g_rules.bBlock || !g_rules.bIn) ? -1 : to;
 }
 
@@ -239,6 +240,33 @@ int CDecor::HubGetGateDoor(POINT cel)
 		bestDx = dx;
 	}
 	return best;
+}
+
+// In the editor: when does this one open? Returns FALSE if there is none.
+
+BOOL CDecor::HubGetGateText(POINT cel, char* pText)
+{
+	HubDoor	door, other;
+	int		rank, before = 0, i;
+	char	res[100];
+
+	if ( !IsValidCel(cel) || !IsGate(m_decor[cel.x][cel.y].icon) )  return FALSE;
+	rank = HubGetGateDoor(cel);
+	if ( rank == -1 )
+	{
+		LoadString(TX_HUBGATENONE, pText, 100);
+		return TRUE;
+	}
+	HubGetDoor(&m_moveObject[rank], &door);
+	for ( i=0 ; i<g_nbPlace && !door.bBack && !door.bFree ; i++ )
+	{
+		if ( m_moveObject[i].type != TYPE_HUBDOOR )  continue;
+		HubGetDoor(&m_moveObject[i], &other);
+		if ( !other.bBack && other.number < door.number )  before = max(before, other.number);
+	}
+	LoadString((before == 0) ? TX_HUBGATEOPEN : TX_HUBGATEAFTER, res, 100);
+	sprintf(pText, res, before);
+	return TRUE;
 }
 
 void CDecor::HubGates()

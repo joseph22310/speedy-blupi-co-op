@@ -769,6 +769,8 @@ public:
 	int		HubGetValue(int rank, int row);
 	void	HubSetValue(int rank, int row, int value);
 	void	HubDrawInfo();
+	BOOL	HubGetGateText(POINT cel, char* pText);	// hubplay.cpp
+	void	HubBuild(const char* pName, const int* pLevel, const BYTE* pbHub, int nb);	// hubnew.cpp
 	int		HubGetRank(POINT pos);			// hubplay.cpp, like the next ones: see hubgame.h
 	int		HubAt(POINT pos);
 	BOOL	HubHasDoor(int to);

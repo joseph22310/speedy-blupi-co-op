@@ -9,9 +9,10 @@
 #define LEVELSPREV		54
 #define LEVELSNEXT		94
 #define LEVELSFOLDER	242		// a new folder, or another name for this one
-#define LEVELSIMPORT	282
-#define LEVELSMAPS		322
-#define LEVELSDELETE	362
+#define LEVELSHUB		282		// a new hub
+#define LEVELSIMPORT	322
+#define LEVELSMAPS		362
+#define LEVELSDELETE	402
 
 #define IMPORTROWS	6			// folders and zip files on a page
 #define IMPORTTOP	74

@@ -3622,6 +3622,12 @@ static Phase table[] =
 				{ 1, TX_FOLDERRENAME }
 			},
 			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_HUB },
+				LEVELSHUB, LEVELSY,
+				{ 1, TX_HUBNEWTIP }
+			},
+			{
 				WM_PHASE_IMPORT,
 				0,{ 1, 52 },
 				LEVELSIMPORT, LEVELSY,

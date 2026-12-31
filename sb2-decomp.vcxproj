@@ -268,6 +268,7 @@
     <ClCompile Include="src\submarine.cpp" />
     <ClCompile Include="src\hub.cpp" />
     <ClCompile Include="src\hubsign.cpp" />
+    <ClCompile Include="src\hubnew.cpp" />
     <ClCompile Include="src\hubzip.cpp" />
     <ClCompile Include="src\buildhub.cpp" />
     <ClCompile Include="src\evhubs.cpp" />

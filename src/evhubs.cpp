@@ -47,7 +47,7 @@
 #define MARK		18				// the small buttons in the corners of a hub
 
 enum { LIST_GAMES, LIST_ADD, LIST_LEVELS };
-enum { TILE_FIRST, TILE_SECOND, TILE_HUB, TILE_ADD, TILE_LEVEL };
+enum { TILE_FIRST, TILE_SECOND, TILE_HUB, TILE_ADD, TILE_LEVEL, TILE_NEW };
 enum { PART_NONE, PART_TILE, PART_REMOVE, PART_LEVELS };
 
 struct HubTile
@@ -236,7 +236,11 @@ void CEvent::HubsShow(int list)
 		}
 		AddTile(TILE_ADD);
 	}
-	if ( list == LIST_ADD )  g_findSave = 0;
+	if ( list == LIST_ADD )
+	{
+		g_findSave = 0;
+		if ( !m_bBuildOfficialMissions )  AddTile(TILE_NEW);		// else, the editor has the levels of the games
+	}
 	if ( list == LIST_LEVELS )
 	{
 		HubList(m_gamer, g_owner, g_root, &g_level);
@@ -496,6 +500,10 @@ void CEvent::HubsOpen(int index, int part)
 	case TILE_ADD:
 		HubsShow(LIST_ADD);
 		return;
+	case TILE_NEW:
+		m_bPrivate = TRUE;
+		if ( ChangePhase(WM_PHASE_LEVELS) && m_phase == WM_PHASE_LEVELS )  LevelsNewHub();
+		return;
 	case TILE_HUB:
 		if ( g_list == LIST_ADD || part == PART_REMOVE )
 		{
@@ -661,6 +669,11 @@ void CEvent::HubsDrawTile(int index)
 		DrawMiddle(m_pPixmap, middle, (rect.top+rect.bottom)/2-7, text, FONTWHITE);
 		LoadString(TX_HUBSADD, text, 100);
 		break;
+	case TILE_NEW:
+		m_pPixmap->FillPart(rect, RGB(20, 60, 20));
+		m_pPixmap->DrawIcon(-1, CHBUTTON, 6+IC_BT_HUB, POINT(middle-DIMBUTTONX/2, (rect.top+rect.bottom-DIMBUTTONY)/2));
+		LoadString(TX_HUBNEW, text, 100);
+		break;
 	default:
 		if ( p != NULL && p->bGood && bGames )  m_pPixmap->DrawPicture(p->game, POINT(GAMEDX, GAMEDY), rect);
 		else if ( p != NULL && p->bGood )       m_pPixmap->DrawPicture(p->tile, POINT(TILEDX, TILEDY), rect);
@@ -741,7 +754,7 @@ void CEvent::HubsDrawLarge()
 		if ( !ReadName(tile.owner, name) )  sprintf(name, "%d", tile.owner);
 		if ( tile.owner == m_gamer )  strcpy(name, m_name);
 		LoadString(TX_HUBSFROM, res, 100);
-		sprintf(text, res, tile.level, name);
+		sprintf(text, res, name);
 	}
 	else
 	{
@@ -774,24 +787,21 @@ void CEvent::HubsDraw()
 		sprintf(text, res, g_page+1, GetNbPage());
 		DrawTextLeft(m_pPixmap, POINT(142, 421), text, FONTWHITE);
 	}
-	if ( g_tile.empty() )
+	if ( g_list == LIST_ADD && g_findSave > MAXGAMER && (g_tile.empty() || (g_tile.size() == 1 && g_tile[0].kind == TILE_NEW)) )
 	{
-		if ( g_findSave > MAXGAMER )
-		{
-			LoadString(TX_HUBSNONE, text, 200);
-			DrawMiddle(m_pPixmap, LXIMAGE/2, 190, text, FONTWHITE);
-			LoadString(TX_HUBSNONE2, text, 200);
-			DrawMiddle(m_pPixmap, LXIMAGE/2, 210, text, FONTWHITE);
-		}
-		return;
+		LoadString(TX_HUBSNONE, text, 200);
+		DrawMiddle(m_pPixmap, LXIMAGE/2, 200, text, FONTWHITE);
+		LoadString(TX_HUBSNONE2, text, 200);
+		DrawMiddle(m_pPixmap, LXIMAGE/2, 220, text, FONTWHITE);
 	}
+	if ( g_tile.empty() )  return;
 
 	if ( m_oldMousePos.x != g_mouse.x || m_oldMousePos.y != g_mouse.y )  g_bKeys = FALSE;
 	index = GetAt(m_oldMousePos, &part);
 	if ( !g_bKeys )  SetLarge(index);
 	if ( m_textToolTips[0] == 0 )
 	{
-		LoadString((g_list == LIST_ADD) ? TX_HUBSADDHELP : (g_list == LIST_LEVELS) ? TX_HUBSLEVELHELP : (part == PART_REMOVE) ? TX_HUBSREMOVE : (part == PART_LEVELS) ? TX_HUBSLEVELS : TX_HUBSHELP, text, 200);
+		LoadString((index != -1 && g_tile[index].kind == TILE_NEW) ? TX_HUBNEWTIP : (g_list == LIST_ADD) ? TX_HUBSADDHELP : (g_list == LIST_LEVELS) ? TX_HUBSLEVELHELP : (part == PART_REMOVE) ? TX_HUBSREMOVE : (part == PART_LEVELS) ? TX_HUBSLEVELS : TX_HUBSHELP, text, 200);
 		DrawText(m_pPixmap, POINT(LEVELSPREV, 456), text, FONTLITTLE);
 	}
 	for ( index=GetFirst() ; index<=GetLast() ; index++ )  HubsDrawTile(index);
