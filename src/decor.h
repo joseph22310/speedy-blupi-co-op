@@ -722,6 +722,9 @@ public:
 	void	CustomInit();
 	void	NpcReset();
 	void	NpcUpdate();
+	void	NpcBegin(int rank);
+	void	NpcLeave(int rank);
+	BOOL	NpcFollow();
 	void	NpcPlayStep();
 	void	NpcQuiet(int play);
 	void	NpcShow(POINT place, int emote, int then, BOOL bOnce);

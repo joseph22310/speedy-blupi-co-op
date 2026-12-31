@@ -492,6 +492,11 @@ static int		g_dragStep;
 static int		g_dragShown;		// the picture shows this moment
 static int		g_barPress = BAR_NONE;
 
+BOOL RecIsStopped()
+{
+	return g_bStop;
+}
+
 BOOL RecIsShown()
 {
 	return g_bShow;

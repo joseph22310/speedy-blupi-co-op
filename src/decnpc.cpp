@@ -76,6 +76,7 @@ struct NpcTalk
 
 static NpcPlay	g_play[MAXPLAY];
 static NpcTalk	g_talk;
+static NpcTold	g_told[MAXCOOP];		// what the others do, see npc.h
 static double	g_clock = 0;			// ms, without the pauses
 static DWORD	g_last = 0;
 
@@ -192,6 +193,7 @@ void CDecor::NpcReset()
 	g_talk.part = 0;
 	g_talk.box = g_talk.shown = NPC_END;
 	g_talk.said = -1;
+	NpcTellNothing();
 }
 
 static BOOL IsNear(const MoveObject* pObject, POINT blupi, BOOL bNow)
@@ -203,8 +205,6 @@ static BOOL IsNear(const MoveObject* pObject, POINT blupi, BOOL bNow)
 	return above <= (int)(DIMOBJY*max(zoom, 1))+NPCABOVE+more && above >= -NPCBELOW-more;
 }
 
-// Can he answer? Whoever only looks on just sees the first text.
-
 // In a recording, and when he looks at somebody else, he can't answer.
 
 static BOOL IsOther()
@@ -215,6 +215,35 @@ static BOOL IsOther()
 BOOL CDecor::NpcIsMine()
 {
 	return !IsOther() && !m_bDemoPlay && !m_bPause && !CoopGetPause();
+}
+
+void NpcGetTold(NpcTold* pTold)
+{
+	ZeroMemory(pTold, sizeof(NpcTold));
+	pTold->bKnown = TRUE;
+	if ( !g_talk.bOn || IsOther() )  return;
+	pTold->bOn    = TRUE;
+	pTold->place  = g_talk.place;
+	pTold->box    = g_talk.box;
+	pTold->answer = g_talk.answer;
+	pTold->said   = g_talk.said;
+}
+
+void NpcTell(int player, const NpcTold* pTold)
+{
+	g_told[player] = *pTold;
+}
+
+void NpcTellNothing()
+{
+	ZeroMemory(g_told, sizeof(g_told));
+}
+
+// Whose conversation is it?
+
+static int GetSpeaker()
+{
+	return (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlayer() : 0;
 }
 
 static const NpcBox* GetBox()
@@ -264,29 +293,80 @@ void CDecor::NpcGoOn()
 	}
 }
 
+void CDecor::NpcBegin(int rank)
+{
+	g_talk.bOn    = TRUE;
+	g_talk.place  = m_moveObject[rank].posStart;
+	g_talk.part   = 0;
+	NpcRead(NpcGetKey(&m_moveObject[rank]), &g_talk.npc);
+	g_talk.box    = g_talk.shown = 0;
+	g_talk.answer = 0;
+	g_talk.said   = -1;
+	g_talk.bHold[0] = g_talk.bHold[1] = FALSE;
+	if ( g_talk.npc.come != 0 || g_talk.npc.box[0].emote != 0 )  NpcShow(g_talk.place, g_talk.npc.come, g_talk.npc.box[0].emote, FALSE);
+}
+
+void CDecor::NpcLeave(int rank)		// -1: he isn't there any more
+{
+	g_talk.bOn = FALSE;
+	if ( rank != -1 && g_talk.npc.go != 0 )  NpcShow(g_talk.place, g_talk.npc.go, 0, TRUE);
+	else  NpcCalm(g_talk.place);
+}
+
+// The one who is seen does it, not the player at this computer. FALSE: nobody has told anything about him.
+
+BOOL CDecor::NpcFollow()
+{
+	const NpcTold*	p;
+	int			i, rank = -1, player = GetSpeaker();
+
+	if ( !IsOther() || player == -1 || !g_told[player].bKnown )  return FALSE;
+	p = &g_told[player];
+	if ( g_talk.bOn && (!p->bOn || p->place.x != g_talk.place.x || p->place.y != g_talk.place.y) )
+	{
+		for ( i=0 ; i<g_nbPlace && !IsAt(&m_moveObject[i], g_talk.place) ; i++ );
+		NpcLeave((i < g_nbPlace) ? i : -1);
+	}
+	if ( !p->bOn )  return TRUE;
+	for ( i=0 ; i<g_nbPlace && !IsAt(&m_moveObject[i], p->place) ; i++ );
+	if ( i == g_nbPlace )
+	{
+		if ( g_talk.bOn )  NpcLeave(-1);
+		return TRUE;
+	}
+	if ( !g_talk.bOn )  NpcBegin(i);
+	if ( p->box >= g_talk.npc.nbBox )  return TRUE;
+	if ( p->box != g_talk.box || (g_talk.said != -1 && p->said == -1) )  NpcGoTo(p->box);		// also from an answer back to its own box
+	if ( GetBox() == NULL )  return TRUE;
+	g_talk.answer = min(p->answer, max(GetBox()->nbAnswer-1, 0));
+	if ( p->said != g_talk.said && p->said < GetBox()->nbAnswer )
+	{
+		g_talk.said     = p->said;
+		g_talk.saidTime = g_clock;
+	}
+	return TRUE;
+}
+
 // Once for each picture
 
 void CDecor::NpcUpdate()
 {
 	DWORD		now = GetTickCount();
 	POINT		blupi = (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlace() : m_blupiPos;
-	double		move = (m_bPause || CoopGetPause()) ? 0 : min((int)(now-g_last), 200);
+	BOOL		bStop = (RecIsShown() && RecIsStopped()), bFollow;
+	double		move = (m_bPause || CoopGetPause() || bStop) ? 0 : min((int)(now-g_last), 200);
 	LONGLONG	dist, best = 0;
 	int			i, rank = -1;
 
 	g_last = now;
 	g_clock += move;
-	if ( g_talk.bOn )
+	bFollow = NpcFollow();
+	if ( g_talk.bOn && !bFollow )
 	{
 		for ( i=0 ; i<g_nbPlace && !IsAt(&m_moveObject[i], g_talk.place) ; i++ );
-		if ( i == g_nbPlace || !IsNear(&m_moveObject[i], blupi, TRUE) )
-		{
-			g_talk.bOn = FALSE;
-			if ( i < g_nbPlace && g_talk.npc.go != 0 )  NpcShow(g_talk.place, g_talk.npc.go, 0, TRUE);
-			else  NpcCalm(g_talk.place);
-		}
+		if ( i == g_nbPlace || !IsNear(&m_moveObject[i], blupi, TRUE) )  NpcLeave((i < g_nbPlace) ? i : -1);
 	}
-	if ( !g_talk.bOn )
+	if ( !g_talk.bOn && !bFollow )
 	{
 		for ( i=0 ; i<g_nbPlace ; i++ )
 		{
@@ -296,22 +376,12 @@ void CDecor::NpcUpdate()
 			best = dist;
 			rank = i;
 		}
-		if ( rank != -1 )
-		{
-			g_talk.bOn   = TRUE;
-			g_talk.place = m_moveObject[rank].posStart;
-			g_talk.part  = 0;
-			NpcRead(NpcGetKey(&m_moveObject[rank]), &g_talk.npc);
-			g_talk.box    = g_talk.shown = 0;
-			g_talk.answer = 0;
-			g_talk.said   = -1;
-			g_talk.bHold[0] = g_talk.bHold[1] = FALSE;
-			if ( g_talk.npc.come != 0 || g_talk.npc.box[0].emote != 0 )  NpcShow(g_talk.place, g_talk.npc.come, g_talk.npc.box[0].emote, FALSE);
-		}
+		if ( rank != -1 )  NpcBegin(rank);
 	}
-	if ( g_talk.bOn && g_talk.said != -1 && g_clock-g_talk.saidTime > min(NPCSAY+NPCSAYLETTER*(int)strlen(GetBox()->answer[g_talk.said].text), NPCSAYMAX) )  NpcGoOn();
+	if ( g_talk.bOn && !bFollow && g_talk.said != -1 && g_clock-g_talk.saidTime > min(NPCSAY+NPCSAYLETTER*(int)strlen(GetBox()->answer[g_talk.said].text), NPCSAYMAX) )  NpcGoOn();
 	if ( g_talk.bOn && g_talk.box != NPC_END && g_talk.said == -1 )  g_talk.part = min(g_talk.part+move/NPCFADE, 1.0);
 	else  g_talk.part = max(g_talk.part-move/NPCFADE, 0.0);
+	if ( bStop )  g_talk.part = (g_talk.bOn && g_talk.box != NPC_END && g_talk.said == -1) ? 1 : 0;	// the recording stands still, but he can go to another moment of it
 	NpcPlayStep();
 }
 
@@ -555,6 +625,7 @@ void CDecor::NpcDrawInfo()
 	double		zoom;
 	int			i, k, width, higher, sizeText;
 	char		name[NPCNAME+1];
+	CoopSample	sample;
 	BOOL		bPlay = (m_phase == WM_PHASE_PLAY || m_phase == WM_PHASE_PLAYTEST);
 
 	if ( bPlay )  NpcUpdate();
@@ -580,24 +651,32 @@ void CDecor::NpcDrawInfo()
 		color = (paint & PAINT_ON) ? RGB(paint >> 16 & 0xFF, paint >> 8 & 0xFF, paint & 0xFF) : GetBlupiColor(0);
 		g_nbLine = 0;
 		AddLines(pBox->text, -1, NPCLINE);
-		if ( NpcIsMine() || (!IsOther() && !m_bDemoPlay) )
+		for ( k=0 ; k<pBox->nbAnswer ; k++ )
 		{
-			for ( k=0 ; k<pBox->nbAnswer ; k++ )
-			{
-				if ( AddLines(pBox->answer[k].text, k, NPCLINE-GetTextWidth((char*)"4 ", FONTLITTLE)-6) == 0 )  AddLines("...", k, NPCLINE);
-			}
-			AddHint(pBox);
+			if ( AddLines(pBox->answer[k].text, k, NPCLINE-GetTextWidth((char*)"4 ", FONTLITTLE)-6) == 0 )  AddLines("...", k, NPCLINE);
 		}
+		if ( !IsOther() && !m_bDemoPlay )  AddHint(pBox);
 		DrawLines(m_pPixmap, head, foot, sizeText, (int)(g_talk.part*256), color, g_talk.answer);
 	}
 
 	if ( !bPlay || !g_talk.bOn || g_talk.said == -1 || GetBox() == NULL )  return;
-	higher = SizeTop(CoopGetSelf(), m_blupiChannel, m_blupiIcon);
-	pos  = POINT(m_blupiPos.x+DIMBLUPIX/2-view.x, m_blupiPos.y-view.y);
+	if ( CoopIsWatching() || CoopIsReplay() )
+	{
+		i = GetSpeaker();
+		if ( i == -1 || !CoopGetBlupi(i, &pos, &sample) )  return;
+		higher = SizeTop(i, sample.channel, sample.icon);
+		color  = GetBlupiColor(m_bMulti ? CoopGetTeam(i) : CoopGetColor(i));
+	}
+	else
+	{
+		pos    = m_blupiPos;
+		higher = SizeTop(CoopGetSelf(), m_blupiChannel, m_blupiIcon);
+		color  = GetBlupiColor(m_bMulti ? m_team : CoopIsPlaying() ? CoopGetColor(CoopGetSelf()) : GetIconColor());
+	}
+	pos  = POINT(pos.x+DIMBLUPIX/2-view.x, pos.y-view.y);
 	head = ViewToHud(POINT(pos.x, pos.y-higher));
 	foot = ViewToHud(POINT(pos.x, pos.y+DIMBLUPIY));
-	color = GetBlupiColor(m_bMulti ? m_team : CoopIsPlaying() ? CoopGetColor(CoopGetSelf()) : GetIconColor());
 	g_nbLine = 0;
 	AddLines(GetBox()->answer[g_talk.said].text, -1, NPCLINE);
-	DrawLines(m_pPixmap, head, foot, 1, (int)(256*min((g_clock-g_talk.saidTime)/NPCFADE, 1.0)), color, -1);
+	DrawLines(m_pPixmap, head, foot, 1, (RecIsShown() && RecIsStopped()) ? 256 : (int)(256*min((g_clock-g_talk.saidTime)/NPCFADE, 1.0)), color, -1);
 }

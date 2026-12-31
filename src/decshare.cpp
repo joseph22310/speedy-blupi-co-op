@@ -13,6 +13,7 @@
 #include "deccustom.h"
 #include "misc.h"
 #include "notice.h"
+#include "npc.h"
 #include "paint.h"
 #include "record.h"
 #include "replay.h"
@@ -177,6 +178,7 @@ Switch;
 
 static int		g_slime[MAXCOOP + 1];			// the color of what has hit each player
 static int		g_slimeTold;					// what the others know about this player
+static NpcTold	g_talkTold;
 
 static Switch	g_switch[MAXSWITCH];			// the switches that were used, in the order of their time
 static int		g_nbSwitch;
@@ -2236,6 +2238,8 @@ void CDecor::ShareInit()
 	g_justOut = -1;
 	ZeroMemory(g_slime, sizeof(g_slime));
 	g_slimeTold = 0;
+	ZeroMemory(&g_talkTold, sizeof(g_talkTold));
+	g_talkTold.bKnown = TRUE;
 	g_blupi = m_blupiPos;
 	for (i = 0; i < g_nbPlace; i++)
 	{
@@ -2594,6 +2598,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 	int		i, icon, rank, type, id = pAction->id;
 	BOOL	bOld, bRest = FALSE;
 	char	res[100], text[200];
+	NpcTold	talk;
 
 	switch (pAction->kind)
 	{
@@ -2786,6 +2791,20 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		g_slime[pAction->player] = SlimeUnpack(pAction->value);
 		break;
 
+	case SHARE_TALK:
+		ZeroMemory(&talk, sizeof(talk));
+		talk.bKnown = TRUE;
+		if (pAction->value != 0)
+		{
+			talk.bOn    = TRUE;
+			talk.place  = pos;
+			talk.box    = (pAction->value == -1) ? NPC_END : pAction->value - 1;
+			talk.answer = pAction->type % 16;
+			talk.said   = pAction->type / 16 - 1;
+		}
+		NpcTell(pAction->player, &talk);
+		break;
+
 	case SHARE_GRAB:
 		if (pGrab->nb == 0 || pGrab->serial != pAction->value)
 		{
@@ -2945,6 +2964,7 @@ void CDecor::ShareCount()
 void CDecor::ShareStepEnd()
 {
 	Grab*	pGrab;
+	NpcTold	talk;
 	int		i, id;
 	BOOL	bFar;
 
@@ -2965,6 +2985,12 @@ void CDecor::ShareStepEnd()
 	{
 		g_slimeTold = m_slimeOn;
 		Act(SHARE_SLIME, 0, 0, 0, 0, SlimePack(m_slimeOn));
+	}
+	NpcGetTold(&talk);
+	if (memcmp(&talk, &g_talkTold, sizeof(talk)) != 0)
+	{
+		g_talkTold = talk;
+		Act(SHARE_TALK, 0, talk.answer + 16 * (talk.said + 1), talk.place.x, talk.place.y, !talk.bOn ? 0 : (talk.box == NPC_END) ? -1 : talk.box + 1);
 	}
 
 	// Has a teleporter brought him here?
@@ -3092,6 +3118,10 @@ BOOL ShareCheck(CoopAction* pAction)
 
 	case SHARE_SLIME:
 		return SlimeIsPacked(pAction->value);
+
+	case SHARE_TALK:
+		if (pAction->x < 0 || pAction->x >= g_placeDim.x * DIMOBJX || pAction->y < 0 || pAction->y >= g_placeDim.y * DIMOBJY) return FALSE;
+		return pAction->value >= -1 && pAction->value <= MAXNPCBOX && pAction->type >= 0 && pAction->type % 16 < MAXNPCANSWER && pAction->type / 16 <= MAXNPCANSWER;
 
 	case SHARE_GRAB:
 	case SHARE_PLACE:

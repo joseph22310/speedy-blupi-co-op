@@ -53,6 +53,7 @@ enum // CoopAction::kind
 	SHARE_GIVEN,		// value: the cheats that the host has switched on for everybody, see cheats.h. Version 1.1 doesn't know this one and the next one
 	SHARE_GIFT,			// value: a cheat of the host that everybody gets now
 	SHARE_SLIME,		// value: the color of the slime that has hit him, or SLIMEOWN + its number in g_slimeOwn. Only in levels with items of custom.h
+	SHARE_TALK,			// his conversation with a talking Blupi: value = box + 1, or -1 at its end, 0 = none. type = answer + 16 * (said + 1), x, y: see NpcTold. Version 1.7 doesn't know this one
 	SHARE_MAX
 };
 

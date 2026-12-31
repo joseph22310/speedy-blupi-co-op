@@ -69,6 +69,23 @@ extern DWORD64		NpcTakeRecord(const BYTE* pData, int size);	// from them. 0: it 
 extern DWORD64		NpcGetKey(const MoveObject* pObject);
 extern void			NpcSetKey(MoveObject* pObject, DWORD64 key);
 
+// How far a player is in his conversation. The recordings have it, and in a game with others, all know it from each other: so
+// whoever looks at him sees all of it, and also what he answers. Up to version 1.7, only the first text was seen then.
+
+struct NpcTold
+{
+	BOOL		bKnown;				// FALSE: nobody has told it
+	BOOL		bOn;				// the rest is 0 without a conversation
+	POINT		place;				// of the one who talks: posStart
+	int			box;				// or NPC_END: it is over, but the player is still there
+	int			answer;				// chosen
+	int			said;				// he says this one now, or -1
+};
+
+extern void			NpcGetTold(NpcTold* pTold);				// this player
+extern void			NpcTell(int player, const NpcTold* pTold);	// a player in a recording or in the game. 0 for one player
+extern void			NpcTellNothing();
+
 // The part of a level: the records of all these objects
 
 extern BYTE*		NpcMakePart(const MoveObject* pObject, int nb, int* pSize);		// free it. NULL: there are none

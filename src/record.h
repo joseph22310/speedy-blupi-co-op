@@ -149,5 +149,6 @@ extern const int*	RecordGetStats();		// of all games together
 extern BOOL		RecIsShown();				// evrecord.cpp: is one of them shown now?
 extern BOOL		RecIsSolo();				// and is it one of these?
 extern int		RecGetLook();				// the color of this player then
+extern BOOL		RecIsStopped();
 
 #endif

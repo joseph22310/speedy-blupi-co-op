@@ -12,6 +12,7 @@
 #include "game.h"
 #include "jauge.h"
 #include "misc.h"
+#include "npc.h"
 #include "paint.h"
 #include "ghost.h"
 #include "record.h"
@@ -407,7 +408,7 @@ void CDecor::StateLimit()
 /////////////////////////////////////////////////////////////////////////////
 // What is in the file. In replay.cpp, each context has its own chances
 
-enum { ITEM_STOP, ITEM_PART, ITEM_NEXT, ITEM_PICTURE, ITEM_KEYS, ITEM_SPEED, ITEM_STATE, ITEM_CHECK, ITEM_FROM, ITEM_LEVEL, ITEM_MAX };
+enum { ITEM_STOP, ITEM_PART, ITEM_NEXT, ITEM_PICTURE, ITEM_KEYS, ITEM_SPEED, ITEM_STATE, ITEM_CHECK, ITEM_FROM, ITEM_LEVEL, ITEM_TALK, ITEM_MAX };
 
 enum { WAY_SAME, WAY_ROW, WAY_LEFT, WAY_NEW };	// a number is like in the last state, like the one a row before, or the last one
 
@@ -443,6 +444,7 @@ typedef struct					// both sides know this
 Coder;
 
 static Coder	g_out, g_in;
+static NpcTold	g_talkOut;		// what it has told about a conversation: see PutTalk
 
 static void CoderInit(Coder* pCoder)
 {
@@ -649,6 +651,8 @@ void CDecor::SoloBegin()
 	RecordChests(m_nbTresor, m_totalTresor);
 	if (!g_bPack) return;
 	CoderInit(&g_out);
+	ZeroMemory(&g_talkOut, sizeof(g_talkOut));
+	g_talkOut.bKnown = TRUE;
 	if (m_bPrivate) PutLevel(g_gamer, GetSoloMission());
 	StateSave(g_now);
 	PutState(ITEM_STATE);
@@ -697,6 +701,22 @@ BYTE* SoloReadLevel(const BYTE* pData, int size, int* pSize)
 	return pLevel;
 }
 
+// What he reads and answers doesn't belong to the rules, see npc.h: but whoever looks at the recording wants to see it, too.
+
+static void PutTalk()
+{
+	NpcTold	now;
+
+	NpcGetTold(&now);
+	if (memcmp(&now, &g_talkOut, sizeof(now)) == 0) return;
+	g_talkOut = now;
+	PutItem(ITEM_TALK);
+	PutNumber(now.bOn ? now.box + 2 : 0, 1); // 1: NPC_END
+	PutNumber(now.answer | (now.said + 1) << 4, 1);
+	PutNumber(now.place.x, 2);
+	PutNumber(now.place.y, 2);
+}
+
 // The number of a level of the editor is like that in a game with others.
 
 int CDecor::GetSoloMission()
@@ -729,6 +749,7 @@ void SoloBefore()
 		PackByte(CONTEXTKEYS + g_out.keys, (BYTE)g_keys);
 		g_out.keys = (BYTE)g_keys;
 	}
+	PutTalk();
 	if (g_stepFrom != g_out.from)
 	{
 		PutItem(ITEM_FROM);
@@ -802,7 +823,7 @@ typedef struct
 {
 	BYTE	item;
 	BYTE	value;		// the keys, or the speed
-	WORD	number;		// where a part ends. With a state: its number, see g_pChangeAt
+	WORD	number;		// where a part ends. With a state: its number, see g_pChangeAt. The same with a conversation: g_pTalk
 }
 Event;
 
@@ -818,6 +839,7 @@ Change;
 typedef struct
 {
 	int		next, step, from, speed, keys;
+	NpcTold	talk;
 	DWORD	state[1];				// g_nbUnit, then the same for g_playBase
 }
 Point;
@@ -834,6 +856,9 @@ static Change*	g_pChange = NULL;
 static int		g_nbChange, g_maxChange;
 static int*		g_pChangeAt = NULL;	// where the changes of a state begin
 static int		g_nbState, g_maxState;
+static NpcTold*	g_pTalk = NULL;
+static int		g_nbTalk, g_maxTalk;
+static NpcTold	g_playTalk;
 static Point*	g_pPoint[MAXPOINT];
 static int		g_nbPoint = 0;
 static int		g_maxPoint;
@@ -954,6 +979,32 @@ static BOOL GetState(int item)
 	return TRUE;
 }
 
+static BOOL GetTalk()
+{
+	NpcTold	talk;
+	int		box, answer;
+
+	ZeroMemory(&talk, sizeof(talk));
+	box    = GetNumber(1);
+	answer = GetNumber(1);
+	talk.bKnown  = TRUE;
+	talk.place.x = GetNumber(2);
+	talk.place.y = GetNumber(2);
+	if (box != 0)
+	{
+		talk.bOn    = TRUE;
+		talk.box    = box - 2;
+		talk.answer = answer & 0xf;
+		talk.said   = (answer >> 4) - 1;
+	}
+	if (talk.box >= MAXNPCBOX || talk.answer >= MAXNPCANSWER || talk.said >= MAXNPCANSWER || g_nbTalk > 0xffffff) return FALSE;
+	if (!Grow((void**)&g_pTalk, g_nbTalk, &g_maxTalk, sizeof(NpcTold))) return FALSE;
+	g_pTalk[g_nbTalk] = talk;
+	if (!AddEvent(ITEM_TALK, g_nbTalk >> 16, g_nbTalk & 0xffff)) return FALSE;
+	g_nbTalk++;
+	return TRUE;
+}
+
 static BOOL Unpack(int last)
 {
 	int		item, number, step = 0;
@@ -998,6 +1049,10 @@ static BOOL Unpack(int last)
 			if (g_in.from >= STEPONE || !AddEvent(item, 0, g_in.from)) return FALSE;
 			break;
 
+		case ITEM_TALK:
+			if (!GetTalk()) return FALSE;
+			break;
+
 		case ITEM_STATE:
 		case ITEM_CHECK:
 			if (!GetState(item)) return FALSE;
@@ -1025,7 +1080,7 @@ BOOL SoloOpen(BYTE* pData, int size, int last)
 	g_pDecor->SetPlaces(OLDOBJECT);
 	StateInit();
 	g_pData = pData;
-	g_nbEvent = g_nbChange = g_nbState = 0;
+	g_nbEvent = g_nbChange = g_nbState = g_nbTalk = 0;
 	CoderInit(&g_in);
 	bOK = UnpackOpen(pData, size) && Unpack(last);
 	UnpackShut();
@@ -1050,11 +1105,13 @@ void SoloShut()
 	if (g_pEvent != NULL) free(g_pEvent);
 	if (g_pChange != NULL) free(g_pChange);
 	if (g_pChangeAt != NULL) free(g_pChangeAt);
+	if (g_pTalk != NULL) free(g_pTalk);
 	g_pData = NULL;
 	g_pEvent = NULL;
 	g_pChange = NULL;
 	g_pChangeAt = NULL;
-	g_maxEvent = g_maxChange = g_maxState = 0;
+	g_pTalk = NULL;
+	g_maxEvent = g_maxChange = g_maxState = g_maxTalk = 0;
 	g_bOpen = FALSE;
 }
 
@@ -1101,6 +1158,8 @@ void CDecor::SoloRewind()
 	g_playSpeed = SPEEDONE;
 	g_bParts = FALSE;
 	m_keyPress = KEY_NONE;
+	ZeroMemory(&g_playTalk, sizeof(g_playTalk));
+	NpcTell(0, &g_playTalk);
 	SoloState(&g_pEvent[g_next++]);
 }
 
@@ -1164,6 +1223,10 @@ void CDecor::SoloPrepare()
 		case ITEM_FROM:
 			g_playFrom = pEvent->number;
 			break;
+		case ITEM_TALK:
+			g_playTalk = g_pTalk[(pEvent->value << 16) | pEvent->number];
+			NpcTell(0, &g_playTalk);
+			break;
 		case ITEM_STATE:
 		case ITEM_CHECK:
 			SoloState(pEvent);
@@ -1215,6 +1278,7 @@ void CDecor::SoloKeep()
 	pPoint->from = g_playFrom;
 	pPoint->speed = g_playSpeed;
 	pPoint->keys = m_keyPress;
+	pPoint->talk = g_playTalk;
 	memcpy(pPoint->state + g_nbUnit, g_playBase, STATESIZE);
 	StateSave(pPoint->state);
 	g_pPoint[g_nbPoint++] = pPoint;
@@ -1252,6 +1316,8 @@ void CDecor::SoloSeek(int step)
 			memcpy(g_playBase, pPoint->state + g_nbUnit, STATESIZE);
 			StateLoad((DWORD*)pPoint->state);
 			m_keyPress = pPoint->keys;
+			g_playTalk = pPoint->talk;
+			NpcTell(0, &g_playTalk);
 		}
 	}
 	while (g_playStep < step)
