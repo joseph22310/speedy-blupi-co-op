@@ -3,6 +3,7 @@
 #define PIXMAP_H
 
 #include <windows.h>
+#include "fine.h"
 
 class CSurface;
 class CScreen;
@@ -27,6 +28,7 @@ public:
 	void    VideoSwap(BOOL bOn);	// not in the original, like the next ones: for a video, see evvideo.cpp
 	BOOL    VideoHas(POINT dim, POINT dimHud);
 	BOOL    VideoGet(BOOL bHud, const DWORD** ppPixel, POINT* pDim);
+	int     VideoFine(RECT dest, POINT dim, FineLayer* pLayer);
 	void    VideoFree();
 	void    SetFullScreen(BOOL bFullScreen);
 	BOOL    Flush();

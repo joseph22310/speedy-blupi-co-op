@@ -281,7 +281,7 @@ static void MakeColor(const DWORD* pRow, const DWORD* pNext, BYTE* pColor, int w
 /////////////////////////////////////////////////////////////////////////////
 // One picture
 
-#define MAXLAYER		4
+#define MAXLAYER		MAXVIDEOLAYER
 #define BANDROWS		16			// each core takes so many rows at once
 
 typedef struct

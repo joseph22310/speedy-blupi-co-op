@@ -32,6 +32,8 @@ VideoFormat;
 // 0xRRGGBB. With bLayer, the highest byte tells how much is seen through it (255: everything), like in the layer of the
 // counters.
 
+#define MAXVIDEOLAYER	20
+
 typedef struct
 {
 	const DWORD*	pPixel;

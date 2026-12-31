@@ -20,6 +20,7 @@
 #include "step.h"
 #include "text.h"
 #include "videofile.h"
+#include "surface.h"
 #include "view.h"
 #include "watch.h"
 
@@ -383,11 +384,13 @@ void CEvent::RecVideoPicture()
 	g_bStepPicture = FALSE;
 }
 
-// The level, and the counters above it.
+// The level, the Blupis in it that have another size (see fine.h), and the counters above all that.
 
 static int GetLayers(CPixmap* pPixmap, VideoLayer* pLayer)
 {
-	int		i, nb = 0;
+	FineLayer	fine[NBFINE];
+	POINT		dim = (g_run.state == RUN_GOES) ? g_run.dim : table_size[RowGet(ROW_SIZE)];
+	int			i, k, nb = 0, nbFine;
 
 	for (i = 0; i < 2; i++)
 	{
@@ -396,13 +399,24 @@ static int GetLayers(CPixmap* pPixmap, VideoLayer* pLayer)
 		pLayer[nb].rect = (i == 1) ? g_view.rectHud : g_view.rect;
 		pLayer[nb].bLayer = (i == 1);
 		nb++;
+		if (i == 1) continue;
+		nbFine = pPixmap->VideoFine(g_view.rect, dim, fine);
+		for (k = 0; k < nbFine; k++)
+		{
+			pLayer[nb].pPixel = fine[k].pSurface->ReadRow(0);
+			pLayer[nb].line = fine[k].pSurface->GetDx();
+			pLayer[nb].dim = fine[k].dim;
+			pLayer[nb].rect = fine[k].rect;
+			pLayer[nb].bLayer = TRUE;
+			nb++;
+		}
 	}
 	return nb;
 }
 
 void CEvent::RecVideoTakeLook()
 {
-	VideoLayer	layer[2];
+	VideoLayer	layer[MAXVIDEOLAYER];
 	int			nb = GetLayers(m_pPixmap, layer);
 	POINT		dim = { LOOKDX, LOOKDY };
 
@@ -551,7 +565,7 @@ void CEvent::RecVideoBegin()
 BOOL CEvent::RecVideoNext()
 {
 	static short	sample[2 * VIDEO_SOUND / 30 + 2];
-	VideoLayer		layer[2];
+	VideoLayer		layer[MAXVIDEOLAYER];
 	int				nb = GetSamples(g_run.nb + 1) - GetSamples(g_run.nb), i;
 
 	if (g_run.nb > 0)

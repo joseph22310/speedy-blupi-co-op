@@ -232,6 +232,7 @@ void CPixmap::VideoSwap(BOOL bOn)
 {
 	if ( bOn == m_bVideo )  return;
 	m_bVideo = bOn;
+	FineClear();
 	Exchange(&m_pSurfaceBack,	&g_other.pBack);
 	Exchange(&m_pSurfaceHud,	&g_other.pHud);
 	Exchange(&m_pSurfaceTools,	&g_other.pTools);
@@ -263,6 +264,13 @@ BOOL CPixmap::VideoGet(BOOL bHud, const DWORD** ppPixel, POINT* pDim)
 	*ppPixel = pSurface->ReadRow(0);
 	*pDim = POINT(pSurface->GetDx(), pSurface->GetDy());
 	return TRUE;
+}
+
+// The Blupis with another size, see fine.h. dest: where the picture of the level is in the video.
+
+int CPixmap::VideoFine(RECT dest, POINT dim, FineLayer* pLayer)
+{
+	return FineMake(m_pSurfaceBack, dest, dim, pLayer);
 }
 
 void CPixmap::VideoFree()
@@ -300,6 +308,7 @@ void CPixmap::FarBlt(int channel, POINT pos, const RECT& rect, int part, DWORD i
 
 void CPixmap::HudClear()
 {
+	FineClear();
 	if ( m_bMouseBackHud )  m_bMouseBack = FALSE;	// the mouse is removed too
 	if ( m_pSurfaceHud != NULL )  m_pSurfaceHud->Clear();
 }
@@ -423,8 +432,10 @@ static POINT	g_zoomPos;
 
 void CPixmap::SetZoom(double zoom, POINT pos)
 {
+	FineEnd();
 	g_zoom    = zoom;
 	g_zoomPos = pos;
+	if ( zoom != floor(zoom) && GetViewShrink() == 1 )  FineBegin(m_pSurfaceBack);		// otherwise all pixels are equally large
 }
 
 void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint)
@@ -440,6 +451,7 @@ void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD 
 		y = FarDiv(y, shrink);
 		clip = RECT(clip.left/shrink, clip.top/shrink, clip.right/shrink, clip.bottom/shrink);
 	}
+	FineAdd(m_pSurface[channel], rect, g_zoomPos.x+(pos.x-g_zoomPos.x)*g_zoom, g_zoomPos.y+(pos.y-g_zoomPos.y)*g_zoom, g_zoom, clip, part, ink, bTint);
 	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint, shrink == 1);
 }
 

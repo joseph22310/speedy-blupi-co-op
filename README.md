@@ -812,7 +812,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | One-way teleporter | From the entrance to the exit of the same color. There is no way back. Both are solid like the usual ones. |
 | Heavy crate | It takes two players to push it. Who plays alone can push it too. |
 | Sign | Blupi reads your text when he stands at it. |
-| Talking Blupi | He talks to whoever comes near, in bubbles like those of the chat in co-op. He has a name, any color, and a size from 30 to 400 %. |
+| Talking Blupi | He talks to whoever comes near, in bubbles like those of the chat in co-op. He has a name, any color, and a size from 30 to 400 %, sharp at any of them. |
 
 What a talking Blupi says is on a page of its own: point at him and press "What he says...". Each text is a box there.
 The player can choose one of up to four answers, and each answer leads to another text: drag from its yellow dot to the

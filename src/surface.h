@@ -81,6 +81,9 @@ protected:
 	static DWORD	g_version;
 };
 
+void	BlendPixel(DWORD* d, DWORD color, int part);		// 256 = not transparent
+DWORD	TintPixel(DWORD color, DWORD ink);
+
 void ReducePixels(const DWORD* pSrc, POINT dimSrc, DWORD* pDst, POINT dimDst);
 
 #endif

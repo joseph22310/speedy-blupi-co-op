@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include "fine.h"
+
 class CSurface;
 
 struct ID3D11Device;
@@ -92,6 +94,8 @@ protected:
 	ScreenTexture				m_picture;
 	ScreenTexture				m_hud;
 	ScreenTexture				m_mouse;
+	ScreenTexture				m_fine[NBFINE];		// between the first two: what is drawn with the pixels of the screen
+	POINT						m_dimFine[NBFINE];	// so much of each one has been used the last time
 	CSurface*					m_pHalf;		// the picture with half its size, or NULL
 	CSurface*					m_pMouse;		// the mouse above both pictures, or NULL
 	RECT						m_rectMouse;	// where it is in the first one

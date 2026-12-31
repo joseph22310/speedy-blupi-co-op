@@ -420,6 +420,16 @@ static DWORD Tint(DWORD color, DWORD ink)
 	return result;
 }
 
+void BlendPixel(DWORD* d, DWORD color, int part)
+{
+	Blend(d, color, part);
+}
+
+DWORD TintPixel(DWORD color, DWORD ink)
+{
+	return Tint(color, ink);
+}
+
 // Copies a part of another picture that is partly transparent. With ink, all its pixels have this color,
 // otherwise it is NOPIXEL. bTint: a white text with a black edge keeps its edge.
 

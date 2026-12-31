@@ -253,6 +253,8 @@ CScreen::CScreen()
 	ZeroMemory(&m_picture, sizeof(m_picture));
 	ZeroMemory(&m_hud, sizeof(m_hud));
 	ZeroMemory(&m_mouse, sizeof(m_mouse));
+	ZeroMemory(m_fine, sizeof(m_fine));
+	ZeroMemory(m_dimFine, sizeof(m_dimFine));
 	m_pHalf = NULL;
 	m_pMouse = NULL;
 	SetRectEmpty(&m_rectMouse);
@@ -563,11 +565,14 @@ void CScreen::ReleaseTexture(ScreenTexture* pTexture)
 
 void CScreen::ReleaseDevice()
 {
+	int		i;
+
 	if ( m_pContext != NULL )  m_pContext->ClearState();
 
 	ReleaseTexture(&m_picture);
 	ReleaseTexture(&m_hud);
 	ReleaseTexture(&m_mouse);
+	for ( i=0 ; i<NBFINE ; i++ )  ReleaseTexture(&m_fine[i]);
 	RELEASE(m_pBlend);
 	RELEASE(m_pConstants);
 	RELEASE(m_pSampler);
@@ -826,6 +831,8 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 	static const float	black[4] = { 0, 0, 0, 1 };
 	RECT				all, dest;
 	BOOL				bTurn = m_bTurn;
+	FineLayer			fine[NBFINE];
+	int					i, nbFine;
 
 	if ( (m_pTarget == NULL || dim.x != m_dimTarget.x || dim.y != m_dimTarget.y) && !CreateTarget(dim) )  return FALSE;
 
@@ -834,6 +841,14 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 	if ( pHud != NULL && (EqualRect(&rect, &all) || m_hud.pView == NULL) && !UpdateTexture(&m_hud, pHud, RECT(0, 0, pHud->GetDx(), pHud->GetDy()), TRUE) )  return FALSE;
 	if ( m_pMouse != NULL && !UpdateTexture(&m_mouse, m_pMouse, RECT(0, 0, m_pMouse->GetDx(), m_pMouse->GetDy()), TRUE) )  return FALSE;
 	if ( !UpdateTexture(&m_picture, pPicture, rect, FALSE) )  return FALSE;
+	dest = FitPicture(dim);
+	nbFine = FineMake(pPicture, dest, dim, fine);
+	for ( i=0 ; i<nbFine ; i++ )
+	{
+		SetRect(&all, 0, 0, max(m_dimFine[i].x, fine[i].dim.x), max(m_dimFine[i].y, fine[i].dim.y));	// beside it, it has to be empty again
+		if ( !UpdateTexture(&m_fine[i], fine[i].pSurface, all, TRUE) )  return FALSE;
+		m_dimFine[i] = fine[i].dim;
+	}
 	m_bUpdateAll = FALSE;
 	m_pContext->OMSetRenderTargets(1, &m_pTarget, NULL);
 	m_pContext->ClearRenderTargetView(m_pTarget, black);
@@ -844,9 +859,13 @@ BOOL CScreen::DisplayDirect3D(CSurface* pPicture, RECT rect, CSurface* pHud, POI
 	m_pContext->PSSetSamplers(0, 1, &m_pSampler);
 	m_pContext->PSSetConstantBuffers(0, 1, &m_pConstants);
 
-	dest = FitPicture(dim);
 	m_pContext->OMSetBlendState(NULL, NULL, 0xFFFFFFFF);
 	DrawTexture(m_picture, dest);
+	for ( i=0 ; i<nbFine ; i++ )
+	{
+		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
+		DrawTexture(m_fine[i], RECT(fine[i].rect.left, fine[i].rect.top, fine[i].rect.left+m_fine[i].dim.x, fine[i].rect.top+m_fine[i].dim.y));
+	}
 	if ( pHud != NULL )
 	{
 		m_pContext->OMSetBlendState(m_pBlend, NULL, 0xFFFFFFFF);
@@ -878,16 +897,17 @@ static int GetSource(int pos, int start, int end, int dim)
 	return (2*(pos-start)+1) * dim / (2*(end-start));
 }
 
-// Returns a picture of the whole window with all layers, or NULL.
+// Returns a picture of the whole window with all layers, or NULL. pHud can be NULL.
 
 CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 {
 	CSurface*	pMix = new CSurface(dim.x, dim.y);
+	FineLayer	fine[NBFINE];
 	RECT		dest = FitPicture(dim);
 	RECT		hud = FitHud(dest);
 	DWORD		*d, *s, *h, color;
 	int			*sx, *hx;
-	int			x, y;
+	int			x, y, i, nbFine = FineMake(pPicture, dest, dim, fine);
 
 	if ( pMix->GetDx() == 0 )
 	{
@@ -901,20 +921,26 @@ CSurface* CScreen::Mix(CSurface* pPicture, CSurface* pHud, POINT dim)
 	for ( x=0 ; x<dim.x ; x++ )
 	{
 		sx[x] = GetSource(x, dest.left, dest.right, pPicture->GetDx());
-		hx[x] = GetSource(x, hud.left, hud.right, pHud->GetDx());
+		hx[x] = (pHud == NULL) ? -1 : GetSource(x, hud.left, hud.right, pHud->GetDx());
 	}
 	for ( y=0 ; y<dim.y ; y++ )
 	{
 		d = pMix->GetRow(y);
 		x = GetSource(y, dest.top, dest.bottom, pPicture->GetDy());
 		s = (x < 0) ? NULL : pPicture->GetRow(x);
-		x = GetSource(y, hud.top, hud.bottom, pHud->GetDy());
+		x = (pHud == NULL) ? -1 : GetSource(y, hud.top, hud.bottom, pHud->GetDy());
 		h = (x < 0) ? NULL : pHud->GetRow(x);
-		for ( x=0 ; x<dim.x ; x++ )
+		for ( x=0 ; x<dim.x ; x++ )  d[x] = (s == NULL || sx[x] < 0) ? 0 : s[sx[x]];
+		for ( i=0 ; i<nbFine ; i++ )
 		{
-			color = (h == NULL || hx[x] < 0) ? NOPIXEL : h[hx[x]];
-			if ( (color >> 24) != 0 )  color = MixPixel((s == NULL || sx[x] < 0) ? 0 : s[sx[x]], color);
-			d[x] = color;
+			if ( y < fine[i].rect.top || y >= fine[i].rect.bottom )  continue;
+			s = fine[i].pSurface->GetRow(y-fine[i].rect.top);
+			for ( x=0 ; x<fine[i].dim.x ; x++ )  d[fine[i].rect.left+x] = MixPixel(d[fine[i].rect.left+x], s[x]);
+		}
+		for ( x=0 ; x<dim.x && h != NULL ; x++ )
+		{
+			color = (hx[x] < 0) ? NOPIXEL : h[hx[x]];
+			d[x]  = ((color >> 24) != 0) ? MixPixel(d[x], color) : color;
 		}
 	}
 	delete [] sx;
@@ -938,7 +964,7 @@ BOOL CScreen::DisplayGDI(CSurface* pPicture, CSurface* pHud, POINT dim)
 	if ( hdc == NULL )  return FALSE;
 
 	dest = FitPicture(dim);
-	if ( pHud != NULL && (pMix = Mix(pPicture, pHud, dim)) != NULL )
+	if ( (pHud != NULL || FineIsThere()) && (pMix = Mix(pPicture, pHud, dim)) != NULL )
 	{
 		pPicture = pMix;
 		SetRect(&dest, 0, 0, dim.x, dim.y);
