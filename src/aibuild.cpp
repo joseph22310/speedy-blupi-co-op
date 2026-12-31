@@ -24,6 +24,7 @@
 #include "joint.h"
 #include "lightning.h"
 #include "paint.h"
+#include "teleport.h"
 
 // Not in the original: the tools of the AI helper (aihelp.h) that change the level. They use what the editor itself uses, so
 // that everything is as if the player had placed it. All that comes from the AI is checked here. What can't be done is
@@ -265,7 +266,7 @@ int AiHelper::GetLift(const AiItem* pItem)
 static const char* const	table_key[] =	// what an operation can have. See GetKeys
 {
 	"op", "x", "y", "to_x", "to_y",
-	"item", "at", "look", "color", "slime_color", "length", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "seconds",
+	"item", "at", "look", "color", "slime_color", "length", "chests", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "seconds",
 	"direction", "player", "made_of", "wind", "offset_x", "offset_y",
 	"rows", "legend", "what", "at_x", "at_y", "mirror", "with_empty", "only",
 };
@@ -401,9 +402,16 @@ BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
 		Problem("length: from 1 to %d cells", LIGHTNINGMOST);
 		pPut->length = 0;
 	}
-	if ((pPut->bSlime || pPut->length != 0) && !m_pEvent->BuildHasNewest())
+	pPut->need = -1;
+	if (json.Has("chests") && (!GetWhole(json.Get("chests"), &pPut->need) || pPut->need < 0 || pPut->need > TELEMOST))
 	{
-		Problem("slime_color and length aren't possible here");
+		Problem("chests: from 0 to %d", TELEMOST);
+		pPut->need = -1;
+	}
+	if ((pPut->bSlime || pPut->length != 0 || pPut->need > 0) && !m_pEvent->BuildHasNewest())
+	{
+		Problem("slime_color, length and chests aren't possible here");
+		pPut->need = -1;
 		pPut->bSlime = FALSE;
 		pPut->length = 0;
 	}
@@ -843,6 +851,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) < BOMBKINDS) Problem("%s can't have another color", pItem->pName);
 		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter and enemy_tank");
 		if (pPut->length != 0) Problem("length is only for lightning");
+		if (pPut->need > 0) Problem("chests is only for teleporters");
 		if (pPut->ghost == TRUE) Problem("walk_through is only for blocks");
 		ChangeObject(now, pPut, cel);
 		if (pItem->kind == AIKIND_MOVE && !ObjectGetWay(&m_pDecor->m_moveObject[now]) && !(pItem->menu == 6 && pItem->index == 4)) Problem("%s at (%d, %d) has no way: give it end_x and end_y", pItem->pName, cel.x, cel.y);
@@ -857,6 +866,8 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter and enemy_tank");
 	if (pPut->length != 0 && pCell->icon == ICON_LIGHTNINGMAKER) m_pDecor->LightningSetLength(cel, pPut->length);
 	else if (pPut->length != 0) Problem("length is only for lightning");
+	if (pPut->need != -1 && pItem->kind == AIKIND_BLOCK && TeleHasNeed(pCell->icon)) m_pDecor->TeleSetAll(cel, pPut->need);
+	else if (pPut->need > 0) Problem((pItem->menu == 8 && pItem->index == 2) ? "how many chests a chest_door needs is its look" : "chests is only for teleporter and teleporter_in");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
 	else if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (pCell->icon == -1) ? 0 : (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
 	if (pPut->bEnd || pPut->bText || pPut->npc != 0 || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
@@ -1111,7 +1122,7 @@ void AiHelper::DoSet(const Json& json)
 			return;
 		}
 	}
-	for (x = area.left; x < area.right && (put.bPaint || put.ghost != -1 || put.length != 0); x++)
+	for (x = area.left; x < area.right && (put.bPaint || put.ghost != -1 || put.length != 0 || put.need != -1); x++)
 	{
 		for (y = area.top; y < area.bottom; y++)
 		{
@@ -1127,6 +1138,13 @@ void AiHelper::DoSet(const Json& json)
 				{
 					CellSetPaint(pCell, paint);
 					m_pDecor->LightningSetLength(POINT(x, y), put.length);
+					nb++;
+					continue;
+				}
+				if (put.need != -1 && i == 0 && TeleHasNeed(pCell->icon) && TeleGetNeed(pCell) != put.need)
+				{
+					CellSetPaint(pCell, paint);
+					m_pDecor->TeleSetAll(POINT(x, y), put.need);
 					nb++;
 					continue;
 				}

@@ -402,6 +402,7 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 	if ( JointIsHere() && !JointIsNew() )          CustomRemoveAll(JointIsLarge());
 	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
 	PaintClean();
+	TeleAdapt();
 	if ( bEdges )  EdgeFollow(&g_before);
 	bKept = LayersKeep();
 	UndoKeep(&g_now);

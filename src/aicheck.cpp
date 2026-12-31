@@ -15,6 +15,7 @@
 #include "deccustom.h"
 #include "def.h"
 #include "electric.h"
+#include "submarine.h"
 #include "game.h"
 #include "paint.h"
 #include "resource.h"
@@ -307,7 +308,7 @@ void AiHelper::CheckIslands()
 /////////////////////////////////////////////////////////////////////////////
 // Objects
 
-void AiHelper::CheckTeleporters()
+void AiHelper::CheckTeleporters(int nbChest)
 {
 	TelePlace*	pList;
 	int			nb = TeleCollect(m_pDecor->m_decor.cell, m_pDecor->m_decor.GetNb(), &pList), i, j, x, y;
@@ -323,6 +324,11 @@ void AiHelper::CheckTeleporters()
 		{
 			Hint(HINT_KEY, "%s (%d, %d) leads nowhere: it needs another one with the same look or the same color", name.c_str(), x, y);
 			TellCell(TX_CHECKNOWHERE, x, y);
+		}
+		else if (pList[i].need > nbChest)
+		{
+			Hint(HINT_KEY, "%s (%d, %d) needs %d chests, but there are only %d", name.c_str(), x, y, pList[i].need, nbChest);
+			TellCell(TX_CHECKCHESTS, x, y, FALSE, pList[i].need, nbChest);
 		}
 		else if (j == nb && !(pList[i].icon >= ICON_ENTER && pList[i].icon < ICON_ENTER + NBCUSTOMCOLOR))
 		{
@@ -430,6 +436,11 @@ void AiHelper::CheckObjects()
 		case TYPE_JEEP:
 		case TYPE_TANK:
 		case TYPE_SKATE:
+			if (SubIs(pObject)) // it can be anywhere in the water
+			{
+				if (!WaterIs(GetIcon(cel.x, cel.y))) { Hint(HINT_FLOAT, "%s (%d, %d) must be in water", name.c_str(), cel.x, cel.y); TellObject(TX_CHECKSUB, i); }
+				break;
+			}
 			if (IsGround(cel.x, cel.y + 1)) break;
 			if (IsInside(POINT(cel.x, cel.y + 1)) && (g_there[cel.x * g_celY + cel.y + 1] & THERE_CARRIER)) break;
 			TellObject(TX_CHECKGROUND, i);
@@ -488,7 +499,7 @@ void AiHelper::CheckObjects()
 		if (gate[i] > 0 && plate[i] == 0) Hint(HINT_KEY, "team_door %s has no team_switch", color[i]);
 		if (gate[i] == 0 && plate[i] > 0) Hint(HINT_KEY, "team_switch %s has no team_door", color[i]);
 	}
-	CheckTeleporters();
+	CheckTeleporters(nbChest);
 	if (most > nbChest) TellCell(TX_CHECKCHESTS, mostDoor.x, mostDoor.y, FALSE, most, nbChest);
 	if (!bGoal) Tell(TX_CHECKGOAL, 10, 0, CHELEMENT, 29, 0, RECT(0, 0, 0, 0));
 	if (most > nbChest) Hint(HINT_KEY, "a chest_door needs %d chests, but there are only %d", most, nbChest);
@@ -760,6 +771,7 @@ BOOL AiHelper::WayFind(int rank)
 	}
 	if (i > nb) return FALSE;
 	g_way.found[rank] = TRUE;
+	if (SubIs(pObject)) return FALSE; // he can swim there too
 	switch (type)
 	{
 	case TYPE_HELICO:

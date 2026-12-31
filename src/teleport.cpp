@@ -3,6 +3,7 @@
 
 #include <windows.h>
 #include <stdlib.h>
+#include <vector>
 #include "custom.h"
 #include "def.h"
 #include "misc.h"
@@ -35,6 +36,21 @@ BOOL TeleIsOneWay(int icon)
 BOOL TeleIs(int icon)
 {
 	return IsUsual(icon) || TeleIsOneWay(icon);
+}
+
+BOOL TeleHasNeed(int icon)
+{
+	return IsUsual(icon) || IsEnter(icon);
+}
+
+int TeleGetNeed(const Cellule* pCell)
+{
+	return TeleHasNeed(pCell->icon) ? CellGetPaint(pCell)>>LENGTHSHIFT : 0;
+}
+
+void TeleSetNeed(Cellule* pCell, int need)
+{
+	if ( TeleHasNeed(pCell->icon) )  CellSetPaint(pCell, (CellGetPaint(pCell) & ~PAINT_LENGTH) | (DWORD)min(max(need, 0), TELEMOST)<<LENGTHSHIFT);
 }
 
 // Can the first one lead to the second one at all?
@@ -128,7 +144,8 @@ int TeleCollect(const Cellule* pCell, int nb, TelePlace** ppList)
 		if ( paint & PAINT_GHOST )  continue;
 		pList[count].cell  = i;
 		pList[count].icon  = pCell[i].icon;
-		pList[count].paint = (paint & PAINT_ON) ? paint : 0;
+		pList[count].paint = (paint & PAINT_ON) ? paint & ~PAINT_KEEP : 0;
+		pList[count].need  = TeleGetNeed(&pCell[i]);
 		count ++;
 	}
 	Link(pList, count);
@@ -155,9 +172,76 @@ int TeleCollectFile(const void* pLevel, int size, TelePlace** ppList)
 	for ( i=0 ; i<count ; i++ )
 	{
 		if ( pList[i].paint & PAINT_GHOST )  continue;
-		if ( !(pList[i].paint & PAINT_ON) )  pList[i].paint = 0;
+		pList[i].need  = TeleHasNeed(pList[i].icon) ? pList[i].paint>>LENGTHSHIFT : 0;
+		pList[i].paint = (pList[i].paint & PAINT_ON) ? pList[i].paint & ~PAINT_KEEP : 0;
 		pList[nbKept++] = pList[i];
 	}
 	Link(pList, nbKept);
 	return nbKept;
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Where one gets from both sides, both need the same number of chests: the larger one, if they are different.
+
+void CDecor::TeleAdapt()
+{
+	TelePlace*	pList;
+	int			i, j, need, nb = TeleCollect(m_decor.cell, m_decor.GetNb(), &pList);
+	BOOL		bChange;
+
+	for ( i=0 ; i<nb && pList[i].need == 0 ; i++ );
+	if ( i == nb )		// as in nearly every level
+	{
+		free(pList);
+		return;
+	}
+	do
+	{
+		bChange = FALSE;
+		for ( i=0 ; i<nb ; i++ )
+		{
+			if ( !IsUsual(pList[i].icon) )  continue;
+			j = TeleGetGoal(pList, nb, i);
+			if ( j == -1 || pList[i].need == pList[j].need )  continue;
+			need = max(pList[i].need, pList[j].need);
+			pList[i].need = pList[j].need = need;
+			TeleSetNeed(&m_decor.cell[pList[i].cell], need);
+			TeleSetNeed(&m_decor.cell[pList[j].cell], need);
+			bChange = TRUE;
+		}
+	}
+	while ( bChange );
+	free(pList);
+}
+
+// This one, with all that belong to it
+
+void CDecor::TeleSetAll(POINT cel, int need)
+{
+	TelePlace*			pList;
+	std::vector<BYTE>	bIn;
+	int			i, j, nb = TeleCollect(m_decor.cell, m_decor.GetNb(), &pList);
+	BOOL		bChange;
+
+	TeleSetNeed(&m_decor[cel.x][cel.y], need);
+	bIn.assign(nb+1, FALSE);
+	for ( i=0 ; i<nb ; i++ )  bIn[i] = (pList[i].cell == cel.x*g_celY+cel.y);
+	do
+	{
+		bChange = FALSE;
+		for ( i=0 ; i<nb ; i++ )
+		{
+			if ( !IsUsual(pList[i].icon) )  continue;
+			j = TeleGetGoal(pList, nb, i);
+			if ( j == -1 || bIn[i] == bIn[j] )  continue;
+			bIn[i] = bIn[j] = TRUE;
+			bChange = TRUE;
+		}
+	}
+	while ( bChange );
+	for ( i=0 ; i<nb ; i++ )
+	{
+		if ( bIn[i] )  TeleSetNeed(&m_decor.cell[pList[i].cell], need);
+	}
+	free(pList);
 }

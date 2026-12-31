@@ -389,7 +389,7 @@ BOOL CDecor::EnterHasExit(POINT cel)
 	return i != -1;
 }
 
-int CDecor::IsTeleporte(POINT pos)
+int CDecor::IsTeleporte(POINT pos, BOOL bAlways)
 {
 	if (pos.x % DIMOBJX > 6)
 	{
@@ -398,6 +398,10 @@ int CDecor::IsTeleporte(POINT pos)
 	pos.x += 30;
 	pos.y -= 60;
 	if (pos.x < 0 || pos.x >= DIMOBJX * g_celX || pos.y < 0 || pos.y >= DIMOBJY * g_celY)
+	{
+		return -1;
+	}
+	if (!bAlways && TeleGetNeed(&m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY]) > m_nbTresor) // not in the original
 	{
 		return -1;
 	}
@@ -414,7 +418,7 @@ int CDecor::IsTeleporte(POINT pos)
 
 BOOL CDecor::SearchTeleporte(POINT pos, POINT *newpos)
 {
-	int num = IsTeleporte(pos);
+	int num = IsTeleporte(pos, TRUE);
 	if (num == -1)
 	{
 		return FALSE;

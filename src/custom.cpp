@@ -7,6 +7,7 @@
 #include "custom.h"
 #include "ice.h"
 #include "paint.h"
+#include "submarine.h"
 #include "surface.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1045,6 +1046,67 @@ static void MakeMoreBombs(CSurface* pDst, CSurface* pElement)
 	}
 }
 
+// The fish that bites: the usual one with red eyes. The white of an eye reaches the uppermost rows of the head. There are teeth
+// too, but they are separate, and further down.
+
+static BOOL IsWhitePart(DWORD pixel)
+{
+	int		high = max(RED(pixel), max(GREEN(pixel), BLUE(pixel))), low = min(RED(pixel), min(GREEN(pixel), BLUE(pixel)));
+
+	return pixel != TRANSPARENT_PIXEL && high - low < 14 && high > 70;
+}
+
+static void MakeFish(CSurface* pDst, CSurface* pElement)
+{
+	Cell	cell, only;
+	BYTE	eye[CELL][CELL];
+	BOOL	bMore;
+	int		i, x, y, light;
+
+	for ( i=0 ; i<NBFISH ; i++ )
+	{
+		Take(cell, pElement, table_icon_element, FISHFIRST+i);
+		for ( y=0 ; y<CELL ; y++ )  for ( x=0 ; x<CELL ; x++ )  eye[y][x] = ((y == 15 || y == 16) && IsWhitePart(cell[y][x]));
+		do
+		{
+			bMore = FALSE;
+			for ( y=1 ; y<CELL-1 ; y++ )
+			{
+				for ( x=1 ; x<CELL-1 ; x++ )
+				{
+					if ( eye[y][x] || !IsWhitePart(cell[y][x]) || !(eye[y-1][x] || eye[y+1][x] || eye[y][x-1] || eye[y][x+1]) )  continue;
+					eye[y][x] = bMore = TRUE;
+				}
+			}
+		}
+		while ( bMore );
+		for ( y=0 ; y<CELL ; y++ )
+		{
+			for ( x=0 ; x<CELL ; x++ )
+			{
+				only[y][x] = TRANSPARENT_PIXEL;
+				if ( !eye[y][x] )  continue;
+				light = GREEN(cell[y][x]);
+				only[y][x] = cell[y][x] = PIXEL(light + 30, light / 8, light / 10);
+			}
+		}
+		Keep(pDst, ICON_FISHBITE + i, cell);
+		Keep(pDst, ICON_FISHEYE + i, only);
+	}
+}
+
+static void MakeSubmarine(CSurface* pDst)
+{
+	Cell	cell;
+	int		i;
+
+	for ( i=0 ; i<NBSUBPICTURE ; i++ )
+	{
+		SubGetPicture(i, cell);
+		Keep(pDst, ICON_SUBMARINE + i, cell);
+	}
+}
+
 /////////////////////////////////////////////////////////////////////////////
 
 // Makes the picture with all of them.
@@ -1076,6 +1138,8 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 	MakeKeys(pDst, pObject, pElement);
 	MakeField(pDst);
 	MakeMoreBombs(pDst, pElement);
+	MakeFish(pDst, pElement);
+	MakeSubmarine(pDst);
 	return pDst;
 }
 
@@ -1091,6 +1155,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_TIMED, ICON_TEAMSWITCH, ICON_TEAMDOOR, ICON_ENTER, ICON_EXIT, ICON_HEAVY, ICON_SIGN,
 	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2, -3,
 	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2, -4,
+	ICON_FISHBITE+4, ICON_SUBMARINE+NBSUBPICTURE-1,
 };
 
 // How long the air lasts in the water.

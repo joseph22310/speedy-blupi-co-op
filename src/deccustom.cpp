@@ -21,6 +21,7 @@
 #include "record.h"
 #include "share.h"
 #include "step.h"
+#include "submarine.h"
 #include "teleport.h"
 #include "text.h"
 #include "view.h"
@@ -64,7 +65,7 @@ BOOL CustomIsNewestBlock(int icon)
 
 BOOL CustomIsNewestObject(const MoveObject* pObject)
 {
-	return pObject->type == TYPE_NPC || ChestGetGroup(pObject) != 0 || BombGetKind(pObject) != BOMB_USUAL || BodyGet(pObject) != 0;
+	return pObject->type == TYPE_NPC || ChestGetGroup(pObject) != 0 || ObjectGetKind(pObject) != 0 || BodyGet(pObject) != 0;
 }
 
 // The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
@@ -190,7 +191,7 @@ static void MakeUsual(MoveObject* pObject)
 	if (pObject->type == TYPE_NPC) pObject->type = 0;
 	if (pObject->type == 0) return;
 	if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
-	if (BombGetKind(pObject) != BOMB_USUAL) BombSetKind(pObject, BOMB_USUAL);
+	if (ObjectGetKind(pObject) != 0) ObjectSetRaw(pObject, 0);
 	if (BodyGet(pObject) != 0) BodySet(pObject, 0);
 }
 
@@ -546,7 +547,7 @@ int SlimeGet(const MoveObject* pObject)
 
 void SlimeSet(MoveObject* pObject, int slime)
 {
-	if (!SlimeHas(pObject->type)) return;
+	if (!SlimeHas(pObject->type) || ObjectGetKind(pObject) != 0) return; // a submarine has no slime
 	if (BodyHas(pObject->type))
 	{
 		SetBoth(pObject, BodyGet(pObject), slime);
@@ -1340,9 +1341,9 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 		m_pPixmap->PaintIcon(CHOBJECT, ICON_SAWMOVE, pos, ObjectGetPaint(pObject));
 		return;
 	}
-	if (!SlimeHas(pObject->type))
+	if (!SlimeHas(pObject->type) || ObjectGetKind(pObject) != 0)
 	{
-		if (BombGetKind(pObject) != BOMB_USUAL) channel = CHOBJECT;
+		if (ObjectGetKind(pObject) != 0) channel = CHOBJECT;
 		m_pPixmap->PaintIcon(channel, ObjectGetIcon(pObject), pos, GetPaintOf(pObject));
 		return;
 	}
@@ -1355,7 +1356,8 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 	m_pPixmap->SlimeIcon(channel, pObject->icon, pos, SlimeGet(pObject));
 }
 
-// Blupi stands in front of these, as he does at a switch.
+// Blupi stands in front of these, as he does at a switch. So is an empty submarine: with several players it is still there for
+// the next one, and must not hide the one who has just got in.
 
 BOOL CustomIsBack(int type)
 {
@@ -1369,7 +1371,7 @@ void CDecor::CustomDrawBack(POINT posDecor)
 
 	for (i = 0; i < g_nbPlace; i++)
 	{
-		if (!CustomIsBack(m_moveObject[i].type) || BuildDragHides(i)) continue;
+		if ((!CustomIsBack(m_moveObject[i].type) && !SubIs(&m_moveObject[i])) || BuildDragHides(i)) continue;
 		pos = m_moveObject[i].posCurrent - posDecor;
 		if (m_moveObject[i].type == TYPE_NPC) // he can be much larger
 		{

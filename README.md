@@ -63,10 +63,10 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   tutorial shows you all of it when you open the editor for the first time.
 - **[Any color](#colors):** give blocks, lava, enemies and other things the color that you want, one by one or with a
   pencil. Teleporters with the same color belong together, so a level can have as many as you like.
-- **[New items for your own levels](#new-items):** slippery ice, blocks that you can walk through, one-way doors, three
-  more keys with their doors, colored water, connected chests, electric fields, bombs with slime or electricity, bombs on
-  walls, signs, moving saws, timed switches, team doors, heavy crates, nests, one-way teleporters, air bubbles, and
-  Blupis who talk to you and wait for your answer.
+- **[New items for your own levels](#new-items):** a submarine, fish that bite, slippery ice, blocks that you can walk
+  through, one-way doors, three more keys with their doors, colored water, connected chests, electric fields, bombs with
+  slime or electricity, bombs on walls, signs, moving saws, timed switches, team doors, heavy crates, nests, one-way
+  teleporters, teleporters that need chests, air bubbles, and Blupis who talk to you and wait for your answer.
 - **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, 20,000 objects instead
   of 200, and as many levels in a save as you like instead of 20, on a page with a small picture of each.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
@@ -750,6 +750,8 @@ F1 or the button with the question mark shows all keys.
 - **Teleporters:** give two of them the same [color](#colors), and they belong together, no matter of which kind they are.
   So there can be as many pairs as you like. Without a color, or if no other one has it, everything is as in the original:
   they lead to the next one of the same kind. Point at a teleporter, and a small button next to it shows you the other one.
+  A teleporter can also need chests: point at it and type how many, from 1 to 63. Then it has a sign with the number, and
+  it only works when so many chests have been found. With 0, it always works. Two that belong together have the same number.
 - It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
   the sixth button, and its shield is next to the usual one in the eighth. Both look the same on every background. The
@@ -810,16 +812,18 @@ the item lets you type a time or a text, or choose a color or a direction.
 | New keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
 | Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
 | Air bubbles | They rise from the ground under water and fill Blupi's air. |
+| Submarine | Blupi drives through the water with it, and his air doesn't run out. Walls don't harm it, but enemies, bombs and other dangers blow it up. He gets out when you press Down on the ground, or with a jump at the surface. It only works in water. |
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
 | Electric field | It is deadly like lava. A switch in its row turns it off and on again, and you choose how it is at first. |
-| Slime bomb | It covers Blupi with slime, also in a vehicle. It can be on the ground, at a wall or below a ceiling, or move. |
-| Electric bomb | It kills Blupi with an electric shock. Otherwise it is like the bombs of the game, and it has the same places as the slime bomb. |
+| Slime bomb | It covers Blupi with slime, also in a vehicle, and is gone without an explosion. It can be on the ground, at a wall or below a ceiling, or move. |
+| Electric bomb | It kills Blupi with an electric shock and is gone. It only explodes if he is in a vehicle. It has the same places as the slime bomb. |
+| Biting fish | It looks like the fish of the game, but with red eyes. It bites Blupi in half like a saw, and it is still there afterwards. |
 | Bomb on a wall | It hangs on the wall at its left or right side. |
 | Moving saw | It goes back and forth like a lift. A switch in its row stops it. |
 | Bird nest, wasp nest | A bird or a wasp flies out every few seconds. When the nest is blown up, three come out at once, and then no more. |
 | Timed switch | It stops the saws and electric fields in its row for some seconds. |
-| Team switch, team door | The door opens when players stand at all switches of its color. |
-| One-way teleporter | From the entrance to the exit of the same color. There is no way back. Both are solid like the usual ones. |
+| Team switch, team door | The door opens when somebody stands at each switch of its color at the same time, and then it stays open. If there are fewer players than switches, it is enough that everybody stands at one. So a door with only one switch needs only one player. |
+| One-way teleporter | From the entrance to the exit of the same color. There is no way back. Both are solid like the usual ones. It can need chests too. |
 | Heavy crate | It takes two players to push it. Who plays alone can push it too. |
 | Sign | Blupi reads your text when he stands at it. |
 | Talking Blupi | He talks to whoever comes near, in bubbles like those of the chat in co-op. He has a name, any color, and a size from 30 to 400 %, sharp at any of them. |
@@ -831,12 +835,16 @@ laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
 
-Version 1.64 and older don't know connected chests, electric fields, the bombs with slime or electricity, talking
-Blupis, chest doors for more than 20 chests, enemies with a color of their own, teleporters that belong together by their color, and more than
-10,000 objects. In co-op, a level with one of these only begins if everybody has a newer version. If somebody uses one of
-them while you [build together](#building-together), a player with an older version goes back to the lobby. Longer or
-shorter lightning and several goals work in older versions too, and so does colored lava, but they show it in its usual
-color.
+Version 1.72 and older show the biting fish as a usual fish, which is gone after it has caught somebody, and the submarine
+as a helicopter that doesn't work in water. Teleporters that need chests always work there. Players with version 1.7 to
+1.72 can still join a level with them in co-op.
+
+Version 1.64 and older don't know these fish and submarines, connected chests, electric fields, the bombs with slime or
+electricity, talking Blupis, chest doors for more than 20 chests, enemies with a color of their own, teleporters that
+belong together by their color, and more than 10,000 objects. In co-op, a level with one of these only begins if
+everybody has a newer version. If somebody uses one of them while you [build together](#building-together), a player
+with an older version goes back to the lobby. Longer or shorter lightning and several goals work in older versions too,
+and so does colored lava, but they show it in its usual color.
 
 Version 1.5 and older don't know ice, walk-through blocks, one-way doors, the three new keys, the colors, and the first
 game's shield as an item of its own.

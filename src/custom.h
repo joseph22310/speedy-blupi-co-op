@@ -59,7 +59,12 @@ class CSurface;
 #define ICON_FIELDRAIL	614		// at each side: off and on
 #define ICON_BOMBMORE	622		// slime bombs and electric bombs: for each place 9 pictures, like the usual ones
 #define NBBOMBPLACE		5			// on the ground, below a ceiling, on a way, at a wall on the left, on the right
-#define ICON_CUSTOMEND	712
+#define ICON_FISHBITE	712		// the fish with the red eyes: like the usual ones from FISHFIRST on
+#define FISHFIRST		78
+#define NBFISH			11
+#define ICON_SUBMARINE	723		// see submarine.h
+#define ICON_FISHEYE	745		// only the eyes of the fish: see CDecor::FishDrawEyes
+#define ICON_CUSTOMEND	756
 
 enum // the kinds of water: how long the air of Blupi lasts in it
 {
@@ -117,6 +122,8 @@ typedef enum
 	CUSTOM_ELECBOMB,
 	CUSTOM_ELECMOVE,
 	CUSTOM_NPC,							// see npc.h
+	CUSTOM_FISH,						// see electric.h
+	CUSTOM_SUBMARINE,					// see submarine.h
 	NBCUSTOMITEM
 }
 CustomItem;

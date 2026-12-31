@@ -590,6 +590,7 @@ BOOL CDecor::Read(int gamer, int mission, BOOL bUser)
 		}
 		paint = LevelGetPaint(pAll, all);
 		if (paint != 0) PaintRead(pAll + paint, all - paint, m_decor.cell, m_bigDecor.cell, g_celX * g_celY);
+		if (paint != 0) TeleAdapt();
 		tail = LevelGetTail(pAll, all);
 		if (tail != 0) m_tune = TakeTail(pAll + LevelGetSize(pAll, all) - tail, tail);
 	}

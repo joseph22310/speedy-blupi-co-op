@@ -70,6 +70,7 @@ struct AiPut
 	BOOL		bSlime;
 	DWORD		slime;			// the color of its slime
 	int			length;			// of lightning, or 0
+	int			need;			// so many chests for a teleporter, or -1
 	int			ghost;			// 0, 1, or -1: as it is
 };
 
@@ -162,7 +163,7 @@ protected:
 	static void		CheckBig();
 	static void		CheckBlocks();
 	static void		CheckIslands();
-	static void		CheckTeleporters();
+	static void		CheckTeleporters(int nbChest);
 	static void		CheckObjects();
 	static BOOL		IsFree(int x, int y);
 	static BOOL		IsStop(int x, int y);

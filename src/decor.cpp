@@ -11,6 +11,7 @@
 #include "resource.h"
 #include "pixmap.h"
 #include "sound.h"
+#include "teleport.h"
 #include "decor.h"
 #include "chest.h"
 #include "electric.h"
@@ -34,6 +35,7 @@
 #include "watch.h"
 #include "record.h"
 #include "solo.h"
+#include "submarine.h"
 #include "game.h"
 //#include "network.h"
 #include "colors.h"
@@ -793,8 +795,8 @@ BOOL StepSound()
 	return g_bPictureDraw ? g_bPictureNew || !g_bPictureWait : g_bStepEnd;
 }
 
-// Not in the original: a block has its own color, ice depends on what is next to it, and in the editor, one sees which ones
-// nobody touches.
+// Not in the original: a block has its own color, ice depends on what is next to it, a teleporter can show how many chests it
+// needs, and in the editor, one sees which ones nobody touches.
 
 #define GHOSTPART	140		// of 256
 
@@ -802,9 +804,11 @@ void CDecor::DrawBlock(int x, int y, int icon, POINT pos)
 {
 	DWORD	paint = CellGetPaint(&m_decor[x][y]);
 	BOOL	bGhost = (paint & PAINT_GHOST) && m_phase == WM_PHASE_BUILD && !g_bMap;
+	int		shape = (icon >= ICON_ICE && icon < ICON_ICE + NBICE) ? IceGetShape(x, y) : (paint & PAINT_GHOST) ? 0 : TeleGetNeed(&m_decor[x][y]);
 
+	if (TeleHasNeed(icon) && shape <= m_nbTresor && m_phase != WM_PHASE_BUILD) shape = 0; // it works
 	if (bGhost) m_pPixmap->SetPart(GHOSTPART);
-	m_pPixmap->PaintIcon(CHOBJECT, icon, pos, paint, (icon >= ICON_ICE && icon < ICON_ICE + NBICE) ? IceGetShape(x, y) : 0);
+	m_pPixmap->PaintIcon(CHOBJECT, icon, pos, paint, shape);
 	if (bGhost) m_pPixmap->SetPart(256);
 }
 
@@ -964,7 +968,8 @@ void CDecor::Build(RECT rect)
 				// original: 0x40452b, channel sent by the player (0xd498), recoloured for teams 1..3
 				int blupiChannel = pNet->channel;
 				if (blupiChannel == CHBLUPI) blupiChannel = GetBlupiChannel(team);
-				m_pPixmap->SlimeIcon(blupiChannel, pNet->icon, blupiIconPos, SlimeGetOn(i, blupiChannel, pNet->icon)); // original: QuickIcon
+				if (pNet->bSub) SubDraw(m_pPixmap, -1, blupiChannel, pNet->icon, blupiIconPos); // not in the original
+				else m_pPixmap->SlimeIcon(blupiChannel, pNet->icon, blupiIconPos, SlimeGetOn(i, blupiChannel, pNet->icon)); // original: QuickIcon
 				EmoteEffect(i, blupiIconPos); // not in the original
 				if (team < MAXTEAM) m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
 				else m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK + team, blupiIconPos + POINT(10, -20));
@@ -1044,7 +1049,8 @@ void CDecor::Build(RECT rect)
 				bDrawBlupi = FALSE;
 			}
 		}
-		if (bDrawBlupi) m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon)); // original: 0x404771, QuickIcon
+		if (bDrawBlupi && m_blupiHelico == VEHICLE_SUB && SubIsIcon(m_blupiIcon)) SubDraw(m_pPixmap, -1, GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // not in the original
+		else if (bDrawBlupi) m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon)); // original: 0x404771, QuickIcon
 		EmoteEffect(-1, tinyPoint); // not in the original
 		SizeEnd();
 	}
@@ -1056,7 +1062,7 @@ void CDecor::Build(RECT rect)
 		for (i = g_nbPlace - 1; i >= 0; i--) // original: 0x404781, from the last entry to the first
 		{
 			if (ObjectGetDepth(&m_moveObject[i]) != depth || BuildDragHides(i)) continue; // not in the original
-			if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48 && !CustomIsBack(m_moveObject[i].type))
+			if (m_moveObject[i].type != 0 && m_moveObject[i].posCurrent.x >= posDecor.x - 64 && m_moveObject[i].posCurrent.y >= posDecor.y - 64 && m_moveObject[i].posCurrent.x <= posDecor.x + g_viewDim.x && m_moveObject[i].posCurrent.y <= posDecor.y + g_viewDim.y && (m_moveObject[i].type < 8 || m_moveObject[i].type > 11) && (m_moveObject[i].type < 90 || m_moveObject[i].type > 95) && (m_moveObject[i].type < 98 || m_moveObject[i].type > 100) && m_moveObject[i].type != 53 && m_moveObject[i].type != 1 && m_moveObject[i].type != 47 && m_moveObject[i].type != 48 && !CustomIsBack(m_moveObject[i].type) && !SubIs(&m_moveObject[i]))
 			{
 				tinyPoint.x = m_moveObject[i].posCurrent.x - posDecor.x;
 				tinyPoint.y = m_moveObject[i].posCurrent.y - posDecor.y;
@@ -1327,7 +1333,8 @@ void CDecor::Build(RECT rect)
 		}
 		tinyPoint.x += DIMOBJX;
 	}
-	GhostDrawFrames(posDecor); // not in the original, like the next one
+	GhostDrawFrames(posDecor); // not in the original, like the next ones
+	if (!LayerHides(LAYER_OBJECTS)) FishDrawEyes(posDecor);
 	if (!LayerHides(LAYER_OBJECTS)) AirDraw(posDecor);
 	for (i = 0; i < g_nbPlace; i++)
 	{
@@ -2152,7 +2159,7 @@ void CDecor::CheatAction(int cheat)
 		StopSound(SOUND_HELICOHIGH);
 		StopSound(SOUND_HELICOLOW);
 	}
-	if (!m_blupiJeep && !m_blupiTank) // original: 0x4095f0
+	if (!m_blupiJeep && !m_blupiTank && m_blupiHelico != VEHICLE_SUB) // original: 0x4095f0
 	{
 		StopSound(SOUND_JEEPHIGH);
 		StopSound(SOUND_JEEPLOW);
@@ -2212,7 +2219,7 @@ int CDecor::GetCheatState(int cheat)
 	case 6: // funskate
 		return m_blupiSkate != FALSE;
 	case 7: // givecopter
-		return m_blupiHelico != FALSE;
+		return m_blupiHelico == TRUE;
 	case 8: // jeepdrive
 		return m_blupiJeep != FALSE;
 	case 12: // roundshield

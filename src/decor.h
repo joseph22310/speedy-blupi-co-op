@@ -24,6 +24,7 @@
 #define BLUPIFLOOR		2
 #define BLUPIOFFY		4 + BLUPIFLOOR
 #define BLUPISURF		12
+#define RISK_SWIM		-2			// for BattleGetRisk
 #define BLUPISUSPEND	12
 #define OVERHEIGHT		80
 
@@ -426,6 +427,19 @@ public:
 	void	PlaceBomb(POINT cel, int kind, BOOL bMix);
 	void	ElectricDie(BOOL bBomb);
 	void	SlimeDie();
+	BOOL	SubIsWater(POINT pos);				// submarine.cpp, like the next ones
+	BOOL	SubIsPlace(POINT pos);
+	BOOL	SubIsFree(POINT pos);
+	void	SubAdapt(MoveObject* pObject);
+	void	SubEnter(int num);
+	void	SubLeave();
+	void	SubExplode();
+	void	SubDie(int stat);
+	void	SubTouch();
+	BOOL	SubIsNear(int num);
+	void	SubMove(POINT* pEnd, BOOL bSpeed);
+	void	SubLimit(POINT wanted, POINT* pEnd);
+	void	SubDraw(CPixmap* pPixmap, int dest, int channel, int icon, POINT pos);
 	int		BuildCellDim();
 	BOOL	BuildIsLift();
 	void	BuildNoLift();
@@ -604,7 +618,7 @@ public:
 	BOOL	IsTemp(POINT pos);
 	BOOL	IsBridge(POINT pos, POINT *outCelBridge);
 	int		IsDoor(POINT pos, POINT *outCelPorte);
-	int		IsTeleporte(POINT pos);
+	int		IsTeleporte(POINT pos, BOOL bAlways = FALSE);	// bAlways: also if there are not enough chests yet
 	BOOL	SearchTeleporte(POINT pos, POINT *newpos);
 	BOOL	IsSurfWater(POINT pos);
 	BOOL	IsDeepWater(POINT pos);
@@ -716,7 +730,7 @@ public:
 	BOOL	CustomIsLevel();
 	int		KeyGetAll();
 	int		GetCellIcon(int x, int y);
-	int		IceGetWay(int walk, POINT pos);
+	int		IceGetWay(int walk, POINT pos, BOOL bHeld);
 	BOOL	IceIsUnder(POINT pos);
 	BOOL	IceIsSliding();
 	BOOL	OneWayIsOpen(int icon, int x, int y);
@@ -788,6 +802,8 @@ public:
 	void	DrawBlock(int x, int y, int icon, POINT pos);
 	void	GhostDrawFrames(POINT posDecor);
 	BOOL	EnterHasExit(POINT cel);
+	void	TeleAdapt();		// see teleport.h
+	void	TeleSetAll(POINT cel, int need);
 	BOOL	TeleportIs(POINT cel);	// buildjump.cpp
 	BOOL	TeleportGetOther(POINT cel, POINT* pOther);
 	int		CustomFind(POINT cel, int type);	// buildcustom.cpp: the editor
@@ -941,7 +957,9 @@ public:
 	void	JoinAppear();
 	POINT	JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos);
 	BOOL	BackIsBad(POINT pos);
-	BOOL	BackIsPlace(POINT pos, BOOL bSafe);
+	BOOL	FishIsWay(POINT pos);
+	void	FishDrawEyes(POINT posDecor);
+	BOOL	BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
 	BOOL	BackOutOfWall(POINT* pPos);
 	void	BackPlace(BOOL bValid);
@@ -1303,6 +1321,7 @@ typedef struct
 {
 	POINT	pos;
 	int		icon, sec, channel;
+	BOOL	bSub;			// he is in a submarine
 }
 NetBlupi;
 

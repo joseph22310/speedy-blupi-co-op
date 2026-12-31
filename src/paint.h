@@ -13,7 +13,8 @@
 //    PAINT_ON | 0xRRGGBB		this color
 //    PAINT_GHOST				nobody touches it. Only for the blocks of CDecor::m_decor
 //    1, 2					a kind of bomb, see electric.h. Only for objects
-//    PAINT_LENGTH			how long the lightning of this machine is, see lightning.h. Only for the blocks of CDecor::m_decor
+//    PAINT_LENGTH			how long the lightning of this machine is, see lightning.h. For a teleporter: how many chests it needs, see
+//							teleport.h. Only for the blocks of CDecor::m_decor
 //
 // Enemies in a helicopter or in a tank have two colors: their own one (ObjectGetPaint) and that of their slime (SlimeGet). This is
 // only what is behind both, see ObjectGetRaw:

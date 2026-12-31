@@ -16,6 +16,7 @@
 #include "buildview.h"
 #include "chest.h"
 #include "electric.h"
+#include "submarine.h"
 #include "colors.h"
 #include "deccustom.h"
 #include "dectables.h"
@@ -23,6 +24,7 @@
 #include "misc.h"
 #include "npc.h"
 #include "resource.h"
+#include "teleport.h"
 #include "text.h"
 #include "view.h"
 
@@ -307,6 +309,11 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 		SetItem(pItem, MENUCUSTOM, ((BombGetKind(pObject) == BOMB_SLIME) ? CUSTOM_SLIMEBOMB : CUSTOM_ELECBOMB) + (pObject->type == TYPE_BOMBEMOVE), -1, 0);
 		return TRUE;
 	}
+	if ( FishBites(pObject) || SubIs(pObject) )
+	{
+		SetItem(pItem, MENUCUSTOM, SubIs(pObject) ? CUSTOM_SUBMARINE : CUSTOM_FISH, -1, 0);
+		return TRUE;
+	}
 	if ( ChestGetGroup(pObject) != 0 )
 	{
 		SetItem(pItem, MENUCUSTOM, CUSTOM_CHEST, -1, 0);
@@ -397,6 +404,7 @@ BOOL CDecor::BuildTakeObject(int rank, BuildItem* pItem)
 	if ( !BuildFindObject(pObject, pItem) )  return FALSE;
 	pItem->paint = (SlimeHas(pObject->type) && !BodyHas(pObject->type)) ? SlimeGet(pObject) : ObjectGetPaint(pObject);
 	if ( BodyHas(pObject->type) )  pItem->slime = SlimeGet(pObject);
+	if ( ObjectGetKind(pObject) != 0 )  pItem->paint = 0;
 	return TRUE;
 }
 
@@ -1295,7 +1303,7 @@ void CDecor::BuildDrawPiece(const BuildPiece* pPiece, POINT origin, BOOL bThumb)
 				}
 				else  icon = GetShownIcon(icon);
 				paint = CellGetPaint((pass == 0) ? &pPiece->bigDecor[x][y] : &pPiece->decor[x][y]);
-				shape = (pass == 1 && icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? PieceGetShape(pPiece, x, y) : 0;
+				shape = (pass == 1 && icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? PieceGetShape(pPiece, x, y) : (pass == 1) ? TeleGetNeed(&pPiece->decor[x][y]) : 0;
 				if ( bThumb )  m_pPixmap->ThumbIcon(channel, icon, pos, paint, shape);
 				else           m_pPixmap->PaintIcon(channel, icon, pos, paint, shape);
 			}

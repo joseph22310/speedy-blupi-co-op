@@ -16,6 +16,7 @@
 #include "pixmap.h"
 #include "record.h"
 #include "sound.h"
+#include "submarine.h"
 
 /////////////////////////////////////////////////////////////////////////////
 // The kinds of bombs
@@ -35,13 +36,23 @@ static int GetPlace(int type)
 	return -1;
 }
 
-int BombGetKind(const MoveObject* pObject)
+int ObjectGetKind(const MoveObject* pObject)
 {
 	DWORD	paint;
 
-	if ( GetPlace(pObject->type) == -1 )  return BOMB_USUAL;
+	if ( GetPlace(pObject->type) == -1 && pObject->type != TYPE_POISSON && pObject->type != TYPE_HELICO )  return 0;
 	paint = ObjectGetRaw(pObject);
-	return (paint < BOMBKINDS) ? paint : BOMB_USUAL;
+	return (paint < BOMBKINDS) ? paint : 0;
+}
+
+int BombGetKind(const MoveObject* pObject)
+{
+	return (GetPlace(pObject->type) == -1) ? BOMB_USUAL : ObjectGetKind(pObject);
+}
+
+BOOL FishBites(const MoveObject* pObject)
+{
+	return pObject->type == TYPE_POISSON && ObjectGetKind(pObject) == OBJECT_OTHER;
 }
 
 void BombSetKind(MoveObject* pObject, int kind)
@@ -58,7 +69,7 @@ int BombGetSound(int kind, BOOL bVehicle)
 int ObjectGetChannel(const MoveObject* pObject)
 {
 	if ( BodyGet(pObject) != 0 )  return CHBLUPI;		// this color is made from the yellow pictures, see BodyMakeShades
-	return (BombGetKind(pObject) != BOMB_USUAL) ? CHOBJECT : pObject->channel;
+	return (ObjectGetKind(pObject) != 0) ? CHOBJECT : pObject->channel;
 }
 
 // Its picture. A chest also has a number in the same place (chest.h).
@@ -68,9 +79,11 @@ int ObjectGetIcon(const MoveObject* pObject)
 	int		kind, place;
 
 	if ( pObject->type == TYPE_TRESOR && pObject->icon > 0 )  return pObject->icon & ((1<<CHESTBITS)-1);
-	kind = BombGetKind(pObject);
-	if ( kind == BOMB_USUAL )  return pObject->icon;
+	kind = ObjectGetKind(pObject);
+	if ( kind == 0 )  return pObject->icon;
 	place = GetPlace(pObject->type);
+	if ( pObject->type == TYPE_POISSON )  return ICON_FISHBITE + min(max(pObject->icon-FISHFIRST, 0), NBFISH-1);
+	if ( pObject->type == TYPE_HELICO )   return ICON_SUBMARINE + NBSUBPICTURE-1;
 	return ICON_BOMBMORE + ((kind-1)*NBBOMBPLACE + place)*NBBOMBFRAME + min(max(pObject->icon-table_place[place][1], 0), NBBOMBFRAME-1);
 }
 
@@ -208,17 +221,18 @@ void CDecor::FieldDraw(int x, int y, POINT pos)
 /////////////////////////////////////////////////////////////////////////////
 // What happens to Blupi
 
-// He is electrocuted. A field stays there, so he comes back where he was safe. A bomb explodes, and he comes back like after a
+// He is electrocuted. A field stays there, so he comes back where he was safe. A bomb is gone, and he comes back like after a
 // usual one.
 
 void CDecor::ElectricDie(BOOL bBomb)
 {
-	BOOL	bFall = (!bBomb || m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase);
-	BOOL	bVehicle = (m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate);
+	BOOL	bSub = (m_blupiHelico == VEHICLE_SUB);		// it explodes in BlupiDead
+	BOOL	bFall = (!bBomb || m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase) && !bSub;
+	BOOL	bVehicle = (m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate) && !bSub;
 
 	BlupiDead(ACTION_ELECTRO, -1);
 	RecordDied(STAT_DIEDELECTRO);
-	m_blupiRestart = !bBomb;
+	m_blupiRestart = !bBomb || bSub;
 	if ( bFall )  m_blupiAir = TRUE;
 	StopVehicleSound();
 	if ( bVehicle && !bBomb )
@@ -227,6 +241,49 @@ void CDecor::ElectricDie(BOOL bBomb)
 		PlaySound(SOUND_BOUM, m_blupiPos);
 	}
 	PlaySound(SOUND_ELECTRO, m_blupiPos);
+}
+
+// Does a fish that bites come here? Unlike the usual one, it is still there after it has caught Blupi.
+
+BOOL CDecor::FishIsWay(POINT pos)
+{
+	const MoveObject*	pObject;
+	RECT	rect = BlupiRect(pos), way, both;
+	int		i;
+
+	for ( i=0 ; i<g_nbPlace ; i++ )
+	{
+		pObject = &m_moveObject[i];
+		if ( !FishBites(pObject) )  continue;
+		way.left   = min(pObject->posStart.x, pObject->posEnd.x)+16;
+		way.right  = max(pObject->posStart.x, pObject->posEnd.x)+DIMBLUPIX-16;
+		way.top    = min(pObject->posStart.y, pObject->posEnd.y)+16;
+		way.bottom = max(pObject->posStart.y, pObject->posEnd.y)+DIMBLUPIY-16;
+		if ( IntersectRect(&both, &rect, &way) )  return TRUE;
+	}
+	return FALSE;
+}
+
+// The water covers half of the points of what is in it, and the red would hardly be seen: the eyes shine through it.
+
+void CDecor::FishDrawEyes(POINT posDecor)
+{
+	MoveObject*	pObject;
+	POINT		pos;
+	int			i, y;
+
+	for ( i=0 ; i<g_nbPlace ; i++ )
+	{
+		pObject = &m_moveObject[i];
+		if ( pObject->type != TYPE_POISSON || !FishBites(pObject) || ObjectGetDepth(pObject) != 0 || BuildDragHides(i) )  continue;
+		pos = pObject->posCurrent;
+		y   = (pos.y+16)/DIMOBJY;
+		if ( pos.x < 0 || pos.y < 0 || !IsValidCel(POINT(pos.x/DIMOBJX, y)) || !IsValidCel(POINT((pos.x+DIMBLUPIX)/DIMOBJX, y)) )  continue;
+		if ( !WaterIs(GetShownCell(pos.x/DIMOBJX, y)) || !WaterIs(GetShownCell((pos.x+DIMBLUPIX)/DIMOBJX, y)) )  continue;
+		pos -= posDecor;
+		if ( pos.x < -DIMOBJX || pos.y < -DIMOBJY || pos.x > g_viewDim.x || pos.y > g_viewDim.y )  continue;
+		m_pPixmap->QuickIcon(CHOBJECT, ObjectGetIcon(pObject)-ICON_FISHBITE+ICON_FISHEYE, pos);
+	}
 }
 
 // The slime of a bomb: like what falls into a trap.

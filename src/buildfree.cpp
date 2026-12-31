@@ -14,6 +14,7 @@
 #include "misc.h"
 #include "paint.h"
 #include "settings.h"
+#include "submarine.h"
 #include "view.h"
 
 // Not in the original: objects that aren't at the edges of the cells, that are one behind the other, and all kinds of them that
@@ -230,7 +231,7 @@ void ObjectChangeWay(MoveObject* pObject, int oldWay)
 static int GetLayer(const MoveObject* pObject)
 {
 	if ( pObject->type == TYPE_ASCENSEUR || pObject->type == TYPE_ASCENSEURs || pObject->type == TYPE_ASCENSEURsi )  return 0;
-	return 1+ObjectGetDepth(pObject)+(CustomIsBack(pObject->type) ? MAXDEPTH+1 : 0);
+	return 1+ObjectGetDepth(pObject)+((CustomIsBack(pObject->type) || SubIs(pObject)) ? MAXDEPTH+1 : 0);
 }
 
 // All objects here, from the front to the back. Returns how many there are.

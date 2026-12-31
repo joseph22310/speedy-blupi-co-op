@@ -146,6 +146,7 @@ protected:
 	BOOL	PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape);
 	BOOL	ChestDoorRead(int icon, DWORD* pPixel);		// see chestdoor.h
 	void	ChestDoorMake(DWORD* pPixel, int nb);
+	void	ChestSignMake(DWORD* pPixel, int nb, int below);
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int* pRank, RECT* pRect, POINT* pPos);
 	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);

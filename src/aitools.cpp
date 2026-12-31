@@ -16,6 +16,7 @@
 #include "game.h"
 #include "joint.h"
 #include "paint.h"
+#include "teleport.h"
 #include "tune.h"
 #include "pixmap.h"
 #include "view.h"
@@ -101,6 +102,11 @@ static std::string GetPaintText(DWORD paint)
 	if (paint & PAINT_ON) text += AiFormat(" color #%06x", paint & 0xFFFFFF);
 	if (paint & PAINT_GHOST) text += " walk_through";
 	return text;
+}
+
+static std::string GetPaintText(const Cellule* pCell)
+{
+	return GetPaintText(CellGetPaint(pCell)) + ((TeleGetNeed(pCell) == 0) ? std::string() : AiFormat(" chests %d", TeleGetNeed(pCell)));
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -332,7 +338,7 @@ void AiHelper::ReadLevel(const Json& argument, AiAnswer* pAnswer)
 				rows += IsEdge(pCell->icon) ? ',' : '?';
 				continue;
 			}
-			key = GetItemText(&item) + GetPaintText(CellGetPaint(pCell));
+			key = GetItemText(&item) + GetPaintText(pCell);
 			for (i = 0; i < (int)block.size() && block[i] != key; i++);
 			if (i == (int)block.size() && i < sizeof(table_letter) - 1) block.push_back(key);
 			rows += (i < (int)block.size()) ? table_letter[i] : '?';

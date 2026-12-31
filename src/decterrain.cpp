@@ -67,9 +67,10 @@ BOOL CDecor::IceIsUnder(POINT pos)
 	return IsIce(IconAt(this, pos.x + 14, y)) || IsIce(IconAt(this, pos.x + DIMBLUPIX - 14, y));
 }
 
-// walk is how far he would go in this step without the ice.
+// walk is how far he would go in this step without the ice. bHeld: he can hardly move, because the player holds the key for shooting
+// and has nothing to shoot with. Then he only gets so fast as on the ground, and he can't turn around.
 
-int CDecor::IceGetWay(int walk, POINT pos)
+int CDecor::IceGetWay(int walk, POINT pos, BOOL bHeld)
 {
 	int		key, full, step;
 	BOOL	bFoot;
@@ -97,8 +98,17 @@ int CDecor::IceGetWay(int walk, POINT pos)
 		key = ((m_keyPress & KEY_RIGHT) != 0) - ((m_keyPress & KEY_LEFT) != 0);
 		if (walk == 0 && m_blupiAction != ACTION_TURN && m_blupiAction != ACTION_TURNAIR && m_blupiAction != ACTION_JUMP) key = 0; // he looks up or down
 		step = (key == 0) ? ICESTOP : (m_iceSpeed * key < 0) ? ICEGO + ICESTOP : ICEGO;
-		if (m_blupiAir) step *= 2;
-		step = step * full / ICEFULL;
+		if (bHeld && !m_blupiAir)
+		{
+			full = abs(walk) * ICEONE;
+			key = (walk > 0) - (walk < 0);
+			if (key == 0 || m_iceSpeed * key > full) step = ICESTOP;	// he slides on until he is as slow as that
+		}
+		else
+		{
+			if (m_blupiAir) step *= 2;
+			step = step * full / ICEFULL;
+		}
 		if (m_iceSpeed < key * full) m_iceSpeed = min(m_iceSpeed + step, key * full);
 		else m_iceSpeed = max(m_iceSpeed - step, key * full);
 		if (m_blupiAir && m_iceSpeed == 0) m_iceAir = FALSE;

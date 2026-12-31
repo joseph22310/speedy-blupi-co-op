@@ -17,6 +17,7 @@
 #include "pixmap.h"
 #include "recolor.h"
 #include "resource.h"
+#include "submarine.h"
 #include "text.h"
 #include "view.h"
 
@@ -76,15 +77,16 @@ static const ItemGroup table_group[NBMENU] =
 	{ TX_ITEMS11, 11, 0 },
 	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 4,
 	{
-		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_CHEST } },
-		{ TX_CUSTOMROW2, 11, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME,
-			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_ICE } },
+		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_SUBMARINE } },
+		{ TX_CUSTOMROW2, 13, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH,
+			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_ICE, CUSTOM_CHEST } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
 		{ TX_CUSTOMROW4, 6, { CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN, CUSTOM_NPC } },
 	} },
 };
 
-// Five rows of tiles in four parts are all that a window of 640 x 480 has room for.
+// Five rows of tiles in four parts are all that a window of 640 x 480 has room for. CUSTOM_SLIME is only there together with
+// a host who has an old version: then the newest ones are not (see BuildFindMenu).
 
 // What the items look like in the level: BIG for the blocks of m_bigDecor, OBJ for the objects. Those that are not here have
 // the picture of their button.
@@ -465,6 +467,8 @@ void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
 		else if ( item == CUSTOM_TIMED )     channel = CHOBJECT, icon = ICON_TIMED;
 		else if ( item == CUSTOM_HEAVY )     channel = CHOBJECT, icon = ICON_HEAVY;
 		else if ( item == CUSTOM_SIGN )      channel = CHOBJECT, icon = ICON_SIGN;
+		else if ( item == CUSTOM_FISH )      channel = CHOBJECT, icon = ICON_FISHBITE+4;
+		else if ( item == CUSTOM_SUBMARINE ) channel = CHOBJECT, icon = ICON_SUBMARINE+NBSUBPICTURE-1;
 		else if ( item >= CUSTOM_SLIMEBOMB && item <= CUSTOM_ELECMOVE )		// a picture of the bomb on the ground, or of one on a way
 		{
 			channel = CHOBJECT;

@@ -464,6 +464,9 @@
     <ClCompile Include="src\electric.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\submarine.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\lightning.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

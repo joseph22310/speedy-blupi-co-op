@@ -54,8 +54,9 @@ BOOL PaintHasBlock(BOOL bBig, int icon)
 
 BOOL PaintHasObject(const MoveObject* pObject)
 {
+	if ( ObjectGetKind(pObject) != 0 )  return FALSE;
 	if ( BodyHas(pObject->type) || pObject->type == TYPE_NPC )  return BodyCan();
-	return SlimeHas(pObject->type) || PaintGetRule(ObjectGetChannel(pObject), ObjectGetIcon(pObject)) != NULL;		// not the bombs of electric.h
+	return SlimeHas(pObject->type) || PaintGetRule(ObjectGetChannel(pObject), ObjectGetIcon(pObject)) != NULL;
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -202,7 +203,7 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 			SlimeSet(pObject, NextGetPaint(menu, index+NEXTSLIME));
 		}
 		else if ( SlimeHas(pObject->type) )  SlimeSet(pObject, paint);
-		else if ( BombGetKind(pObject) == BOMB_USUAL )  ObjectSetPaint(pObject, PaintHasObject(pObject) ? paint : 0);
+		else if ( ObjectGetKind(pObject) == 0 )  ObjectSetPaint(pObject, PaintHasObject(pObject) ? paint : 0);
 	}
 }
 

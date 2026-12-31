@@ -15,6 +15,7 @@
 #include "game.h"
 #include "solo.h"
 #include "step.h"
+#include "submarine.h"
 
 void CDecor::MoveObjectPollution()
 {
@@ -424,6 +425,7 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 	if (g_bTarget) TargetSet(index, &m_moveObject[index]); // not in the original, like the next ones
 	SlimeStart(&m_moveObject[index]);
 	if (type == TYPE_HELICO || type == TYPE_TANK) SlimeSet(&m_moveObject[index], m_slimeRide); // he gets out of it
+	SubAdapt(&m_moveObject[index]);
 	MoveObjectStepIcon(index);
 	if (speed != 0)
 	{
@@ -2338,6 +2340,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 				src3.top = m_moveObject[i].posCurrent.y + 16;
 				src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY - 16;
 			}
+			if (SubIs(&m_moveObject[i])) src3.top = m_moveObject[i].posCurrent.y + 16; // not in the original: also for who swims at the surface
 			if (m_moveObject[i].type == TYPE_BALLE)
 			{
 				src3.left = m_moveObject[i].posCurrent.x + 24;

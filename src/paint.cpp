@@ -16,6 +16,7 @@
 #include "lightning.h"
 #include "pixmap.h"
 #include "recolor.h"
+#include "teleport.h"
 #include "view.h"
 
 // Not in the original, see paint.h.
@@ -248,7 +249,7 @@ void PaintRead(const void* pPart, int size, Cellule* pDecor, Cellule* pBigDecor,
 		{
 			if ( pRun->paint == 0 )  continue;
 			if ( i >= nb )                                                     CellSetPaint(&pBigDecor[i-nb], pRun->paint & ~PAINT_KEEP);
-			else if ( pDecor[i].icon == ICON_LIGHTNINGMAKER || bPlay )  CellSetPaint(&pDecor[i], pRun->paint);
+			else if ( pDecor[i].icon == ICON_LIGHTNINGMAKER || TeleHasNeed(pDecor[i].icon) || bPlay )  CellSetPaint(&pDecor[i], pRun->paint);
 			else                                                               CellSetPaint(&pDecor[i], pRun->paint & ~PAINT_LENGTH);
 		}
 	}

@@ -20,6 +20,7 @@
 #include "resource.h"
 #include "settings.h"
 #include "step.h"
+#include "submarine.h"
 #include "text.h"
 #include "view.h"
 
@@ -402,7 +403,8 @@ void CDecor::GhostDraw(POINT posDecor, BOOL bFront)
 
 	channel = (pFrom->channel == CHBLUPI) ? GetBlupiChannel(g_best.look) : pFrom->channel;
 	m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xF5, POINT(0, 0), 0, TRUE);
-	m_pPixmap->DrawIcon(CHTEMP, channel, pFrom->icon, POINT(0, 0), 1, FALSE);
+	if (SubIsIcon(pFrom->icon) && SubIsWater(POINT(pFrom->x, pFrom->y))) SubDraw(m_pPixmap, CHTEMP, channel, pFrom->icon, POINT(0, 0));
+	else m_pPixmap->DrawIcon(CHTEMP, channel, pFrom->icon, POINT(0, 0), 1, FALSE);
 	m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xED, POINT(0, 0), 0, TRUE);
 	m_pPixmap->QuickIcon(CHTEMP, 0, pos);
 }

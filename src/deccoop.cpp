@@ -19,6 +19,7 @@
 #include "resource.h"
 #include "share.h"
 #include "step.h"
+#include "submarine.h"
 #include "text.h"
 #include "view.h"
 #include "watch.h"
@@ -399,6 +400,7 @@ void CDecor::CoopFillNet()
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
 		g_netBlupi[i].pos = pos;
 		g_netBlupi[i].icon = sample.icon;
+		g_netBlupi[i].bSub = SubIsIcon(sample.icon) && SubIsWater(CoopGetPos(&sample));
 		g_netBlupi[i].sec = sample.sec;
 		g_netBlupi[i].channel = sample.channel;
 	}
@@ -455,6 +457,10 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 			m_pPixmap->DrawIcon(CHTEMP, channel, sample.icon, POINT(0, 0), 1, FALSE);
 			m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xED, POINT(0, 0), 0, TRUE);
 			m_pPixmap->QuickIcon(CHTEMP, 0, pos);
+		}
+		else if (SubIsIcon(sample.icon) && SubIsWater(CoopGetPos(&sample)))
+		{
+			SubDraw(m_pPixmap, -1, channel, sample.icon, pos);
 		}
 		else
 		{

@@ -23,6 +23,13 @@ enum
 
 #define BOMBKINDS		3			// for ObjectSetPaint: numbers below this one can be there
 
+// The same for a fish and for a helicopter: with this number, it is the fish that bites Blupi in half and stays there (it has red
+// eyes), or the submarine (see submarine.h).
+
+#define OBJECT_OTHER	1
+
+extern int		ObjectGetKind(const MoveObject* pObject);	// of a bomb, a fish or a helicopter. 0: the usual one
+extern BOOL		FishBites(const MoveObject* pObject);
 extern int		BombGetKind(const MoveObject* pObject);
 extern void		BombSetKind(MoveObject* pObject, int kind);
 extern int		BombGetSound(int kind, BOOL bVehicle);	// when it goes off

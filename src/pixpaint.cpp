@@ -145,8 +145,10 @@ BOOL CPixmap::PaintIsClear(int rank)
 	return g_cell[0][rank].bClear;
 }
 
+#define NEEDBELOW	0		// where the sign with the number is on a teleporter
+
 // Finds a picture, or makes it. Returns FALSE if it is the usual one (or if there is no memory). In paint, there is a color
-// (see PAINT_ON), in slime another one (see SlimeGetColor), in shape a number for ice.
+// (see PAINT_ON), in slime another one (see SlimeGetColor), in shape a number for ice, or how many chests a teleporter needs.
 
 BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int shape)
 {
@@ -163,6 +165,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	DWORD				*pDst, pixel;
 	int					channel = *pChannel, i, best, first, store, x, y, dx, dy, top = 0;
 	BOOL				bIce = (channel == CHOBJECT && *pRank >= ICON_ICE && *pRank < ICON_ICE+NBICE), bClear = FALSE;
+	BOOL				bNeed = (channel == CHOBJECT && shape != 0 && TeleHasNeed(*pRank));
 	BOOL				bDoor = (channel == CHOBJECT && ChestDoorIs(*pRank)), bBody = (channel == CHBLUPI && (paint & PAINT_ON) && slime == 0 && m_pSurface[CHBLUPI4] != NULL);
 
 	if ( paint & PAINT_ON )
@@ -173,7 +176,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	if ( pRule == NULL && !bBody )  paint = 0;
 	if ( slime != 0 )  paint = 0;
 	if ( paint != 0 && channel == CHOBJECT && TeleIsOneWay(*pRank) )  *pRank += 2-(*pRank-ICON_ENTER)%NBCUSTOMCOLOR;	// they are all made of the blue one
-	if ( paint == 0 && slime == 0 && !bIce && !bDoor )  return FALSE;
+	if ( paint == 0 && slime == 0 && !bIce && !bDoor && !bNeed )  return FALSE;
 
 	if ( bIce )
 	{
@@ -181,7 +184,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		offset = POINT(0, 0);
 		shape  = IceSimplify(*pRank-ICON_ICE, shape);
 	}
-	else if ( bDoor )
+	else if ( bDoor || bNeed )
 	{
 		SetRect(&rect, 0, 0, DIMDOOR, DIMDOOR);
 		offset = POINT(0, 0);
@@ -210,7 +213,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	}
 	pSurface = m_pSurface[pStore->channel];
 
-	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)(bIce ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33 | (DWORD64)(bDoor != FALSE) << 63;
+	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)((bIce || bNeed) ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33 | (DWORD64)(bDoor != FALSE) << 63;
 	key |= (slime != 0) ? (DWORD)slime : paint & (PAINT_ON|0xFFFFFF);
 	first = best = GetHash(key, pStore->nb);
 	*pChannel = pStore->channel;
@@ -239,6 +242,12 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		for ( i=0 ; i<256 ; i++ )  color[i] = (pRule != NULL) ? PaintChange(i<<16, pRule, top, paint & 0xFFFFFF) : 0;	// only this byte counts, see PaintGetLevel
 	}
 	if ( bDoor )  ChestDoorMake(door, ChestDoorGet(*pRank));
+	if ( bNeed )
+	{
+		ChestDoorRead(*pRank, door);
+		for ( i=0 ; i<DIMDOOR*DIMDOOR && pRule != NULL ; i++ )  door[i] = PaintChange(door[i], pRule, top, paint & 0xFFFFFF);
+		ChestSignMake(door, shape, NEEDBELOW);
+	}
 	if ( bBody )  BodyMakeShades(paint & 0xFFFFFF, body);
 	for ( y=0 ; y<pStore->dim ; y++ )
 	{
@@ -252,6 +261,11 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 				if ( pRule != NULL && (pixel & 0xFFFFFF) != NOTHING )  pixel = (pixel & 0xFF000000) | color[pixel >> 16 & 0xFF];
 				pDst[x] = pixel;
 			}
+			continue;
+		}
+		if ( bNeed )
+		{
+			memcpy(pDst, door+y*DIMDOOR, DIMDOOR*sizeof(DWORD));
 			continue;
 		}
 		if ( bDoor )

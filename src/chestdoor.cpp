@@ -92,13 +92,20 @@ BOOL CPixmap::ChestDoorRead(int icon, DWORD* pPixel)
 
 void CPixmap::ChestDoorMake(DWORD* pPixel, int nb)
 {
+	ChestDoorRead(DOORCHEST + NBDOORCHEST - 1, pPixel);
+	ChestSignMake(pPixel, nb, 0);
+}
+
+// Only the sign, so many pixels below its place on a door
+
+void CPixmap::ChestSignMake(DWORD* pPixel, int nb, int below)
+{
 	static Digit	digit[10];
 	char	text[12];
 	DWORD	pixel;
 	int		i, x, y, from, to, value, left, right, width = 0;
 
 	sprintf(text, "%d", nb);
-	ChestDoorRead(DOORCHEST + NBDOORCHEST - 1, pPixel);
 	for (i = 0; text[i] != 0; i++)
 	{
 		value = text[i] - '0';
@@ -130,7 +137,7 @@ void CPixmap::ChestDoorMake(DWORD* pPixel, int nb)
 		{
 			x = (i == left) ? PLATELEFT : (i == right) ? PLATERIGHT : PLATELEFT + 1 + (i - left - 1) % (PLATERIGHT - PLATELEFT - 1);
 			pixel = digit[text[0] - '0'].pixel[((y == PLATETOP || y == PLATEBOTTOM) ? y : PLATEPLAIN) * DIMDOOR + x];
-			pPixel[y * DIMDOOR + i] = pixel;
+			pPixel[(y + below) * DIMDOOR + i] = pixel;
 		}
 	}
 
@@ -143,7 +150,7 @@ void CPixmap::ChestDoorMake(DWORD* pPixel, int nb)
 			for (x = digit[value].left; x < digit[value].right; x++)
 			{
 				pixel = digit[value].pixel[y * DIMDOOR + x];
-				if (IsDark(pixel)) pPixel[y * DIMDOOR + left + x - digit[value].left] = pixel;
+				if (IsDark(pixel)) pPixel[(y + below) * DIMDOOR + left + x - digit[value].left] = pixel;
 			}
 		}
 		left += max(digit[value].right - digit[value].left, 0) + 1;

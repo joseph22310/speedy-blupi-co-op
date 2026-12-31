@@ -576,7 +576,8 @@ static BOOL IsBadIcon(int icon)
 	return FALSE;
 }
 
-// How bad is it to begin here? 0 is good, and RISK_PASS or RISK_NEVER are not possible.
+// How bad is it to begin here? 0 is good, and RISK_PASS or RISK_NEVER are not possible. bomb: the type that is not bad here, -1
+// or RISK_SWIM (nor is water).
 
 int CDecor::BattleGetRisk(POINT pos, int bomb)
 {
@@ -593,11 +594,11 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 	{
 		for ( y=(pos.y+11)/DIMOBJY ; y<=bottom/DIMOBJY && y<g_celY ; y++ )
 		{
-			if ( IsBadIcon(m_decor[x][y].icon) )  return RISK_NEVER;
+			if ( IsBadIcon(m_decor[x][y].icon) && !(bomb == RISK_SWIM && WaterIs(m_decor[x][y].icon)) )  return RISK_NEVER;
 			if ( m_decor[x][y].icon == 384 || m_decor[x][y].icon == 385 )  risk = (risk == RISK_PASS) ? risk : max(risk, RISK_SWITCH);
 		}
 		y = (pos.y+11)/DIMOBJY-1;	// what is above him can also do something
-		if ( y >= 0 && IsBadIcon(m_decor[x][y].icon) )  risk = RISK_PASS;
+		if ( y >= 0 && IsBadIcon(m_decor[x][y].icon) && !(bomb == RISK_SWIM && WaterIs(m_decor[x][y].icon)) )  risk = RISK_PASS;
 	}
 
 	for ( i=0 ; i<g_nbPlace ; i++ )

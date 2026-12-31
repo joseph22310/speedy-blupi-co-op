@@ -17,6 +17,7 @@
 #include "watch.h"
 #include "share.h"
 #include "step.h"
+#include "submarine.h"
 
 // Not in the original: a player comes into a level that is already running. See coop.h.
 
@@ -308,7 +309,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	if (safe == 0) return TRUE;
 
 	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos)) return FALSE;
-	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos) != -1 || IsField(pos, TRUE)) return FALSE;
+	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos, TRUE) != -1 || IsField(pos, TRUE)) return FALSE;
 	if (safe == 2 && (IsBalleTraj(pos) || IsMoveTraj(pos))) return FALSE;
 	if (IsDeepWater(pos) || IsSurfWater(pos)) return TRUE;
 	rect.top = pos.y + DIMBLUPIY - 2;
@@ -588,7 +589,9 @@ void CDecor::IdleEnd()
 
 	JoinAppear();
 	g_bShareMine = TRUE;
-	if (m_blupiHelico || m_blupiOver)
+	if (m_blupiHelico == VEHICLE_SUB && !SubIsPlace(pos)) m_blupiHelico = FALSE; // it stays where the water is
+	if (m_blupiHelico == VEHICLE_SUB) PlaySound(SOUND_JEEPLOW, pos, TRUE);
+	else if (m_blupiHelico || m_blupiOver)
 	{
 		if (!GoalIsPlace(pos, TRUE)) m_blupiAction = ACTION_MARCH; // he hovers
 		PlaySound(SOUND_HELICOLOW, pos, TRUE);
@@ -675,22 +678,23 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 #define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him
 #define BACKSIZE	(2 * BACKFAR + 1)
 
-// Is he in a saw that runs, or between two of them? It is the same with electric fields (electric.h).
+// Is he in a saw that runs, or between two of them? It is the same with electric fields (electric.h), and where a fish that
+// bites comes by.
 
 BOOL CDecor::BackIsBad(POINT pos)
 {
-	if (IsField(pos, FALSE)) return TRUE;
+	if (IsField(pos, FALSE) || FishIsWay(pos)) return TRUE;
 	return IsScie(pos) || (IsScie(POINT(pos.x - 8, pos.y)) && IsScie(POINT(pos.x + 8, pos.y)));
 }
 
-// Can he stand there? bSafe: and nothing else is waiting for him, see BattleGetRisk.
+// Can he stand there? bSafe: and nothing else is waiting for him, see BattleGetRisk. bWater: he can also swim there.
 
-BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe)
+BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater)
 {
 	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
 
 	if (icon == 378 || icon == 379 || icon == 317 || IsField(pos, TRUE)) return FALSE; // a saw, also one that is off at the moment, or a crusher
-	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, -1) >= 0);
+	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, bWater ? RISK_SWIM : -1) >= 0);
 }
 
 // The nearest place, without going through a wall.
@@ -704,6 +708,7 @@ BOOL CDecor::BackFind(POINT from, BOOL bSafe, POINT* pPos)
 	POINT	step[4] = { { side, 0 }, { -side, 0 }, { 0, 1 }, { 0, -1 } };
 	int		i, k, dist, to, nb = 1;
 	BYTE*	pWay;
+	BOOL	bWater = (from.y >= 0 && from.y < (g_celY - 1) * DIMOBJY && (IsDeepWater(from) || IsSurfWater(from))); // he was swimming
 
 	if (!IsValidCel(begin)) return FALSE;
 	memset(way, 0xFF, sizeof(way));
@@ -715,7 +720,7 @@ BOOL CDecor::BackFind(POINT from, BOOL bSafe, POINT* pPos)
 		{
 			if (way[list[i].x - begin.x + BACKFAR][list[i].y - begin.y + BACKFAR] != dist) continue;
 			*pPos = POINT(list[i].x * DIMOBJX + 2, list[i].y * DIMOBJY + BLUPIOFFY);
-			if (BackIsPlace(*pPos, bSafe)) return TRUE;
+			if (BackIsPlace(*pPos, bSafe, bWater)) return TRUE;
 			for (k = 0; k < 4; k++)
 			{
 				cel = POINT(list[i].x + step[k].x, list[i].y + step[k].y);

@@ -264,6 +264,7 @@
     <ClCompile Include="src\chestdoor.cpp" />
     <ClCompile Include="src\coopsave.cpp" />
     <ClCompile Include="src\electric.cpp" />
+    <ClCompile Include="src\submarine.cpp" />
     <ClCompile Include="src\lightning.cpp" />
     <ClCompile Include="src\buildtour.cpp" />
     <ClCompile Include="src\aibuild.cpp" />

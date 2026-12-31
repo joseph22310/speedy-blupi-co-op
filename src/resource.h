@@ -204,6 +204,11 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_CHECKSUB                     5927
+#define TX_SUBMARINEFOR                 5926
+#define TX_SUBMARINE                    5925
+#define TX_FISHBITEFOR                  5924
+#define TX_FISHBITE                     5923
 #define TX_FINDFOLDER                   5922
 #define TX_FINDNONE                     5921
 #define TX_FINDHELP                     5920

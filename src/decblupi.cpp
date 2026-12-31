@@ -16,6 +16,7 @@
 #include "dectables.h"
 #include "solo.h"
 #include "step.h"
+#include "submarine.h"
 #include "colors.h"
 
 // get Blupi's current graphics channel
@@ -318,7 +319,14 @@ int CDecor::BlupiOutWater(int dy)
 RECT CDecor::BlupiRect(POINT pos)
 {
 	RECT result;
-	if (HasFirstRules() && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase)
+	if (m_blupiHelico == VEHICLE_SUB) // not in the original
+	{
+		result.left = pos.x + 6;
+		result.right = pos.x + DIMBLUPIX - 6;
+		result.top = pos.y + 12;
+		result.bottom = pos.y + DIMBLUPIY - 2;
+	}
+	else if (HasFirstRules() && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase)
 	{
 		// the first game has only this one, see also the end of the move in BlupiStep
 		result.left = pos.x + 12;
@@ -645,6 +653,7 @@ void CDecor::BlupiStep()
 		!m_blupiSurf &&
 		!m_blupiSuspend &&
 		!m_blupiAir &&
+		m_blupiHelico != VEHICLE_SUB && // not in the original
 		IsRessort(end))
 	{
 		if (IsBlupiVehicle() &&
@@ -1286,7 +1295,7 @@ void CDecor::BlupiStep()
 			end.x += StepPart(CaisseGetMove(3));
 		}
 	} // if (m_keyPress & KEY_RIGHT && m_blupiFocus)
-	end.x += StepPart(IceGetWay(walk, end));
+	end.x += StepPart(IceGetWay(walk, end, lastBlupiAction == ACTION_OUF3));
 
 	if (m_blupiHelico)
 	{
@@ -1465,7 +1474,12 @@ void CDecor::BlupiStep()
 	BOOL bGround = m_blupiAction == ACTION_RECEDE || m_blupiAction == ACTION_ADVANCE ?
 		g_bStepEnd && (g_bStepBegin || m_blupiPhase > 0) :
 		g_bStepBegin || m_blupiAction != lastBlupiAction;
-	if (m_blupiHelico && (m_blupiFocus || m_blupiAction == ACTION_HELICOGLU))
+	if (m_blupiHelico == VEHICLE_SUB) // not in the original
+	{
+		SubLeave();
+		if (m_blupiHelico) SubMove(&end, bSpeed);
+	}
+	else if (m_blupiHelico && (m_blupiFocus || m_blupiAction == ACTION_HELICOGLU))
 	{
 		if (m_keyPress & KEY_FIRE &&
 			m_blupiTimeFire == 0 &&
@@ -2680,6 +2694,7 @@ void CDecor::BlupiStep()
 			TestPath(rect, m_blupiPos, &end);
 		}
 	}
+	if (m_blupiHelico == VEHICLE_SUB) SubLimit(tinyPoint4, &end); // not in the original
 	POINT blupiPos = m_blupiPos;
 	if (end.x == m_blupiPos.x && tinyPoint4.x != m_blupiPos.x) m_iceSpeed = 0; // not in the original: there is a wall
 	m_blupiPos = end;
@@ -3101,7 +3116,7 @@ void CDecor::BlupiStep()
 	{
 		m_blupiTimeNoAsc--;
 	}
-	if (m_blupiHelico && m_blupiPos.y > 2 && m_blupiFocus && !m_blupiShield && !m_bSuperBlupi) // original: 0x40f387
+	if (m_blupiHelico && m_blupiHelico != VEHICLE_SUB && m_blupiPos.y > 2 && m_blupiFocus && !m_blupiShield && !m_bSuperBlupi) // original: 0x40f387
 	{
 		rect = BlupiRect(end);
 		rect.top = end.y + 4;
@@ -3257,7 +3272,8 @@ void CDecor::BlupiStep()
 			m_blupiTimeOuf = 0;
 		}
 	}
-	if ((m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate) && m_blupiFocus && (IsSurfWater(m_blupiPos) || IsDeepWater(m_blupiPos)))
+	if ((m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate) && m_blupiFocus &&
+		(m_blupiHelico == VEHICLE_SUB ? !SubIsWater(m_blupiPos) : (IsSurfWater(m_blupiPos) || IsDeepWater(m_blupiPos)))) // not in the original: VEHICLE_SUB
 	{
 		
 		StopBlupi();
@@ -3331,6 +3347,7 @@ void CDecor::BlupiStep()
 		m_blupiAction != ACTION_CLEAR7 &&
 		m_blupiAction != ACTION_CLEAR8)
 	{
+		if (m_blupiHelico == VEHICLE_SUB) SubTouch(); // not in the original
 		if (IsLave(m_blupiPos) && !m_blupiShield && !m_bSuperBlupi)
 		{
 			if (HasFirstRules())
@@ -3377,7 +3394,7 @@ void CDecor::BlupiStep()
 		}
 		// original: 0x40fef4
 		// Only where a step ends, like in the original: Blupi can run over a switch or through a teleporter.
-		if (g_bStepEnd && IsSwitch(m_blupiPos, &tinyPoint) && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
+		if (g_bStepEnd && IsSwitch(m_blupiPos, &tinyPoint) && m_blupiHelico != VEHICLE_SUB && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
 		{
 			
 			ActiveSwitch(m_decor[tinyPoint.x][tinyPoint.y].icon == 385, tinyPoint);
@@ -3486,7 +3503,8 @@ void CDecor::BlupiStep()
 	}
 	if (num != -1 && bNear)
 	{
-		if (m_moveObject[num].type == TYPE_HELICO &&
+		if (SubIs(&m_moveObject[num])) SubEnter(num); // not in the original
+		else if (m_moveObject[num].type == TYPE_HELICO &&
 			!IsBlupiVehicle() &&
 			!m_blupiBalloon &&
 			!m_blupiEcrase &&
@@ -3653,6 +3671,23 @@ void CDecor::BlupiStep()
 			m_blupiPosHelico = m_blupiPos;
 			g_bBalloonEnd = TRUE;
 		}
+		else if (FishBites(&m_moveObject[num])) // not in the original: like a saw, and it stays there
+		{
+			if (!m_blupiShield &&
+				!m_bSuperBlupi &&
+				!m_blupiJeep &&
+				!m_blupiTank &&
+				!m_blupiSkate &&
+				(m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE) &&
+				(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)))
+			{
+				BlupiDead(ACTION_CLEAR4, -1);
+				RecordDied(STAT_DIEDFISH);
+				m_blupiFront = TRUE;
+				m_blupiRestart = TRUE;
+				m_blupiAir = TRUE;
+			}
+		}
 		else if ((m_moveObject[num].type == TYPE_BOMBEDOWN ||
 			m_moveObject[num].type == TYPE_BOMBEUP ||
 			m_moveObject[num].type == TYPE_BOMBELEFT || // not in the original, like the next one
@@ -3667,8 +3702,8 @@ void CDecor::BlupiStep()
 			!m_bSuperBlupi &&
 			(m_blupiPosHelico.x == -1 || (HasFirstRules() && !g_bBalloonEnd)))
 		{
-			// Not in the original: a slime bomb and an electric bomb have their own sound, which SlimeDie and ElectricDie play.
-			// But if he is in a vehicle, the electric one explodes like a usual one.
+			// Not in the original: a slime bomb and an electric bomb don't explode. They have their own sound, which SlimeDie and
+			// ElectricDie play. But if he is in a vehicle, the electric one explodes like a usual one.
 			int		sound = BombGetSound(BombGetKind(&m_moveObject[num]), m_blupiHelico || m_blupiOver || m_blupiJeep || m_blupiTank || m_blupiSkate);
 			BOOL	bHeard = FALSE;
 
@@ -3694,7 +3729,7 @@ void CDecor::BlupiStep()
 				!m_blupiSkate &&
 				(m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE))
 			{
-				if (m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase)
+				if ((m_blupiHelico && m_blupiHelico != VEHICLE_SUB) || m_blupiOver || m_blupiBalloon || m_blupiEcrase)
 				{
 					m_blupiAir = TRUE;
 				}
@@ -3712,6 +3747,10 @@ void CDecor::BlupiStep()
 				m_decorAction = 2;
 				m_decorPhase = 0;
 			}
+			else if (sound != SOUND_BOUM) // not in the original: these only disappear
+			{
+				ObjectDelete(m_moveObject[num].posCurrent, m_moveObject[num].type);
+			}
 			else
 			{
 				tinyPoint = m_moveObject[num].posCurrent;
@@ -3728,6 +3767,7 @@ void CDecor::BlupiStep()
 			}
 			if (!bHeard) PlaySound(sound, m_moveObject[num].posCurrent); // original: always SOUND_BOUM
 		}
+		if (m_moveObject[num].type == TYPE_GUEPE && m_blupiHelico == VEHICLE_SUB && m_blupiFocus && !m_blupiShield && !m_bSuperBlupi) SubDie(STAT_DIEDBIRD); // not in the original
 		if (m_moveObject[num].type == TYPE_GUEPE &&
 			m_blupiFocus &&
 			!m_blupiBalloon &&
@@ -3849,6 +3889,7 @@ void CDecor::BlupiStep()
 				m_blupiAir = TRUE;
 			}
 			BOOL bVehicle = IsBlupiVehicle();
+			if (m_blupiHelico == VEHICLE_SUB) SubExplode(); // not in the original
 			if (bVehicle ||
 				m_blupiBalloon ||
 				m_blupiEcrase)
@@ -4406,7 +4447,8 @@ void CDecor::BlupiStep()
 		m_blupiTimeMockery--;
 	}
 	// original: 0x40a840 never sets actions 86/87 (take/put dynamite), so there is nothing to end here
-	if (m_blupiPos.x - 30 > m_blupiPosHelico.x || m_blupiPos.x + 30 < m_blupiPosHelico.x || m_blupiPos.y - 30 > m_blupiPosHelico.y || m_blupiPos.y + 30 < m_blupiPosHelico.y)
+	if ((m_blupiPos.x - 30 > m_blupiPosHelico.x || m_blupiPos.x + 30 < m_blupiPosHelico.x || m_blupiPos.y - 30 > m_blupiPosHelico.y || m_blupiPos.y + 30 < m_blupiPosHelico.y) &&
+		(m_blupiPosHelico.x == -1 || !SubIsNear(-1))) // not in the original
 	{
 		m_blupiPosHelico.x = -1;
 		g_bBalloonEnd = FALSE;
@@ -4602,7 +4644,7 @@ void CDecor::BlupiStep()
 	else if (g_bStepEnd &&
 		m_blupiFocus &&
 		!m_blupiAir &&
-		(!m_blupiHelico || BlupiIsGround()) &&
+		(!m_blupiHelico || (BlupiIsGround() && m_blupiHelico != VEHICLE_SUB)) &&
 		(!m_blupiOver || BlupiIsGround()) &&
 		!m_blupiBalloon &&
 		!m_blupiEcrase &&
@@ -4616,7 +4658,7 @@ void CDecor::BlupiStep()
 		!IsScie(m_blupiPos) &&
 		!IsSwitch(m_blupiPos, &tinyPoint) && // original: 0x41302a
 		!IsBridge(m_blupiPos, &tinyPoint) &&
-		IsTeleporte(m_blupiPos) == -1 &&
+		IsTeleporte(m_blupiPos, TRUE) == -1 && // not in the original: TRUE
 		!IsBlitz(m_blupiPos, TRUE) &&
 		!IsTemp(m_blupiPos) &&
 		!IsBalleTraj(m_blupiPos) &&
@@ -4672,6 +4714,14 @@ void CDecor::BlupiStep()
 
 void CDecor::BlupiDead(int action1, int action2)
 {
+	BOOL bSub = (m_blupiHelico == VEHICLE_SUB); // not in the original: it explodes, whatever it was
+
+	if (bSub)
+	{
+		SubExplode();
+		if (action1 == ACTION_CLEAR4) action1 = ACTION_CLEAR1;
+		action2 = -1;
+	}
 	if (action2 == -1 || HasFirstRules())
 	{
 		m_blupiAction = action1;
@@ -4699,7 +4749,7 @@ void CDecor::BlupiDead(int action1, int action2)
 	m_blupiInvert = FALSE;
 	m_blupiBalloon = FALSE;
 	m_blupiEcrase = FALSE;
-	m_blupiRestart = FALSE;
+	m_blupiRestart = bSub; // original: FALSE
 	m_blupiActionOuf = 0;
 	m_jauges[JAUGE_AIR].SetHide(TRUE);
 	m_jauges[JAUGE_POWER].SetHide(TRUE);

@@ -20,6 +20,7 @@
 #include "resource.h"
 #include "share.h"
 #include "step.h"
+#include "submarine.h"
 #include "view.h"
 #include "watch.h"
 
@@ -1365,7 +1366,7 @@ void CDecor::ShareGetOut(POINT pos, int type)
 				most = dist;
 				far_ = i;
 			}
-			else if (m_moveObject[i].type == type && dist < least)
+			else if (m_moveObject[i].type == type && SubIs(&m_moveObject[i]) == (m_blupiHelico == VEHICLE_SUB) && dist < least)
 			{
 				least = dist;
 				place = i;
@@ -2538,7 +2539,7 @@ void CDecor::ShareScan()
 
 	if (!ShareIsOn()) return;
 	i = (g_justOut == -1) ? -1 : Find(g_justOut);
-	if (i == -1 || abs(m_blupiPos.x - m_moveObject[i].posCurrent.x) > 30 || abs(m_blupiPos.y - m_moveObject[i].posCurrent.y) > 30) g_justOut = -1; // as m_blupiPosHelico
+	if (i == -1 || ((abs(m_blupiPos.x - m_moveObject[i].posCurrent.x) > 30 || abs(m_blupiPos.y - m_moveObject[i].posCurrent.y) > 30) && !SubIsNear(i))) g_justOut = -1; // as m_blupiPosHelico
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		type = m_moveObject[i].type;
@@ -2670,6 +2671,7 @@ void CDecor::ShareApply(const CoopAction* pAction)
 		m_moveObject[i].posEnd = POINT(pAction->endX, pAction->endY);
 		m_moveObject[i].stepAdvance = max(SlimeHas(type) ? pAction->value % SLIMEVALUE : pAction->value, 1);
 		SlimeSet(&m_moveObject[i], SlimeUnpack(StartGetSlime(pAction)));
+		SubAdapt(&m_moveObject[i]);
 		m_moveObject[i].step = STEP_STOPSTART;
 		g_type[i] = type;
 		g_id[i] = (id >= g_firstId) ? id : ID_LOCAL;
