@@ -53,6 +53,7 @@ public:
 	void	DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD paper, int part);
 	void	FillPart(RECT rect, DWORD color, int part);
 	void	TakeLayer(CSurface* pLayer, int size);
+	void	ShowLayer(CSurface* pLayer, RECT rect);
 	void	TakeHalf(CSurface* pSrc, RECT rect);
 	void	DrawPicture(const DWORD* pPixel, POINT dim, RECT dest);
 	void	Widen(RECT dest, int left, int right);
@@ -62,6 +63,7 @@ protected:
 	void	Draw(CSurface* pSrc, const DrawJob& job);
 	void	FillRows(DWORD color, int from, int to);
 	void	TakeLayerRows(CSurface* pLayer, int size, int from, int to);
+	void	ShowLayerRows(CSurface* pLayer, RECT rect);
 	void	TakeHalfRows(CSurface* pSrc, RECT rect);
 	static void	RowsWork(void* pData, int i);
 	void	SnapBlue();

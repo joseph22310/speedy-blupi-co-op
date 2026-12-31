@@ -390,6 +390,7 @@ BOOL CPixmap::LayerBegin(POINT dim)
 {
 	Layer*		p = &g_layer[g_nbLayer];
 	POINT		size = dim;
+	DWORD*		pRow;
 	int			x, y;
 
 	if ( g_nbLayer == MAXLAYER || dim.x <= 0 || dim.y <= 0 )  return FALSE;
@@ -408,7 +409,8 @@ BOOL CPixmap::LayerBegin(POINT dim)
 	}
 	for ( y=0 ; y<dim.y ; y++ )
 	{
-		for ( x=0 ; x<dim.x ; x++ )  p->pSurface->GetRow(y)[x] = NOPIXEL;
+		pRow = p->pSurface->GetRow(y);
+		for ( x=0 ; x<dim.x ; x++ )  pRow[x] = NOPIXEL;
 	}
 	p->dim  = dim;
 	p->pHud = m_pSurfaceHud;
@@ -433,6 +435,61 @@ void CPixmap::LayerEnd(POINT pos, double zoom, int part)
 	m_clipRect = p->clip;
 	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
 	if ( pDst != NULL )  pDst->DrawSoft(pos.x, pos.y, p->pSurface, p->dim, zoom, part);
+}
+
+// A large window that is seldom different: what is drawn between the first two is kept, in its place, and the third one shows it.
+// So it doesn't have to be drawn for each picture. There is only one.
+
+static CSurface*	g_pKept = NULL;
+static Layer		g_kept;
+static RECT			g_keptRect;
+
+BOOL CPixmap::KeepBegin(RECT rect)
+{
+	DWORD*	pRow;
+	int		x, y;
+
+	if ( g_pKept != NULL && (g_pKept->GetDx() != rect.right || g_pKept->GetDy() != rect.bottom) )  KeepFree();
+	if ( rect.left < 0 || rect.top < 0 || rect.right <= rect.left || rect.bottom <= rect.top )  return FALSE;
+	if ( g_pKept == NULL )  g_pKept = new CSurface(rect.right, rect.bottom);
+	if ( g_pKept->GetDx() == 0 )		// not enough memory
+	{
+		KeepFree();
+		return FALSE;
+	}
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		pRow = g_pKept->GetRow(y);
+		for ( x=rect.left ; x<rect.right ; x++ )  pRow[x] = NOPIXEL;
+	}
+	g_keptRect  = rect;
+	g_kept.pHud = m_pSurfaceHud;
+	g_kept.bHud = m_bHud;
+	g_kept.clip = m_clipRect;
+	m_pSurfaceHud = g_pKept;
+	m_bHud = TRUE;
+	m_clipRect = rect;
+	return TRUE;
+}
+
+void CPixmap::KeepEnd()
+{
+	m_pSurfaceHud = g_kept.pHud;
+	m_bHud = g_kept.bHud;
+	m_clipRect = g_kept.clip;
+}
+
+void CPixmap::KeepShow()
+{
+	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if ( pDst != NULL && g_pKept != NULL )  pDst->ShowLayer(g_pKept, g_keptRect);
+}
+
+void CPixmap::KeepFree()
+{
+	delete g_pKept;
+	g_pKept = NULL;
 }
 
 // Draws the bubble of a player who says something. Its tip goes to tip, above or below it.

@@ -115,6 +115,22 @@ static int		g_show = 0;			// this emote is played, to see and hear it
 static DWORD	g_showTime;
 static int		g_showStep, g_showSound = -1;
 
+// All that can be seen of it. As long as this is the same, its last picture is shown again: to draw all these texts takes much
+// longer than the whole level behind it.
+
+struct Drawn
+{
+	Npc		npc;
+	int		chosen, field, caret, zoom, pick, move, moveValue, overWhat, overValue, note, show, showStep, now, nbStep, tick;
+	POINT	view, mouse;
+	RECT	window;
+	DWORD	paint;
+};
+
+static Drawn	g_drawn, g_next;
+static BOOL		g_bDrawn = FALSE;	// there is a picture of g_drawn
+static RECT		g_caretRect;		// where the caret blinks: it isn't in this picture
+
 BOOL NpcEditIsOpen()
 {
 	return g_bOpen;
@@ -494,7 +510,8 @@ void CEvent::NpcEditApply()
 void CEvent::NpcEditClose(BOOL bKeep)
 {
 	if ( !g_bOpen )  return;
-	g_bOpen = FALSE;
+	g_bOpen = g_bDrawn = FALSE;
+	m_pPixmap->KeepFree();
 	if ( g_showSound != -1 )  m_pSound->StopSound(g_showSound);
 	g_showSound = -1;
 	m_pDecor->NpcSet(&g_item, bKeep ? NpcKeep(&g_npc) : g_first, !g_bApplied);
@@ -677,11 +694,11 @@ static void DrawField(CPixmap* pPixmap, int field, RECT rect, int hint)
 		top = max(at-nbShown+1, 0);
 	}
 	for ( i=top ; i<nb && i<top+nbShown ; i++ )  Text(pPixmap, rect.left+3, rect.top+1+(i-top)*DIMLITTLEY, line[i], INKLIGHT);
-	if ( !bNow || (GetTickCount()/400)%2 != 0 )  return;
+	if ( !bNow )  return;
 	strcpy(letter, line[at]);
 	letter[min(g_caret-first[at], (int)strlen(letter))] = 0;
 	x = rect.left+3+((letter[0] == 0) ? 0 : GetTextWidth(letter, FONTLITTLE));
-	pPixmap->FillPart(RECT(x, rect.top+2+(at-top)*DIMLITTLEY, x+1, rect.top+(at-top+1)*DIMLITTLEY), RGB(255, 255, 255));
+	g_caretRect = RECT(x, rect.top+2+(at-top)*DIMLITTLEY, x+1, rect.top+(at-top+1)*DIMLITTLEY);
 }
 
 // The mouse is in a field: to this letter
@@ -931,7 +948,7 @@ static void DrawTiles(CPixmap* pPixmap)
 			continue;
 		}
 		icon = EmoteGetPicture(i-1, &channel);
-		if ( over == i )  icon = EmoteGetIcon(i-1, (GetTickCount()/50)%200, FALSE, &channel);
+		if ( over == i )  icon = EmoteGetIcon(i-1, g_next.tick, FALSE, &channel);
 		InflateRect(&tile, -1, -1);
 		pPixmap->PaintSmall(channel, icon, tile, (channel == CHBLUPI) ? g_paint : 0, 0);
 	}
@@ -1013,6 +1030,38 @@ static void DrawSide(CPixmap* pPixmap)
 	}
 }
 
+static void DrawCaret(CPixmap* pPixmap)
+{
+	if ( (GetTickCount()/400)%2 == 0 && !IsRectEmpty(&g_caretRect) )  pPixmap->FillPart(g_caretRect, RGB(255, 255, 255));
+}
+
+static BOOL IsDrawn()
+{
+	g_next.npc       = g_npc;
+	g_next.chosen    = g_chosen;
+	g_next.field     = g_field;
+	g_next.caret     = g_caret;
+	g_next.zoom      = g_zoom;
+	g_next.pick      = g_pick;
+	g_next.move      = g_move;
+	g_next.moveValue = g_moveValue;
+	g_next.overWhat  = g_over.what;
+	g_next.overValue = g_over.value;
+	g_next.note      = g_note;
+	g_next.show      = g_show;
+	g_next.showStep  = g_showStep;
+	g_next.now       = g_now;
+	g_next.nbStep    = g_nbStep;
+	g_next.tick      = (g_pick != -1 && g_over.what == SPOT_TILE) ? (GetTickCount()/50)%200 : 0;	// only this one moves
+	g_next.view      = g_view;
+	g_next.mouse     = (g_move == MOVE_PORT) ? g_mouse : POINT(0, 0);
+	g_next.window    = g_window;
+	g_next.paint     = g_paint;
+	if ( g_bDrawn && memcmp(&g_next, &g_drawn, sizeof(Drawn)) == 0 )  return TRUE;
+	g_drawn = g_next;
+	return FALSE;
+}
+
 void CEvent::NpcEditDraw()
 {
 	POINT	dim = IsHud() ? GetToolsDim() : POINT(LXIMAGE, LYIMAGE);
@@ -1052,11 +1101,21 @@ void CEvent::NpcEditDraw()
 		else  ShowBox(g_chosen);
 	}
 
+	if ( g_note != 0 && GetTickCount()-g_noteTime > 4000 )  g_note = 0;
 	m_pPixmap->ToolsBegin();
+	m_pPixmap->HudCut(g_window);
+	if ( IsDrawn() )
+	{
+		m_pPixmap->KeepShow();
+		DrawCaret(m_pPixmap);
+		m_pPixmap->ToolsEnd();
+		return;
+	}
+	g_bDrawn = m_pPixmap->KeepBegin(g_window);
+	SetRectEmpty(&g_caretRect);
 	g_nbSpot = 0;
 	AddSpot(SPOT_WINDOW, 0, g_window);
 	AddSpot(SPOT_TREE, 0, g_tree);
-	m_pPixmap->HudCut(g_window);
 	m_pPixmap->DrawPanel(g_window, COLOREDGE, 250);
 	LoadString(TX_NPCEDIT, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(g_tree.left+2, g_window.top+NPCEDGE-1), text, FONTGOLD);
@@ -1072,13 +1131,18 @@ void CEvent::NpcEditDraw()
 	PushButtonId(m_pPixmap, SPOT_DONE, rect, TX_NPCDONE);
 	PushButtonId(m_pPixmap, SPOT_CANCEL, RECT(rect.left-64, y, rect.left-6, y+18), TX_NPCCANCEL);
 
-	if ( g_note != 0 && GetTickCount()-g_noteTime > 4000 )  g_note = 0;
 	x = (g_note != 0) ? g_note : (g_over.what == SPOT_PORT || g_move == MOVE_PORT) ? TX_NPCHINTPORT : (g_over.what == SPOT_BOX && g_over.value == 0) ? TX_NPCHINTFIRST : (g_over.what == SPOT_BOX) ? TX_NPCHINTBOX : TX_NPCHINT;
 	LoadString(x, text, sizeof(text));
 	m_pPixmap->SetInk(256, (g_note != 0) ? RGB(255, 210, 60) : INKHINT);
 	SideDrawLines(m_pPixmap, RECT(g_tree.left+1, g_tree.bottom+3, g_tree.right, g_window.bottom), text, FONTLITTLE, 2);
 	m_pPixmap->SetInk(256);
 	if ( g_pick != -1 )  DrawTiles(m_pPixmap);
+	if ( g_bDrawn )
+	{
+		m_pPixmap->KeepEnd();
+		m_pPixmap->KeepShow();
+	}
+	DrawCaret(m_pPixmap);
 	m_pPixmap->ToolsEnd();
 }
 

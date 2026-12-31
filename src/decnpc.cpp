@@ -77,6 +77,7 @@ struct NpcTalk
 static NpcPlay	g_play[MAXPLAY];
 static NpcTalk	g_talk;
 static NpcTold	g_told[MAXCOOP];		// what the others do, see npc.h
+static BOOL		g_bFollow;				// the conversation belongs to one of them
 static double	g_clock = 0;			// ms, without the pauses
 static DWORD	g_last = 0;
 
@@ -193,6 +194,7 @@ void CDecor::NpcReset()
 	g_talk.part = 0;
 	g_talk.box = g_talk.shown = NPC_END;
 	g_talk.said = -1;
+	g_bFollow = FALSE;
 	NpcTellNothing();
 }
 
@@ -361,6 +363,12 @@ void CDecor::NpcUpdate()
 	g_last = now;
 	g_clock += move;
 	bFollow = NpcFollow();
+	if ( g_bFollow && !bFollow && g_talk.bOn )		// he plays again himself
+	{
+		g_talk.bOn = FALSE;
+		NpcCalm(g_talk.place);
+	}
+	g_bFollow = bFollow;
 	if ( g_talk.bOn && !bFollow )
 	{
 		for ( i=0 ; i<g_nbPlace && !IsAt(&m_moveObject[i], g_talk.place) ; i++ );

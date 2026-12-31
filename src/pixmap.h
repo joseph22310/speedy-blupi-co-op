@@ -54,6 +54,10 @@ public:
 	void    SetZoom(double zoom, POINT pos);
 	BOOL    LayerBegin(POINT dim);
 	void    LayerEnd(POINT pos, double zoom, int part);
+	BOOL    KeepBegin(RECT rect);
+	void    KeepEnd();
+	void    KeepShow();
+	void    KeepFree();
 	void    DrawBubble(RECT rect, POINT tip, COLORREF color, int part);
 	void    DrawCell(RECT rect, COLORREF color);
 	void    SmallReset();

@@ -281,6 +281,7 @@ void CSurface::Clear()
 #define ROWS_FILL		0
 #define ROWS_LAYER		1
 #define ROWS_HALF		2
+#define ROWS_SHOW		3
 #define NBROWS			64
 
 typedef struct
@@ -306,6 +307,7 @@ void CSurface::RowsWork(void* pData, int i)
 		case ROWS_FILL:		pJob->pDst->FillRows(pJob->color, rect.top, rect.bottom);  break;
 		case ROWS_LAYER:	pJob->pDst->TakeLayerRows(pJob->pSrc, pJob->size, rect.top, rect.bottom);  break;
 		case ROWS_HALF:		pJob->pDst->TakeHalfRows(pJob->pSrc, rect);  break;
+		case ROWS_SHOW:		pJob->pDst->ShowLayerRows(pJob->pSrc, rect);  break;
 	}
 }
 
@@ -385,6 +387,11 @@ static void Blend(DWORD* d, DWORD color, int part)
 		return;
 	}
 	src = part * 255 / 256;
+	if ( *d == NOPIXEL && src > 0 )
+	{
+		*d = (color & 0xFFFFFF) | ((DWORD)(255 - src) << 24);	// the same as below
+		return;
+	}
 	dst = (255 - (*d >> 24)) * (255 - src) / 255;	// what can still be seen of the pixel below
 	all = src + dst;
 	if ( all == 0 )  return;
@@ -549,9 +556,10 @@ void DrawRows(const DrawJob* pJob, int from, int to)
 
 void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, int part)
 {
-	double	size, left, top, wx, wy, w, all, sum[3];
-	int		i, j, c, sx, sy, dx, dy;
+	double	size, left, top, wy, w, all, sum[3], *pWeight, *pw;
+	int		i, j, c, sx, sy, dx, dy, nb, *pFrom, *pTo;
 	const DWORD*	s;
+	DWORD*	d;
 
 	if ( zoom <= 0 )  return;
 	dim.x = min((int)dim.x, pSrc->m_dx);
@@ -562,9 +570,11 @@ void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, in
 		for ( j=max(-y, 0) ; j<dim.y*c && y+j<m_dy ; j++ )
 		{
 			s = pSrc->ReadRow(j/c);
+			d = GetRow(y+j)+x;
 			for ( i=max(-x, 0) ; i<dim.x*c && x+i<m_dx ; i++ )
 			{
-				if ( s[i/c] != NOPIXEL )  Blend(GetRow(y+j)+x+i, s[i/c] & 0xFFFFFF, part*(255-(int)(s[i/c] >> 24))/255);
+				if ( s[i/c] >> 24 == 0 && part >= 256 )  d[i] = s[i/c];
+				else if ( s[i/c] != NOPIXEL )  Blend(d+i, s[i/c] & 0xFFFFFF, part*(255-(int)(s[i/c] >> 24))/255);
 			}
 		}
 		return;
@@ -572,30 +582,49 @@ void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, in
 	size = max(1/zoom, 1.0);
 	dx   = (int)ceil(dim.x*zoom);
 	dy   = (int)ceil(dim.y*zoom);
+	if ( dx <= 0 )  return;
+
+	// Which of its pixels belong to a column, and how much of them? It is the same in all rows.
+	nb      = (int)size+3;
+	pWeight = (double*)malloc(dx*(nb*sizeof(double)+2*sizeof(int)));
+	if ( pWeight == NULL )  return;
+	pFrom = (int*)(pWeight+dx*nb);
+	pTo   = pFrom+dx;
+	for ( i=0 ; i<dx ; i++ )
+	{
+		left = (i+0.5)/zoom-size/2;
+		pFrom[i] = max((int)floor(left), 0);
+		for ( sx=pFrom[i] ; sx<left+size && sx<dim.x ; sx++ )  pWeight[i*nb+sx-pFrom[i]] = min(left+size, sx+1.0)-max(left, (double)sx);
+		pTo[i] = sx;
+	}
+
 	for ( j=max(-y, 0) ; j<dy && y+j<m_dy ; j++ )
 	{
 		top = (j+0.5)/zoom-size/2;
+		d   = GetRow(y+j)+x;
 		for ( i=max(-x, 0) ; i<dx && x+i<m_dx ; i++ )
 		{
-			left = (i+0.5)/zoom-size/2;
-			all  = sum[0] = sum[1] = sum[2] = 0;
+			all = sum[0] = sum[1] = sum[2] = 0;
 			for ( sy=max((int)floor(top), 0) ; sy<top+size && sy<dim.y ; sy++ )
 			{
 				wy = min(top+size, sy+1.0)-max(top, (double)sy);
 				s  = pSrc->ReadRow(sy);
-				for ( sx=max((int)floor(left), 0) ; sx<left+size && sx<dim.x ; sx++ )
+				pw = pWeight+i*nb;
+				for ( sx=pFrom[i] ; sx<pTo[i] ; sx++, pw++ )
 				{
 					if ( s[sx] == NOPIXEL )  continue;
-					wx = min(left+size, sx+1.0)-max(left, (double)sx);
-					w  = wx*wy*(255-(s[sx] >> 24))/255;
+					w = (s[sx] >> 24 == 0) ? *pw*wy : *pw*wy*(255-(s[sx] >> 24))/255;
 					all += w;
-					for ( c=0 ; c<3 ; c++ )  sum[c] += w*(s[sx] >> 8*c & 0xFF);
+					sum[0] += w*(int)(s[sx] & 0xFF);
+					sum[1] += w*(int)(s[sx] >> 8 & 0xFF);
+					sum[2] += w*(int)(s[sx] >> 16 & 0xFF);
 				}
 			}
 			if ( all <= 0 )  continue;
-			Blend(GetRow(y+j)+x+i, (DWORD)(sum[0]/all) | (DWORD)(sum[1]/all) << 8 | (DWORD)(sum[2]/all) << 16, (int)(part*all/(size*size)+0.5));
+			Blend(d+i, (DWORD)(sum[0]/all) | (DWORD)(sum[1]/all) << 8 | (DWORD)(sum[2]/all) << 16, (int)(part*all/(size*size)+0.5));
 		}
 	}
+	free(pWeight);
 }
 
 // The same as BltPart with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that
@@ -754,6 +783,40 @@ void CSurface::TakeLayerRows(CSurface* pLayer, int size, int from, int to)
 				}
 			}
 			s[x] = NOPIXEL;
+		}
+	}
+}
+
+// The same with a layer that has the size of this picture, and stays as it is. Only this part of it.
+
+void CSurface::ShowLayer(CSurface* pLayer, RECT rect)
+{
+	RowsJob	job = { ROWS_SHOW, this, pLayer, rect, 0, 0 };
+
+	rect.left   = job.rect.left   = max(rect.left, 0);
+	rect.top    = job.rect.top    = max(rect.top, 0);
+	rect.right  = job.rect.right  = min(rect.right, min(m_dx, pLayer->m_dx));
+	rect.bottom = job.rect.bottom = min(rect.bottom, min(m_dy, pLayer->m_dy));
+	if ( rect.left >= rect.right || rect.top >= rect.bottom )  return;
+	Ready();
+	pLayer->ReadReady();
+	DrawParallel(RowsWork, &job, (rect.bottom-rect.top + NBROWS-1) / NBROWS);
+}
+
+void CSurface::ShowLayerRows(CSurface* pLayer, RECT rect)
+{
+	const DWORD*	s;
+	DWORD*	d;
+	int		x, y;
+
+	for ( y=rect.top ; y<rect.bottom ; y++ )
+	{
+		s = pLayer->GetRowNow(y);
+		d = GetRowNow(y);
+		for ( x=rect.left ; x<rect.right ; x++ )
+		{
+			if ( s[x] >> 24 == 0 )       d[x] = s[x];
+			else if ( s[x] != NOPIXEL )  Blend(&d[x], s[x] & 0xFFFFFF, 256 - (s[x] >> 24));
 		}
 	}
 }
@@ -931,7 +994,7 @@ void CSurface::DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD p
 {
 	Span	span[5];			// from two lines above to two lines below
 	DWORD	*d, color;
-	int		x, y, i, x1, x2;
+	int		x, y, i, x1, x2, in1, in2;
 
 	y = min(rect.top, tip.y);
 	for ( i=0 ; i<4 ; i++ )  span[i + 1] = GetSpan(y - 2 + i, rect, tip);
@@ -944,8 +1007,20 @@ void CSurface::DrawBubble(RECT rect, POINT tip, DWORD line, DWORD frame, DWORD p
 		d  = GetRow(y);
 		x1 = (span[2].x2 == 0) ? span[2].t1 : (span[2].t2 == 0) ? span[2].x1 : min(span[2].x1, span[2].t1);
 		x2 = min(max(span[2].x2, span[2].t2), m_dx);
+		in1 = 0;
+		in2 = m_dx;
+		for ( i=0 ; i<5 ; i++ )			// most of it is far away from all edges
+		{
+			in1 = max(in1, span[i].x1 + 2);
+			in2 = min(in2, span[i].x2 - 2);
+		}
 		for ( x=max(x1, 0) ; x<x2 ; x++ )
 		{
+			if ( x == in1 )
+			{
+				for ( ; x<min(in2, x2) ; x++ )  Blend(&d[x], paper, part);
+				if ( x >= x2 )  break;
+			}
 			if ( !IsIn(x, span[2]) )  continue;
 			if ( !IsIn(x, span[1]) || !IsIn(x, span[3]) || !IsIn(x-1, span[2]) || !IsIn(x+1, span[2]) )       color = line;
 			else if ( !IsIn(x, span[0]) || !IsIn(x, span[4]) || !IsIn(x-2, span[2]) || !IsIn(x+2, span[2]) )  color = frame;
