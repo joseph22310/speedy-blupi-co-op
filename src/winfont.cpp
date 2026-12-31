@@ -2,10 +2,10 @@
 //
 // Not in the original. The music of the game was made for the instruments of Windows, which are in
 // the file DRIVERS\GM.DLS of every Windows. BASS can't read this file: MakeWindowsFont makes a
-// soundfont (SF2) from it, in memory. The settings are translated in the same way as in the file
-// "GM.DLS.sf2" made by the program "dls_cnv", with its peculiarities, so the music sounds the same.
-// Except for the banks: "dls_cnv" only counts the variations of an instrument (0, 1, 2...), and then a
-// music that selects one of them (for example the bank 8 or 16) gets another one.
+// soundfont (SF2) from it, in memory. The volumes, the fading and the tuning were compared with the
+// synthesizer of Windows itself (dmsynth.dll), for each instrument. Up to version 1.72, they were
+// translated like in the file "GM.DLS.sf2" made by the program "dls_cnv", which has mistakes: almost no
+// difference between the volumes of the instruments, half of the time for the fading, and no tuning.
 
 #include <windows.h>
 #include <stdlib.h>
@@ -15,7 +15,8 @@
 
 #define DLSMAXSIZE	(32*1024*1024)	// much bigger: not the instruments of Windows
 #define SAMPLEGAP	32				// silence after each sample
-#define MAXGEN		24				// max generators for one zone
+#define MAXGEN		32				// max generators for one zone
+#define MAXMOD		8				// max modulators for one zone
 
 // Data which grows.
 
@@ -107,8 +108,23 @@ struct Zone
 	int		nb;
 	WORD	gen[MAXGEN];
 	int		value[MAXGEN];
+	int		nbMod;
+	WORD	mod[MAXMOD][3];		// source, generator, amount
 
-	Zone()  { nb = 0; }
+	Zone()  { nb = nbMod = 0; }
+
+	BOOL Has(int g) const
+	{
+		for (int i = 0; i < nb; i++)  if (gen[i] == g)  return TRUE;
+		return FALSE;
+	}
+	void Modulate(int source, int g, int amount)
+	{
+		if (nbMod == MAXMOD)  return;
+		mod[nbMod][0] = (WORD)source;
+		mod[nbMod][1] = (WORD)g;
+		mod[nbMod++][2] = (WORD)amount;
+	}
 
 	void Set(int g, int v)	// in the order of their numbers
 	{
@@ -125,10 +141,11 @@ struct Zone
 		}
 		value[i] = v;
 	}
-	void Write(Grow &bag, Grow &igen, int first, int firstValue, int last, int lastValue)
+	void Write(Grow &bag, Grow &igen, Grow &imod, int first, int firstValue, int last, int lastValue)
 	{
 		bag.AddWord(igen.size / 4);
-		bag.AddWord(0);
+		bag.AddWord(imod.size / 10);
+		for (int i = 0; i < nbMod; i++)  { imod.Add(mod[i], 6);  imod.AddDword(0); }
 		if (first >= 0)  { igen.AddWord(first);  igen.AddWord(firstValue); }
 		for (int i = 0; i < nb; i++)  { igen.AddWord(gen[i]);  igen.AddWord(value[i]); }
 		if (last >= 0)  { igen.AddWord(last);  igen.AddWord(lastValue); }
@@ -145,21 +162,21 @@ static int Time(double v)	// in 1/1200 of an octave: 0 = 1 second
 	return v < -12000 ? -12000 : Round(v);
 }
 
-static int Sustain(double v)	// from 1/1000 of the volume to 1/10 dB
+static int Sustain(double v)	// from 1/1000 of the way down to the silence, to 1/10 dB
 {
-	if (v >= 1000)  return 0;
-	if (v <= 0)  return 1440;
-	return min(Round(-200 * log10(v / 1000)), 1440);
+	return Round(max(0, min(1000 - v, 1000)));
 }
 
-// Translates the settings of an instrument or of a region.
+// Translates the settings of an instrument or of a region. Returns FALSE if it has none.
 
-static void AddSettings(Zone &zone, const Chunk &from)
+static BOOL AddSettings(Zone &zone, const Chunk &from)
 {
 	static const char	names[2][5] = { "lart", "lar2" };
 	Chunk	list, art;
 	DWORD	pos, i;
 	char	name[4];
+	double	decay[2] = { -12000, -12000 }, key[2] = { 0, 0 };	// of the volume, of the pitch
+	BOOL	bFound = FALSE;
 
 	for (int n = 0; n < 2; n++)
 	{
@@ -170,13 +187,18 @@ static void AddSettings(Zone &zone, const Chunk &from)
 			DWORD	start = art.Dword(0);
 			DWORD	nb = art.Dword(4);
 			if (start > art.size || nb > (art.size - start) / 12)  continue;
+			bFound = TRUE;
 
 			for (i = 0; i < nb; i++)
 			{
 				DWORD	c = start + i * 12;
 				double	v = (int)art.Dword(c + 8) / 65536.0;
 
-				if (art.Word(c + 2) != 0)  continue;	// with a controller: standard
+				if (art.Word(c) == 1 && art.Word(c + 2) == 0x81 && art.Word(c + 4) == 0x003)
+				{
+					zone.Modulate(0x81, 5, Round(v));	// modulation wheel: from the LFO to the pitch
+				}
+				if (art.Word(c + 2) != 0)  continue;	// other controllers: standard
 				switch (MAKELONG(art.Word(c + 4), art.Word(c)))
 				{
 				// always
@@ -184,24 +206,57 @@ static void AddSettings(Zone &zone, const Chunk &from)
 				case MAKELONG(0x104, 0):  zone.Set(22, Round(v));  break;	// LFO: frequency
 				case MAKELONG(0x105, 0):  zone.Set(21, Time(v));  break;	// LFO: delay
 				case MAKELONG(0x206, 0):  zone.Set(34, Time(v));  break;	// volume: attack
-				case MAKELONG(0x207, 0):  zone.Set(36, Time(v / 2));  break;	// decay, like dls_cnv
+				case MAKELONG(0x207, 0):  decay[0] = v;  break;			// decay
 				case MAKELONG(0x209, 0):  zone.Set(38, Time(v));  break;	// release
 				case MAKELONG(0x20A, 0):  zone.Set(37, Sustain(v));  break;	// sustain
 				case MAKELONG(0x30A, 0):  zone.Set(26, Time(v));  break;	// pitch: attack
-				case MAKELONG(0x30B, 0):  zone.Set(28, Time(v));  break;	// decay
+				case MAKELONG(0x30B, 0):  decay[1] = v;  break;			// decay
 				case MAKELONG(0x30D, 0):  zone.Set(30, Time(v));  break;	// release
 				case MAKELONG(0x30E, 0):  zone.Set(29, Sustain(v));  break;	// sustain
 				// from the LFO
 				case MAKELONG(0x003, 1):  zone.Set(5, (int)v);  break;		// to the pitch
-				case MAKELONG(0x001, 1):  zone.Set(13, (int)v);  break;		// to the volume
+				case MAKELONG(0x001, 1):  zone.Set(13, Round(v));  break;		// to the volume
 				// from the key
-				case MAKELONG(0x207, 3):  zone.Set(40, (int)(-v / 128));  break;	// to the decays
-				case MAKELONG(0x30B, 3):  zone.Set(32, (int)(-v / 128));  break;
+				case MAKELONG(0x207, 3):  key[0] = v / 128;  break;			// to the decays
+				case MAKELONG(0x30B, 3):  key[1] = v / 128;  break;
+				// from the strength of the note
+				case MAKELONG(0x206, 2):  zone.Modulate(2, 34, Round(v));  break;	// to the attacks
+				case MAKELONG(0x30A, 2):  zone.Modulate(2, 26, Round(v));  break;
 				// from the second envelope
 				case MAKELONG(0x003, 5):  zone.Set(7, (int)v);  break;		// to the pitch
 				}
 			}
 		}
+	}
+	if (!bFound)  return FALSE;
+
+	// Windows counts the key from 0, a soundfont from the middle of the keyboard (60).
+	if (decay[0] > -12000)  zone.Set(36, Time(decay[0] + key[0] * 60));
+	if (decay[1] > -12000)  zone.Set(28, Time(decay[1] + key[1] * 60));
+	if (key[0] != 0)  zone.Set(40, Round(-key[0]));
+	if (key[1] != 0)  zone.Set(32, Round(-key[1]));
+	if (!zone.Has(22))  zone.Set(22, -851);	// LFO: 5 Hz
+
+	// Without the vibrato that a soundfont adds itself.
+	zone.Modulate(0x81, 6, 0);
+	zone.Modulate(0x0D, 6, 0);
+	return TRUE;
+}
+
+// A region with its own settings has none of those of its instrument.
+
+static void Separate(Zone &zone, const Zone &global)
+{
+	for (int i = 0; i < global.nb; i++)
+	{
+		int		g = global.gen[i];
+		if (!zone.Has(g))  zone.Set(g, (g == 21 || g == 26 || g == 28 || g == 30 || g == 34 || g == 36 || g == 38) ? -12000 : 0);
+	}
+	for (int i = 0; i < global.nbMod; i++)
+	{
+		int		n = 0;
+		while (n < zone.nbMod && (zone.mod[n][0] != global.mod[i][0] || zone.mod[n][1] != global.mod[i][1]))  n++;
+		if (n == zone.nbMod)  zone.Modulate(global.mod[i][0], global.mod[i][1], 0);
 	}
 }
 
@@ -221,8 +276,8 @@ static void GetName(const Chunk &from, char *pName, int lg)
 static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 {
 	Chunk	file = { pDls, dlsSize }, dls, list, item;
-	Grow	smpl, shdr, phdr, pbag, pgen, inst, ibag, igen, zero, out;
-	Grow	keys;				// key of each sample
+	Grow	smpl, shdr, phdr, pbag, pgen, inst, ibag, igen, imod, zero, out;
+	Grow	keys, tunes;		// key and tuning of each sample
 	DWORD	pos, nbSample = 0, nbInst = 0;
 	char	name[4], text[24];
 
@@ -262,6 +317,7 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 		shdr.AddWord(0);
 		shdr.AddWord(1);
 		keys.AddWord(wsmp.Word(4));
+		tunes.AddWord((char)tune[1]);
 	}
 	shdr.AddName("EOS");
 	shdr.Add(NULL, 26);
@@ -295,7 +351,7 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 		nbInst++;
 
 		AddSettings(global, item);
-		if (global.nb != 0)  global.Write(ibag, igen, -1, 0, -1, 0);
+		if (global.nb != 0)  global.Write(ibag, igen, imod, -1, 0, -1, 0);
 
 		while (regions.Next(p, name, region))
 		{
@@ -308,12 +364,18 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 			if (sample >= nbSample)  return NULL;
 			keyRange = rgnh.Word(0) | (rgnh.Word(2) << 8);
 
-			AddSettings(zone, region);
-			int		gain = (int)wsmp.Dword(8) / 655360;
-			if (gain != 0)  zone.Set(48, gain);		// in dB instead of 1/10 dB, like dls_cnv
+			if (AddSettings(zone, region))  Separate(zone, global);
+
+			// The volume, from 1/655360 dB. BASS uses 0.4 of this value, as usual for soundfonts.
+			int		soft = Round(-(int)wsmp.Dword(8) / 65536.0 / 0.4);
+			if (soft > 0)  zone.Set(48, min(soft, 1440));
+			int		fine = (short)wsmp.Word(6) - ((short*)tunes.pData)[sample];
+			if (fine / 100 != 0)  zone.Set(51, fine / 100);
+			if (fine % 100 != 0)  zone.Set(52, fine % 100);
+			if (rgnh.Word(10) != 0)  zone.Set(57, rgnh.Word(10));	// drums which silence each other
 			zone.Set(54, wsmp.Dword(16) != 0 ? 1 : 0);
 			if (wsmp.Word(4) != ((WORD*)keys.pData)[sample])  zone.Set(58, wsmp.Word(4));
-			zone.Write(ibag, igen, keyRange == 0x7F00 ? -1 : 43, keyRange, 53, sample);
+			zone.Write(ibag, igen, imod, keyRange == 0x7F00 ? -1 : 43, keyRange, 53, sample);
 		}
 	}
 	if (nbInst == 0 || nbSample == 0 || igen.size / 4 > 0xFFFF || ibag.size / 4 > 0xFFFF)  return NULL;
@@ -330,8 +392,9 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 	inst.AddName("EOI");
 	inst.AddWord(ibag.size / 4);
 	ibag.AddWord(igen.size / 4);
-	ibag.AddWord(0);
+	ibag.AddWord(imod.size / 10);
 	igen.AddDword(0);
+	imod.Add(NULL, 10);
 	zero.Add(NULL, 10);
 
 	// The file.
@@ -349,7 +412,7 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 	pdta.AddChunk("pgen", pgen);
 	pdta.AddChunk("inst", inst);
 	pdta.AddChunk("ibag", ibag);
-	pdta.AddChunk("imod", zero);
+	pdta.AddChunk("imod", imod);
 	pdta.AddChunk("igen", igen);
 	pdta.AddChunk("shdr", shdr);
 	all.Add("sfbk", 4);
@@ -357,7 +420,7 @@ static BYTE* MakeFont(const BYTE *pDls, DWORD dlsSize, DWORD &size)
 	all.AddChunk("LIST", sdta);
 	all.AddChunk("LIST", pdta);
 	out.AddChunk("RIFF", all);
-	if (out.bError || keys.bError)  return NULL;
+	if (out.bError || keys.bError || tunes.bError)  return NULL;
 
 	size = out.size;
 	BYTE*	pFont = out.pData;

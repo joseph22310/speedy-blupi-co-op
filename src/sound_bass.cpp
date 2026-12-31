@@ -508,6 +508,7 @@ static HSTREAM OpenMusic(int music)
 #define FONTNAME		"data\\GM.DLS.sf2"
 #define FONTMAXSIZE		(32*1024*1024)	// much bigger: not this soundfont
 #define FONTMAXKIT		40				// the kits after this one (orchestra, effects) have other links
+#define WINFONTVOLUME	1.45f			// the instruments of Windows: the music is as loud as up to version 1.72
 
 #define GEN_INSTRUMENT	41
 #define GEN_KEYRANGE	43
@@ -691,13 +692,14 @@ static BOOL FontLinkDrums()
 
 // Uses the soundfont in memory for all the music.
 
-static BOOL UseFontFile()
+static BOOL UseFontFile(float volume)
 {
 	BASS_FILEPROCS	procs = { FontClose, FontLength, FontRead, FontSeek };
 	BASS_MIDI_FONT	font = { 0, -1, 0 };
 
 	g_fontFile.pos = 0;
 	font.font = BASS_MIDI_FontInitUser(&procs, NULL, 0);
+	if (font.font != 0)  BASS_MIDI_FontSetVolume(font.font, volume);
 	if (font.font != 0 && BASS_MIDI_StreamSetFonts(0, &font, 1))  return TRUE;
 	if (font.font != 0)  BASS_MIDI_FontFree(font.font);
 	FontClose(NULL);
@@ -725,7 +727,7 @@ static BOOL UseLinkedFont()
 	}
 	fclose(file);
 
-	if (bOK)		// Windows has the same instruments, but with the right banks: see winfont.cpp
+	if (bOK)		// Windows has the same instruments, with the right banks and volumes: see winfont.cpp
 	{
 		FontFile	font = g_fontFile;
 		if (UseWindowsFont())
@@ -736,7 +738,7 @@ static BOOL UseLinkedFont()
 		g_fontFile = font;
 	}
 
-	if (bOK)  return UseFontFile();
+	if (bOK)  return UseFontFile(1.0f);
 	FontClose(NULL);
 	return FALSE;
 }
@@ -747,8 +749,7 @@ static BOOL UseWindowsFont()
 {
 	g_fontFile.pData = MakeWindowsFont(g_fontFile.size);
 	if (g_fontFile.pData == NULL)  return FALSE;
-	FontLinkDrums();
-	return UseFontFile();
+	return UseFontFile(WINFONTVOLUME);
 }
 
 // Constructeur.
