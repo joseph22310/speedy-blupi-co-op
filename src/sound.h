@@ -16,6 +16,8 @@
 
 #define MAXSOUND    100
 #define MAXVOLUME   20
+#define MIDIVOLUME		15		// music, until the player changes it (original: 10)
+#define MIDIVOLUMEOLD	10		// the same up to version 1.72
 #define MAXBLUPI    100
 #define WIN32_LEAN_AND_MEAN
 

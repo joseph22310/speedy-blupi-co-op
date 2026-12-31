@@ -9331,7 +9331,7 @@ BOOL CEvent::ReadInfo(int gamer)
 	m_pDecor->SetBuildOfficialMissions(info.bBuildOfficialMissions);
 	// not like the original: once the volumes have been changed, they are the same for all players
 	if (GetSetting(SET_SOUND) == NOSETTING) m_pSound->SetAudioVolume(info.audioVolume);
-	if (GetSetting(SET_MUSIC) == NOSETTING) m_pSound->SetMidiVolume(info.midiVolume);
+	if (GetSetting(SET_MUSIC) == NOSETTING) m_pSound->SetMidiVolume(info.midiVolume == MIDIVOLUMEOLD ? MIDIVOLUME : info.midiVolume); // never changed
 	m_pDecor->SetDoors(info.doors);
 	fclose(file);
 

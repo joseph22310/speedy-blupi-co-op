@@ -764,7 +764,7 @@ CSound::CSound()
 	m_MidiDeviceID = 0;
 	m_music = 0;
 	m_audioVolume = 20;
-	m_midiVolume = 10;	// original: 0x42a660
+	m_midiVolume = MIDIVOLUME;	// original: 10 (0x42a660)
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
 	m_bQuiet = m_bVideo = m_bVideoMusic = FALSE;
@@ -1308,7 +1308,7 @@ void CSound::AdaptVolumeMusic()
 // It is as loud as with the usual volumes, whatever the player has chosen for himself.
 
 #define VIDEOVOLUME		MAXVOLUME
-#define VIDEOMIDI		10
+#define VIDEOMIDI		MIDIVOLUME
 
 void CSound::VideoBegin(BOOL bMusic)
 {
