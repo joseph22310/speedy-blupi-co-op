@@ -67,6 +67,7 @@ g_setting[SET_MAX] =
 	{ "VideoLarge=",	NOSETTING },	// not "...Zoom=", as above
 	{ "VideoNames=",	NOSETTING },
 	{ "VideoSound=",	NOSETTING },
+	{ "VideoCard=",		NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },

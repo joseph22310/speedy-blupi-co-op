@@ -594,7 +594,7 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
   | Part | The whole recording, one of its levels, or from one moment to another: move the ends of the yellow line |
   | Resolution | 720p, 1080p, 1440p or 4K |
   | Pictures per second | 30 or 60 |
-  | Quality | Small file, good or best. The page shows about how large the file will be |
+  | Quality | Small file, good or best. The page shows how large the file can get at most. Most are much smaller: while the video is made, you see how large it will probably be |
   | Zoom | How large the level is in the video. The page says at which zooms the pixels are sharpest |
   | Player | In a game with others: whose way the video follows |
   | Names and chat | Shown, or not |
@@ -606,6 +606,9 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
 - A video of a game with others shows their names and what they have written, if you don't switch that off.
 - The game uses the video encoder of Windows for this. The "N" editions of Windows only have it with the "Media Feature
   Pack" of Microsoft. The page tells you if it isn't there.
+- If your graphics card can encode videos, it does that part. That is faster, above all in 4K, and leaves most of the
+  processor to other programs. If it can't, or if something is wrong with its video, the processor makes it. To always
+  use the processor, add the line `VideoCard=0` to `data\settings.def` while the game is closed.
 
 #### Best times
 

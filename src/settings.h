@@ -61,6 +61,7 @@ enum
 	SET_VIDEOZOOM,
 	SET_VIDEONAMES,
 	SET_VIDEOSOUND,
+	SET_VIDEOCARD,		// 0 -> the graphics card doesn't make them. Only the player writes it into the file
 	SET_KEY,			// the first of the keys that he has chosen: 11 of the keyboard, and then 10 of the controller, see keys.h
 	SET_PAD = SET_KEY + 11,
 	SET_PADLAST = SET_PAD + 9,

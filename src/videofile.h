@@ -25,6 +25,7 @@ typedef struct
 	int				rate;			// pictures per second
 	int				bits;			// per second, for the pictures
 	BOOL			bSound;
+	BOOL			bCard;			// the encoder of the graphics card, if it has one that works
 }
 VideoFormat;
 
@@ -52,6 +53,8 @@ extern int			VideoAddSound(const short* pSample, int nb);				// so many for each
 extern int			VideoClose();												// the file is complete then
 extern void			VideoCancel();												// removes it, at any time
 extern int			VideoGetBits(POINT dim, int rate, int quality);				// quality: 0..2
+extern BOOL			VideoUsesCard();											// until VideoCancel
+extern double		VideoGetExpected(int nb);									// so many bytes for this many pictures, judged by the ones so far. 0: not known yet
 
 // Reads the file again. Call it until pDone is 1 or the result isn't VIDEO_OK. It is ready to be used then.
 

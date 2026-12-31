@@ -355,6 +355,8 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_VIDEOAGAIN                   5917
+#define TX_VIDEOEXPECT                  5916
 #define TX_VIDEOFOLDERTIP               5915
 #define TX_VIDEOMAKETIP                 5914
 #define TX_VIDEOMAKE                    5913

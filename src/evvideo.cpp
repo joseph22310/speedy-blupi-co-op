@@ -258,6 +258,8 @@ static void GetSharpText(char* pText)
 	sprintf(pText, res, list);
 }
 
+// It never needs more. Most recordings need less, and some only a tenth: that depends on how much moves.
+
 static double GetMegaBytes()
 {
 	double	bits = VideoGetBits(table_size[RowGet(ROW_SIZE)], table_rate[RowGet(ROW_RATE)], RowGet(ROW_QUALITY));
@@ -296,8 +298,12 @@ static struct
 	WCHAR	path[2 * MAX_PATH];
 	double	size;				// MB, of the finished file
 	double	loud;				// 1, and less and less at the end
+	double	expected;			// MB, judged by what is finished. 0: not known yet
+	BOOL	bAgain;				// the graphics card couldn't do it
 }
 g_run;
+
+static BOOL		g_bNoCard = FALSE;		// it couldn't: not until the program ends
 
 static BOOL		g_bInside = FALSE;		// between VideoEnter and VideoLeave
 static BOOL		g_bPage = FALSE;		// the page is there
@@ -501,12 +507,23 @@ static int GetSamples(int nb)
 	return (int)((LONGLONG)nb * VIDEO_SOUND / g_run.rate);
 }
 
+#define SPACEBEGIN		500			// MB: this is enough to begin...
+#define SPACELEFT		200			// ...and so much always stays free for everything else on this disk
+
+static double GetSpaceLeft()		// MB
+{
+	ULARGE_INTEGER	space;
+	WCHAR			folder[2 * MAX_PATH];
+
+	GetVideoFolder(folder);
+	if (!GetDiskFreeSpaceExW(folder, &space, NULL, NULL)) return SPACEBEGIN;
+	return space.QuadPart / 1000000.0;
+}
+
 void CEvent::RecVideoBegin()
 {
 	Busy	busy;
 	VideoFormat		format;
-	ULARGE_INTEGER	space;
-	WCHAR			folder[2 * MAX_PATH];
 
 	if (RecVideoIsRunning()) return;
 	ZeroMemory(&g_run, sizeof(g_run));
@@ -516,10 +533,9 @@ void CEvent::RecVideoBegin()
 	g_run.loud  = 1;
 	g_run.most  = (g_end - g_begin + 200 + 40 * RecordGetNbPart()) * g_run.rate / 20;
 
-	GetVideoFolder(folder);
 	if (g_end <= g_begin) g_run.error = VIDEO_FAILED;
 	else if (!VideoIsPossible()) g_run.error = VIDEO_NOTHERE;
-	else if (GetDiskFreeSpaceExW(folder, &space, NULL, NULL) && space.QuadPart / 1000000.0 < GetMegaBytes() * 1.2 + 50) g_run.error = VIDEO_FULL;
+	else if (GetSpaceLeft() < min(GetMegaBytes() + SPACELEFT, SPACEBEGIN)) g_run.error = VIDEO_FULL;
 	else
 	{
 		GetVideoPath(g_run.path);
@@ -527,6 +543,7 @@ void CEvent::RecVideoBegin()
 		format.rate   = g_run.rate;
 		format.bits   = VideoGetBits(g_run.dim, g_run.rate, RowGet(ROW_QUALITY));
 		format.bSound = (g_run.sound != 0);
+		format.bCard  = !g_bNoCard && GetSetting(SET_VIDEOCARD) != 0;
 		g_run.error = VideoOpen(g_run.path, &format);
 	}
 	if (g_run.error != VIDEO_OK)
@@ -605,11 +622,22 @@ BOOL CEvent::RecVideoNext()
 	return TRUE;
 }
 
+// The encoder of the graphics card has stopped, or its video is wrong: then the processor makes it, from the beginning.
+
+void CEvent::RecVideoAgain()
+{
+	g_bNoCard = TRUE;
+	RecVideoBegin();
+	g_run.bAgain = TRUE;
+	if (g_bPage) RecVideoShow();
+}
+
 // It is complete, or it is given up. The recording stands still again.
 
 void CEvent::RecVideoEnd(BOOL bCancel)
 {
 	Busy	busy;
+	BOOL	bCard = VideoUsesCard();
 
 	if (g_run.state == RUN_NONE || g_run.state == RUN_DONE) return;
 	if (g_run.state == RUN_CHECK)
@@ -633,7 +661,9 @@ void CEvent::RecVideoEnd(BOOL bCancel)
 	if (!g_bPage) return;
 	RecForget();
 	RecVideoLook(g_begin);
-	if (g_bPage) RecVideoShow();
+	if (!g_bPage) return;
+	if (bCard && !bCancel && g_run.error == VIDEO_FAILED) RecVideoAgain();
+	else RecVideoShow();
 }
 
 // The main loop calls it all the time, as long as there is something to do.
@@ -646,7 +676,7 @@ void CEvent::RecVideoStep()
 	Busy	busy;
 	WIN32_FILE_ATTRIBUTE_DATA	data;
 	DWORD	start = GetTickCount();
-	BOOL	bGoes = TRUE;
+	BOOL	bGoes = TRUE, bCard = VideoUsesCard();
 
 	if (g_run.state == RUN_CHECK)
 	{
@@ -654,6 +684,11 @@ void CEvent::RecVideoStep()
 		if (g_run.error == VIDEO_OK && g_run.done < 1) return;
 		g_run.state = (g_run.error == VIDEO_OK) ? RUN_DONE : RUN_NONE;
 		if (g_run.error != VIDEO_OK) VideoCancel();
+		if (g_run.error == VIDEO_WRONG && bCard)
+		{
+			RecVideoAgain();
+			return;
+		}
 		if (GetFileAttributesExW(g_run.path, GetFileExInfoStandard, &data)) g_run.size = (data.nFileSizeHigh * 4294967296.0 + data.nFileSizeLow) / 1000000;
 		RecVideoShow();
 		return;
@@ -666,6 +701,8 @@ void CEvent::RecVideoStep()
 	{
 		RecVideoTakeLook();
 		g_run.last = start;
+		g_run.expected = VideoGetExpected((g_end - g_begin) * g_run.rate / 20) / 1000000;
+		if (GetSpaceLeft() < SPACELEFT) g_run.error = VIDEO_FULL, bGoes = FALSE;
 	}
 	RecVideoLeave();
 	if (!bGoes || !g_bPage) RecVideoEnd(FALSE);
@@ -995,6 +1032,11 @@ void CEvent::RecVideoDraw()
 	y = LINEY + 12;
 	if (bRun)
 	{
+		if (g_run.bAgain)
+		{
+			LoadString(TX_VIDEOAGAIN, text, 100);
+			DrawTextLeft(m_pPixmap, POINT(LOOKX, y + 4), text, FONTGOLD);
+		}
 		if (g_run.state == RUN_CHECK)
 		{
 			LoadString(TX_VIDEOCHECK, text, 100);
@@ -1014,6 +1056,13 @@ void CEvent::RecVideoDraw()
 				LoadString(TX_VIDEOREST, res, 100);
 				sprintf(text, res, time);
 				DrawTextLeft(m_pPixmap, POINT(LOOKX, y + 72), text, FONTWHITE);
+			}
+			if (g_run.expected > 0)
+			{
+				GetSizeText(g_run.expected, time);
+				LoadString(TX_VIDEOEXPECT, res, 100);
+				sprintf(text, res, time);
+				DrawTextLeft(m_pPixmap, POINT(LOOKX, y + 88), text, FONTWHITE);
 			}
 		}
 		DrawBox(m_pPixmap, LOOKX, y + 42, LOOKX + LOOKDX, y + 60, RGB(0, 0, 0));

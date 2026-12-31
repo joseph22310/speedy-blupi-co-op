@@ -158,27 +158,36 @@ static __forceinline DWORD GetCover(DWORD pixel)
 	return result | rest << 24;
 }
 
-// Writes one row of a layer with its new size: pLine has space for 8 bytes for each of its pixels.
+// Writes one row of a layer with its new size, from one of its pixels up to another one: pLine has space for 8 bytes for each
+// pixel of the layer.
 
-static void MakeRow(const VideoLayer* pLayer, const Axis* pX, const Axis* pY, int y, int width, WORD* pLine, DWORD* pRow)
+static void MakeRow(const VideoLayer* pLayer, const Axis* pX, const Axis* pY, int y, int from, int to, WORD* pLine, DWORD* pRow)
 {
 	const Source*	s = &pY->pSource[y];
+	const Source*	pSource = pX->pSource;
 	const DWORD*	p;
 	__m128i			zero = _mm_setzero_si128(), half = _mm_set1_epi16(128), part, sum;
-	int				i, x, dx = pLayer->dim.x;
+	int				i, x, first, last;
+	BOOL			bOne = (s->nb == 1);
+
+	while (from < to && pSource[from].nb == 0) pRow[from++] = 0;
+	while (to > from && pSource[to - 1].nb == 0) pRow[--to] = 0;
+	if (from >= to) return;
+	first = pSource[from].first;
+	last  = pSource[to - 1].first + pSource[to - 1].nb;
 
 	// All rows that it covers become one, with 256 times the colors.
 	for (i = 0; i < s->nb; i++)
 	{
 		p = pLayer->pPixel + (s->first + i) * pLayer->line;
 		part = _mm_set1_epi16((short)pY->pWeight[s->weight + i]);
-		for (x = 0; x + 1 < dx; x += 2)
+		for (x = first; x + 1 < last; x += 2)
 		{
 			sum = _mm_mullo_epi16(_mm_unpacklo_epi8(_mm_loadl_epi64((const __m128i*)(p + x)), zero), part);
 			if (i > 0) sum = _mm_add_epi16(sum, _mm_loadu_si128((const __m128i*)(pLine + 4 * x)));
 			_mm_storeu_si128((__m128i*)(pLine + 4 * x), sum);
 		}
-		if (x < dx)
+		if (x < last)
 		{
 			sum = _mm_mullo_epi16(_mm_unpacklo_epi8(_mm_cvtsi32_si128(p[x]), zero), part);
 			if (i > 0) sum = _mm_add_epi16(sum, _mm_loadl_epi64((const __m128i*)(pLine + 4 * x)));
@@ -186,9 +195,15 @@ static void MakeRow(const VideoLayer* pLayer, const Axis* pX, const Axis* pY, in
 		}
 	}
 
-	for (x = 0; x < width; x++)
+	p = pLayer->pPixel + s->first * pLayer->line;
+	for (x = from; x < to; x++)
 	{
-		s = &pX->pSource[x];
+		s = &pSource[x];
+		if (s->nb == 1 && bOne)			// it is within one pixel
+		{
+			pRow[x] = p[s->first];
+			continue;
+		}
 		if (s->nb == 0)
 		{
 			pRow[x] = 0;
@@ -211,12 +226,12 @@ static void MakeRow(const VideoLayer* pLayer, const Axis* pX, const Axis* pY, in
 
 // Puts a row of the counters above one of the level.
 
-static void CoverRow(DWORD* pRow, const DWORD* pCover, int width)
+static void CoverRow(DWORD* pRow, const DWORD* pCover, int from, int to)
 {
 	__m128i	zero = _mm_setzero_si128(), half = _mm_set1_epi16(128), sum;
 	int		x, rest;
 
-	for (x = 0; x < width; x++)
+	for (x = from; x < to; x++)
 	{
 		if (pCover[x] == 0) continue;
 		rest = 255 - (pCover[x] >> 24);
@@ -290,6 +305,7 @@ typedef struct
 	RECT	rect;
 	Axis	x, y;
 	DWORD*	pCover;					// its pixels for CoverRow
+	POINT*	pSpan;					// and for each of its rows: only from x to y (not included), something is to be seen
 }
 Fit;
 
@@ -310,7 +326,9 @@ static void FreeFit(Fit* p)
 	FreeAxis(&p->x);
 	FreeAxis(&p->y);
 	free(p->pCover);
+	free(p->pSpan);
 	p->pCover = NULL;
+	p->pSpan = NULL;
 	p->dim = POINT{ 0, 0 };
 }
 
@@ -322,6 +340,7 @@ static BOOL PrepareFit(Fit* p, const VideoLayer* pLayer, POINT dim)
 	FreeFit(p);
 	if (!MakeAxis(&p->x, dim.x, pLayer->rect.left, pLayer->rect.right, pLayer->dim.x)) return FALSE;
 	if (!MakeAxis(&p->y, dim.y, pLayer->rect.top, pLayer->rect.bottom, pLayer->dim.y)) return FALSE;
+	if (pLayer->bLayer && (p->pSpan = (POINT*)malloc(pLayer->dim.y * sizeof(POINT))) == NULL) return FALSE;
 	if (pLayer->bLayer && (p->pCover = (DWORD*)malloc(pLayer->dim.x * pLayer->dim.y * sizeof(DWORD))) == NULL) return FALSE;
 	p->dim = pLayer->dim;
 	p->rect = pLayer->rect;
@@ -332,6 +351,7 @@ typedef struct
 {
 	const VideoLayer*	pLayer;
 	DWORD*				pCover;
+	POINT*				pSpan;
 }
 CoverJob;
 
@@ -341,14 +361,54 @@ static void CoverBand(void* pData, int i)
 	const VideoLayer*	pLayer = pJob->pLayer;
 	const DWORD*		s;
 	DWORD*				d;
-	int					x, y;
+	__m128i				clear = _mm_set1_epi32(255);
+	int					x, y, from, to, dx = pLayer->dim.x;
 
 	for (y = i * BANDROWS; y < min((i + 1) * BANDROWS, pLayer->dim.y); y++)
 	{
 		s = pLayer->pPixel + y * pLayer->line;
-		d = pJob->pCover + y * pLayer->dim.x;
-		for (x = 0; x < pLayer->dim.x; x++) d[x] = GetCover(s[x]);
+		d = pJob->pCover + y * dx;
+		from = dx;
+		to = 0;
+		for (x = 0; x < dx; x++)
+		{
+			// Nearly all of it is empty
+			while (x + 4 <= dx && _mm_movemask_epi8(_mm_cmpeq_epi32(_mm_srli_epi32(_mm_loadu_si128((const __m128i*)(s + x)), 24), clear)) == 0xFFFF)
+			{
+				_mm_storeu_si128((__m128i*)(d + x), _mm_setzero_si128());
+				x += 4;
+			}
+			if (x == dx) break;
+			d[x] = GetCover(s[x]);
+			if (d[x] == 0) continue;
+			from = min(from, x);
+			to = x + 1;
+		}
+		pJob->pSpan[y].x = from;
+		pJob->pSpan[y].y = to;
 	}
+}
+
+// Where is this layer to be seen in a row of the video? Perhaps a little less than what is returned. FALSE: nowhere.
+
+static BOOL GetSpan(const Fit* p, BOOL bLayer, int y, int width, int* pFrom, int* pTo)
+{
+	const Source*	s = &p->y.pSource[y];
+	int				i, from = p->dim.x, to = 0, size = p->rect.right - p->rect.left;
+
+	if (s->nb == 0) return FALSE;
+	*pFrom = 0;
+	*pTo = width;
+	if (!bLayer) return TRUE;
+	for (i = s->first; i < s->first + s->nb; i++)
+	{
+		from = min(from, p->pSpan[i].x);
+		to = max(to, p->pSpan[i].y);
+	}
+	if (from >= to) return FALSE;
+	*pFrom = max(p->rect.left + MulDiv(from, size, p->dim.x) - 2, 0);
+	*pTo   = min(p->rect.left + MulDiv(to, size, p->dim.x) + 2, width);
+	return *pFrom < *pTo;
 }
 
 static BOOL IsSameRow(const Axis* pAxis, int y)
@@ -358,15 +418,21 @@ static BOOL IsSameRow(const Axis* pAxis, int y)
 	return p[0].nb <= 1 && p[-1].nb == p[0].nb && p[-1].first == p[0].first;
 }
 
+// If a pixel of the game is several ones of the video, many rows are the same as the one above. They are only copied.
+
 static void PictureBand(void* pData, int i)
 {
 	Picture*	p = (Picture*)pData;
-	int			width = p->dim.x, line = 0, k, y, top = i * BANDROWS, bottom = min((i + 1) * BANDROWS, p->dim.y), size;
+	int			width = p->dim.x, line = 0, k, y, top = i * BANDROWS, bottom = min((i + 1) * BANDROWS, p->dim.y), size, nbSame = 0;
+	int			from[MAXLAYER], to[MAXLAYER];
+	BOOL		bHere, bLast[MAXLAYER], bNew[MAXLAYER], bSame, bEmpty;
 	BYTE*		pMemory;
+	BYTE*		pColor;
 	WORD*		pLine;
 	DWORD*		pRow[2];
 	DWORD*		pLast[MAXLAYER];
-	DWORD*		pNow;
+	DWORD*		pNow = NULL;
+	DWORD*		pUp = NULL;			// the row above
 
 	for (k = 0; k < p->nb; k++) line = max(line, p->pLayer[k].dim.x);
 	size = (line + 2) * 4 * sizeof(WORD) + (2 + p->nb) * width * sizeof(DWORD);
@@ -383,25 +449,47 @@ static void PictureBand(void* pData, int i)
 
 	for (y = top; y < bottom; y++)
 	{
-		pNow = pRow[y & 1];
-		memset(pNow, 0, width * sizeof(DWORD));
+		bSame = (y > top);
 		for (k = 0; k < p->nb; k++)
 		{
-			const Fit*	pFit = &g_fit[k];
-			VideoLayer	layer = p->pLayer[k];
-
-			if (pFit->y.pSource[y].nb == 0) continue;
-			if (layer.bLayer)
-			{
-				layer.pPixel = pFit->pCover;
-				layer.line = layer.dim.x;
-			}
-			if (y == top || !IsSameRow(&pFit->y, y)) MakeRow(&layer, &pFit->x, &pFit->y, y, width, pLine, pLast[k]);
-			if (layer.bLayer) CoverRow(pNow, pLast[k], width);
-			else memcpy(pNow, pLast[k], width * sizeof(DWORD));
+			bHere = GetSpan(&g_fit[k], p->pLayer[k].bLayer, y, width, &from[k], &to[k]);
+			bNew[k] = bHere && (y == top || !bLast[k] || !IsSameRow(&g_fit[k].y, y));
+			if (y > top && (bNew[k] || bHere != bLast[k])) bSame = FALSE;
+			bLast[k] = bHere;
 		}
-		MakeBright(pNow, p->pOut + y * width, width);
-		if (y & 1) MakeColor(pRow[0], pRow[1], p->pOut + p->dim.y * width + y / 2 * width, width);
+		nbSame = bSame ? nbSame + 1 : 0;	// so many rows are like the one above them, one after the other
+		if (bSame) memcpy(p->pOut + y * width, p->pOut + (y - 1) * width, width);
+		else
+		{
+			pNow = (pUp == pRow[0]) ? pRow[1] : pRow[0];
+			bEmpty = TRUE;
+			for (k = 0; k < p->nb; k++)
+			{
+				const Fit*	pFit = &g_fit[k];
+				VideoLayer	layer = p->pLayer[k];
+
+				if (!bLast[k]) continue;
+				if (layer.bLayer)
+				{
+					layer.pPixel = pFit->pCover;
+					layer.line = layer.dim.x;
+				}
+				if (bNew[k]) MakeRow(&layer, &pFit->x, &pFit->y, y, from[k], to[k], pLine, pLast[k]);
+				if (bEmpty && layer.bLayer) memset(pNow, 0, width * sizeof(DWORD));
+				if (layer.bLayer) CoverRow(pNow, pLast[k], from[k], to[k]);
+				else memcpy(pNow, pLast[k], width * sizeof(DWORD));
+				bEmpty = FALSE;
+			}
+			if (bEmpty) memset(pNow, 0, width * sizeof(DWORD));
+			MakeBright(pNow, p->pOut + y * width, width);
+		}
+		if (y & 1)
+		{
+			pColor = p->pOut + p->dim.y * width + y / 2 * width;
+			if (nbSame >= 3) memcpy(pColor, pColor - width, width);
+			else MakeColor(pUp, pNow, pColor, width);
+		}
+		pUp = pNow;
 	}
 	free(pMemory);
 }
@@ -417,7 +505,7 @@ static BOOL MakePicture(const VideoLayer* pLayer, int nb, POINT dim, BYTE* pOut)
 		if (!PrepareFit(&g_fit[i], &pLayer[i], dim)) return FALSE;
 		if (pLayer[i].bLayer)
 		{
-			CoverJob	job = { &pLayer[i], g_fit[i].pCover };
+			CoverJob	job = { &pLayer[i], g_fit[i].pCover, g_fit[i].pSpan };
 
 			DrawParallel(CoverBand, &job, (pLayer[i].dim.y + BANDROWS - 1) / BANDROWS);
 		}
@@ -447,7 +535,7 @@ BOOL VideoReduce(const VideoLayer* pLayer, int nb, POINT dimVideo, DWORD* pPixel
 		if (!PrepareFit(&fit[k], &layer[k], dim)) return FALSE;
 		if (layer[k].bLayer)
 		{
-			CoverJob	job = { &pLayer[k], fit[k].pCover };
+			CoverJob	job = { &pLayer[k], fit[k].pCover, fit[k].pSpan };
 
 			for (i = 0; i * BANDROWS < layer[k].dim.y; i++) CoverBand(&job, i);
 			layer[k].pPixel = fit[k].pCover;
@@ -464,8 +552,8 @@ BOOL VideoReduce(const VideoLayer* pLayer, int nb, POINT dimVideo, DWORD* pPixel
 		for (k = 0; k < nb; k++)
 		{
 			if (fit[k].y.pSource[y].nb == 0) continue;
-			MakeRow(&layer[k], &fit[k].x, &fit[k].y, y, dim.x, pLine, layer[k].bLayer ? pRow : pPixel + y * dim.x);
-			if (layer[k].bLayer) CoverRow(pPixel + y * dim.x, pRow, dim.x);
+			MakeRow(&layer[k], &fit[k].x, &fit[k].y, y, 0, dim.x, pLine, layer[k].bLayer ? pRow : pPixel + y * dim.x);
+			if (layer[k].bLayer) CoverRow(pPixel + y * dim.x, pRow, 0, dim.x);
 		}
 	}
 	free(pLine);
@@ -497,6 +585,7 @@ static LONGLONG			g_nbSound;					// samples
 static Sign*			g_pSign = NULL;				// of all pictures
 static int				g_maxSign = 0;
 static BOOL				g_bStarted = FALSE;
+static BOOL				g_bCard = FALSE;			// the graphics card does it
 
 #define PLACENONE		-2
 static int				g_place = PLACENONE;	// where the finished file is looked at. -1: its pictures are counted
@@ -504,16 +593,16 @@ static int				g_state = VIDEO_OK;
 
 static void MakeSign(const BYTE* pBright, int line, POINT dim, Sign* pSign)
 {
-	int			i, j, x, y, sum, nb;
+	int			i, j, x, y, sum, nb, step = max(dim.y / 270, 4);
 
 	for (j = 0; j < SIGNY; j++)
 	{
 		for (i = 0; i < SIGNX; i++)
 		{
 			sum = nb = 0;
-			for (y = dim.y * j / SIGNY; y < dim.y * (j + 1) / SIGNY; y += 4)
+			for (y = dim.y * j / SIGNY; y < dim.y * (j + 1) / SIGNY; y += step)
 			{
-				for (x = dim.x * i / SIGNX; x < dim.x * (i + 1) / SIGNX; x += 4, nb++) sum += pBright[y * line + x];
+				for (x = dim.x * i / SIGNX; x < dim.x * (i + 1) / SIGNX; x += step, nb++) sum += pBright[y * line + x];
 			}
 			pSign->part[j][i] = (BYTE)(sum / max(nb, 1));
 		}
@@ -545,6 +634,158 @@ int VideoGetBits(POINT dim, int rate, int quality)
 	return (int)(table[quality] * pow((double)dim.x * dim.y / (1920 * 1080), 0.75) * pow(rate / 60.0, 0.6));
 }
 
+// New memory for each picture would take Windows as long as making the picture. So it is used again, as soon as the encoder
+// doesn't need it any more.
+
+class Block : public IMFMediaBuffer
+{
+public:
+	static HRESULT	Create(DWORD size, IMFMediaBuffer** ppBuffer);
+	static void		Clear();					// the ones that are still needed go away later
+
+	STDMETHODIMP	QueryInterface(REFIID id, void** ppObject);
+	STDMETHODIMP_(ULONG) AddRef();
+	STDMETHODIMP_(ULONG) Release();
+	STDMETHODIMP	Lock(BYTE** ppData, DWORD* pMax, DWORD* pLength);
+	STDMETHODIMP	Unlock();
+	STDMETHODIMP	GetCurrentLength(DWORD* pLength);
+	STDMETHODIMP	SetCurrentLength(DWORD length);
+	STDMETHODIMP	GetMaxLength(DWORD* pMax);
+
+private:
+	Block*			m_pNext;
+	BYTE*			m_pData;
+	DWORD			m_size, m_length;
+	volatile LONG	m_nb;
+
+	static Block*	m_pFree;
+	static DWORD	m_sizeFree;					// only blocks of this size are kept. 0: none
+	static SRWLOCK	m_lock;						// the encoder has its own threads
+};
+
+Block*	Block::m_pFree = NULL;
+DWORD	Block::m_sizeFree = 0;
+SRWLOCK	Block::m_lock = SRWLOCK_INIT;
+
+HRESULT Block::Create(DWORD size, IMFMediaBuffer** ppBuffer)
+{
+	Block*	p;
+
+	*ppBuffer = NULL;
+	if (m_sizeFree != size) Clear();
+	AcquireSRWLockExclusive(&m_lock);
+	m_sizeFree = size;
+	p = m_pFree;
+	if (p != NULL) m_pFree = p->m_pNext;
+	ReleaseSRWLockExclusive(&m_lock);
+	if (p == NULL)
+	{
+		p = new Block;
+		p->m_size = size;
+		p->m_pData = (BYTE*)VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+		if (p->m_pData == NULL)
+		{
+			delete p;
+			return E_OUTOFMEMORY;
+		}
+	}
+	p->m_pNext = NULL;
+	p->m_length = 0;
+	p->m_nb = 1;
+	*ppBuffer = p;
+	return S_OK;
+}
+
+void Block::Clear()
+{
+	Block*	p;
+	Block*	pNext;
+
+	AcquireSRWLockExclusive(&m_lock);
+	p = m_pFree;
+	m_pFree = NULL;
+	m_sizeFree = 0;
+	ReleaseSRWLockExclusive(&m_lock);
+	for (; p != NULL; p = pNext)
+	{
+		pNext = p->m_pNext;
+		VirtualFree(p->m_pData, 0, MEM_RELEASE);
+		delete p;
+	}
+}
+
+STDMETHODIMP Block::QueryInterface(REFIID id, void** ppObject)
+{
+	if (ppObject == NULL) return E_POINTER;
+	*ppObject = NULL;
+	if (id != __uuidof(IUnknown) && id != __uuidof(IMFMediaBuffer)) return E_NOINTERFACE;
+	*ppObject = (IMFMediaBuffer*)this;
+	AddRef();
+	return S_OK;
+}
+
+STDMETHODIMP_(ULONG) Block::AddRef()
+{
+	return InterlockedIncrement(&m_nb);
+}
+
+STDMETHODIMP_(ULONG) Block::Release()
+{
+	LONG	nb = InterlockedDecrement(&m_nb);
+	BOOL	bKeep;
+
+	if (nb > 0) return nb;
+	AcquireSRWLockExclusive(&m_lock);
+	bKeep = (m_size == m_sizeFree);
+	if (bKeep)
+	{
+		m_pNext = m_pFree;
+		m_pFree = this;
+	}
+	ReleaseSRWLockExclusive(&m_lock);
+	if (!bKeep)
+	{
+		VirtualFree(m_pData, 0, MEM_RELEASE);
+		delete this;
+	}
+	return 0;
+}
+
+STDMETHODIMP Block::Lock(BYTE** ppData, DWORD* pMax, DWORD* pLength)
+{
+	if (ppData == NULL) return E_POINTER;
+	*ppData = m_pData;
+	if (pMax != NULL) *pMax = m_size;
+	if (pLength != NULL) *pLength = m_length;
+	return S_OK;
+}
+
+STDMETHODIMP Block::Unlock()
+{
+	return S_OK;
+}
+
+STDMETHODIMP Block::GetCurrentLength(DWORD* pLength)
+{
+	if (pLength == NULL) return E_POINTER;
+	*pLength = m_length;
+	return S_OK;
+}
+
+STDMETHODIMP Block::SetCurrentLength(DWORD length)
+{
+	if (length > m_size) return E_INVALIDARG;
+	m_length = length;
+	return S_OK;
+}
+
+STDMETHODIMP Block::GetMaxLength(DWORD* pMax)
+{
+	if (pMax == NULL) return E_POINTER;
+	*pMax = m_size;
+	return S_OK;
+}
+
 // Windows takes far more pictures than it can write at the moment, and a large one needs more than 12 MB. So this waits until
 // only few of them are left. It keeps the last ones until it also has the sound for them, which is why it isn't fewer, and why
 // this doesn't wait forever.
@@ -552,6 +793,7 @@ int VideoGetBits(POINT dim, int rate, int quality)
 #define MAXTHREAD		6			// with more, it isn't faster, but it needs twice as much memory
 #define MAXWAITING		12
 #define WAITTIME		2000		// ms
+#define CARDSPEED		50			// 0..100: good and quick. Without it, some cards take the best quality, and more time than the processor
 
 static void WaitPictures(DWORD size)
 {
@@ -575,6 +817,7 @@ static BOOL AddPictures()
 	IMFAttributes*	pEncoder = NULL;
 	IMFMediaType*	p;
 	SYSTEM_INFO		info;
+	UINT32			bits;
 	BOOL			bOK = FALSE;
 	int				i, more;
 
@@ -605,18 +848,21 @@ static BOOL AddPictures()
 	pEncoder->SetUINT32(CODECAPI_AVEncCommonMeanBitRate, g_format.bits);
 	pEncoder->SetUINT32(CODECAPI_AVEncMPVGOPSize, 2 * g_format.rate);
 	pEncoder->SetUINT32(CODECAPI_AVEncH264CABACEnable, 1);
-	pEncoder->SetUINT32(CODECAPI_AVEncNumWorkerThreads, min(info.dwNumberOfProcessors, MAXTHREAD));
+	if (g_bCard) pEncoder->SetUINT32(CODECAPI_AVEncCommonQualityVsSpeed, CARDSPEED);
+	else         pEncoder->SetUINT32(CODECAPI_AVEncNumWorkerThreads, min(info.dwNumberOfProcessors, MAXTHREAD));
 	pEncoder->SetUINT32(CODECAPI_AVEncMPVDefaultBPictureCount, 0);	// with some, all pictures come too late for the sound
 
 	// How much more is possible depends on the size of the pictures and on their number. If it is too much, all of it is
 	// refused, and it must not go on with the usual values of Windows: then the pictures come too late.
 	for (more = 12; more >= 3 && !bOK; more--)
 	{
-		pEncoder->SetUINT32(CODECAPI_AVEncCommonMaxBitRate, (UINT32)(min(g_format.bits, 80000000) / 4.0 * more));
-		if (more == 3) // another Windows can refuse something else
+		bits = (UINT32)(min(g_format.bits, 80000000) / 4.0 * more);
+		pEncoder->SetUINT32(CODECAPI_AVEncCommonMaxBitRate, bits);
+		if (more == 3) // another Windows or another card can refuse something else
 		{
 			pEncoder->DeleteAllItems();
 			pEncoder->SetUINT32(CODECAPI_AVEncMPVDefaultBPictureCount, 0);
+			if (g_bCard) pEncoder->SetUINT32(CODECAPI_AVEncCommonQualityVsSpeed, CARDSPEED);
 		}
 		bOK = SUCCEEDED(g_pWriter->SetInputMediaType(g_picture, pInput, pEncoder));
 	}
@@ -664,6 +910,7 @@ static void Leave()
 	int		i;
 
 	g_place = PLACENONE;
+	g_bCard = FALSE;
 	RELEASE(g_pWriter);
 	if (g_pReader != NULL) g_pReader->Flush((DWORD)MF_SOURCE_READER_ALL_STREAMS);
 	RELEASE(g_pReader);
@@ -671,13 +918,66 @@ static void Leave()
 	free(g_pSign);
 	g_pSign = NULL;
 	g_maxSign = 0;
+	Block::Clear();
+}
+
+// Is it really the graphics card? If it has no encoder, Windows takes the usual one without a word.
+
+static BOOL IsCard()
+{
+	IMFSinkWriterEx*	pWriter = NULL;
+	IMFTransform*		pPart = NULL;
+	IMFAttributes*		pAttributes = NULL;
+	GUID				kind;
+	UINT32				bCard = FALSE;
+	int					i;
+
+	if (FAILED(g_pWriter->QueryInterface(__uuidof(IMFSinkWriterEx), (void**)&pWriter))) return FALSE;
+	for (i = 0; !bCard && SUCCEEDED(pWriter->GetTransformForStream(g_picture, i, &kind, &pPart)); i++)
+	{
+		if (kind == MFT_CATEGORY_VIDEO_ENCODER && SUCCEEDED(pPart->GetAttributes(&pAttributes)) && pAttributes != NULL)
+		{
+			if (FAILED(pAttributes->GetUINT32(MF_TRANSFORM_ASYNC, &bCard))) bCard = FALSE;	// only those of a card work like that
+		}
+		RELEASE(pAttributes);
+		RELEASE(pPart);
+	}
+	RELEASE(pWriter);
+	return bCard;
+}
+
+static void RemoveFile()
+{
+	int		i;
+
+	for (i = 0; g_temp[0] != 0 && !DeleteFileW(g_temp) && i < 50; i++) // sometimes, Windows still has it for a moment
+	{
+		if (GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
+		Sleep(20);
+	}
+}
+
+static int OpenWriter(BOOL bCard)
+{
+	IMFAttributes*	pAttributes = NULL;
+	HRESULT			hr;
+
+	g_bCard = bCard;
+	hr = g_pAttributes(&pAttributes, 2);
+	if (SUCCEEDED(hr)) hr = pAttributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+	if (SUCCEEDED(hr) && bCard) hr = pAttributes->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE);
+	if (SUCCEEDED(hr)) hr = g_pNewWriter(g_temp, NULL, pAttributes, &g_pWriter);
+	RELEASE(pAttributes);
+	if (FAILED(hr)) return GetProblem(hr);
+	if (!AddPictures() || (g_format.bSound && !AddSounds()) || (bCard && !IsCard())) return VIDEO_NOTHERE;
+	hr = g_pWriter->BeginWriting();
+	return SUCCEEDED(hr) ? VIDEO_OK : GetProblem(hr);
 }
 
 int VideoOpen(const WCHAR* pPath, const VideoFormat* pFormat)
 {
-	IMFAttributes*	pAttributes = NULL;
-	HRESULT			hr;
-	int				length;
+	static BOOL	bNoCard = FALSE;
+	int		length, result = VIDEO_FAILED;
 
 	VideoCancel();
 	if (!FindParts()) return VIDEO_NOTHERE;
@@ -700,27 +1000,36 @@ int VideoOpen(const WCHAR* pPath, const VideoFormat* pFormat)
 	}
 	g_bStarted = TRUE;
 
-	hr = g_pAttributes(&pAttributes, 1);
-	if (SUCCEEDED(hr)) hr = pAttributes->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
-	if (SUCCEEDED(hr)) hr = g_pNewWriter(g_temp, NULL, pAttributes, &g_pWriter);
-	RELEASE(pAttributes);
-	if (FAILED(hr))
+	if (pFormat->bCard && !bNoCard)
 	{
-		VideoCancel();
-		return GetProblem(hr);
+		result = OpenWriter(TRUE);
+		if (result != VIDEO_OK)
+		{
+			bNoCard = (result == VIDEO_NOTHERE);	// it isn't tried again
+			RELEASE(g_pWriter);
+			RemoveFile();
+		}
 	}
-	if (!AddPictures() || (g_format.bSound && !AddSounds()))
-	{
-		VideoCancel();
-		return VIDEO_NOTHERE;
-	}
-	hr = g_pWriter->BeginWriting();
-	if (FAILED(hr))
-	{
-		VideoCancel();
-		return GetProblem(hr);
-	}
-	return VIDEO_OK;
+	if (result != VIDEO_OK) result = OpenWriter(FALSE);
+	if (result != VIDEO_OK) VideoCancel();
+	return result;
+}
+
+BOOL VideoUsesCard()
+{
+	return g_bCard;
+}
+
+// What is seen changes how much is needed, so nobody knows it before.
+
+double VideoGetExpected(int nb)
+{
+	MF_SINK_WRITER_STATISTICS	info;
+
+	memset(&info, 0, sizeof(info));
+	info.cb = sizeof(info);
+	if (g_pWriter == NULL || FAILED(g_pWriter->GetStatistics(g_picture, &info)) || info.qwNumSamplesProcessed < 5 * g_format.rate) return 0;
+	return (double)info.qwByteCountProcessed / info.qwNumSamplesProcessed * nb + (g_format.bSound ? 24000.0 * nb / g_format.rate : 0);
 }
 
 static HRESULT AddSample(DWORD part, IMFMediaBuffer* pBuffer, DWORD size, LONGLONG time, LONGLONG end)
@@ -757,7 +1066,7 @@ int VideoAddPicture(const VideoLayer* pLayer, int nb)
 	}
 
 	WaitPictures(size);
-	hr = g_pBuffer(size, &pBuffer);
+	hr = Block::Create(size, &pBuffer);
 	if (SUCCEEDED(hr)) hr = pBuffer->Lock(&pData, NULL, NULL);
 	if (SUCCEEDED(hr))
 	{
@@ -807,14 +1116,8 @@ int VideoClose()
 
 void VideoCancel()
 {
-	int		i;
-
 	Leave();
-	for (i = 0; g_temp[0] != 0 && !DeleteFileW(g_temp) && i < 50; i++) // sometimes, Windows still has it for a moment
-	{
-		if (GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
-		Sleep(20);
-	}
+	RemoveFile();
 	g_temp[0] = 0;
 	g_state = VIDEO_FAILED;
 }

@@ -737,6 +737,7 @@ protected:
 	void	RecVideoBegin();
 	BOOL	RecVideoNext();
 	void	RecVideoEnd(BOOL bCancel);
+	void	RecVideoAgain();
 	void	RecVideoOpen(BOOL bBar);
 	void	RecVideoPage();
 	void	RecVideoShow();
