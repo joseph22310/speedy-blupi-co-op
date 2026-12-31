@@ -807,8 +807,14 @@ int VideoClose()
 
 void VideoCancel()
 {
+	int		i;
+
 	Leave();
-	if (g_temp[0] != 0) DeleteFileW(g_temp);
+	for (i = 0; g_temp[0] != 0 && !DeleteFileW(g_temp) && i < 50; i++) // sometimes, Windows still has it for a moment
+	{
+		if (GetLastError() != ERROR_SHARING_VIOLATION && GetLastError() != ERROR_ACCESS_DENIED) break;
+		Sleep(20);
+	}
 	g_temp[0] = 0;
 	g_state = VIDEO_FAILED;
 }
