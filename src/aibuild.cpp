@@ -213,7 +213,7 @@ int* AiHelper::GetLook(const AiItem* pItem, int lift, int* pNb, int* pBase)
 	}
 	if (menu == 7 && index == 7)
 	{
-		*pNb = m_pDecor->m_bBuildBattle ? NBTEAM : MAXTEAM;
+		*pNb = NBTEAM;
 		return &m_pDecor->m_lastDecorIndexes[60];
 	}
 	if (menu == 8 && index == 0)

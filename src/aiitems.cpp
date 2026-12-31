@@ -159,7 +159,7 @@ static const AiItem	table_item[] =
 
 	{ NULL, 0, 0, 0, "VEHICLES", NULL },
 	{ "helicopter",			9, 1,	O, "he can fly with it. It explodes at a ceiling", NULL },
-	{ "submarine",			11, CUSTOM_SUBMARINE,	O, "only for water: put it into a cell of water. Blupi drives through the water with it, and his air doesn't run out. Walls don't harm it, but every enemy, bomb and other danger blows it up. He gets out with Down on the ground, or with a jump at the surface", NULL },
+	{ "submarine",			11, CUSTOM_SUBMARINE,	O, "only for water: put it into a cell of water. Blupi drives through the water with it, and his air doesn't run out. With the action key it shoots slime, if he has some (glue supply). Walls don't harm it, but every enemy, bomb and other danger blows it up. He gets out with Down on the ground, or with a jump at the surface", NULL },
 	{ "hovercraft",			9, 0,	O, "a vehicle that hovers just above the ground: traps, saws and drops don't hurt in it", NULL },
 	{ "skateboard",			9, 2,	O, "fast, and jumps far", NULL },
 	{ "jeep",				9, 3,	O, "drives fast. Traps, saws and drops don't hurt in it", NULL },

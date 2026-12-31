@@ -2952,15 +2952,31 @@ void CEvent::CoopTakeSave(int game)
 
 // All players must begin at the same places: a level of the editor only has them for the teams 5 to 8 (LevelTeams) if
 // nobody has an older version. Otherwise it is as if they weren't there. Those for co-op are always there: who has an older
-// version begins at the usual place.
+// version begins at the usual place. The bombs of the teams 5 to 8 can be in any level: outside of a battle, they only have
+// other colors.
 
 static int	g_oldPlayer = -1;
+static int	g_oldBomb = -1;
 
-static void ChooseTeams(DescFile* pDesc)
+static BOOL HasTeamBomb(void* pLevel, int size, const LevelTeams* pTeams)
 {
-	LevelTeams*	pTeams = GetLevelTeams(pDesc);
+	int		i, type;
 
-	g_oldPlayer = -1;
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		type = LevelGetObject(pLevel, i)->type;
+		if (i < OLDOBJECT && (pTeams->bomb[i / 8] & 1 << i % 8)) type += MAXTEAM; // see BattleReadBombs
+		if (type >= TYPE_BOMBEPERSO1 + MAXTEAM && type <= TYPE_BOMBEPERSO8) return TRUE;
+	}
+	return FALSE;
+}
+
+static void ChooseTeams(void* pLevel, int size)
+{
+	LevelTeams*	pTeams = GetLevelTeams((DescFile*)pLevel);
+	BOOL		bBomb;
+
+	g_oldPlayer = g_oldBomb = -1;
 	if (pTeams == NULL) return;
 	if (CoopIsBattle())
 	{
@@ -2970,10 +2986,13 @@ static void ChooseTeams(DescFile* pDesc)
 		if (!pTeams->bUse) ZeroMemory(pTeams, sizeof(LevelTeams));
 		return;
 	}
-	pTeams->bUse = pTeams->starts = 0;
-	ZeroMemory(pTeams->bomb, sizeof(pTeams->bomb));
+	bBomb = HasTeamBomb(pLevel, size, pTeams);
+	if (bBomb) g_oldBomb = CoopFindOld();
 	if (pTeams->coop != 0) g_oldPlayer = CoopFindOld();
-	else ZeroMemory(pTeams, sizeof(LevelTeams));
+	pTeams->starts = 0;
+	pTeams->bUse = (bBomb && g_oldBomb == -1);
+	if (!pTeams->bUse) ZeroMemory(pTeams->bomb, sizeof(pTeams->bomb));
+	if (!pTeams->bUse && pTeams->coop == 0) ZeroMemory(pTeams, sizeof(LevelTeams));
 }
 
 // All must have the same objects: a level with more than OLDOBJECT only begins if nobody has an older version. If it doesn't
@@ -3051,7 +3070,7 @@ BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 
 	if (CoopCheckLevel(pLevel, size) && ChooseLarge(mission, pLevel, &size, text))
 	{
-		ChooseTeams((DescFile*)pLevel);
+		ChooseTeams(pLevel, size);
 		bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors(), bRefill);
 	}
 	if (text[0] != 0) CoopPushChat(text);
@@ -3087,7 +3106,7 @@ BOOL CEvent::CoopReadSaved(int rank)
 			SetGame(pHead->game);
 			if (ChooseLarge(pHead->mission, pLevel, &size, text))
 			{
-				ChooseTeams((DescFile*)pLevel);
+				ChooseTeams(pLevel, size);
 				if (pHead->bHub) CoopTakeSave(pHead->game);
 				else if (pHead->mission > COOP_CUSTOM || !ReadDoors(m_gamer, pHead->game, g_doors)) memset(g_doors, 1, sizeof(g_doors));
 				bOK = CoopStartSaved(pHead->game, pHead->mission, pHead->bHub, pLevel, size, pHead->bOriginal, g_doors, pHead->bAllDoors);
@@ -3364,7 +3383,8 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		ChangePhase(WM_PHASE_PLAY);
 		if (CoopIsLost()) m_pDecor->CoopTell(TX_COOPALLLOST);
 		if (CoopIsHost() && g_oldPlayer != -1) m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDPLAYER : TX_COOPOLDPLAYER, CoopGetName(g_oldPlayer));
-		g_oldPlayer = -1;
+		if (CoopIsHost() && g_oldBomb != -1) m_pDecor->CoopTell(TX_COOPOLDBOMB, CoopGetName(g_oldBomb));
+		g_oldPlayer = g_oldBomb = -1;
 		if (CoopIsReplay()) // see RecLevel
 		{
 			if (m_phase == WM_PHASE_PLAY) CoopReady();

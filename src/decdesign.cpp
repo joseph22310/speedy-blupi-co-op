@@ -960,10 +960,9 @@ void CDecor::PlaceDecor7(POINT cel, int index, int fwKeys, BOOL bMix)
 		if (mobId != -1 && bMix && !g_bBuildKeep && (!m_bBuildBattle || IsBombePerso(m_moveObject[mobId].type))) // original: any object
 		{
 			type = m_moveObject[mobId].type + 1;
-			if (type > (m_bBuildBattle ? TYPE_BOMBEPERSO8 : TYPE_BOMBEPERSO4)) type = TYPE_BOMBEPERSO1; // original: always TYPE_BOMBEPERSO4
+			if (type > TYPE_BOMBEPERSO8) type = TYPE_BOMBEPERSO1; // original: always TYPE_BOMBEPERSO4
 			m_lastDecorIndexes[60] = type - TYPE_BOMBEPERSO1;
 		}
-		if (m_lastDecorIndexes[60] >= MAXTEAM && !m_bBuildBattle) m_lastDecorIndexes[60] = 0; // not in the original
 		type = m_lastDecorIndexes[60] + TYPE_BOMBEPERSO1;
 		MoveObjectDelete(cel);
 		mobId = MoveObjectFree();

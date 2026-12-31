@@ -438,6 +438,7 @@ public:
 	void	SubTouch();
 	BOOL	SubIsNear(int num);
 	void	SubMove(POINT* pEnd, BOOL bSpeed);
+	void	SubShoot();
 	void	SubLimit(POINT wanted, POINT* pEnd);
 	void	SubDraw(CPixmap* pPixmap, int dest, int channel, int icon, POINT pos);
 	int		BuildCellDim();
@@ -958,6 +959,7 @@ public:
 	POINT	JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT pos);
 	BOOL	BackIsBad(POINT pos);
 	BOOL	FishIsWay(POINT pos);
+	void	DeadFloat();
 	void	FishDrawEyes(POINT posDecor);
 	BOOL	BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);

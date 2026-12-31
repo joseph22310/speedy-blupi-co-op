@@ -544,6 +544,7 @@ void CDecor::BlupiStep()
 {
 	FlyBegin(); // not in the original, like all the others of cheats.h
 	HeadBegin();
+	DeadFloat();
 	WaterFloor water(CheatIsOn(CHEAT_WATER) && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
 	BOOL bNear;
 	int icon;
@@ -1477,7 +1478,11 @@ void CDecor::BlupiStep()
 	if (m_blupiHelico == VEHICLE_SUB) // not in the original
 	{
 		SubLeave();
-		if (m_blupiHelico) SubMove(&end, bSpeed);
+		if (m_blupiHelico)
+		{
+			SubMove(&end, bSpeed);
+			SubShoot();
+		}
 	}
 	else if (m_blupiHelico && (m_blupiFocus || m_blupiAction == ACTION_HELICOGLU))
 	{
@@ -4629,7 +4634,7 @@ void CDecor::BlupiStep()
 	}
 	if (HasFirstRules())
 	{
-		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && !m_blupiHelico && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
+		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && (!m_blupiHelico || m_blupiHelico == VEHICLE_SUB) && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
 			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
 			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && !IsField(m_blupiPos, TRUE) && // what the first game doesn't have
 			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
@@ -4644,7 +4649,7 @@ void CDecor::BlupiStep()
 	else if (g_bStepEnd &&
 		m_blupiFocus &&
 		!m_blupiAir &&
-		(!m_blupiHelico || (BlupiIsGround() && m_blupiHelico != VEHICLE_SUB)) &&
+		(!m_blupiHelico || BlupiIsGround() || m_blupiHelico == VEHICLE_SUB) && // not in the original: VEHICLE_SUB. He swims there then
 		(!m_blupiOver || BlupiIsGround()) &&
 		!m_blupiBalloon &&
 		!m_blupiEcrase &&

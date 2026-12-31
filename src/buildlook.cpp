@@ -122,7 +122,7 @@ int CDecor::BuildGetLooks(int menu, int index, BuildLook* pLook)
 	}
 	else if ( menu == 7 && index == 7 )
 	{
-		for ( i=0 ; i<(m_bBuildBattle ? NBTEAM : MAXTEAM) ; i++ )
+		for ( i=0 ; i<NBTEAM ; i++ )
 		{
 			item.variant = i;
 			AddLook(pLook, &nb, &item, GetPersoChannel(TYPE_BOMBEPERSO1+i), 257, i == now.variant);

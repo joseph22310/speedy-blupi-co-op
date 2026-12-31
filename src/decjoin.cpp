@@ -675,7 +675,7 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 // again, until he has no life left. So he comes back next to the saws then.
 
 #define BACKFAR		30			// this far away. There can be up to 20 saws on each side of a switch
-#define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him
+#define BACKUP		3			// one cell up counts like so many to the side: better not on something high above him. In the water: down
 #define BACKSIZE	(2 * BACKFAR + 1)
 
 // Is he in a saw that runs, or between two of them? It is the same with electric fields (electric.h), and where a fish that
@@ -724,7 +724,7 @@ BOOL CDecor::BackFind(POINT from, BOOL bSafe, POINT* pPos)
 			for (k = 0; k < 4; k++)
 			{
 				cel = POINT(list[i].x + step[k].x, list[i].y + step[k].y);
-				to = dist + ((step[k].y < 0) ? BACKUP : 1);
+				to = dist + ((bWater ? step[k].y > 0 : step[k].y < 0) ? BACKUP : 1);
 				if (to > BACKFAR || !IsValidCel(cel)) continue;
 				pWay = &way[cel.x - begin.x + BACKFAR][cel.y - begin.y + BACKFAR];
 				if (*pWay <= to || !StandIsPlace(POINT(cel.x * DIMOBJX + 2, cel.y * DIMOBJY + BLUPIOFFY), 0)) continue;

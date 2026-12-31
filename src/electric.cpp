@@ -243,12 +243,14 @@ void CDecor::ElectricDie(BOOL bBomb)
 	PlaySound(SOUND_ELECTRO, m_blupiPos);
 }
 
-// Does a fish that bites come here? Unlike the usual one, it is still there after it has caught Blupi.
+// Does a fish that bites come here? Unlike the usual one, it is still there after it has caught Blupi. He drifts up when he
+// swims, and would come into its way from below if he doesn't do anything.
 
 BOOL CDecor::FishIsWay(POINT pos)
 {
 	const MoveObject*	pObject;
 	RECT	rect = BlupiRect(pos), way, both;
+	BOOL	bWater = IsDeepWater(pos);
 	int		i;
 
 	for ( i=0 ; i<g_nbPlace ; i++ )
@@ -258,10 +260,25 @@ BOOL CDecor::FishIsWay(POINT pos)
 		way.left   = min(pObject->posStart.x, pObject->posEnd.x)+16;
 		way.right  = max(pObject->posStart.x, pObject->posEnd.x)+DIMBLUPIX-16;
 		way.top    = min(pObject->posStart.y, pObject->posEnd.y)+16;
-		way.bottom = max(pObject->posStart.y, pObject->posEnd.y)+DIMBLUPIY-16;
+		way.bottom = max(pObject->posStart.y, pObject->posEnd.y)+DIMBLUPIY-16+(bWater ? 2*DIMOBJY : 0);
 		if ( IntersectRect(&both, &rect, &way) )  return TRUE;
 	}
 	return FALSE;
+}
+
+// After an accident in the water, he stays where he is. In the original, he sinks when a shot has hit him, and also while he comes
+// back to a place in the water: out of the level, if nothing is below it. The levels of the games are as they were.
+
+void CDecor::DeadFloat()
+{
+	POINT	pos = m_blupiPos;
+
+	if ( !m_bPrivate || !m_blupiAir || m_blupiFocus )  return;
+	if ( !IsDeadAction(m_blupiAction) && m_blupiAction != ACTION_GLU && m_blupiAction != ACTION_ELECTRO && m_blupiAction != ACTION_HIDE )  return;
+	if ( pos.x < 0 || pos.y < 0 || pos.x+DIMBLUPIX/2 >= g_celX*DIMOBJX || pos.y >= g_celY*DIMOBJY )  return;
+	if ( !IsDeepWater(pos) && (pos.y+BLUPISURF >= g_celY*DIMOBJY || !IsSurfWater(pos)) )  return;
+	m_blupiAir     = FALSE;
+	m_blupiVitesse = POINT(0, 0);
 }
 
 // The water covers half of the points of what is in it, and the red would hardly be seen: the eyes shine through it.

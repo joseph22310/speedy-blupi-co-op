@@ -355,6 +355,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_COOPOLDBOMB                  5928
 #define TX_CHECKSUB                     5927
 #define TX_SUBMARINEFOR                 5926
 #define TX_SUBMARINE                    5925

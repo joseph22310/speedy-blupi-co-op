@@ -740,6 +740,8 @@ F1 or the button with the question mark shows all keys.
 - **Times:** point at something that moves, and a small box shows how long it waits at both ends and how long it takes to
   go there and back. Type other numbers to change them. Below them is the whole cycle: how long it takes until everything
   begins again. An enemy that shoots only does so if it waits 1.05 seconds or more.
+- **Eight colors of personal bombs** in every level. In a battle, each one belongs to a team. Elsewhere, the yellow one is
+  everybody's own, and the other seven explode.
 - **Objects:** a level can have about 20,000 moving things, chests, bombs and so on (the original: 200). The number at the
   bottom shows how many there are.
 - **Several goals:** a level can have more than one goal, also several golden keys of the first game. Each of them ends it.
@@ -812,7 +814,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | New keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
 | Colored water | Green: half as much air. Red: a quarter. Violet: twice as much. Yellow: Blupi can breathe in it. |
 | Air bubbles | They rise from the ground under water and fill Blupi's air. |
-| Submarine | Blupi drives through the water with it, and his air doesn't run out. Walls don't harm it, but enemies, bombs and other dangers blow it up. He gets out when you press Down on the ground, or with a jump at the surface. It only works in water. |
+| Submarine | Blupi drives through the water with it, and his air doesn't run out. With the action key it shoots slime, if he has a glue supply. Walls don't harm it, but enemies, bombs and other dangers blow it up. He gets out when you press Down on the ground, or with a jump at the surface. It only works in water. |
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
 | Electric field | It is deadly like lava. A switch in its row turns it off and on again, and you choose how it is at first. |
 | Slime bomb | It covers Blupi with slime, also in a vehicle, and is gone without an explosion. It can be on the ground, at a wall or below a ceiling, or move. |
@@ -845,6 +847,9 @@ belong together by their color, and more than 10,000 objects. In co-op, a level 
 everybody has a newer version. If somebody uses one of them while you [build together](#building-together), a player
 with an older version goes back to the lobby. Longer or shorter lightning and several goals work in older versions too,
 and so does colored lava, but they show it in its usual color.
+
+Version 1.22 and older only know four colors of personal bombs. If somebody with such a version plays along, the other four
+become one of these for everybody.
 
 Version 1.5 and older don't know ice, walk-through blocks, one-way doors, the three new keys, the colors, and the first
 game's shield as an item of its own.

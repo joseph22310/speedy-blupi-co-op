@@ -276,6 +276,31 @@ void CDecor::SubMove(POINT* pEnd, BOOL bSpeed)
 	pEnd->y += StepPart(m_blupiVitesse.y);
 }
 
+// The fire key: a ball of slime from its front, if Blupi has some. It is like in the tank.
+
+#define SUBGUNX		35
+#define SUBGUNY		14
+#define SUBPUSH		6				// it gets so much slower
+
+void CDecor::SubShoot()
+{
+	int		way = (m_blupiDir == DIR_LEFT) ? -1 : 1;
+
+	if ( !(m_keyPress & KEY_FIRE) || !m_blupiFocus || m_blupiTimeFire != 0 || m_blupiAction == ACTION_TURN )  return;
+	if ( m_blupiBullet == 0 )
+	{
+		if ( g_bStepBegin || !(m_lastKeyPress & KEY_FIRE) )  PlaySound(SOUND_FIREKO, m_blupiPos);
+		return;
+	}
+	SlimeUse	slime(SlimeGetShot());
+	if ( !ObjectStart(POINT(m_blupiPos.x+way*SUBGUNX, m_blupiPos.y+SUBGUNY), TYPE_BALLE, way*5, TRUE) )  return;
+	PlaySound(SOUND_FIREOK, m_blupiPos);
+	m_blupiVitesse.x -= way*SUBPUSH;
+	m_blupiTimeFire = 10;
+	m_blupiBullet --;
+	RecordCount(STAT_SHOTS);
+}
+
 // This is as far as the walls let it go. It also stays in the water. wanted: where it would be without the walls.
 
 void CDecor::SubLimit(POINT wanted, POINT* pEnd)
