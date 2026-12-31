@@ -63,6 +63,7 @@ static POINT		g_dragLast;
 static BOOL			g_bHadArea;
 static int			g_dragKeys;				// Ctrl, when it was pressed
 static BOOL			g_bIgnore = FALSE;		// this click doesn't change the level
+static int			g_held = 0;				// the buttons of the mouse that he has pressed here and not released yet (MK_LBUTTON...)
 static POINT		g_placed;				// while the button is pressed: here is the last item that it has placed
 static POINT		g_erased;				// and here it has deleted one (a cell)
 static POINT		g_goal = { -1, -1 };	// the goal that it has placed is here
@@ -158,6 +159,7 @@ void CEvent::BuildInit()
 	g_build.mouse = m_oldMousePos;
 	g_bSpace  = FALSE;
 	g_bIgnore = FALSE;
+	g_held    = 0;
 	g_wheel   = 0;
 	ViewReset();
 	PileClose();
@@ -188,6 +190,14 @@ void CEvent::BuildFlush()
 	g_bSpace = FALSE;
 	if ( m_phase == WM_PHASE_BUILD )  BuildDragStop();
 	TourAgain();
+}
+
+// He has gone to another window: the release of the mouse can get lost now. Not when he comes back, because that can be
+// after his first click.
+
+void CEvent::BuildLost()
+{
+	if ( m_phase == WM_PHASE_BUILD && !TourIsOn() )  BuildRelease();
 }
 
 BOOL BuildIsHidden()
@@ -1246,6 +1256,37 @@ void CEvent::BuildIgnore(BOOL bIgnore)
 	g_bIgnore = bIgnore;
 }
 
+// Which buttons does he really hold? If their release gets lost, Windows (or Wine) can go on to say that they are pressed, and
+// all that the mouse comes across would change. So they only count if they were pressed here, until he goes to another window
+// or presses Esc.
+
+int CEvent::BuildHeld(UINT message, int fwKeys)
+{
+	const int	all = MK_LBUTTON|MK_RBUTTON|MK_MBUTTON;
+
+	if ( message == WM_LBUTTONDOWN )  g_held |= MK_LBUTTON;
+	if ( message == WM_RBUTTONDOWN )  g_held |= MK_RBUTTON;
+	if ( message == WM_MBUTTONDOWN )  g_held |= MK_MBUTTON;
+	if ( message == WM_LBUTTONUP )    g_held &= ~MK_LBUTTON;
+	if ( message == WM_RBUTTONUP )    g_held &= ~MK_RBUTTON;
+	if ( message == WM_MBUTTONUP )    g_held &= ~MK_MBUTTON;
+	if ( message == WM_MOUSEMOVE && (g_held & ~fwKeys) )	// it was released somewhere else
+	{
+		if ( !(g_held & fwKeys) )  BuildRelease();
+		g_held &= fwKeys;
+	}
+	return (fwKeys & ~all) | (fwKeys & g_held);
+}
+
+// Nothing is pressed any more, not even a button of the game. None of them does something then.
+
+void CEvent::BuildRelease()
+{
+	g_held = 0;
+	g_bIgnore = m_bMousePress = FALSE;
+	EventButtons(WM_LBUTTONUP, 0, MAKELPARAM(-1000, -1000));
+}
+
 BOOL CEvent::BuildHasMouse(UINT message)
 {
 	if ( m_phase != WM_PHASE_BUILD )  return FALSE;
@@ -1441,9 +1482,11 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 		{ 'Z', WM_BUILDPICTURE },
 	};
 	BOOL	bCtrl = TourIsOn() ? TourHasCtrl() : ((m_keyPress & KEY_JUMP) || GetKeyState(VK_CONTROL) < 0);
+	int		held = g_held;
 	BOOL	bRepeat = (lParam & KEYREPEAT) != 0;
 	int		number, i, step;
 
+	if ( key == VK_ESCAPE && !TourIsOn() )  g_held = 0;		// whatever it closes, no stroke goes on after it
 	if ( PileIsOpen() && key != VK_CONTROL && key != VK_SHIFT )
 	{
 		PileClose();
@@ -1491,6 +1534,11 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 				BuildDragStop();
 				g_bIgnore = TRUE;
 				BuildButtons();
+				return TRUE;
+			}
+			if ( !TourIsOn() && (held & (MK_LBUTTON|MK_RBUTTON)) )
+			{
+				BuildRelease();		// it only ends the stroke
 				return TRUE;
 			}
 			if ( g_build.tool == TOOL_ITEM && SideGet() != SIDE_NONE )

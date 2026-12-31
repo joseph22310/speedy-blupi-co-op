@@ -961,6 +961,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		if (g_pEvent != NULL)
 		{
 			g_pEvent->FlushInput();
+			if (!g_bActive) g_pEvent->BuildLost(); // not in the original
 		}
 		if (g_bActive)
 		{

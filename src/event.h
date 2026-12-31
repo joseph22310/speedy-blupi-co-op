@@ -142,6 +142,7 @@ public:
 	BOOL	IsMovie();
 
 	void	FlushInput();
+	void	BuildLost();
 
 	void	NetStep();			// not in the original, like the next ones
 	void	LevelsStep();
@@ -262,6 +263,8 @@ protected:
 	void	BuildDragEnd(POINT pos);
 	BOOL	BuildPress(POINT pos, int fwKeys);
 	BOOL	BuildPressRight(POINT pos, int fwKeys);
+	int		BuildHeld(UINT message, int fwKeys);
+	void	BuildRelease();
 	BOOL	BuildHasMouse(UINT message);
 	BOOL	BuildMouse(UINT message, LPARAM lParam, int fwKeys);
 	BOOL	ArrowWheel(int turn);

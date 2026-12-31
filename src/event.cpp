@@ -6087,7 +6087,8 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	// The original looks here if there is a message for the lobby of a battle, see TreatCoop.
 	pos = ConvLongToPos(lParam);
 	fwKeys = wParam;
-	if (message >= WM_DECOR1 && message <= WM_DECOR12) // not in the original
+	if (m_phase == WM_PHASE_BUILD && message >= WM_MOUSEMOVE && message <= WM_MBUTTONUP) fwKeys = BuildHeld(message, fwKeys); // not in the original, like the next one
+	if (message >= WM_DECOR1 && message <= WM_DECOR12)
 	{
 		BuildEnd(TRUE);
 		SetState(WM_DECOR12, message == WM_DECOR12);
