@@ -9,6 +9,7 @@
 #include "decor.h"
 #include "event.h"
 #include "folders.h"
+#include "hubgame.h"
 #include "levels.h"
 #include "misc.h"
 #include "pixmap.h"
@@ -42,6 +43,7 @@
 #define BIGTEXT		38			// below it
 #define BIGTIME		120			// so long, it becomes larger, in milliseconds
 #define STEPTIME	12			// so long, pictures are made before the page is drawn again
+#define LOOKTIME	3			// and so long, it looks at other files
 #define MAXPICTURE	(6 * PERPAGE)	// so many stay in memory
 
 typedef struct
@@ -149,6 +151,7 @@ static int				g_panelFolder;		// for PANEL_NAME
 static BOOL				g_bFind = FALSE;	// the field is there
 static char				g_find[MAXFIND + 1];	// nothing: the page is as usual
 static int				g_findNext;			// the number of the level to look at next
+static int				g_lookNext;			// the same for LookAtMore
 static int				g_nbFound;			// so many levels
 static int				g_findPage = -1;	// where he was before. -1: he has opened a level since then
 
@@ -255,6 +258,28 @@ static void FindMore(int gamer, DWORD time)
 	CountPages();
 }
 
+// Opens the files that nobody has opened yet, a few before each picture. For a new file, that takes much longer than later (Windows
+// looks for viruses in it), and all of them are needed when levels are moved (HubRenumber) or when he looks for one.
+
+static void LookAtMore(int gamer)
+{
+	const char*	pTitle;
+	const char*	pMaker;
+	LevelFile	file;
+	LARGE_INTEGER	start, now, second;
+
+	QueryPerformanceFrequency(&second);
+	QueryPerformanceCounter(&start);
+	for (now = start; g_lookNext <= g_nbFile && (now.QuadPart - start.QuadPart) * 1000 < LOOKTIME * second.QuadPart; QueryPerformanceCounter(&now))
+	{
+		file.number = g_lookNext++;
+		if (!g_file[file.number].bThere) continue;
+		file.size = g_file[file.number].size;
+		file.time = g_file[file.number].time;
+		LevelGetNames(gamer, &file, &pTitle, &pMaker);
+	}
+}
+
 static void MakeEntries(int gamer)
 {
 	int		i, last = 0;
@@ -291,6 +316,7 @@ static void FindFiles(int gamer)
 
 	ZeroMemory(g_file, sizeof(g_file));
 	g_nbFile = 0;
+	g_lookNext = 1;
 	for (i = 0; i < nb; i++)
 	{
 		g_nbFile = pList[i].number;
@@ -477,7 +503,7 @@ int LevelsGetFolder()
 
 BOOL CEvent::LevelsAreMine()
 {
-	return m_bPrivate && !m_bBuildOfficialMissions && !CoopIsOn();
+	return m_bPrivate && (!m_bBuildOfficialMissions || HubGameIsOn()) && !CoopIsOn();
 }
 
 // from: the page he comes from. What he has looked for is still there when he comes back from one of these levels.
@@ -706,8 +732,10 @@ void CEvent::LevelsOpen(int index)
 
 void CEvent::LevelsDelete()
 {
-	static int	list[NBCUSTOM];
+	static int	list[NBCUSTOM], number[NBCUSTOM + 1];
 	int		i, j, nb = GetSelected(list, TRUE);
+
+	for (i = 0; i <= NBCUSTOM; i++) number[i] = i;
 
 	WaitMouse(TRUE);
 	if (LevelsRecycle(m_gamer, list, nb) < nb) m_pSound->PlayImage(SOUND_JUMPEND, POINT(LXIMAGE / 2, LYIMAGE / 2));
@@ -716,8 +744,11 @@ void CEvent::LevelsDelete()
 	FindFiles(m_gamer);
 	for (i = 0; i < nb; i++)
 	{
-		if (!g_file[list[i]].bThere) FoldersPut(list[i], 0);
+		if (g_file[list[i]].bThere) continue;
+		FoldersPut(list[i], 0);
+		number[list[i]] = 0;
 	}
+	HubsRenumber(m_gamer, number); // another level that gets this number isn't done yet
 	for (i = FoldersGetNb(); i > 0; i--)
 	{
 		if (!g_bFolderSelected[i]) continue;
@@ -751,6 +782,7 @@ void CEvent::LevelsMove(const int* pList, int nb, int folder, int before)
 	if (!LevelsRename(m_gamer, order, nbOrder, number)) m_pSound->PlayImage(SOUND_JUMPEND, POINT(LXIMAGE / 2, LYIMAGE / 2));
 	FoldersChange(number);
 	FoldersWrite();
+	if (!HubRenumber(m_gamer, number)) m_pSound->PlayImage(SOUND_JUMPEND, POINT(LXIMAGE / 2, LYIMAGE / 2));
 
 	// All that knows them by their number.
 	memcpy(bSelected, g_bSelected, sizeof(bSelected));
@@ -1228,6 +1260,7 @@ void CEvent::LevelsStep()
 		free(pLevel);
 		if (GetTickCount() - start >= STEPTIME) return;
 	}
+	LookAtMore(m_gamer);
 }
 
 // So many levels, and so many folders.

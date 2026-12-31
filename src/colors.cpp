@@ -2029,6 +2029,30 @@ static const char* table_count[DIMSYMBOL] =		// a list
 	"....................",
 };
 
+static const char* table_hub[DIMSYMBOL] =		// a sign with an arrow on its way into a door
+{
+	"....................",
+	"..############......",
+	"..#bbbbbbbbbb#......",
+	"..#bb######bb#......",
+	"..#b##oooo##b#......",
+	"..#b#oooooo#b#......",
+	"..#b#oooooo#b#......",
+	"..#b#oooooo#b#......",
+	"..#b#oooo#######....",
+	"..#b#oooo#yyyyy##...",
+	"..#b#oooo#yyyyyy##..",
+	"..#b#oooo#yyyyyyy#..",
+	"..#b#oooo#yyyyyy##..",
+	"..#b#oooo#yyyyy##...",
+	"..#b#oooo#######....",
+	"..#b#oooooo#b#......",
+	"..#b#oooooo#b#......",
+	"..#b#oooooo#b#......",
+	"..############......",
+	"....................",
+};
+
 static const char* table_layers[DIMSYMBOL] =		// three sheets
 {
 	"....................",
@@ -2844,6 +2868,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_CHECK,	table_check,	0x000000 },
 		{ IC_BT_COUNT,	table_count,	0x000000 },
 		{ IC_BT_LAYERS,	table_layers,	0x000000 },
+		{ IC_BT_HUB,	table_hub,		0x000000 },
 		{ IC_BT_LINE,	table_line,	0x000000 },
 		{ IC_BT_PLACE,	table_place,	0x000000 },
 		{ IC_BT_PICTURE,	table_picture,	0x000000 },

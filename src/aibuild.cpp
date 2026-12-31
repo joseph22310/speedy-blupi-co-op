@@ -23,6 +23,7 @@
 #include "game.h"
 #include "joint.h"
 #include "gravity.h"
+#include "hub.h"
 #include "lightning.h"
 #include "paint.h"
 #include "teleport.h"
@@ -268,7 +269,7 @@ int AiHelper::GetLift(const AiItem* pItem)
 static const char* const	table_key[] =	// what an operation can have. See GetKeys
 {
 	"op", "x", "y", "to_x", "to_y",
-	"item", "at", "look", "color", "slime_color", "length", "chests", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "seconds",
+	"item", "at", "look", "color", "slime_color", "length", "chests", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "door", "seconds",
 	"direction", "player", "made_of", "wind", "offset_x", "offset_y",
 	"rows", "legend", "what", "at_x", "at_y", "mirror", "with_empty", "only",
 };
@@ -466,6 +467,7 @@ BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
 	}
 
 	pPut->npc = json.Has("talk") ? ReadTalk(json.Get("talk")) : 0;
+	ReadDoor(json, pPut);
 
 	pPut->shift = POINT(0, 0);
 	if (json.Has("offset_x") && GetWhole(json.Get("offset_x"), &x)) pPut->shift.x = x;
@@ -711,6 +713,76 @@ DWORD64 AiHelper::ReadTalk(const Json& json)
 	return key;
 }
 
+// "door": {"number": 3, "level": 12, "open": false, "picture": "ice", "look": 2}
+
+void AiHelper::ReadDoor(const Json& json, AiPut* pPut)
+{
+	const Json&		door = json.Get("door");
+	const AiItem*	pItem;
+	int				look, nb, base, *pLook;
+	DWORD			paint;
+
+	pPut->bDoor = FALSE;
+	pPut->door = pPut->level = pPut->free = pPut->channel = -1;
+	pPut->icon = 0;
+	if (!json.Has("door")) return;
+	if (!door.IsObject() || !m_pEvent->BuildHasLatest())
+	{
+		Problem(door.IsObject() ? "door isn't possible here" : "door: an object like {\"number\": 1, \"level\": 5}");
+		return;
+	}
+	pPut->bDoor = TRUE;
+	if (door.Has("number") && (!GetWhole(door.Get("number"), &pPut->door) || pPut->door < 1 || pPut->door > HUBNUMBERMOST))
+	{
+		Problem("door: number is from 1 to %d", HUBNUMBERMOST);
+		pPut->door = -1;
+	}
+	if (door.Has("level") && (!GetWhole(door.Get("level"), &pPut->level) || pPut->level < 0 || pPut->level > NBCUSTOM))
+	{
+		Problem("door: level is the number of a level of the player, or 0 for none yet");
+		pPut->level = -1;
+	}
+	if (pPut->level > 0 && m_pEvent->HubGetProblem(pPut->level) != 0) Problem("door: there is no other level with the number %d. get_level has all of them", pPut->level);
+	if (door.Has("open")) pPut->free = GetTruth(door.Get("open"));
+	if (!door.Has("picture")) return;
+
+	pItem = AiItemFind(door.Get("picture").text.c_str());
+	if (pItem == NULL || !IsThere(pItem) || !HubCanPick(pItem->menu, pItem->index))
+	{
+		Problem("door: the picture is the name of an item from list_items");
+		return;
+	}
+	pLook = GetLook(pItem, 20, &nb, &base);
+	if (door.Has("look") && (!GetWhole(door.Get("look"), &look) || look < 1 || look > nb)) Problem("door: look of %s is a number from 1 to %d", pItem->pName, nb);
+	else if (pLook != NULL) *pLook = base + (door.Has("look") ? look - 1 : 0);
+	m_pEvent->HubGetPicture(pItem->menu, pItem->index, &pPut->channel, &pPut->icon, &paint);
+	if (pPut->channel != -1 && HubHasPicture(pPut->channel, pPut->icon)) return;
+	Problem("%s can't be on a door", pItem->pName);
+	pPut->channel = -1;
+}
+
+void AiHelper::ChangeDoor(MoveObject* pObject, const AiPut* pPut)
+{
+	HubDoor	door;
+
+	HubGetDoor(pObject, &door);
+	if (door.bBack)
+	{
+		Problem("hub_way_back has no number, no level and no picture");
+		return;
+	}
+	if (pPut->door != -1)  door.number = pPut->door;
+	if (pPut->level != -1) door.level = pPut->level;
+	if (pPut->free != -1)  door.bFree = pPut->free;
+	if (pPut->channel != -1)
+	{
+		door.channel = pPut->channel;
+		door.icon    = pPut->icon;
+	}
+	HubSetDoor(pObject, &door);
+	if (pPut->channel != -1) ObjectSetPaint(pObject, (pPut->bPaint && HubHasPaint(door.channel, door.icon)) ? pPut->paint : 0);
+}
+
 // Everything about an object that isn't in the menus
 
 void AiHelper::ChangeObject(int rank, const AiPut* pPut, POINT cel)
@@ -724,6 +796,8 @@ void AiHelper::ChangeObject(int rank, const AiPut* pPut, POINT cel)
 	else if (pPut->bText && !m_pDecor->SignSetText(pObject->posStart, pPut->text.c_str())) Problem("no more objects are possible");
 	if (pPut->npc != 0 && pObject->type != TYPE_NPC) Problem("talk is only for a talking_blupi");
 	else if (pPut->npc != 0) NpcSetKey(pObject, pPut->npc);
+	if (pPut->bDoor && pObject->type != TYPE_HUBDOOR) Problem("door is only for hub_door and world_door");
+	else if (pPut->bDoor) ChangeDoor(pObject, pPut);
 	if (pPut->shift.x != 0 || pPut->shift.y != 0) Shift(rank, pPut->shift);
 }
 
@@ -850,15 +924,17 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 			return FALSE;
 		}
 		g_nbObject++;
+		ChangeObject(now, pPut, cel);
 		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) < BOMBKINDS) Problem("%s can't have another color", pItem->pName);
 		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter and enemy_tank");
 		if (pPut->length != 0) Problem("length is only for lightning and gravity_machine");
 		if (pPut->need > 0) Problem("chests is only for teleporters");
 		if (pPut->ghost == TRUE) Problem("walk_through is only for blocks");
-		ChangeObject(now, pPut, cel);
 		if (pItem->kind == AIKIND_MOVE && !ObjectGetWay(&m_pDecor->m_moveObject[now]) && !(pItem->menu == 6 && pItem->index == 4)) Problem("%s at (%d, %d) has no way: give it end_x and end_y", pItem->pName, cel.x, cel.y);
 		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_SIGN && !pPut->bText) Problem("a sign needs a text");
 		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC && pPut->npc == 0) Problem("a talking_blupi needs talk, see list_items");
+		if (pItem->menu == MENUCUSTOM && (pItem->index == CUSTOM_HUBLEVEL || pItem->index == CUSTOM_HUBWORLD) && pPut->level == -1) Problem("a %s needs door with its level", pItem->pName);
+		if (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_HUBWORLD && pPut->channel == -1) Problem("a world_door needs door with its picture");
 		return TRUE;
 	}
 
@@ -873,6 +949,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	else if (pPut->need > 0) Problem((pItem->menu == 8 && pItem->index == 2) ? "how many chests a chest_door needs is its look" : "chests is only for teleporter and teleporter_in");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
 	else if (pItem->kind == AIKIND_BLOCK) CellSetPaint(pCell, (pCell->icon == -1) ? 0 : (CellGetPaint(pCell) & ~PAINT_GHOST) | ((pPut->ghost == TRUE) ? PAINT_GHOST : 0));
+	if (pPut->bDoor) Problem("door is only for hub_door and world_door");
 	if (pPut->bEnd || pPut->bText || pPut->npc != 0 || pPut->seconds > 0 || pPut->shift.x != 0 || pPut->shift.y != 0) Problem("%s isn't an object: it has no way, no text, no seconds and no offset", pItem->pName);
 	if (pItem->menu == 5 && pItem->index == 4) PutWind(look, pPut->wind, cel);
 	else if (pPut->wind > 0) Problem("wind is only for a fan");
@@ -1175,7 +1252,7 @@ void AiHelper::DoSet(const Json& json)
 		if (put.bPaint && SlimeHas(pObject->type) && !BodyHas(pObject->type)) SlimeSet(pObject, put.paint);
 		else if (put.bPaint && PaintHasObject(pObject)) ObjectSetPaint(pObject, put.paint);
 		else if (put.bSlime && BodyHas(pObject->type)) ;
-		else if (!put.bEnd && !put.bText && put.npc == 0 && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
+		else if (!put.bEnd && !put.bText && put.npc == 0 && !put.bDoor && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
 		if (put.bEnd && !ObjectCanMove(pObject->type)) Problem("%s can't move by itself", (BuildFindObject(pObject, &item) && AiItemOf(item.menu, item.index) != NULL) ? AiItemOf(item.menu, item.index)->pName : "this");
 		else ChangeObject(i, &put, cel);
 		nb++;

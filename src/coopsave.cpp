@@ -9,6 +9,7 @@
 #include "coopsave.h"
 #include "decor.h"
 #include "game.h"
+#include "hubgame.h"
 #include "misc.h"
 #include "resource.h"
 #include "share.h"
@@ -53,12 +54,17 @@ static BOOL IsPart(int size)
 	return size >= 0 && size < MAXFILE;
 }
 
+static int GetHubSize(const CoopSaveHead* pHead)
+{
+	return (pHead->reserve[0] == HUBKEEP) ? HUBKEEP * sizeof(short) : 0;
+}
+
 static BOOL ReadHead(FILE* file, CoopSaveHead* pHead, int length)
 {
 	if (fread(pHead, sizeof(CoopSaveHead), 1, file) != 1) return FALSE;
 	if (pHead->magic != MAGIC || pHead->version != VERSION) return FALSE;
 	if (!IsPart(pHead->level) || !IsPart(pHead->now) || !IsPart(pHead->state) || !IsPart(pHead->unit)) return FALSE;
-	if (length != -1 && sizeof(CoopSaveHead) + (double)pHead->level + pHead->now + pHead->state + 4.0 * pHead->unit != length) return FALSE;
+	if (length != -1 && sizeof(CoopSaveHead) + (double)pHead->level + pHead->now + pHead->state + 4.0 * pHead->unit + GetHubSize(pHead) != length) return FALSE;
 	return pHead->step >= 0 && pHead->mission > 0 && pHead->mission <= COOP_CUSTOM + NBCUSTOM;
 }
 
@@ -152,6 +158,14 @@ const BYTE* CoopSaveGetState()
 	return (g_pFile == NULL) ? NULL : g_pFile + sizeof(CoopSaveHead) + pHead->level + pHead->now;
 }
 
+const short* CoopSaveGetHub()
+{
+	const CoopSaveHead*	pHead = (const CoopSaveHead*)g_pFile;
+
+	if (g_pFile == NULL || GetHubSize(pHead) == 0) return NULL;
+	return (const short*)(CoopSaveGetState() + pHead->state + 4 * pHead->unit);
+}
+
 void CoopSaveClose()
 {
 	free(g_pFile);
@@ -161,7 +175,7 @@ void CoopSaveClose()
 /////////////////////////////////////////////////////////////////////////////
 // Writing
 
-static BOOL WriteAll(const char* pPath, const CoopSaveHead* pHead, const void* pLevel, const void* pNow, const void* pState, const void* pUnit)
+static BOOL WriteAll(const char* pPath, const CoopSaveHead* pHead, const void* pLevel, const void* pNow, const void* pState, const void* pUnit, const short* pHub)
 {
 	char	temp[MAX_PATH];
 	FILE*	file;
@@ -174,7 +188,8 @@ static BOOL WriteAll(const char* pPath, const CoopSaveHead* pHead, const void* p
 		fwrite(pLevel, pHead->level, 1, file) == 1 &&
 		fwrite(pNow, pHead->now, 1, file) == 1 &&
 		fwrite(pState, pHead->state, 1, file) == 1 &&
-		(pHead->unit == 0 || fwrite(pUnit, 4 * pHead->unit, 1, file) == 1);
+		(pHead->unit == 0 || fwrite(pUnit, 4 * pHead->unit, 1, file) == 1) &&
+		(GetHubSize(pHead) == 0 || fwrite(pHub, GetHubSize(pHead), 1, file) == 1);
 	if (fclose(file) != 0) bOK = FALSE;
 	if (bOK) bOK = MoveFileEx(temp, pPath, MOVEFILE_REPLACE_EXISTING);
 	if (!bOK) remove(temp);
@@ -190,6 +205,7 @@ void CDecor::CoopSaveStep()
 	SYSTEMTIME		now;
 	char			path[MAX_PATH], text[100];
 	const void*		pData;
+	short			hub[HUBKEEP];
 	BYTE			*pLevel = NULL, *pNow = NULL, *pState = NULL, *pUnit = NULL;
 	int				size;
 	BOOL			bOK = FALSE;
@@ -208,6 +224,11 @@ void CDecor::CoopSaveStep()
 		head.mission = CoopGetMission();
 		head.bHub = CoopIsHub();
 		head.bAllDoors = CoopGetAllDoors();
+		if (HubGameIsCoop())
+		{
+			HubGameWrite(hub);
+			head.reserve[0] = HUBKEEP;
+		}
 		head.step = CoopGetStep();
 		head.nbTresor = m_nbTresor;
 		head.totalTresor = m_totalTresor;
@@ -237,7 +258,7 @@ void CDecor::CoopSaveStep()
 			memcpy(m_notifText, notif, sizeof(notif));
 		}
 		if (pUnit == NULL) head.bBlupi = head.unit = 0;
-		bOK = pLevel != NULL && pNow != NULL && pState != NULL && WriteAll(path, &head, pLevel, pNow, pState, pUnit);
+		bOK = pLevel != NULL && pNow != NULL && pState != NULL && WriteAll(path, &head, pLevel, pNow, pState, pUnit, hub);
 		free(pLevel);
 		free(pNow);
 		free(pState);
@@ -272,6 +293,13 @@ BOOL CDecor::CoopSaveTake(BOOL bArea)
 	// Where there are only doors, perhaps more of them are open now.
 	for (i = 0; i < m_decor.GetNb() && bArea; i++) m_decor.cell[i].icon = icon[i];
 	SetDoors((BYTE*)CoopGetDoors());
+	if (HubFind(-1) != -1)
+	{
+		if (HubGameIsCoop()) HubPrepare(TRUE);
+		if (HubGameIsCoop() && pHead->bAllDoors) HubOpenAll();
+		HubResume(HubGameIsCoop());
+		HubGates();
+	}
 
 	if (!LivesAreCounted()) m_nbVies = lives;
 	else m_nbVies = (pHead->nbVies > 0) ? min(pHead->nbVies, MAXLIVES) : lives;

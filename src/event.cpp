@@ -24,6 +24,8 @@
 #include "view.h"
 #include "game.h"
 #include "ghost.h"
+#include "hubgame.h"
+#include "folders.h"
 #include "joint.h"
 #include "keys.h"
 #include "levels.h"
@@ -2501,6 +2503,12 @@ static Phase table[] =
 				{ 1, TX_PLAYSECOND }
 			},
 			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_HUB },
+				300, 300,
+				{ 1, TX_HUBSADDTIP }
+			},
+			{
 				WM_PHASE_GAMER,
 				0,{ 1, 40 },
 				540, 411,
@@ -3653,6 +3661,33 @@ static Phase table[] =
 		},
 	},
 	{
+		WM_PHASE_HUBS, // not in the original: see HubsDraw
+		"levels.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_ARROWLEFT },
+				LEVELSPREV, LEVELSY,
+				{ 1, TX_RECPREV }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				LEVELSNEXT, LEVELSY,
+				{ 1, TX_RECNEXT }
+			},
+			{
+				WM_PHASE_GAMER,
+				0,{ 1, 40 },
+				549, 410,
+				{ 1, TX_CHOOSEPLAYER }
+			},
+			{ 0 }
+		},
+	},
+	{
 		WM_PHASE_IMPORT, // not in the original: see ImportDraw
 		"coopset.blp",
 		FALSE,
@@ -4495,6 +4530,23 @@ static int CountDoors(const BYTE* doors)
 	return nb;
 }
 
+// How many doors the player has opened in one of the games, or nothing. For the page of the games.
+
+void CEvent::GetDoorsText(BOOL bFirst, char* pText)
+{
+	char	res[100], str[100];
+	BYTE	doors[200];
+	int		nb;
+
+	pText[0] = 0;
+	m_pDecor->GetDoors(doors);	// the second game is chosen until a button is pressed
+	nb = CountDoors(bFirst ? g_otherGame.doors : doors);
+	if (nb == 0) return;
+	LoadString(nb == 1 ? TX_NUMDOOROPEN : TX_NUMDOORSOPEN, res, 100);
+	sprintf(str, res, nb);
+	strcpy(pText, str + strspn(str, " "));
+}
+
 // Draws one of the two games to choose from: its title picture, its name and how many doors the
 // player has opened.
 
@@ -5320,6 +5372,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_VIDEO) RecVideoDraw();
 	if (m_phase == WM_PHASE_BEST) BestDraw();
 	if (m_phase == WM_PHASE_LEVELS) LevelsDraw();
+	if (m_phase == WM_PHASE_HUBS) HubsDraw();
 	if (m_phase == WM_PHASE_IMPORT) ImportDraw();
 	if (m_phase == WM_PHASE_MAPS) MapsDraw();
 	if (IsKeysPage()) KeysDraw();
@@ -5391,7 +5444,8 @@ BOOL CEvent::DrawButtons()
 			pos.y += DIMTEXTY;
 		}
 		PutTextInputBox(POINT( LXIMAGE / 2, 333 )); // original: 0x41f11e
-		MakerDraw(); // not in the original
+		MakerDraw(); // not in the original, like the next one
+		HubDrawExport();
 	}
 	if (m_phase == WM_PHASE_GAMEREAD ||
 		m_phase == WM_PHASE_GAMEREADp ||
@@ -6125,6 +6179,11 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 			LevelsPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
 			return TRUE;
 		}
+		if (m_phase == WM_PHASE_HUBS)
+		{
+			HubsPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
+			return TRUE;
+		}
 		if (m_phase == WM_PHASE_IMPORT)
 		{
 			ImportPage(((short)HIWORD(wParam) > 0) ? -1 : 1);
@@ -6147,6 +6206,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (m_phase == WM_PHASE_RECORDS && RecKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_BEST && BestKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_LEVELS && LevelsKey(wParam)) return TRUE;
+		if (m_phase == WM_PHASE_HUBS && HubsKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_IMPORT && ImportKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_MAPS && MapsKey(wParam)) return TRUE;
 		if (m_phase == WM_PHASE_PLAY && CoopIsWatching() && m_pDecor->WatchKey(wParam, (lParam & 0x40000000) != 0)) return TRUE;
@@ -6228,6 +6288,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 				case WM_PHASE_LOSTMULTI:
 				case WM_PHASE_GAME: // not in the original
 				case WM_PHASE_LEVELS:
+				case WM_PHASE_HUBS:
 					ChangePhase(WM_PHASE_GAMER);
 					return TRUE;
 				case WM_PHASE_IMPORT: // not in the original
@@ -6511,6 +6572,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (message == WM_LBUTTONDOWN && SizePress(pos)) return TRUE; // not in the original, like the next one
 		if (ItemsMouse(message, pos, fwKeys)) return TRUE;
 		if (EventButtons(message, wParam, lParam)) return TRUE;
+		if (HubsMouse(message, pos)) return TRUE; // not in the original
 		if (m_phase == WM_PHASE_BUILD)
 		{
 			if (BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
@@ -6579,6 +6641,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		if (ItemsMouse(message, pos, fwKeys)) return TRUE;
 		if (BuildHasMouse(message) && BuildMouse(message, lParam, fwKeys)) return TRUE; // not in the original
 		if (EventButtons(message, wParam, lParam))  return TRUE;
+		if (HubsMouse(message, pos)) return TRUE; // not in the original, like the next one
 		if (m_phase == WM_PHASE_GAME && pos.y >= YGAME && pos.y < YGAME + DYGAME) // not in the original
 		{
 			i = 0;
@@ -6693,7 +6756,12 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 		break;
 	case WM_PHASE_DOPLAY:
 		m_bPrivate = FALSE;
-		if (HasFirstGame()) return ChangePhase(WM_PHASE_GAME); // not in the original
+		if (HasFirstGame() || HubsGetChosen(m_gamer) > 0) return ChangePhase(WM_PHASE_GAME); // not in the original, like the next one
+		if (HubsHasAny(m_gamer)) // he can add it there
+		{
+			HubsBegin(FALSE);
+			return ChangePhase(WM_PHASE_HUBS);
+		}
 		m_mission = 1;
 		if (CheckWorld1())
 		{
@@ -6753,6 +6821,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_BUILDVERSIONS:
 	case WM_BUILDCHECK:
 	case WM_BUILDCOUNT:
+	case WM_BUILDHUB:
 	case WM_BUILDLAYERS:
 	case WM_BUILDLINE:
 	case WM_BUILDPLACE:
@@ -6784,7 +6853,7 @@ BOOL CEvent::TreatEventBase(UINT message, WPARAM wParam, LPARAM lParam)
 	case WM_PHASE_PRIVATE:
 		m_bPrivate = true;
 		// not in the original: the levels of which game?
-		if (m_bBuildOfficialMissions && HasFirstGame()) return ChangePhase(WM_PHASE_GAME);
+		if (m_bBuildOfficialMissions && (HasFirstGame() || HubsGetChosen(m_gamer) > 0)) return ChangePhase(WM_PHASE_GAME);
 		return ChangePhase(LevelsAreMine() ? WM_PHASE_LEVELS : WM_PHASE_INFO); // original: always the page of one level
 		break;
 	case WM_PHASE_DEMO: // original: begins with the first one
@@ -7176,6 +7245,7 @@ int CEvent::MousePosToSprite(POINT pos)
 		m_phase != WM_PHASE_BYE &&
 		!(m_phase == WM_PHASE_INIT && NoticeIsOnUpdate(pos)) && // not in the original, like the next two
 		!LevelsIsOn(pos) &&
+		!HubsIsOn(pos) &&
 		SizeGetRow(pos) == -1 &&
 		!(m_phase == WM_PHASE_COOP && NoticeIsOnResult(pos)) &&
 		!MouseOnButton(pos))
@@ -7366,6 +7436,7 @@ int CEvent::SearchPhase(UINT phase)
 
 int CEvent::GetWorld()
 {
+	if (HubGameIsOn()) return g_hubGame.level; // not in the original
 	if (m_bPrivate) return m_private;
 	if (m_bMulti)	return m_multi+200;
 	else			return m_mission;
@@ -7413,7 +7484,7 @@ void CEvent::SoloPhase(UINT oldPhase)
 	}
 	if (m_phase == WM_PHASE_PLAY && !CoopIsOn() && !m_bMulti && !IsDemo())
 	{
-		if (!bGoes) SoloNew(m_gamer, m_name, FALSE);
+		if (!bGoes) SoloNew(HubGameIsOn() ? g_hubGame.owner : m_gamer, m_name, FALSE);
 		return;
 	}
 	for (i = 0; i < sizeof(between) / sizeof(between[0]) && m_phase != between[i]; i++);
@@ -7573,6 +7644,14 @@ BOOL CEvent::ChangePhase(UINT phase)
 
 	// not in the original: on the page of all own levels, first out of the folder
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_LEVELS && LevelsBack()) return TRUE;
+	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_HUBS && HubsBack()) return TRUE;
+
+	// not in the original: this saved game also has hubs of the player
+	if (phase == WM_PHASE_GAME && !CoopIsOn() && HubsGetChosen(m_gamer) > 0)
+	{
+		HubsBegin(FALSE);
+		phase = WM_PHASE_HUBS;
+	}
 
 	// not in the original: from the page of one of his own levels, back to that of all
 	if (phase == WM_PHASE_GAMER && m_phase == WM_PHASE_INFO && LevelsAreMine()) phase = WM_PHASE_LEVELS;
@@ -7598,7 +7677,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		m_bShowMouse = FALSE;
 	}
 	if (m_phase == WM_PHASE_BUILD) BuildLeave(); // not in the original
-	if (JointPhase(&phase)) return TRUE; // not in the original
+	if (JointPhase(&phase)) return TRUE; // not in the original, like the next one
+	HubPhase(&phase);
 	if (phase == WM_PHASE_QUITPLAYTEST)
 	{
 		m_pDecor->Read(m_gamer, TESTCUSTOM, TRUE);
@@ -7659,7 +7739,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	switch (phase)
 	{
 	case WM_PHASE_PLAY:
-		if (!m_bDemoPlay && GetWorld() >= 300 && GetWorld() < 320)
+		if (!m_bDemoPlay && GetWorld() >= 300 && GetWorld() < 320 && !LevelsAreMine() && !CoopIsOn()) // original: without the last two
 		{
 			DemoRecStart();
 		}
@@ -7673,7 +7753,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		if (CoopIsPlaying()) // not in the original
 		{
 			if (!CoopIsHost()) return CoopLeave();
-			if (CoopIsHub() && m_mission != COOP_HUB) CoopBack(); // like with one player
+			if (CoopIsHub() && (HubGameIsCoop() ? !HubGameIsRoot() : m_mission != COOP_HUB)) CoopBack(); // like with one player
 			else CoopStop(); // back to the lobby, with all the others
 			return TRUE;
 		}
@@ -7753,7 +7833,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 		else KeepInfo(); // original: WriteInfo, so a save was made as soon as somebody had looked at the list
 	}
-	if (phase == WM_PHASE_INFO && (m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_LEVELS || m_phase == WM_PHASE_GAME) && !CoopIsOn()) WriteInfo(m_gamer); // he makes levels in it
+	if (phase == WM_PHASE_INFO && (m_phase == WM_PHASE_GAMER || m_phase == WM_PHASE_LEVELS || m_phase == WM_PHASE_GAME || m_phase == WM_PHASE_HUBS) && !CoopIsOn()) WriteInfo(m_gamer); // he makes levels in it
 
 	int oldPhase = m_phase;
 	if (oldPhase == WM_PHASE_BUILD) m_pDecor->UndoClose(); // not in the original
@@ -7798,7 +7878,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 	}
 
-	if (m_phase == WM_PHASE_PLAY && (!m_bPrivate || CoopIsPlaying()) && // original: without CoopIsPlaying
+	if (m_phase == WM_PHASE_PLAY && (!m_bPrivate || CoopIsPlaying() || HubGameIsOn()) && // original: without the last two
 		oldPhase != WM_PHASE_SETUPp &&
 		oldPhase != WM_PHASE_KEYSp && // not in the original
 		oldPhase != WM_PHASE_HELP &&
@@ -7812,7 +7892,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		sprintf(str, "CEvent::ChangePhase [Read] %d, %d\r\n", m_gamer, GetWorld());
 		OutputNetDebug(str);
 
-		if (!m_pDecor->Read(m_gamer, GetWorld(), FALSE))
+		if (HubGameIsOn() ? !HubRead() : !m_pDecor->Read(m_gamer, GetWorld(), FALSE))
 		{
 			OutputNetDebug("CEvent::ChangePhase [Read error]\r\n");
 			m_tryInsertCount = 40;
@@ -7845,6 +7925,8 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_GAMEWRITE &&
 		oldPhase != WM_PHASE_STOP)
 	{
+		if (CoopIsPlaying()) m_pDecor->HubEnter(CoopIsOwnHub(), 0, CoopGetDoors()); // not in the original
+		else m_pDecor->HubEnter(HubGameIsOn() && m_phase == WM_PHASE_PLAY, g_hubGame.from);
 		m_pDecor->AdaptDoors(m_bPrivate, GetWorld());
 	}
 
@@ -7882,7 +7964,13 @@ BOOL CEvent::ChangePhase(UINT phase)
 		oldPhase != WM_PHASE_GAMEWRITE &&
 		oldPhase != WM_PHASE_STOP)
 	{
-		if ((m_bPrivate && !CoopIsPlaying()) || m_bMulti) // original: without CoopIsPlaying
+		if (HubGameIsOn()) // not in the original
+		{
+			m_pDecor->PlayPrepare(FALSE);
+			m_pDecor->SetNbVies(HubGameGetLives());
+			HubTell();
+		}
+		else if ((m_bPrivate && !CoopIsPlaying()) || m_bMulti) // original: without CoopIsPlaying
 		{
 			m_pDecor->PlayPrepare(TRUE);
 		}
@@ -8088,6 +8176,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 	if (m_phase == WM_PHASE_RECORDS) RecInit();
 	if (m_phase == WM_PHASE_BEST) BestInit();
 	if (m_phase == WM_PHASE_LEVELS) LevelsInit(oldPhase);
+	if (m_phase == WM_PHASE_HUBS) HubsInit();
 	if (m_phase == WM_PHASE_IMPORT) ImportInit();
 	if (m_phase == WM_PHASE_MAPS) MapsInit(oldPhase);
 	if (m_phase == WM_PHASE_INFO && LevelsAreMine()) SetTip(WM_PHASE_GAMER, TX_LEVELSBACK);
@@ -8114,6 +8203,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		{
 			SetTip(WM_PHASE_QUITPLAY, (m_mission == 1) ? TX_BUTTON_LEAVEHUB : TX_BUTTON_LEAVEROOM);
 		}
+		if (HubGameIsOn() && HubGameIsHub()) SetTip(WM_PHASE_QUITPLAY, HubGameIsRoot() ? TX_BUTTON_LEAVEHUB : TX_BUTTON_LEAVEROOM);
 	}
 	if (m_phase == WM_PHASE_WRITEDESIGN || m_phase == WM_PHASE_READDESIGN)
 	{
@@ -8151,7 +8241,7 @@ BOOL CEvent::ChangePhase(UINT phase)
 		}
 		m_textHiliStart = 0;
 		m_textHiliEnd = strlen(m_textInput);
-		memcpy(&m_textInput[strlen(m_textInput)], ".xch", strlen(".xch") + 1);
+		memcpy(&m_textInput[strlen(m_textInput)], HubIsExport() ? ".zip" : ".xch", strlen(".xch") + 1); // original: always ".xch"
 		m_textCursorIndex = 0;
 		SetHide(WM_PHASE_NETNAME, !MakerIsMine()); // not in the original
 	}
@@ -9421,6 +9511,17 @@ void CEvent::ChangeButtons(int message)
 		LevelsButton(message);
 		return;
 	}
+	if (m_phase == WM_PHASE_HUBS)
+	{
+		HubsButton(message);
+		return;
+	}
+	if (m_phase == WM_PHASE_GAME)
+	{
+		HubsBegin(TRUE);
+		ChangePhase(WM_PHASE_HUBS);
+		return;
+	}
 	if (m_phase == WM_PHASE_IMPORT)
 	{
 		ImportButton(message);
@@ -9507,6 +9608,7 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_CLEARDESIGN && message == WM_PHASE_DOCLEARDESIGN)
 	{
 		m_pDecor->DeleteMission(m_gamer, GetWorld(), !m_bBuildOfficialMissions);
+		if (!m_bBuildOfficialMissions && !LevelIsThere(m_gamer, GetWorld())) HubsLevelGone(m_gamer, GetWorld()); // not in the original
 		ChangePhase(WM_PHASE_INFO);
 	}
 	if (m_phase == WM_PHASE_MUSIC)
@@ -9575,6 +9677,7 @@ void CEvent::ChangeButtons(int message)
 			CopyMission(file, out);
 			LevelPutNumber(out, number); // not in the original, like the next one
 			m_pDecor->ImportMission(out);
+			HubMapDoors(out, NULL); // not in the original: its doors would lead to other levels here
 			ChangePhase(WM_PHASE_INFO);
 		}
 		SetHide(WM_BUTTON10, m_filePageOffset == 0);
@@ -9604,6 +9707,11 @@ void CEvent::ChangeButtons(int message)
 		{
 			char str[256];
 			char filename[256];
+			if (HubIsExport()) // not in the original
+			{
+				if (HubDoExport()) ChangePhase(WM_PHASE_INFO);
+				return;
+			}
 			AddUserExportPath(str, m_textInput);
 			m_pDecor->GetMissionPath(filename, m_gamer, GetWorld(), !m_bBuildOfficialMissions);
 			if (m_bBuildOfficialMissions && !IsFile(filename))
@@ -9755,6 +9863,10 @@ BOOL CEvent::ClearGamer(int gamer)
 	GetProgressPath(filename, gamer); // not in the original
 	AddUserPath(filename);
 	remove(filename);
+	sprintf(filename, "data\\hubs%.3d.blp", gamer);
+	AddUserPath(filename);
+	remove(filename);
+	HubsForget();
 	CopyForget(gamer);
 	return TRUE;
 }
@@ -9919,9 +10031,14 @@ BOOL CEvent::CurrentRead(int rank)
 	if (m_pDecor->CurrentRead(m_gamer, rank, &mission, &bPrivate))
 	{
 		m_bPrivate = bPrivate;
-		SetMission(mission);
+		if (!HubGameIsOn()) SetMission(mission); // original: always
+		else if (HubGameIsHub()) // more of its doors can be open now
+		{
+			if (HasAllMissions()) m_pDecor->HubOpenAll();
+			m_pDecor->HubGates();
+		}
 		m_saveIndex = rank;
-		SoloNew(m_gamer, m_name, TRUE);
+		SoloNew(HubGameIsOn() ? g_hubGame.owner : m_gamer, m_name, TRUE);
 		return TRUE;
 	}
 	ChooseGame(game);

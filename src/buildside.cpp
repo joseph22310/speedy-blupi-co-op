@@ -179,7 +179,7 @@ void SideDrawFit(CPixmap* pPixmap, POINT pos, char* pText, int width, int font)
 
 BOOL CEvent::SideIsPossible(int list)
 {
-	return m_phase == WM_PHASE_BUILD && !(list == SIDE_VERSIONS && JointIsHere());
+	return m_phase == WM_PHASE_BUILD && !(list == SIDE_VERSIONS && JointIsHere()) && !(list == SIDE_HUB && !BuildHasLatest());
 }
 
 // The buttons and the keys: they open it, or close it.
@@ -201,6 +201,7 @@ void CEvent::SidePlace()
 
 	if ( g_side == SIDE_CHECK && CheckStep(g_bOpen) )  g_bRefresh = TRUE;
 	if ( g_side == SIDE_COUNT && CountStep(g_bOpen) )  g_bRefresh = TRUE;
+	if ( g_side == SIDE_HUB && HubStepList(g_bOpen) )  g_bRefresh = TRUE;
 	g_bOpen = FALSE;
 	if ( g_bRefresh )
 	{
@@ -210,6 +211,7 @@ void CEvent::SidePlace()
 		if ( g_side == SIDE_CHECK )     CheckPlace(&g_look);
 		if ( g_side == SIDE_COUNT )     CountPlace(&g_look);
 		if ( g_side == SIDE_LAYERS )    LayersPlace(&g_look);
+		if ( g_side == SIDE_HUB )       HubListPlace(&g_look);
 	}
 	bottom = min(GetButtonPos(GetButtonIndex(WM_BUILDUNDO)).y-SIDEABOVE, (int)(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom())-2);
 	room   = bottom-top-2*SIDEEDGE-HEADDY-g_look.dyHead-g_look.dyFoot;
@@ -243,6 +245,7 @@ void CEvent::SidePress(const SideHit& hit, BOOL bRight)
 	if ( g_side == SIDE_CHECK && !bRight )  CheckPress(hit.what, hit.value);
 	if ( g_side == SIDE_COUNT )             CountPress(hit.what, hit.value, bRight);
 	if ( g_side == SIDE_LAYERS && !bRight ) LayersPress(hit.what, hit.value);
+	if ( g_side == SIDE_HUB && !bRight )    HubListPress(hit.what, hit.value);
 	if ( g_side == SIDE_VERSIONS && hit.what == HIT_ROW && !bRight )
 	{
 		pVersion = VersionsGet(hit.value);
@@ -260,7 +263,7 @@ BOOL CEvent::SideMouse(UINT message, POINT pos, int fwKeys)
 {
 	BOOL	bDown = (message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN), bIn;
 
-	if ( NpcEditMouse(message, pos, fwKeys) || PileMouse(message, pos, fwKeys) || ViewMouse(message, pos, fwKeys) )  return TRUE;
+	if ( HubMouse(message, pos, fwKeys) || NpcEditMouse(message, pos, fwKeys) || PileMouse(message, pos, fwKeys) || ViewMouse(message, pos, fwKeys) )  return TRUE;
 	if ( m_phase != WM_PHASE_BUILD || g_build.drag != DRAG_NONE )  return FALSE;
 	bIn = SideHasMouse(pos);
 	if ( !(fwKeys & MK_LBUTTON) || !IsShown() )  g_bBar = FALSE;
@@ -374,12 +377,15 @@ void CEvent::SideDraw()
 		if ( g_side == SIDE_VERSIONS )  VersionsDrawRow(m_pPixmap, g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 		if ( g_side == SIDE_CHECK )     CheckDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 		if ( g_side == SIDE_COUNT )     CountDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
+		if ( g_side == SIDE_HUB )       HubListDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 		if ( g_side == SIDE_LAYERS )    LayersDrawRow(g_first+i, RECT(rect.left, y, rect.right, y+g_look.dyRow-2));
 	}
 	if ( g_side == SIDE_VERSIONS )  VersionsDraw(m_pPixmap, m_pDecor, head, foot);
 	if ( g_side == SIDE_CHECK )     CheckDraw(foot);
 	if ( g_side == SIDE_COUNT )     CountDraw(foot);
 	if ( g_side == SIDE_LAYERS )    LayersDraw(foot);
+	if ( g_side == SIDE_HUB )       HubListDraw(foot);
+	if ( g_side == SIDE_HUB )       HubDragDraw();
 	m_pPixmap->ToolsEnd();
 }
 

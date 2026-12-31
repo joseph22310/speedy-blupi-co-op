@@ -84,7 +84,7 @@ static const AiTool	table_tool[] =
 		"- {\"op\":\"set\", \"x\", \"y\", \"to_x\", \"to_y\", \"only\":\"rock\", ...} changes what is already there: its color, way, times, text...\n"
 		"What an item can have, also in a legend: look (a number, a list of numbers or \"random\"), color (\"#rrggbb\"), slime_color (the same for the slime of enemy_helicopter and enemy_tank), length (of lightning and of the field of a gravity_machine: 1 to 60 cells), chests (0 to 63: a teleporter or teleporter_in only works when so many have been found), walk_through (true: a secret). "
 		"What moves needs end_x, end_y (a cell), or move_x, move_y (cells from its own place); its times are in seconds: wait_start, go, wait_end, back. Other objects can move like this too. "
-		"text for a sign, seconds for a timed_switch and nests, made_of for a lift, wind for a fan, direction and player for a start, offset_x and offset_y (pixels) for objects.",
+		"text for a sign, door for the doors of a hub, seconds for a timed_switch and nests, made_of for a lift, wind for a fan, direction and player for a start, offset_x and offset_y (pixels) for objects.",
 		"{\"type\":\"object\",\"properties\":{\"operations\":{\"type\":\"array\",\"minItems\":1,\"items\":{\"type\":\"object\",\"properties\":{"
 		"\"op\":{\"type\":\"string\",\"enum\":[\"put\",\"map\",\"erase\",\"copy\",\"set\"]},"
 		"\"item\":{\"type\":\"string\",\"description\":\"A name from list_items\"},"
@@ -96,7 +96,7 @@ static const AiTool	table_tool[] =
 		"\"walk_through\":{\"type\":\"boolean\"},"
 		"\"end_x\":{\"type\":\"integer\"},\"end_y\":{\"type\":\"integer\"},\"move_x\":{\"type\":\"integer\"},\"move_y\":{\"type\":\"integer\"},"
 		"\"wait_start\":{\"type\":\"number\"},\"go\":{\"type\":\"number\"},\"wait_end\":{\"type\":\"number\"},\"back\":{\"type\":\"number\"},"
-		"\"text\":{\"type\":\"string\"},\"talk\":{\"description\":\"for talking_blupi, see list_items\"},\"seconds\":{\"type\":\"number\"},"
+		"\"text\":{\"type\":\"string\"},\"talk\":{\"description\":\"for talking_blupi, see list_items\"},\"door\":{\"type\":\"object\",\"description\":\"for hub_door and world_door, see list_items\"},\"seconds\":{\"type\":\"number\"},"
 		"\"direction\":{\"type\":\"string\",\"enum\":[\"left\",\"right\"]},\"player\":{\"type\":\"integer\"},"
 		"\"made_of\":{\"type\":\"string\"},\"wind\":{\"type\":\"integer\"},\"offset_x\":{\"type\":\"integer\"},\"offset_y\":{\"type\":\"integer\"},"
 		"\"rows\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"legend\":{\"type\":\"object\"},"

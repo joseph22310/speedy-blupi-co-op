@@ -12,6 +12,7 @@
 #include "deccustom.h"
 #include "def.h"
 #include "event.h"
+#include "hub.h"
 #include "gravity.h"
 #include "lightning.h"
 #include "misc.h"
@@ -55,6 +56,13 @@ BOOL PaintHasBlock(BOOL bBig, int icon)
 
 BOOL PaintHasObject(const MoveObject* pObject)
 {
+	HubDoor	door;
+
+	if ( pObject->type == TYPE_HUBDOOR )		// that of its picture
+	{
+		HubGetDoor(pObject, &door);
+		return HubHasPaint(door.channel, door.icon);
+	}
 	if ( ObjectGetKind(pObject) != 0 )  return FALSE;
 	if ( BodyHas(pObject->type) || pObject->type == TYPE_NPC )  return BodyCan();
 	return SlimeHas(pObject->type) || PaintGetRule(ObjectGetChannel(pObject), ObjectGetIcon(pObject)) != NULL;
@@ -505,6 +513,7 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 {
 	const Cellule*	pCell;
 	int				rank;
+	HubDoor			door;
 
 	if ( pItem->kind == BOX_PENCIL )  return PencilGetLast();
 	if ( pItem->kind == BOX_BLOCK )
@@ -516,6 +525,12 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 	if ( rank == -1 )  return 0;
 	if ( IsForSlime(pItem) )  return FromRef(SlimeGetColor(BoxGetPaint(pItem)));
 	if ( pItem->type == TYPE_NPC )  return FromRef(GetBlupiColor(0));
+	if ( HubGetAt(rank, &door) )
+	{
+		if ( HubHasSlime(door.channel, door.icon) )  return FromRef(SlimeGetColor(0));
+		if ( door.channel == CHBLUPI || (door.channel >= CHBLUPI1 && door.channel <= CHBLUPI3) )  return FromRef(GetBlupiColor((door.channel == CHBLUPI) ? 0 : door.channel-CHBLUPI1+1));
+		return m_pPixmap->PaintGetUsual(door.channel, door.icon);
+	}
 	if ( BodyHas(pItem->type) )  return FromRef(GetBlupiColor(m_moveObject[rank].channel-CHBLUPI1+1));
 	return m_pPixmap->PaintGetUsual(m_moveObject[rank].channel, ObjectGetIcon(&m_moveObject[rank]));
 }

@@ -168,6 +168,8 @@ DescFile;
 
 #define LEVELDIMX		reserve2[2]	// not in the original: how many cells it has, if it is a large one. Never in a file, see levelbig.cpp
 #define LEVELDIMY		reserve2[3]
+#define LEVELHUB		reserve2[6]	// not in the original: has it doors to other levels? See hub.h
+#define LEVELPLACE		reserve2[7]	// not in the original: only in a file that is exported with its hub, the number that it had. See hubzip.cpp
 #define LEVELNUMBER		reserve2[4]	// not in the original: and [5], a number that only this level has, or 0. See buildsave.cpp
 
 #define LEVELMAKER		reserve1[2]	// not in the original: and what follows, who has made it. See levelinfo.cpp
@@ -755,6 +757,29 @@ public:
 	UINT	NpcStick(UINT key);
 	void	NpcDraw(int i, POINT pos);
 	void	NpcDrawInfo();
+	int		HubGetFree();					// buildhub.cpp, like the next ones: see hub.h
+	int		HubFind(int level);
+	BOOL	HubIs();
+	BOOL	HubGetAt(int rank, struct HubDoor* pDoor);
+	BOOL	HubGetKeep();
+	void	HubSetKeep(BOOL bKeep);
+	int		HubPlace(POINT cel, int index);
+	BOOL	HubDrop(POINT pos, int level, int index);
+	BOOL	HubSetPicture(const BoxItem* pItem, int channel, int icon, DWORD paint);
+	int		HubGetValue(int rank, int row);
+	void	HubSetValue(int rank, int row, int value);
+	void	HubDrawInfo();
+	int		HubGetRank(POINT pos);			// hubplay.cpp, like the next ones: see hubgame.h
+	int		HubAt(POINT pos);
+	BOOL	HubHasDoor(int to);
+	void	HubPrepare(BOOL bSaved = FALSE);
+	void	HubOpenAll(BOOL bAll = FALSE);
+	void	HubEnter(BOOL bOn, int from, const BYTE* pPlace = NULL);
+	void	HubResume(BOOL bOn);
+	int		HubGetGateDoor(POINT cel);
+	void	HubGates();
+	void	HubStep();
+	BOOL	HasFoundKey() { return m_bFoundCle; }
 	BOOL	NpcSet(const BoxItem* pItem, DWORD64 key, BOOL bNew);
 	void	NpcOpen(const BoxItem* pItem);
 	void	EmoteShow(int emote, double time, POINT pos);
@@ -1377,6 +1402,7 @@ extern DWORD	LevelNewNumber();
 extern BOOL		LevelPutNumber(const char* pPath, DWORD number);	// the same for a file
 extern void		VersionKeep(DWORD number, const char* pPath, const BYTE* pNew, int sizeNew, BOOL bAlways);
 extern DWORD	VersionBefore(const char* pPath);
+extern BOOL		VersionsRenumber(DWORD number, const int* pNew);	// see HubRenumber
 extern int		LevelGetPaint(const void* pLevel, int size);	// where the colors of its blocks begin, or 0: see paint.h
 extern int		LevelGetTail(const void* pLevel, int size);	// so many bytes at its end are what its Blupis say (npc.h) and its own music (tune.h). Its packed form ends with them too
 extern int		LevelCheckTail(const void* pTail, int size);

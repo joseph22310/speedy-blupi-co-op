@@ -128,6 +128,10 @@ typedef enum
 	CUSTOM_FISH,						// see electric.h
 	CUSTOM_SUBMARINE,					// see submarine.h
 	CUSTOM_GRAVITY,						// see gravity.h
+	CUSTOM_HUBLEVEL,					// see hub.h, like the next ones
+	CUSTOM_HUBWORLD,
+	CUSTOM_HUBBACK,
+	CUSTOM_HUBGATE,						// blocks of the original
 	NBCUSTOMITEM
 }
 CustomItem;

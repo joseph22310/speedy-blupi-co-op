@@ -22,6 +22,7 @@ ZipEntry;
 
 extern int		ZipCount(FILE* pFile, BOOL (*pUse)(const ZipEntry* pEntry, void* pData), void* pData);
 extern BYTE*	ZipRead(FILE* pFile, const ZipEntry* pEntry, DWORD max);
+extern DWORD	GetZipCrc(const BYTE* pData, DWORD size);
 extern BOOL		Inflate(const BYTE* pIn, DWORD packed, BYTE* pOut, DWORD size);	// FALSE if there isn't exactly so much in it
 extern BYTE*	Deflate(const BYTE* pIn, DWORD size, DWORD* pSize, BOOL bLast = TRUE);	// deflate.cpp: the other direction. Free it
 

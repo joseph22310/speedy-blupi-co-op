@@ -266,6 +266,15 @@
     <ClCompile Include="src\electric.cpp" />
     <ClCompile Include="src\gravity.cpp" />
     <ClCompile Include="src\submarine.cpp" />
+    <ClCompile Include="src\hub.cpp" />
+    <ClCompile Include="src\hubsign.cpp" />
+    <ClCompile Include="src\hubzip.cpp" />
+    <ClCompile Include="src\buildhub.cpp" />
+    <ClCompile Include="src\evhubs.cpp" />
+    <ClCompile Include="src\evhub.cpp" />
+    <ClCompile Include="src\hubplay.cpp" />
+    <ClCompile Include="src\hubfile.cpp" />
+    <ClCompile Include="src\hubgame.cpp" />
     <ClCompile Include="src\lightning.cpp" />
     <ClCompile Include="src\buildtour.cpp" />
     <ClCompile Include="src\aibuild.cpp" />

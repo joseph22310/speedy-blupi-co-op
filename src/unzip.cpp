@@ -338,7 +338,7 @@ BOOL Inflate(const BYTE* pIn, DWORD packed, BYTE* pOut, DWORD size)
 	return !data.bBad && data.pos == size;
 }
 
-static DWORD GetZipCrc(const BYTE* pData, DWORD size)
+DWORD GetZipCrc(const BYTE* pData, DWORD size)
 {
 	DWORD	crc = 0xFFFFFFFF, i;
 	int		bit;

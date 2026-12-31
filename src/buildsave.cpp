@@ -13,6 +13,7 @@
 #include "def.h"
 #include "event.h"
 #include "game.h"
+#include "hubgame.h"
 #include "joint.h"
 #include "levels.h"
 #include "misc.h"
@@ -284,7 +285,7 @@ BYTE* VersionRead(const LevelVersion* pVersion, int* pSize)
 static BOOL VersionWrite(DWORD number, LONGLONG time, const BYTE* pLevel, int size)
 {
 	VersionHead	head = { VERSIONMAGIC };
-	char		path[MAX_PATH];
+	char		path[MAX_PATH], temp[MAX_PATH];
 	FILE*		file;
 	BYTE*		pFile = LevelPack(pLevel, size, &size);		// as it was in its file
 	BYTE*		pPacked = NULL;
@@ -298,16 +299,62 @@ static BOOL VersionWrite(DWORD number, LONGLONG time, const BYTE* pLevel, int si
 	sprintf(path, "%s\\%08X", VERSIONS, number);
 	CreateDirectoryA(path, NULL);
 	GetVersionPath(number, time, path);
-	file = fopen(path, "wb");
+	sprintf(temp, "%s.tmp", path);		// there can be one already, see VersionsRenumber
+	file = fopen(temp, "wb");
 	bOK  = (file != NULL);
 	if ( bOK )
 	{
 		bOK = (fwrite(&head, sizeof(head), 1, file) == 1 && fwrite((pPacked != NULL) ? pPacked : pFile, (pPacked != NULL) ? head.packed : size, 1, file) == 1);
 		if ( fclose(file) != 0 )  bOK = FALSE;
-		if ( !bOK )  remove(path);
+		if ( bOK )   bOK = MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING);
+		if ( !bOK )  remove(temp);
 	}
 	free(pFile);
 	free(pPacked);
+	return bOK;
+}
+
+// Has it doors to other levels? This only looks at its beginning.
+
+static BOOL VersionIsHub(const LevelVersion* pVersion)
+{
+	static BYTE	data[5000];
+	VersionHead	head;
+	DescFile	desc;
+	char		path[MAX_PATH];
+	FILE*		file;
+	DWORD		size;
+
+	ZeroMemory(&desc, sizeof(desc));
+	GetVersionPath(pVersion->number, pVersion->time, path);
+	file = fopen(path, "rb");
+	if ( file == NULL )  return FALSE;
+	if ( fread(&head, sizeof(head), 1, file) == 1 && head.magic == VERSIONMAGIC )
+	{
+		size = fread(data, 1, sizeof(data), file);
+		if ( head.packed != 0 )  Inflate(data, min(size, head.packed), (BYTE*)&desc, sizeof(desc));	// it stops when there is no more room
+		else                     memcpy(&desc, data, min(size, sizeof(desc)));
+	}
+	fclose(file);
+	return desc.majRev == 0 || desc.LEVELHUB != 0;
+}
+
+// Other levels have other numbers: so have the doors in the older versions of this one. Returns FALSE if one can't be written.
+
+BOOL VersionsRenumber(DWORD number, const int* pNew)
+{
+	LevelVersion	list[MAXVERSION+20];
+	BYTE*	pLevel;
+	int		i, size, nb = VersionList(number, list, MAXVERSION+20);
+	BOOL	bOK = TRUE;
+
+	for ( i=0 ; i<nb ; i++ )
+	{
+		pLevel = VersionIsHub(&list[i]) ? VersionRead(&list[i], &size) : NULL;
+		if ( pLevel == NULL )  continue;
+		if ( HubChangeDoors(pLevel, size, pNew) && !VersionWrite(number, list[i].time, pLevel, size) )  bOK = FALSE;
+		free(pLevel);
+	}
 	return bOK;
 }
 

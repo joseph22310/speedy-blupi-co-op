@@ -340,6 +340,7 @@ enum {
 #define TYPE_CLE5 80
 #define TYPE_CLE6 81
 #define TYPE_NPC 82 // a Blupi who talks, see npc.h
+#define TYPE_HUBDOOR 83 // a door to another own level, see hub.h
 #define TYPE_EXPLO5 90
 #define TYPE_EXPLO6 91
 #define TYPE_EXPLO7 92
@@ -716,6 +717,7 @@ enum {
 	WM_BUILDITEM8,
 	WM_PHASE_LEVELS,		// all levels that he has made, see evlevels.cpp
 	WM_PHASE_IMPORT,		// imports many of them, see evimport.cpp
+	WM_PHASE_HUBS,			// the games of a saved game if there are hubs of the player too, see evhubs.cpp
 	WM_PHASE_MAPS,			// pictures of whole levels, see evmaps.cpp
 	WM_BUILDSTACK,			// the buttons for how items are placed, see buildfree.cpp
 	WM_BUILDGRID,
@@ -736,6 +738,7 @@ enum {
 	WM_BUILDVERSIONS,		// the windows of buildside.cpp
 	WM_BUILDCHECK,
 	WM_BUILDCOUNT,
+	WM_BUILDHUB,			// see buildhub.cpp
 	WM_BUILDLAYERS,
 	WM_BUILDLINE,			// see buildline.cpp
 	WM_BUILDPLACE,
@@ -999,6 +1002,7 @@ enum {
 	IC_BT_VIDEO, // UI: a video of a recorded game
 	IC_BT_FIND, // UI: looks for a level
 	IC_BT_FINDOFF, // UI: and all of them again
+	IC_BT_HUB, // UI: a tool of the editor, the doors to other levels
 	IC_BT_MAX
 };
 

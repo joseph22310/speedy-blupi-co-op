@@ -14,9 +14,11 @@
 #include "deccustom.h"
 #include "decor.h"
 #include "electric.h"
+#include "event.h"
 #include "gravity.h"
 #include "dectables.h"
 #include "game.h"
+#include "hub.h"
 #include "misc.h"
 #include "npc.h"
 #include "record.h"
@@ -31,12 +33,16 @@
 // Not in the original: the rules of the items that only own levels have, see custom.h. Nothing in here does anything in
 // a level without them.
 
+extern CEvent*	g_pEvent;
+
 #define SWARMMARK	30000		// see SwarmIs. No item of the editor waits that long (STEPMAX)
 
 #define ISCOLOR(icon, first)	((icon) >= (first) && (icon) < (first) + NBCUSTOMCOLOR)
 
 /////////////////////////////////////////////////////////////////////////////
 // Which levels have them?
+
+static void RemoveObject(MoveObject* pObject);
 
 BOOL CustomIsBlock(int icon)
 {
@@ -73,7 +79,7 @@ BOOL CustomIsLatestBlock(int icon)
 
 BOOL CustomIsNewestObject(const MoveObject* pObject)
 {
-	return pObject->type == TYPE_NPC || ChestGetGroup(pObject) != 0 || ObjectGetKind(pObject) != 0 || BodyGet(pObject) != 0;
+	return pObject->type == TYPE_NPC || pObject->type == TYPE_HUBDOOR || ChestGetGroup(pObject) != 0 || ObjectGetKind(pObject) != 0 || BodyGet(pObject) != 0;
 }
 
 // The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
@@ -173,10 +179,14 @@ BOOL CustomIsLatestFile(const void* pLevel, int size)
 	{
 		if (CustomIsLatestBlock(pCell[i].icon)) return TRUE;
 	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (LevelGetObject((void*)pLevel, i)->type == TYPE_HUBDOOR) return TRUE;
+	}
 	return FALSE;
 }
 
-void CustomRemoveLatest(void* pLevel)
+void CustomRemoveLatest(void* pLevel, int size)
 {
 	FileCell*	pCell = (FileCell*)((BYTE*)pLevel + sizeof(DescFile));
 	int			i;
@@ -184,6 +194,10 @@ void CustomRemoveLatest(void* pLevel)
 	for (i = 0; i < NBFILECELL; i++)
 	{
 		if (CustomIsLatestBlock(pCell[i].icon)) pCell[i].icon = -1;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (LevelGetObject(pLevel, i)->type == TYPE_HUBDOOR) RemoveObject(LevelGetObject(pLevel, i));
 	}
 }
 
@@ -219,7 +233,7 @@ void CustomRemove(void* pLevel)
 
 static void MakeUsual(MoveObject* pObject)
 {
-	if (pObject->type == TYPE_NPC) pObject->type = 0;
+	if (pObject->type == TYPE_NPC || pObject->type == TYPE_HUBDOOR) pObject->type = 0;
 	if (pObject->type == 0) return;
 	if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
 	if (ObjectGetKind(pObject) != 0) ObjectSetRaw(pObject, 0);
@@ -270,6 +284,10 @@ void CDecor::CustomRemoveLatest()
 	for (i = 0; i < m_decor.GetNb(); i++)
 	{
 		if (CustomIsLatestBlock(m_decor.cell[i].icon)) CellClear(&m_decor.cell[i], 1);
+	}
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type == TYPE_HUBDOOR) RemoveObject(&m_moveObject[i]);
 	}
 }
 
@@ -346,6 +364,11 @@ void CustomCheck(MoveObject* pObject)
 		pObject->posEnd  = pObject->posStart;
 		return;
 	}
+	if (pObject->type == TYPE_HUBDOOR)
+	{
+		HubCheck(pObject);
+		return;
+	}
 	SlimeSet(pObject, SlimeGet(pObject));
 	if (pObject->type == TYPE_TIMED || NestIs(pObject->type)) pObject->timeStopEnd = min(max(pObject->timeStopEnd, 1), TIMEDMAX);
 	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SWARMMARK - 1); // see NestIsBird and SwarmIs
@@ -355,7 +378,7 @@ void CustomCheck(MoveObject* pObject)
 
 BOOL CustomIsBehind(int type)
 {
-	return (type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND) || type == TYPE_NPC;
+	return (type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND) || type == TYPE_NPC || type == TYPE_HUBDOOR;
 }
 
 // The keys that this level can have, for the cheat with all keys. The usual ones are always among them.
@@ -1403,7 +1426,7 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 
 BOOL CustomIsBack(int type)
 {
-	return type == TYPE_TIMED || type == TYPE_SIGN || type == TYPE_NPC || NestIs(type);
+	return type == TYPE_TIMED || type == TYPE_SIGN || type == TYPE_NPC || type == TYPE_HUBDOOR || NestIs(type);
 }
 
 void CDecor::CustomDrawBack(POINT posDecor)
@@ -1435,6 +1458,39 @@ static void DrawSmall(CPixmap* pPixmap, POINT pos, char* pText)
 	DrawText(pPixmap, pos, pText, FONTLITTLE);
 }
 
+// In the editor: where the doors lead to
+
+void CDecor::HubDrawInfo()
+{
+	POINT	view = GetPosView(), pos;
+	int		i, j, lg, room;
+	char	text[HUBTEXT];
+	HubDoor	door;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (m_moveObject[i].type != TYPE_HUBDOOR) continue;
+		pos = POINT(m_moveObject[i].posStart.x + DIMOBJX / 2 - view.x, m_moveObject[i].posStart.y - view.y);
+		if (pos.x < -DIMOBJX || pos.x > g_viewDim.x + DIMOBJX || pos.y < -DIMOBJY || pos.y > g_viewDim.y) continue;
+		HubGetDoor(&m_moveObject[i], &door);
+		if (door.bBack) continue;
+		g_pEvent->HubGetName(door.level, text);
+		for (j = 0, room = 5 * DIMOBJX; j < g_nbPlace; j++) // up to the next door
+		{
+			if (j == i || m_moveObject[j].type != TYPE_HUBDOOR || abs(m_moveObject[j].posStart.y - m_moveObject[i].posStart.y) > DIMOBJY / 4) continue;
+			room = min(room, abs(m_moveObject[j].posStart.x - m_moveObject[i].posStart.x));
+		}
+		room = ViewToHud(POINT(room, 0)).x - ViewToHud(POINT(0, 0)).x - 4;
+		if (GetTextWidth(text, FONTLITTLE) > room && room < 48) // only its number fits
+		{
+			if (door.level == 0) strcpy(text, "?");
+			else                 sprintf(text, "%d", door.level);
+		}
+		for (lg = strlen(text); lg > 3 && GetTextWidth(text, FONTLITTLE) > room; ) strcpy(text + (--lg) - 2, "..");
+		DrawSmall(m_pPixmap, pos, text);
+	}
+}
+
 // How long, how many. In the editor, how it is set.
 
 void CDecor::CustomDrawInfo()
@@ -1446,6 +1502,7 @@ void CDecor::CustomDrawInfo()
 
 	if (m_phase == WM_PHASE_BUILD) ChestDrawLines();
 	if (m_phase == WM_PHASE_BUILD && GetViewShrink() != 1) return; // the numbers would hide the level
+	if (m_phase == WM_PHASE_BUILD) HubDrawInfo();
 	NpcDrawInfo();
 	for (i = 0; i < g_nbPlace; i++)
 	{

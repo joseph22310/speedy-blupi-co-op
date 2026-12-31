@@ -18,6 +18,8 @@
 #include "event.h"
 #include "folders.h"
 #include "game.h"
+#include "hub.h"
+#include "hubgame.h"
 #include "joint.h"
 #include "levels.h"
 #include "misc.h"
@@ -761,6 +763,63 @@ void CEvent::CoopLogTraffic()
 // Lobby
 
 #define LEVELFIRST	1000	// for SET_COOPLEVEL
+#define LEVELHUBS	1000000	// a hub of the host: this * the saved game that has it + its number
+
+static int		g_hubOwner = 0;		// host: the hub that is chosen in the lobby
+static int		g_hubRoot = 0;
+static int		g_lastOwner = 0;	// the last one of these: see ListButton
+static int		g_lastRoot = 0;
+static int		g_hubDone[2] = { 0 };	// so many of its levels are done, and all of them
+static BOOL		g_bOwnHub = FALSE;	// the level that the lobby shows is one
+
+struct HubEntry
+{
+	int		owner;
+	int		root;
+};
+
+static BOOL IsHubList()
+{
+	return !CoopIsBattle() && g_hubRoot != 0 && CoopGetMission() == COOP_CUSTOM + g_hubRoot;
+}
+
+// Those that the player has added to this saved game, and then all others that are made in it.
+
+static void FindHubs(int gamer, std::vector<HubEntry>* pList)
+{
+	HubEntry	entry;
+	LevelFile*	pFile;
+	int			i, j, nb;
+
+	pList->clear();
+	for (i = 0; i < HubsGetNb(gamer); i++)
+	{
+		entry.owner = HubsGet(gamer, i)->owner;
+		entry.root = HubsGet(gamer, i)->root;
+		if (HubsGet(gamer, i)->bChosen && HubIsLevel(entry.owner, entry.root)) pList->push_back(entry);
+	}
+	nb = LevelsFind(gamer, &pFile);
+	for (i = 0; i < nb; i++)
+	{
+		if (!LevelIsHub(gamer, &pFile[i])) continue;
+		entry.owner = gamer;
+		entry.root = pFile[i].number;
+		for (j = 0; j < (int)pList->size() && ((*pList)[j].owner != gamer || (*pList)[j].root != entry.root); j++);
+		if (j == (int)pList->size()) pList->push_back(entry);
+	}
+	free(pFile);
+}
+
+static int FindHub(const std::vector<HubEntry>* pList, int owner, int root)
+{
+	int		i;
+
+	for (i = 0; i < (int)pList->size(); i++)
+	{
+		if ((*pList)[i].owner == owner && (*pList)[i].root == root) return i;
+	}
+	return -1;
+}
 
 // The host has chosen a level of the games: it will also be the one in his next lobby.
 
@@ -768,7 +827,29 @@ static void KeepLevel()
 {
 	int		mission = CoopGetMission();
 
+	if (IsHubList()) SetSetting(SET_COOPLEVEL, LEVELHUBS * g_hubOwner + g_hubRoot);
 	if (mission > 0 && mission < COOP_CUSTOM) SetSetting(SET_COOPLEVEL, (CoopGetGame() == GAME_FIRST) ? LEVELFIRST + mission : mission);
+}
+
+static void MoveHub(int* pSave, int* pRoot, int owner, const int* pLevel, const int* pNewSave)
+{
+	if (*pSave < 1 || *pSave > MAXGAMER || *pRoot < 1 || *pRoot > NBCUSTOM) return;
+	if (pLevel != NULL && *pSave == owner) *pRoot = pLevel[*pRoot];
+	if (pNewSave != NULL) *pSave = pNewSave[*pSave];
+}
+
+// The levels of this saved game have other numbers, or the saved games.
+
+void HubKeptMoves(int owner, const int* pLevel, const int* pSave)
+{
+	int		level = GetSetting(SET_COOPLEVEL), save = level / LEVELHUBS, root = level % LEVELHUBS;
+
+	MoveHub(&g_lastOwner, &g_lastRoot, owner, pLevel, pSave);
+	if (level < LEVELHUBS) return;
+	MoveHub(&save, &root, owner, pLevel, pSave);
+	if (save == 0 || root == 0) level = COOP_HUB;
+	else level = LEVELHUBS * save + root;
+	if (level != GetSetting(SET_COOPLEVEL)) SetSetting(SET_COOPLEVEL, level);
 }
 
 // The player makes a new game. It begins with the lobby where he was the last time: he can switch there (LobbyMode).
@@ -802,15 +883,26 @@ BOOL CEvent::GameCreate()
 
 void CEvent::CoopRestore()
 {
-	int		level, doors, lives;
+	int		level, doors, lives, hub = 0;
+	std::vector<HubEntry>	list;
 
 	SaveInit();
 	level = max(GetSetting(SET_COOPLEVEL), COOP_HUB);
+	if (level >= LEVELHUBS)
+	{
+		hub = level;
+		level = COOP_HUB;
+	}
 	CoopSetMission((level > LEVELFIRST && CoopHasFirstGame()) ? GAME_FIRST : GAME_SECOND, COOP_HUB);
 	SetGame(CoopGetGame());
 	if ((level > LEVELFIRST) == (CoopGetGame() == GAME_FIRST) && m_pDecor->CoopIsLevel(m_gamer, level % LEVELFIRST))
 	{
 		CoopSetMission(CoopGetGame(), level % LEVELFIRST);
+	}
+	if (hub != 0)
+	{
+		FindHubs(m_gamer, &list);
+		if (FindHub(&list, hub / LEVELHUBS, hub % LEVELHUBS) != -1) HubChoose(hub / LEVELHUBS, hub % LEVELHUBS);
 	}
 	doors = GetSetting(SET_COOPDOORS);
 	lives = GetSetting(SET_COOPLIVES);
@@ -1171,6 +1263,15 @@ int CEvent::CoopFindLevel(int step)
 	LevelFile*	pList;
 
 	if (!CoopIsHost() || mission == 0) return 0;
+	if (IsHubList())
+	{
+		std::vector<HubEntry>	list;
+
+		FindHubs(m_gamer, &list);
+		i = FindHub(&list, g_hubOwner, g_hubRoot);
+		nb = min(max(i + step, 0), (int)list.size() - 1);
+		return (list.empty() || nb == i) ? 0 : nb + 1; // see CoopStepLevel
+	}
 	if (mission > COOP_CUSTOM)
 	{
 		nb = LevelsFind(m_gamer, &pList);
@@ -1178,7 +1279,7 @@ int CEvent::CoopFindLevel(int step)
 		{
 			if ((pList[i].number - (mission - COOP_CUSTOM)) * dir <= 0) continue;
 			if (step > 0) step--;
-			if (LevelGetKind(m_gamer, &pList[i]) == LEVEL_BATTLE) continue;
+			if (LevelGetKind(m_gamer, &pList[i]) == LEVEL_BATTLE || LevelIsHub(m_gamer, &pList[i])) continue; // the hubs are a list of their own
 			found = COOP_CUSTOM + pList[i].number;
 			if (step == 0) break;
 		}
@@ -1193,6 +1294,21 @@ int CEvent::CoopFindLevel(int step)
 		if (step == 0) break;
 	}
 	return found; // with a big step, the last one that there is in this direction
+}
+
+void CEvent::CoopStepLevel(int step)
+{
+	std::vector<HubEntry>	list;
+	int		level = CoopFindLevel(step);
+
+	if (level == 0) return;
+	if (IsHubList())
+	{
+		FindHubs(m_gamer, &list);
+		if (level <= (int)list.size()) HubChoose(list[level - 1].owner, list[level - 1].root);
+		return;
+	}
+	CoopChoose(CoopGetGame(), level);
 }
 
 // How many players a door needs, like "3/4".
@@ -1246,12 +1362,17 @@ void CEvent::CoopDrawMap()
 	{
 		strcpy(text[0], g_title);
 		if (TakeIsShown()) FitText(text[0], 116); // the button is beside it
-		LoadString(TX_CUSTOMLEVEL, res, 100);
+		LoadString(g_bOwnHub ? TX_OWNHUB : TX_CUSTOMLEVEL, res, 100);
 		sprintf(text[CoopIsHost() ? 1 : 2], res, CoopGetMission() - COOP_CUSTOM);
 		if (CoopIsHost())
 		{
 			LoadString(TX_SETSAVE, res, 100);
 			sprintf(text[2], res, m_gamer);
+			if (IsHubList())
+			{
+				LoadString(TX_HUBSSHORT, res, 100);
+				sprintf(text[2], res, m_gamer, g_hubDone[0], g_hubDone[1]);
+			}
 		}
 	}
 	else
@@ -1333,7 +1454,7 @@ BOOL CEvent::GetOption(int option, char* pName, char* pValue)
 		break;
 	}
 	if (text != 0) LoadString(text, pValue, 100);
-	if (option == OPTION_DOORS) return CoopGetMission() == COOP_HUB;
+	if (option == OPTION_DOORS) return CoopGetMission() == COOP_HUB || (CoopGetMission() > COOP_CUSTOM && g_bOwnHub);
 	if (option == OPTION_COPY) return IsCopyShown();
 	return TRUE;
 }
@@ -1387,6 +1508,7 @@ enum	// what he can choose from
 {
 	LIST_FIRST,
 	LIST_SECOND,
+	LIST_HUB,
 	LIST_CUSTOM
 };
 
@@ -1420,7 +1542,7 @@ void CEvent::CoopSetInit()
 
 int CEvent::ListGet()
 {
-	if (CoopGetMission() > COOP_CUSTOM) return LIST_CUSTOM;
+	if (CoopGetMission() > COOP_CUSTOM) return IsHubList() ? LIST_HUB : LIST_CUSTOM;
 	return (CoopGetGame() == GAME_FIRST) ? LIST_FIRST : LIST_SECOND;
 }
 
@@ -1484,15 +1606,15 @@ void CEvent::CoopSetDraw()
 	if (CoopGetMission() != 0)
 	{
 		LoadString(TX_SETLIST, name, 100);
-		LoadString((ListGet() == LIST_CUSTOM) ? TX_SETCUSTOM : (ListGet() == LIST_FIRST) ? TX_GAMEFIRST : TX_GAMESECOND, value, 100);
+		LoadString((ListGet() == LIST_HUB) ? TX_SETHUBS : (ListGet() == LIST_CUSTOM) ? TX_SETCUSTOM : (ListGet() == LIST_FIRST) ? TX_GAMEFIRST : TX_GAMESECOND, value, 100);
 		DrawSetting(m_pPixmap, POINT(SETPLAYX, GetButtonPos(GetButtonIndex(WM_BUTTON36)).y), name, value);
 
 		LoadString(TX_SETLEVEL, name, 100);
 		sprintf(value, "%d", CoopGetMission());
 		if (CoopGetMission() == COOP_HUB) LoadString(TX_SETHUB, value, 100);
-		if (ListGet() == LIST_CUSTOM)
+		if (ListGet() == LIST_CUSTOM || ListGet() == LIST_HUB)
 		{
-			LoadString(TX_CUSTOMLEVEL, res, 100);
+			LoadString((ListGet() == LIST_HUB) ? TX_OWNHUB : TX_CUSTOMLEVEL, res, 100);
 			sprintf(name, res, CoopGetMission() - COOP_CUSTOM);
 			strcpy(value, g_title);
 		}
@@ -1910,8 +2032,7 @@ void CEvent::CoopButton(int message)
 	if (message == WM_PREV || message == WM_NEXT)
 	{
 		step = (m_keyPress & KEY_JUMP) ? 10 : 1;
-		mission = CoopFindLevel((message == WM_PREV) ? -step : step);
-		if (mission != 0) CoopChoose(CoopGetGame(), mission);
+		CoopStepLevel((message == WM_PREV) ? -step : step);
 		KeepLevel();
 	}
 	if (message == WM_BUTTON18 || message == WM_BUTTON34)
@@ -2000,6 +2121,8 @@ static int		g_iOwn = 0;						// the one that is chosen
 
 int CEvent::CustomSave()
 {
+	if (HubGameIsCoop()) return g_hubGame.owner;
+	if (IsHubList()) return g_hubOwner;
 	return (CoopIsBattle() && g_iOwn < g_nbOwn) ? g_own[g_iOwn].gamer : m_gamer;
 }
 
@@ -2023,7 +2146,7 @@ int CEvent::CustomFirst(int gamer)
 
 	for (i = 0; i < nb && first == 0; i++)
 	{
-		if (LevelGetKind(gamer, &pList[i]) != LEVEL_BATTLE) first = COOP_CUSTOM + pList[i].number;
+		if (LevelGetKind(gamer, &pList[i]) != LEVEL_BATTLE && !LevelIsHub(gamer, &pList[i])) first = COOP_CUSTOM + pList[i].number;
 	}
 	free(pList);
 	return first;
@@ -2031,13 +2154,34 @@ int CEvent::CustomFirst(int gamer)
 
 // The host chooses a level.
 
+void CEvent::HubChoose(int owner, int root)
+{
+	BYTE*	pLevel;
+	int		size, game;
+	BOOL	bOriginal;
+
+	pLevel = m_pDecor->CoopReadLevel(owner, COOP_CUSTOM + root, &size, &bOriginal);
+	game = (pLevel != NULL && size >= (int)sizeof(DescFile) && ((DescFile*)pLevel)->region >= REGION_FIRST) ? GAME_FIRST : GAME_SECOND;
+	free(pLevel);
+	g_hubOwner = owner;
+	g_hubRoot = root;
+	g_map = 0; // it can have the same number as the one before
+	CoopSetMission(game, COOP_CUSTOM + root);
+}
+
 void CEvent::CoopChoose(int game, int mission)
 {
 	BYTE*	pLevel;
 	int		size;
 
+	g_hubRoot = 0;
 	if (mission > COOP_CUSTOM)
 	{
+		if (!CoopIsBattle() && HubIsLevel(m_gamer, mission - COOP_CUSTOM))
+		{
+			HubChoose(m_gamer, mission - COOP_CUSTOM);
+			return;
+		}
 		pLevel = CustomRead(mission, &size);
 		game = (pLevel != NULL && ((DescFile*)pLevel)->region >= REGION_FIRST) ? GAME_FIRST : GAME_SECOND;
 		free(pLevel);
@@ -2050,7 +2194,12 @@ void CEvent::CoopChoose(int game, int mission)
 void CEvent::CustomLobby()
 {
 	if (!CoopIsHost()) return;
-	if (CoopGetMission() > COOP_CUSTOM)
+	if (IsHubList())
+	{
+		g_lastOwner = g_hubOwner;
+		g_lastRoot = g_hubRoot;
+	}
+	else if (CoopGetMission() > COOP_CUSTOM)
 	{
 		g_lastCustom = CoopGetMission();
 	}
@@ -2069,6 +2218,20 @@ void CEvent::ListButton(int step)
 	int		list = ListGet() + step, mission = g_lastCustom, game;
 
 	if (CoopGetState() != COOP_LOBBY || list < LIST_FIRST || list > LIST_CUSTOM) return;
+	if (list == LIST_HUB)
+	{
+		std::vector<HubEntry>	hub;
+
+		FindHubs(m_gamer, &hub);
+		if (!hub.empty())
+		{
+			if (FindHub(&hub, g_lastOwner, g_lastRoot) != -1) HubChoose(g_lastOwner, g_lastRoot);
+			else HubChoose(hub[0].owner, hub[0].root);
+			KeepLevel();
+			return;
+		}
+		list += step; // most players have none
+	}
 	if (list == LIST_CUSTOM)
 	{
 		if (!m_pDecor->CoopIsCustom(m_gamer, mission)) mission = CustomFirst(m_gamer);
@@ -2106,7 +2269,7 @@ BOOL CEvent::CustomShow()
 	char		res[100], maker[150] = "";
 
 	SetGame(CoopGetGame());
-	m_bDrawMap = FALSE;
+	m_bDrawMap = g_bOwnHub = FALSE;
 	g_title[0] = 0;
 	if (CoopIsHost()) pLevel = pFile = CustomRead(CoopGetMission(), &size);
 	else pLevel = CoopGetPreview(CoopGetMission(), &size);
@@ -2114,6 +2277,8 @@ BOOL CEvent::CustomShow()
 	if (pLevel != NULL && m_pDecor->ReadLevel(pLevel, size))
 	{
 		m_bDrawMap = TRUE;
+		g_bOwnHub = (!CoopIsBattle() && ((const DescFile*)pLevel)->LEVELHUB != 0);
+		if (!CoopIsHost()) m_pDecor->HubOpenAll(TRUE);	// it can be the level of the last game, with shut doors
 		m_pDecor->DrawMap(TRUE, -1);
 		strcpy(g_title, m_pDecor->GetMissionTitle());
 		if (g_title[0] == 0) LoadString(TX_NONAME, g_title, 100);
@@ -2144,7 +2309,7 @@ BOOL CEvent::CustomCheck()
 
 	pLevel = CustomRead(CoopGetMission(), &size);
 	if (pLevel == NULL) problem = TX_CUSTOMBAD;
-	else if (!CoopIsBattle() && !m_pDecor->CoopIsLevel(m_gamer, CoopGetMission())) problem = TX_CUSTOMNOGOAL;
+	else if (!CoopIsBattle() && !m_pDecor->CoopIsLevel(CustomSave(), CoopGetMission())) problem = TX_CUSTOMNOGOAL;
 	else if (CoopGetGame() == GAME_FIRST && !CoopHasFirstGame()) problem = TX_CUSTOMNOFIRST;
 	free(pLevel);
 	if (problem == 0) return TRUE;
@@ -2211,11 +2376,18 @@ void CEvent::SaveInit()
 int CEvent::SaveFind(int step)
 {
 	int		i, gamer;
+	std::vector<HubEntry>	hub;
 
 	if (!IsSaveShown() || CoopGetState() != COOP_LOBBY) return 0;
 	for (i = 1; i < MAXGAMER; i++)
 	{
 		gamer = (m_gamer - 1 + ((step < 0) ? MAXGAMER - i : i)) % MAXGAMER + 1;
+		if (IsHubList())
+		{
+			FindHubs(gamer, &hub);
+			if (!hub.empty()) return gamer;
+			continue;
+		}
 		if ((CoopGetMission() == COOP_HUB) ? SaveIsShown(gamer) : CustomFirst(gamer) != 0) return gamer;
 	}
 	return 0;
@@ -2235,7 +2407,15 @@ void CEvent::SaveButton(int step)
 
 	CoopSetPreview(0, NULL, 0); // it was a level of the other save
 	g_map = 0;
-	if (mission > COOP_CUSTOM)
+	if (IsHubList())
+	{
+		std::vector<HubEntry>	hub;
+
+		FindHubs(m_gamer, &hub);
+		if (!hub.empty() && FindHub(&hub, g_hubOwner, g_hubRoot) == -1) HubChoose(hub[0].owner, hub[0].root);
+		KeepLevel();
+	}
+	else if (mission > COOP_CUSTOM)
 	{
 		if (!m_pDecor->CoopIsCustom(m_gamer, mission)) mission = CustomFirst(m_gamer);
 		CoopChoose(CoopGetGame(), mission);
@@ -2254,6 +2434,13 @@ void CEvent::SaveShow()
 	if (!IsSaveShown()) return;
 
 	if (!ReadName(m_gamer, g_save[0])) LoadString(TX_SAVEEMPTY, g_save[0], 100);
+	if (IsHubList())
+	{
+		HubCount(g_hubOwner, g_hubRoot, HubsFind(m_gamer, g_hubOwner, g_hubRoot, FALSE), &g_hubDone[0], &g_hubDone[1]);
+		LoadString(TX_HUBSDONE, res, 100);
+		sprintf(g_save[1], res, g_hubDone[0], g_hubDone[1]);
+		return;
+	}
 	if (CoopGetMission() != COOP_HUB) return;
 
 	if (!ReadDoors(m_gamer, CoopGetGame(), g_doors)) memset(g_doors, 1, sizeof(g_doors)); // nothing is open in it yet
@@ -2925,6 +3112,8 @@ BOOL CEvent::CoopBegin()
 {
 	if (!CoopIsHost() || CoopGetNbPlayer() < 2) return FALSE;
 
+	HubGameEnd();
+	if (IsHubList()) return CustomCheck() && HubCoopBegin();
 	if (CoopGetMission() > COOP_CUSTOM)
 	{
 		if (!CustomCheck()) return FALSE;
@@ -3077,6 +3266,7 @@ BOOL CEvent::CoopGo(int mission, BOOL bRefill)
 
 	if (CoopCheckLevel(pLevel, size) && ChooseLarge(mission, pLevel, &size, text))
 	{
+		if (HubGameIsCoop()) HubGamePut(pLevel, size, m_pDecor->CoopGetAllDoors(), FALSE, g_doors);
 		ChooseTeams(pLevel, size);
 		bOK = CoopStart(mission, pLevel, size, bOriginal, g_doors, m_pDecor->CoopGetAllDoors(), bRefill);
 	}
@@ -3100,8 +3290,9 @@ BOOL CEvent::CoopReadSaved(int rank)
 	const CoopSaveHead*	pHead;
 	BYTE*	pLevel = NULL;
 	char	text[200] = "";
-	int		size, game = GetGame();
+	int		size, game = GetGame(), hub = 0;
 	BOOL	bOK = FALSE;
+	HubGame	old = g_hubGame;
 
 	pHead = CoopSaveOpen(m_gamer, rank);
 	if (pHead != NULL && CoopIsHost() && !CoopIsBattle())
@@ -3114,9 +3305,33 @@ BOOL CEvent::CoopReadSaved(int rank)
 			if (ChooseLarge(pHead->mission, pLevel, &size, text))
 			{
 				ChooseTeams(pLevel, size);
-				if (pHead->bHub) CoopTakeSave(pHead->game);
+				HubGameEnd();
+				if (CoopSaveGetHub() != NULL)
+				{
+					HubGameRead(CoopSaveGetHub(), m_gamer);
+					if (g_hubGame.bOn && g_hubGame.level == pHead->mission - COOP_CUSTOM) g_hubGame.bCoop = TRUE;
+					else HubGameEnd(); // this hub isn't there any more
+				}
+				if (HubGameIsCoop())
+				{
+					hub = COOP_CUSTOM + g_hubGame.root;
+					CoopSetProgress(TRUE);
+					memset(g_doors, 1, sizeof(g_doors));
+					HubGamePut(pLevel, size, pHead->bAllDoors, TRUE, g_doors);
+				}
+				else if (pHead->bHub && pHead->mission < COOP_CUSTOM)
+				{
+					hub = COOP_HUB;
+					CoopTakeSave(pHead->game);
+				}
 				else if (pHead->mission > COOP_CUSTOM || !ReadDoors(m_gamer, pHead->game, g_doors)) memset(g_doors, 1, sizeof(g_doors));
-				bOK = CoopStartSaved(pHead->game, pHead->mission, pHead->bHub, pLevel, size, pHead->bOriginal, g_doors, pHead->bAllDoors);
+				bOK = CoopStartSaved(pHead->game, pHead->mission, hub, pLevel, size, pHead->bOriginal, g_doors, pHead->bAllDoors);
+				if (!bOK) g_hubGame = old;
+				else if (HubGameIsCoop())
+				{
+					g_hubOwner = g_hubGame.owner;
+					g_hubRoot = g_hubGame.root;
+				}
 			}
 			if (!bOK) SetGame(game);
 		}
@@ -3188,6 +3403,11 @@ void CEvent::CoopNext(int way, int number)
 {
 	int		mission = CoopGetMission(), world = mission / 10, next;
 
+	if (HubGameIsCoop())
+	{
+		HubCoopNext(way, number);
+		return;
+	}
 	if (way == COOPWAY_LOST)
 	{
 		// Like with one player: back to the area. If it was there, they begin again at the same place.
@@ -3225,10 +3445,70 @@ void CEvent::CoopBack()
 {
 	int		mission = CoopGetMission();
 
+	if (HubGameIsCoop())
+	{
+		if (HubGameBack()) HubCoopGo(FALSE);
+		else CoopStop();
+		return;
+	}
 	if (mission == GetLastWorld() || mission % 10 == 0 || !CoopGo(mission / 10 * 10, FALSE))
 	{
 		if (!CoopGo(COOP_HUB, FALSE)) CoopStop();
 	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// A hub of the host
+//
+// It is the same as the hubs of the games (hubgame.h), but only the host has the levels and knows what is done: that is kept in his
+// saved game. The others get each level when it begins, with its doors as they are then (HubGamePut).
+
+BOOL CEvent::HubCoopBegin()
+{
+	CoopSetProgress(TRUE);
+	m_bBuildOfficialMissions = FALSE;
+	m_pDecor->SetBuildOfficialMissions(FALSE);
+	memset(g_doors, 1, sizeof(g_doors));
+	if (!HubGameBegin(m_gamer, g_hubOwner, g_hubRoot, TRUE)) return FALSE;
+	g_hubGame.bCoop = TRUE;
+	if (CoopGo(CoopGetMission(), TRUE)) return TRUE;
+	HubGameEnd();
+	return FALSE;
+}
+
+// A level that isn't there any more: back to the hub before it.
+
+void CEvent::HubCoopGo(BOOL bRefill)
+{
+	while (!CoopGo(COOP_CUSTOM + g_hubGame.level, bRefill))
+	{
+		TalkTell(TX_HUBMISSING);
+		if (HubGameBack()) continue;
+		CoopStop();
+		return;
+	}
+}
+
+void CEvent::HubCoopNext(int way, int number)
+{
+	if (way == COOPWAY_LOST)
+	{
+		HubGameLost(FALSE);
+	}
+	else if (way == COOPWAY_DOOR && (HubIsHere() || number == HUBBACK))
+	{
+		if (m_pDecor->HubHasDoor(number) && !HubGameDoor(number)) // out of the main hub
+		{
+			CoopStop();
+			return;
+		}
+	}
+	else if (HubGameWin(way == COOPWAY_KEY)) // also with one of the signs of the games
+	{
+		CoopStop(COOPEND_ALL);
+		return;
+	}
+	HubCoopGo(way != COOPWAY_DOOR);
 }
 
 // Leaves the game. For the others, it is over if the host does it.
@@ -3237,6 +3517,7 @@ BOOL CEvent::CoopLeave()
 {
 	NoticeCloseResult();
 	CoopClose();
+	if (HubGameIsCoop()) HubGameEnd();
 	CoopKeepCheats(FALSE);
 	NetEnumSessions();
 	return ChangePhase(WM_PHASE_SESSION);
@@ -3437,7 +3718,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 			CoopPushChat(text);
 			return;
 		}
-		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : (g_nbPlace > OLDMOVEOBJECT) ? TX_COOPOLDMANY : m_pDecor->CustomIsLevel() ? TX_COOPOLDCUSTOM : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
+		m_pDecor->CoopTell(CoopIsBattle() ? TX_BATTLEOLDWATCH : (g_nbPlace > OLDMOVEOBJECT) ? TX_COOPOLDMANY : (m_pDecor->CustomIsLevel() || CoopIsOwnHub()) ? TX_COOPOLDCUSTOM : TX_COOPOLDLARGE, CoopGetName(pEvent->player));
 		return;
 	case COOPEVENT_ENTER:
 		CheatsEnter();
@@ -3492,9 +3773,9 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		if (pEvent->value == COOPEND_WIN && CoopIsHost())
 		{
 			// Usually, they want to play the next one now.
-			mission = CoopFindLevel(1);
-			if (mission != 0) CoopChoose(CoopGetGame(), mission);
+			CoopStepLevel(1);
 		}
+		if (HubGameIsCoop()) HubGameEnd();
 		FlushInput();
 		ChangePhase((pEvent->value == COOPEND_ALL) ? WM_PHASE_WIN : WM_PHASE_COOP);
 		CopySave();
@@ -3518,6 +3799,7 @@ void CEvent::TreatCoop(CoopEvent* pEvent)
 		break;
 
 	case COOPEVENT_LOST:
+		if (HubGameIsCoop()) HubGameEnd();
 		NoticeCloseResult();
 		CopySave();
 		CoopKeepCheats(FALSE);

@@ -9,6 +9,7 @@
 #include "dectables.h"
 #include "game.h"
 #include "gravity.h"
+#include "hubgame.h"
 #include "lightning.h"
 #include "coop.h"
 #include "deccustom.h"
@@ -131,6 +132,11 @@ int CDecor::SoundEnviron(int sound, int obstacle)
 
 int CDecor::IsWorld(POINT pos)
 {
+	if (HubIsOn()) // not in the original
+	{
+		int door = HubAt(pos);
+		if (door != -1 || HubIsHere()) return door;
+	}
 	pos.x += 30;
 	pos.y += 30;
 	if (pos.x < 0 || pos.x >= DIMOBJX * g_celX || pos.y < 0 || pos.y >= DIMOBJY * g_celY)

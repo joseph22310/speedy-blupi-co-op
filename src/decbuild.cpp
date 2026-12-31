@@ -22,6 +22,7 @@
 #include "deccustom.h"
 #include "dectables.h"
 #include "game.h"
+#include "hub.h"
 #include "joint.h"
 #include "misc.h"
 #include "npc.h"
@@ -176,6 +177,7 @@ static const ItemFamily table_family[] =
 	{ ICON_KEYDOOR, ICON_KEYDOOR+NBKEYMORE-1,	MENUCUSTOM, CUSTOM_KEYDOOR, -1, 0 },
 	{ ICON_FIELD, ICON_FIELDOFF,				MENUCUSTOM, CUSTOM_FIELD, -1, 0 },
 	{ ICON_GRAVITY, ICON_GRAVITY,				MENUCUSTOM, CUSTOM_GRAVITY, -1, 0 },
+	{ ICON_HUBGATE, ICON_HUBGATE+1,				MENUCUSTOM, CUSTOM_HUBGATE, -1, 0 },
 };
 
 static const int table_objectitem[][3] =	// type, menu, index
@@ -285,6 +287,7 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 	static const int	speed[4][3] = { { 20, 20, 20 }, { 10, 10, 10 }, { 6, 6, 3 }, { 5, 22, 2 } };	// see PlaceDecor6
 	int		type = pObject->type, way = ObjectGetWay(pObject);
 	int		i, gap, best = -1, variant;
+	HubDoor	door;
 
 	if ( type == TYPE_ASCENSEUR )
 	{
@@ -318,6 +321,13 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 	if ( BombGetKind(pObject) != BOMB_USUAL )
 	{
 		SetItem(pItem, MENUCUSTOM, ((BombGetKind(pObject) == BOMB_SLIME) ? CUSTOM_SLIMEBOMB : CUSTOM_ELECBOMB) + (pObject->type == TYPE_BOMBEMOVE), -1, 0);
+		return TRUE;
+	}
+	if ( type == TYPE_HUBDOOR )
+	{
+		HubGetDoor(pObject, &door);
+		SetItem(pItem, MENUCUSTOM, HubGetItem(&door), -1, 0);
+		pItem->npc = NpcGetKey(pObject);
 		return TRUE;
 	}
 	if ( FishBites(pObject) || SubIs(pObject) )
@@ -518,6 +528,7 @@ void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
 	if ( index == CUSTOM_KEY )              pItem->color = g_buildKeyMore;
 	else if ( index == CUSTOM_CHEST )       pItem->color = g_buildChest;
 	else if ( index == CUSTOM_NPC )         pItem->npc = g_buildNpc;
+	else if ( index >= CUSTOM_HUBLEVEL && index <= CUSTOM_HUBBACK )  pItem->npc = HubGetNext(index);
 	else if ( KindGet(index) != NULL )      pItem->color = *KindGet(index)->pLast;
 }
 
@@ -537,6 +548,7 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	if ( pItem->length != 0 && pItem->menu == MENUCUSTOM )  g_buildGravity = pItem->length;
 	else if ( pItem->length != 0 )  g_buildLightning = pItem->length;
 	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC )  g_buildNpc = pItem->npc;
+	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_HUBWORLD )  HubTakeNext(pItem->npc);
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
 	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;
 	else if ( pItem->index == CUSTOM_CHEST )      g_buildChest = pItem->color;

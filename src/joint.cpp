@@ -11,6 +11,7 @@
 #include "deccustom.h"
 #include "def.h"
 #include "game.h"
+#include "hub.h"
 #include "joint.h"
 #include "npc.h"
 #include "paint.h"
@@ -1141,6 +1142,10 @@ static int GetNeed(const BuildState* pState)
 	{
 		if ( CustomIsLatestBlock(pState->decor.cell[i].icon) )  return NEED_LATEST;
 	}
+	for ( i=0 ; i<pState->nbPlace ; i++ )
+	{
+		if ( pState->moveObject[i].type == TYPE_HUBDOOR )  return NEED_LATEST;
+	}
 	if ( CountObjects(pState) > FULLOBJECT || g_mission > COOP_CUSTOM+NEWCUSTOM )  return NEED_NEWEST;
 	nb      = TeleCollect(pState->decor.cell, pState->decor.GetNb(), &pList);
 	bNewest = TeleIsNewest(pList, nb);
@@ -1449,9 +1454,17 @@ BYTE* JointGetFile(int* pSize)
 {
 	static MoveObject	object[MAXMOVEOBJECT];
 	DescFile	desc = g_desc;
-	int			nbMore;
+	HubDoor		door;
+	int			nbMore, i;
 
 	memcpy(object, g_level.moveObject, sizeof(object));
+	desc.LEVELHUB = FALSE;
+	for ( i=0 ; i<MAXMOVEOBJECT ; i++ )
+	{
+		if ( object[i].type != TYPE_HUBDOOR )  continue;
+		HubGetDoor(&object[i], &door);
+		if ( !door.bBack )  desc.LEVELHUB = TRUE;		// see CDecor::HubIs
+	}
 	nbMore = ObjectsPack(object);
 	BuildWriteTeams(&desc, object, &g_level);
 	return LevelMake(&desc, &g_level.decor, &g_level.bigDecor, object, nbMore, g_tune, pSize);

@@ -11,6 +11,7 @@
 #include "deccustom.h"
 #include "def.h"
 #include "event.h"
+#include "hub.h"
 #include "game.h"
 #include "misc.h"
 #include "paint.h"
@@ -82,7 +83,8 @@ static const ItemGroup table_group[NBMENU] =
 		{ TX_CUSTOMROW2, 12, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH,
 			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_CHEST } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
-		{ TX_CUSTOMROW4, 8, { CUSTOM_GHOST, CUSTOM_ICE, CUSTOM_GRAVITY, CUSTOM_HEAVY, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_SIGN, CUSTOM_NPC } },
+		{ TX_CUSTOMROW4, 12, { CUSTOM_GHOST, CUSTOM_ICE, CUSTOM_GRAVITY, CUSTOM_HEAVY, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_SIGN, CUSTOM_NPC,
+			CUSTOM_HUBLEVEL, CUSTOM_HUBWORLD, CUSTOM_HUBGATE, CUSTOM_HUBBACK } },
 	} },
 };
 
@@ -238,7 +240,7 @@ void CEvent::ItemsPlace()
 		for ( i=0, x=0 ; i<nb && g_nbTile<MAXTILE ; i++ )
 		{
 			item = (pGroup->nbPart > 0) ? pGroup->part[part].item[i] : ItemsGetItem(pButton, i);
-			if ( item == -1 || BuildFindMenu(g_menu, item) == -1 )  continue;
+			if ( item == -1 || BuildFindMenu(g_menu, item) == -1 || (HubIsPick() && !HubCanPick(g_menu, item)) )  continue;
 			if ( x == NBTILEX )
 			{
 				x = 0;
@@ -335,6 +337,11 @@ void CEvent::ItemsChoose(int tile)
 	int		item = g_tile[tile].item;
 
 	g_bPressed = FALSE;
+	if ( HubIsPick() )
+	{
+		HubPickItem(g_menu, item);
+		return;
+	}
 	BuildPanel(PANEL_NONE);
 	if ( !BuildChoose(g_menu, item) )  return;
 	if ( g_menu == MENUCUSTOM && item == CUSTOM_NPC )  g_buildNpc = 0;		// a new one, after he has copied another one
@@ -457,13 +464,14 @@ BOOL CEvent::ItemsKey(WPARAM key)
 /////////////////////////////////////////////////////////////////////////////
 // Its picture
 
-void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
+void CEvent::ItemsGetPicture(int menu, int item, int* pChannel, int* pIcon, DWORD* pPaint, DWORD* pInk)
 {
 	const BlockKind*	pKind;
 	CButton*	pButton = BuildGetButton(WM_DECOR1+menu);
 	DWORD		paint = BuildHasPaint() ? NextGetPaint(menu, item) : 0;
 	int			channel = -1, icon = 0;
 	DWORD		ink = 0;
+	HubDoor		door;
 
 	if ( menu == MENUCUSTOM )
 	{
@@ -478,6 +486,13 @@ void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
 		else if ( item == CUSTOM_SIGN )      channel = CHOBJECT, icon = ICON_SIGN;
 		else if ( item == CUSTOM_FISH )      channel = CHOBJECT, icon = ICON_FISHBITE+4;
 		else if ( item == CUSTOM_SUBMARINE ) channel = CHOBJECT, icon = ICON_SUBMARINE+NBSUBPICTURE-1;
+		else if ( item >= CUSTOM_HUBLEVEL && item <= CUSTOM_HUBBACK )
+		{
+			HubUnpack(HubGetNext(item), &door);
+			channel = CHOBJECT;
+			icon    = HubFindSign(&door, paint);
+			paint   = 0;
+		}
 		else if ( item >= CUSTOM_SLIMEBOMB && item <= CUSTOM_ELECMOVE )		// a picture of the bomb on the ground, or of one on a way
 		{
 			channel = CHOBJECT;
@@ -501,6 +516,18 @@ void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
 		icon    = (icon >= MENU_CUSTOM) ? icon-MENU_CUSTOM : (icon >= MENU_COLOR) ? icon-MENU_COLOR : icon+6;
 	}
 	if ( paint != 0 && channel >= CHBLUPI1 && channel <= CHBLUPI3 )  channel = CHBLUPI;		// see ObjectGetChannel
+	*pChannel = channel;
+	*pIcon    = icon;
+	*pPaint   = paint;
+	*pInk     = ink;
+}
+
+void CEvent::ItemsDrawPicture(int menu, int item, RECT rect)
+{
+	int			channel, icon;
+	DWORD		paint, ink;
+
+	ItemsGetPicture(menu, item, &channel, &icon, &paint, &ink);
 	if ( paint != 0 && channel != CHBLUPI && PaintGetRule(channel, icon) == NULL )  m_pPixmap->PaintSmall(channel, icon, rect, 0, paint);
 	else                                                      m_pPixmap->PaintSmall(channel, icon, rect, paint, 0, ink);
 }
@@ -574,7 +601,7 @@ void CEvent::ItemsDraw()
 		name = ItemsGetName(g_menu, g_tile[shown].item, FALSE);
 		LoadString(name, text, sizeof(text));
 		DrawText(m_pPixmap, POINT(rect.left, rect.top), text, FONTGOLD);
-		if ( CustomIsName(name) )
+		if ( CustomIsName(name) && !HubIsPick() )
 		{
 			LoadString(name+1, text, sizeof(text));
 			pText = GetTextLine(text, line, rect.right-rect.left, FONTWHITE);
@@ -582,6 +609,6 @@ void CEvent::ItemsDraw()
 			return;
 		}
 	}
-	LoadString(TX_ITEMSHELP, text, sizeof(text));
+	LoadString(HubIsPick() ? TX_HUBPICK : TX_ITEMSHELP, text, sizeof(text));
 	DrawText(m_pPixmap, POINT(rect.left, rect.top+14), text, FONTWHITE);
 }

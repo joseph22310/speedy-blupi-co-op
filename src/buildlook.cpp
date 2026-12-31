@@ -12,6 +12,7 @@
 #include "dectables.h"
 #include "def.h"
 #include "event.h"
+#include "hub.h"
 #include "misc.h"
 #include "pixmap.h"
 #include "resource.h"
@@ -276,6 +277,11 @@ void CEvent::LooksChoose(int i)
 {
 	BuildItem	item = g_look[i].item;
 
+	if ( HubIsPick() )
+	{
+		HubPickTake(g_look[i].channel, (g_look[i].channel == CHOBJECT) ? GetShownIcon(g_look[i].icon) : g_look[i].icon, item.paint);
+		return;
+	}
 	BuildPanel(PANEL_NONE);
 	if ( !BuildChoose(item.menu, item.index) )  return;
 	m_pDecor->BuildUse(&item);

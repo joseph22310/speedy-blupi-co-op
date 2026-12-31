@@ -36,12 +36,13 @@
 #define SWAPDY			30
 #define COUNTWAIT		400			// ms after a change, if it takes longer than COUNTFAST
 #define COUNTFAST		8
-#define MAXINDEX		32			// items of a menu
+#define MAXINDEX		64			// items of a menu
 #define NBKEYS			((MENUCUSTOM+1)*MAXINDEX)
 #define MAXKNOWN		1024
 #define MENUPLACE		10			// the goal and the start places
 
 #define GETKEY(menu, index)		((menu)*MAXINDEX+(index))
+#define ISHUBDOOR(menu, index)	((menu) == MENUCUSTOM && (index) >= CUSTOM_HUBLEVEL && (index) <= CUSTOM_HUBBACK)
 #define ISSTART(menu, index)	((menu) == MENUPLACE && (index) != 0 && (index) != 7 && (index) != 5 && (index) != 6)
 
 struct CountRow
@@ -383,6 +384,11 @@ void CEvent::CountSwap()
 		return;
 	}
 	if ( g_key == GETKEY(menu, index) && menu == MENUCUSTOM && (index == CUSTOM_SIGN || index == CUSTOM_NPC) )		// the texts would be lost
+	{
+		ShowNote(TX_COUNTSAME);
+		return;
+	}
+	if ( ISHUBDOOR(g_key/MAXINDEX, g_key%MAXINDEX) && ISHUBDOOR(menu, index) )		// where they lead to would be lost
 	{
 		ShowNote(TX_COUNTSAME);
 		return;

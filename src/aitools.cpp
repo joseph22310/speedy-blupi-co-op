@@ -14,6 +14,7 @@
 #include "def.h"
 #include "event.h"
 #include "game.h"
+#include "hub.h"
 #include "joint.h"
 #include "paint.h"
 #include "teleport.h"
@@ -113,12 +114,14 @@ static std::string GetPaintText(const Cellule* pCell)
 // get_level
 
 #define MAXGOALTEXT		10
+#define MAXLEVELTEXT	150
 
 void AiHelper::GetLevel(AiAnswer* pAnswer)
 {
 	RECT	all = m_pDecor->BuildGetAll(), view = m_pDecor->BuildGetView();
 	POINT	dim = m_pDecor->GetDim(), cel;
-	int		i, x, y, nbBlock = 0, nbBig = 0, nbChest = 0, nbObject = 0, nbGoal = 0, region = m_pDecor->GetRegion(), music = m_pDecor->GetMusic();
+	int		i, x, y, nb, level, nbBlock = 0, nbBig = 0, nbChest = 0, nbObject = 0, nbGoal = 0, region = m_pDecor->GetRegion(), music = m_pDecor->GetMusic();
+	char	name[HUBTEXT];
 	std::string	text;
 
 	for (x = 0; x < all.right; x++)
@@ -157,6 +160,14 @@ void AiHelper::GetLevel(AiAnswer* pAnswer)
 	}
 	if (nbGoal > MAXGOALTEXT) text += AiFormat("- and %d more goals\n", nbGoal - MAXGOALTEXT);
 	if (nbGoal == 0)           text += "- there is no goal yet\n";
+	for (i = 0, nb = 0; m_pEvent->BuildHasLatest() && (level = m_pEvent->HubGetLevel(i)) != 0; i++)
+	{
+		if (level == m_pEvent->m_private || nb++ >= MAXLEVELTEXT) continue;
+		if (nb == 1) text += "- the other levels of the player, for the doors of a hub:";
+		text += m_pEvent->HubGetName(level, name) ? " " + JsonText(JsonUtf8(name)) : AiFormat(" %d", level);
+	}
+	if (nb > MAXLEVELTEXT) text += AiFormat(" and %d more", nb - MAXLEVELTEXT);
+	if (nb > 0) text += "\n";
 	text += AiFormat("- the player sees x %d to %d, y %d to %d at this moment\n", max(view.left, 0) / DIMOBJX, min((view.right - 1) / DIMOBJX, all.right - 1), max(view.top, 0) / DIMOBJY, min((view.bottom - 1) / DIMOBJY, all.bottom - 1));
 	if (!m_pEvent->BuildHasCustom()) text += "- it can't have the items that the original games don't have (see list_items)\n";
 	if (!m_pEvent->BuildHasPaint()) text += "- nothing in it can have another color, and no block can be walk_through\n";
@@ -252,6 +263,22 @@ static std::string GetTalk(DWORD64 key)
 	return text + "]}";
 }
 
+// Its picture is only told if it's that of a block: this is the usual one.
+
+static std::string GetDoor(const MoveObject* pObject)
+{
+	HubDoor		door;
+	BuildItem	item;
+	std::string	text;
+
+	HubGetDoor(pObject, &door);
+	if (door.bBack) return text;
+	text = AiFormat(" number %d, level %d", door.number, door.level);
+	if (door.bFree) text += ", open from the beginning";
+	if (door.channel == CHOBJECT && BuildFindBlock(FALSE, door.icon, &item)) text += ", picture " + GetItemText(&item);
+	return text;
+}
+
 // What an object is, without its name and its place
 
 std::string AiHelper::Describe(int rank)
@@ -274,6 +301,7 @@ std::string AiHelper::Describe(int rank)
 		text += " text " + JsonText(JsonUtf8(sign));
 	}
 	if (pObject->type == TYPE_NPC) text += " talk " + GetTalk(NpcGetKey(pObject));
+	if (pObject->type == TYPE_HUBDOOR) text += GetDoor(pObject);
 	text += GetPaintText(ObjectGetPaint(pObject));
 	if (BodyHas(pObject->type) && (SlimeGet(pObject) & PAINT_ON)) text += AiFormat(" slime_color #%06x", SlimeGet(pObject) & 0xFFFFFF);
 	return text;

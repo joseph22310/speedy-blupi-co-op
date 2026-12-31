@@ -359,6 +359,11 @@ static const TourOp	do_start[] =
 	BUTTON(WM_DECOR11), CLICK, WAIT(300), TILE(1), CLICK, GO(0.5, 3.5), CLICK, BUTTON(WM_DECOR8), CLICK, WAIT(300), TILE(0), CLICK, GO(2.5, 3.5), CLICK, GO(3.5, 3.5), CLICK,
 	BUTTON(WM_DECOR11), CLICK, WAIT(300), TILE(0), CLICK, GO(5.5, 3.5), CLICK, { OP_END }
 };
+static const TourOp	do_hub[] =
+{
+	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_HUBLEVEL), WAIT(500), CLICK, GO(1.5, 3.5), CLICK, WAIT(1500), BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_HUBWORLD), WAIT(500), CLICK, GO(4.5, 3.5), CLICK, WAIT(1500),
+	FRAME(WM_BUILDTOOLS), TOOL(WM_BUILDHUB), WAIT(2000), BUTTON(WM_BUILDTOOLS), CLICK, FRAME(0), GO(2.5, 2.5), WAIT(300), { OP_END }
+};
 static const TourOp	do_test[] =
 {
 	FRAME(WM_PHASE_PLAYTEST), BUTTON(WM_PHASE_PLAYTEST), WAIT(3000), FRAME(WM_BUILDTOOLS), TOOL(WM_BUILDHERE), WAIT(2000), BUTTON(WM_BUILDTOOLS), CLICK, FRAME(0), GO(2.5, 2.5), { OP_SHOWKEY, 0, 0, 'T' }, WAIT(500), { OP_END }
@@ -417,6 +422,7 @@ static const TourPart	table_part[] =
 	{ scene_sign,		do_sign,	TX_TOUR41,	TECH },
 	{ scene_talk,		do_talk,	TX_TOURTALK1,	TECH },
 	{ scene_none,		do_start,	TX_TOUR43,	TECH },
+	{ scene_none,		do_hub,		TX_TOURHUB1,	TECH },
 	{ scene_test,		do_test,	TX_TOUR45,	TECH },
 	{ scene_check,		do_check,	TX_TOURCHECK1,	TECH },
 	{ scene_test,		do_save,	TX_TOURSAVE1,	TECH },

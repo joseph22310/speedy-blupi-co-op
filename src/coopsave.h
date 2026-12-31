@@ -34,7 +34,7 @@ typedef struct
 	int		now;					// the same as it is now, for the small picture
 	int		state;					// see CDecor::JoinSave
 	int		unit;					// numbers of 4 bytes: see CDecor::StateList. They are the last part
-	int		reserve[8];
+	int		reserve[8];				// [0]: HUBKEEP if a hub of the host is played. Then so many numbers (short) are at the end of the file: HubGameWrite
 }
 CoopSaveHead;
 
@@ -47,6 +47,7 @@ extern const CoopSaveHead*	CoopSaveOpen(int gamer, int rank);	// it stays in the
 extern const CoopSaveHead*	CoopSaveGet();						// the one that is open, or NULL
 extern BYTE*				CoopSaveGetLevel(BOOL bNow, int* pSize);	// of the one that is open. Free it
 extern const BYTE*			CoopSaveGetState();
+extern const short*			CoopSaveGetHub();					// NULL: it isn't one of his hubs
 extern void					CoopSaveClose();
 
 #endif

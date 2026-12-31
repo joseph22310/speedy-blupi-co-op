@@ -1225,6 +1225,8 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 
 // Which ones it has, and what they look like. They are smaller there. See CustomItem in custom.h.
 
+#define MENUOBJECT(icon)	(-100-(icon))		// a picture of the game
+
 static const int table_menu[NBCUSTOMITEM] =
 {
 	ICON_WATER+1, ICON_WATER+3, ICON_WATER+5, ICON_WATER+7, ICON_AIR,
@@ -1233,6 +1235,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2, -3,
 	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2, -4,
 	ICON_FISHBITE+4, ICON_SUBMARINE+NBSUBPICTURE-1, ICON_GRAVITY,
+	MENUOBJECT(174), MENUOBJECT(158), MENUOBJECT(184), MENUOBJECT(182),
 };
 
 // How long the air lasts in the water.
@@ -1423,7 +1426,8 @@ CSurface* MakeCustomMenu(CSurface* pCustom, CSurface* pObject, CSurface* pElemen
 			}
 			continue;
 		}
-		for ( y=0 ; y<CELL ; y++ )
+		if ( table_menu[i] <= MENUOBJECT(0) )  Take(cell, pObject, table_icon_object, MENUOBJECT(table_menu[i]));
+		for ( y=0 ; y<CELL && table_menu[i]>0 ; y++ )
 		{
 			for ( x=0 ; x<CELL ; x++ )  cell[y][x] = pCustom->GetRow((table_menu[i] - ICON_CUSTOM) / NBROW * CELL + y)[(table_menu[i] - ICON_CUSTOM) % NBROW * CELL + x] & 0xFFFFFF;
 		}

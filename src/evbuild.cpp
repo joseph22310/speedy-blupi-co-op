@@ -14,6 +14,7 @@
 #include "cheats.h"
 #include "custom.h"
 #include "event.h"
+#include "hub.h"
 #include "joint.h"
 #include "misc.h"
 #include "pixmap.h"
@@ -165,6 +166,8 @@ void CEvent::BuildInit()
 	PileClose();
 	BoxClose();
 	PencilLeave();
+	HubPickEnd();
+	HubBegin();
 }
 
 // The player has come here. If he has hidden the buttons the last time, he sees how to get them back.
@@ -420,6 +423,7 @@ void CEvent::BuildPanel(int panel)
 	g_delete = -1;
 	g_mapTime = 0;
 	if ( panel != PANEL_NONE )  ShowNote(0);
+	if ( panel != PANEL_ITEMS && panel != PANEL_LOOKS )  HubPickEnd();
 	if ( panel == PANEL_PIECES )
 	{
 		g_page = 0;
@@ -528,6 +532,9 @@ void CEvent::BuildButton(int message)
 			break;
 		case WM_BUILDCOUNT:
 			SideTurn(SIDE_COUNT);
+			break;
+		case WM_BUILDHUB:
+			if ( BuildHasLatest() )  SideTurn(SIDE_HUB);
 			break;
 		case WM_BUILDLAYERS:
 			SideTurn(SIDE_LAYERS);
@@ -1534,6 +1541,11 @@ BOOL CEvent::BuildKey(WPARAM key, LPARAM lParam)
 			return TRUE;
 		case VK_F1:
 			if ( !bRepeat )  BuildButton(WM_BUILDHELP);
+			return TRUE;
+		case VK_F2:
+			if ( bRepeat || g_build.drag != DRAG_NONE || !BuildHasLatest() )  return TRUE;
+			BuildButton(WM_BUILDHUB);		// all letters have something to do already
+			BuildClick();
 			return TRUE;
 		case VK_ESCAPE:
 			if ( g_build.drag != DRAG_NONE )

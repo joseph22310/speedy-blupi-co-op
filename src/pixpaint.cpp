@@ -8,6 +8,7 @@
 #include "colors.h"
 #include "custom.h"
 #include "def.h"
+#include "hub.h"
 #include "ice.h"
 #include "paint.h"
 #include "pixmap.h"
@@ -166,8 +167,10 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	int					channel = *pChannel, i, best, first, store, x, y, dx, dy, top = 0;
 	BOOL				bIce = (channel == CHOBJECT && *pRank >= ICON_ICE && *pRank < ICON_ICE+NBICE), bClear = FALSE;
 	BOOL				bNeed = (channel == CHOBJECT && shape != 0 && TeleHasNeed(*pRank));
+	BOOL				bSign = (channel == CHOBJECT && HubSignIs(*pRank));
 	BOOL				bDoor = (channel == CHOBJECT && ChestDoorIs(*pRank)), bBody = (channel == CHBLUPI && (paint & PAINT_ON) && slime == 0 && m_pSurface[CHBLUPI4] != NULL);
 
+	if ( bSign )  paint = slime = 0;		// its picture has it, see HubSignMake
 	if ( paint & PAINT_ON )
 	{
 		pRule = PaintGetRule(channel, *pRank);
@@ -176,7 +179,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 	if ( pRule == NULL && !bBody )  paint = 0;
 	if ( slime != 0 )  paint = 0;
 	if ( paint != 0 && channel == CHOBJECT && TeleIsOneWay(*pRank) )  *pRank += 2-(*pRank-ICON_ENTER)%NBCUSTOMCOLOR;	// they are all made of the blue one
-	if ( paint == 0 && slime == 0 && !bIce && !bDoor && !bNeed )  return FALSE;
+	if ( paint == 0 && slime == 0 && !bIce && !bDoor && !bNeed && !bSign )  return FALSE;
 
 	if ( bIce )
 	{
@@ -184,7 +187,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 		offset = POINT(0, 0);
 		shape  = IceSimplify(*pRank-ICON_ICE, shape);
 	}
-	else if ( bDoor || bNeed )
+	else if ( bDoor || bNeed || bSign )
 	{
 		SetRect(&rect, 0, 0, DIMDOOR, DIMDOOR);
 		offset = POINT(0, 0);
@@ -215,8 +218,12 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 
 	key = (DWORD64)(channel*1000 + *pRank + 1) << 44 | (DWORD64)((bIce || bNeed) ? shape : 0) << 34 | (DWORD64)(slime != 0) << 33 | (DWORD64)(bDoor != FALSE) << 63;
 	key |= (slime != 0) ? (DWORD)slime : paint & (PAINT_ON|0xFFFFFF);
-	first = best = GetHash(key, pStore->nb);
+	if ( bSign )  key = (DWORD64)3 << 62 | HubSignGetSerial(*pRank);
+	first = GetHash(key, pStore->nb);
 	*pChannel = pStore->channel;
+	for ( i=first ; i<first+NBWAY && bSign && g_cell[store][i].key != key ; i++ );
+	if ( bSign && i == first+NBWAY )  HubSignMake(*pRank, door);		// this can need one of these places, too
+	best = first;
 	for ( i=first ; i<first+NBWAY ; i++ )
 	{
 		pCell = &g_cell[store][i];
@@ -263,7 +270,7 @@ BOOL CPixmap::PaintFind(int* pChannel, int* pRank, DWORD paint, int slime, int s
 			}
 			continue;
 		}
-		if ( bNeed )
+		if ( bNeed || bSign )
 		{
 			memcpy(pDst, door+y*DIMDOOR, DIMDOOR*sizeof(DWORD));
 			continue;
@@ -310,23 +317,33 @@ void CPixmap::SlimeIcon(int channel, int rank, POINT pos, int slime)
 // Draws it in the middle of this rectangle, as large as possible, but not larger than usual. It can be one of a button too.
 // ink: all of it has this color, 0xRRGGBB (0: its own colors).
 
-#define DIMSMALL	64
-
 void CPixmap::PaintSmall(int channel, int rank, RECT dest, DWORD paint, int slime, DWORD ink)
 {
-	static DWORD	small_[DIMSMALL*DIMSMALL];
+	static DWORD	small_[DIMTAKE*DIMTAKE];
 	CSurface*	pDst = m_bHud ? m_pSurfaceHud : m_pSurfaceBack;
+	POINT		most = POINT(dest.right-dest.left, dest.bottom-dest.top), dim;
+	int			i;
+
+	if ( pDst == NULL || !PaintTake(channel, rank, most, paint, slime, small_, &dim) )  return;
+	for ( i=0 ; i<DIMTAKE*DIMTAKE && ink != 0 ; i++ )  small_[i] = (small_[i] & 0xFF000000) | ink;
+	pDst->DrawSmall(dest.left+(most.x-dim.x)/2, dest.top+(most.y-dim.y)/2, small_, DIMTAKE);
+}
+
+// Only makes this small picture: DIMTAKE * DIMTAKE pixels like those of CSurface::GetSmall. It is at the left above, and so
+// large. Returns FALSE if there is none.
+
+BOOL CPixmap::PaintTake(int channel, int rank, POINT most, DWORD paint, int slime, DWORD* pSmall, POINT* pDim)
+{
 	CSurface*	pSrc;
 	RECT		rect, part;
-	POINT		offset, dim = POINT(dest.right-dest.left, dest.bottom-dest.top);
+	POINT		offset;
 	double		zoom;
 	int			x, y, nbx;
 
 	PaintFind(&channel, &rank, paint, slime, 0);
-	if ( pDst == NULL )  return;
 	if ( !FindIcon(&channel, rank, &rect, &offset) )
 	{
-		if ( channel < 0 || channel >= MAXIMAGE || m_pSurface[channel] == NULL || m_iconDim[channel].x == 0 )  return;
+		if ( channel < 0 || channel >= MAXIMAGE || m_pSurface[channel] == NULL || m_iconDim[channel].x == 0 )  return FALSE;
 		nbx = max(m_totalDim[channel].x/m_iconDim[channel].x, 1);
 		rect.left   = rank%nbx*m_iconDim[channel].x;
 		rect.top    = rank/nbx*m_iconDim[channel].y;
@@ -349,13 +366,10 @@ void CPixmap::PaintSmall(int channel, int rank, RECT dest, DWORD paint, int slim
 			part.bottom = max(part.bottom, y+1);
 		}
 	}
-	if ( part.left >= part.right )  return;
-	zoom = min((double)min(dim.x, DIMSMALL)/(part.right-part.left), (double)min(dim.y, DIMSMALL)/(part.bottom-part.top));
+	if ( part.left >= part.right )  return FALSE;
+	zoom = min((double)min(most.x, DIMTAKE)/(part.right-part.left), (double)min(most.y, DIMTAKE)/(part.bottom-part.top));
 	zoom = min(zoom, 1.0);
-	pSrc->GetSmall(small_, DIMSMALL, part, POINT(0, 0), zoom);
-	if ( ink != 0 )
-	{
-		for ( x=0 ; x<DIMSMALL*DIMSMALL ; x++ )  small_[x] = (small_[x] & 0xFF000000) | ink;
-	}
-	pDst->DrawSmall(dest.left+(int)(dim.x-(part.right-part.left)*zoom)/2, dest.top+(int)(dim.y-(part.bottom-part.top)*zoom)/2, small_, DIMSMALL);
+	pSrc->GetSmall(pSmall, DIMTAKE, part, POINT(0, 0), zoom);
+	*pDim = POINT((int)ceil((part.right-part.left)*zoom-0.001), (int)ceil((part.bottom-part.top)*zoom-0.001));
+	return TRUE;
 }

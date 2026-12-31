@@ -13,6 +13,8 @@ struct PaintRule;
 
 #define MAXIMAGE    100
 
+#define DIMTAKE		64			// see PaintTake
+
 class CPixmap
 {
 public:
@@ -88,6 +90,7 @@ public:
 	void    QuickIcon(int channel, int rank, POINT pos);
 	void    SlimeIcon(int channel, int rank, POINT pos, int slime);	// not in the original, like the next ones: see pixpaint.cpp
 	void	PaintSmall(int channel, int rank, RECT dest, DWORD paint, int slime, DWORD ink = 0);
+	BOOL	PaintTake(int channel, int rank, POINT most, DWORD paint, int slime, DWORD* pSmall, POINT* pDim);
 	void    PaintIcon(int channel, int rank, POINT pos, DWORD paint, int shape = 0);
 	void    SetPart(int part);
 
@@ -148,6 +151,9 @@ protected:
 	BOOL	ChestDoorRead(int icon, DWORD* pPixel);		// see chestdoor.h
 	void	ChestDoorMake(DWORD* pPixel, int nb);
 	void	ChestSignMake(DWORD* pPixel, int nb, int below);
+	void	HubReadDigit(int value, void* pResult);		// hubsign.cpp, like the next ones
+	void	HubDrawNumber(DWORD* pPixel, int nb, int below, DWORD color);
+	void	HubSignMake(int icon, DWORD* pPixel);
 	int		GetExistingChannel(int channel);
 	BOOL	FirstGameIcon(int* pChannel, int* pRank, RECT* pRect, POINT* pPos);
 	BOOL	FindIcon(int* pChannel, int rank, RECT* pRect, POINT* pOffset);

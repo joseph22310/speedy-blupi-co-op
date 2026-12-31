@@ -12,6 +12,7 @@
 #include "chest.h"
 #include "deccustom.h"
 #include "gravity.h"
+#include "hubgame.h"
 #include "misc.h"
 #include "notice.h"
 #include "npc.h"
@@ -56,7 +57,7 @@
 #define FOLLOWSEND		4					// steps between two places of a homing bomb
 #define DOORWIDTH		36					// between the first and the last Blupi at a door
 #define DOORTELL		100					// steps until the others are told again that somebody is at a door
-#define MAXDOOR			199					// see CDecor::IsWorld
+#define MAXDOOR			199					// see CDecor::IsWorld. In a hub of the host, it is up to HUBBACK
 #define NBEARLY			32
 #define MAXEARLY		200					// steps
 #define MAXLATE			200
@@ -2397,7 +2398,7 @@ void CDecor::ShareState(CState* pState)
 	for (i = 0; i < MAXCOOP; i++)
 	{
 		type = max(g_door[i], -1);
-		pState->Num(type, -1, MAXDOOR);
+		pState->Num(type, -1, (HubFind(-1) != -1) ? HUBBACK : MAXDOOR);
 		if (pState->IsLoad()) g_door[i] = type;
 		if (type == -1) continue;
 		pState->Num(g_doorPos[i].x, -DIMOBJX, g_celX * DIMOBJX - 1);
@@ -3141,7 +3142,7 @@ BOOL ShareCheck(CoopAction* pAction)
 	case SHARE_LEAVE:
 		if (pAction->x < -30 || pAction->x >= g_placeDim.x * DIMOBJX - 30 || pAction->y < -30 || pAction->y >= g_placeDim.y * DIMOBJY - 30) return FALSE; // see IsWorld
 		if (pAction->kind == SHARE_LEAVE && (pAction->player != 0 || id < 0 || id >= MAXCOOP)) return FALSE;
-		return pAction->value > 0 && pAction->value <= MAXDOOR;
+		return pAction->value > 0 && pAction->value <= (CoopIsOwnHub() ? HUBBACK : MAXDOOR);
 
 	case SHARE_GOAL:
 	case SHARE_ALLGOAL:

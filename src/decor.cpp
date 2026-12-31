@@ -16,6 +16,7 @@
 #include "chest.h"
 #include "electric.h"
 #include "gravity.h"
+#include "hubgame.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "joint.h"
@@ -456,7 +457,8 @@ void CDecor::MoveStep()
 		ShareShift();
 		ShareWatch();
 		if (g_bStepEnd) ShareStepEnd();
-		if (g_bStepEnd) CheatStep(); // not in the original
+		if (g_bStepEnd) CheatStep(); // not in the original, like the next one
+		if (g_bStepEnd) HubStep();
 		if (g_bStepEnd) NotifStep();
 		if (g_bStepEnd && CoopIsPlaying()) CoopStep(); // not in the original, like the next one
 		if (g_bStepEnd && CoopIsPlaying()) JoinStep();
@@ -1459,7 +1461,7 @@ void CDecor::DrawInfo()
 			m_pPixmap->QuickIcon(x, icon, HudPos(KeyGetPlace(i).x, KeyGetPlace(i).y));
 		}
 
-		if ((m_mission != 1 && m_mission % 10 != 0) || m_bPrivate)
+		if (((m_mission != 1 && m_mission % 10 != 0) || m_bPrivate) && !(m_totalTresor == 0 && HubIsHere())) // not in the hubs of the player either
 		{
 			sprintf(text, "%d/%d", m_nbTresor, m_totalTresor);
 			DrawText(m_pPixmap, HudPos(590, 452), text, FONTWHITE);
@@ -1896,6 +1898,7 @@ void CDecor::SetDoors(BYTE* doors)
 void CDecor::SetAllMissions(BOOL bAllMissions)
 {
 	m_bCheatDoors = bAllMissions;
+	if (bAllMissions && HubIsHere()) HubOpenAll(); // not in the original
 	AdaptDoors(m_bPrivate, m_mission);
 }
 
@@ -2796,6 +2799,7 @@ void CDecor::AdaptDoors(BOOL bPrivate, int mission)
 
 	m_bPrivate = bPrivate;
 	m_mission = mission;
+	if (bPrivate) HubGates(); // not in the original
 	if (bPrivate == FALSE)
 	{
 		if (mission == 1)

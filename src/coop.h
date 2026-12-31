@@ -353,13 +353,14 @@ extern BOOL		CoopIsSending();	// host: somebody hasn't got the last ones yet
 extern const void*	CoopGetPreview(int mission, int* pSize);	// NULL if it hasn't arrived
 
 extern BOOL		CoopIsHub();			// do they go from level to level, beginning at the hub?
+extern BOOL		CoopIsOwnHub();			// and it is one of the host, not one of the games: see hubgame.h
 extern BOOL		CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill);	// host
 extern BOOL		CoopGetAllDoors();		// has a cheat opened all doors? They stay open in the next level
 extern const void*	CoopGetLevel(int* pSize, BOOL* pbOriginal);
 extern const BYTE*	CoopGetDoors();
 extern void		CoopSetSave(int gamer);		// host: the save that a game from the hub is played with, before CoopStart
 extern const BYTE*	CoopGetHubDoors(int* pGame, int* pSave);	// for the others: those of the host, and the number of his save. Also after the game. NULL if it doesn't begin at the hub
-extern BOOL		CoopStartSaved(int game, int mission, BOOL bHub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors);	// host
+extern BOOL		CoopStartSaved(int game, int mission, int hub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors);	// host
 extern void		CoopReadySaved(int step, const void* pState, int size);	// instead of CoopReady
 extern void		CoopReady();
 extern void		CoopFinish(int way, int number);	// this player has reached the goal, or goes through a door

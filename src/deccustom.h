@@ -42,7 +42,7 @@ extern BOOL		CustomIsNewObject(const MoveObject* pObject);
 extern BOOL		CustomIsNewestBlock(int icon);
 extern BOOL		CustomIsLatestBlock(int icon);
 extern BOOL		CustomIsLatestFile(const void* pLevel, int size);	// is there something that is newer than version 1.72?
-extern void		CustomRemoveLatest(void* pLevel);
+extern void		CustomRemoveLatest(void* pLevel, int size);
 extern BOOL		CustomIsNewestObject(const MoveObject* pObject);		// version 1.64 doesn't know it yet
 extern BOOL		CustomIsNewestFile(const void* pLevel, int size);	// is there something that is newer than version 1.64?
 extern BOOL		CustomIsNewFile(const void* pLevel, int size);	// or its colors, and the blocks that nobody touches

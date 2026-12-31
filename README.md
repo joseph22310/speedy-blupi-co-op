@@ -61,6 +61,9 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   mistakes, lists and replaces items, hides or locks layers, saves pictures of the level, and keeps older versions while
   it saves by itself. There are missions for battles, undo and redo, and it never writes over the game's own levels. A
   tutorial shows you all of it when you open the editor for the first time.
+- **[Level hubs](#level-hubs):** make a whole game of your own: a hub with doors to your levels, or to more hubs, as many as
+  you like. The doors open one after another, what you have done is kept in your saved game, and friends can play it with
+  you.
 - **[Any color](#colors):** give blocks, lava, enemies and other things the color that you want, one by one or with a
   pencil. Teleporters with the same color belong together, so a level can have as many as you like.
 - **[New items for your own levels](#new-items):** gravity machines that let you walk on the ceiling, a submarine, fish that
@@ -349,8 +352,8 @@ network or the internet. They can go through a whole game together, or play one 
   - **Rules and connection**: the lives for each player, how many players a door needs, who has to reach the end of a
     level, a key to go to a teammate (Tab), who can cheat, who can keep your own levels, and whether friends can
     [join over the internet](#over-the-internet).
-  - **What you play**: the levels of the first game, those of the second or custom levels, then the level, and the saved
-    game. A game can begin in the hub, with the doors to all areas, or in one of the levels.
+  - **What you play**: the levels of the first game, those of the second, [level hubs](#level-hubs) or custom levels, then
+    the level, and the saved game. A game can begin in the hub, with the doors to all areas, or in one of the levels.
 
   The others can come and write while the host is there, the last messages are at the bottom. Every change counts at
   once and is kept for the next lobby, except the choice of a custom level. To go to another level, the arrows on the
@@ -367,7 +370,8 @@ network or the internet. They can go through a whole game together, or play one 
   off.
 - The host can also choose the levels made in the level editor: "Custom levels" on the settings page. They are those of
   the saved game that is chosen there. Its arrows go to the other ones that have some. The others don't need the files,
-  they get the level from the host. You can also [build such a level together](#building-together).
+  they get the level from the host. You can also [build such a level together](#building-together). "Level hubs" there are
+  whole games made of such levels.
 - If you like a level that the host has made, press "Keep level": on the small map in the lobby, in the pause menu, or
   next to a [recording](#recordings) of it. It is then one of your own levels, in the first free place of the save that
   you have used last. The host can switch this off on the settings page, for battles in the lobby. The host needs a
@@ -676,7 +680,7 @@ F1 or the button with the question mark shows all keys.
   instruments, also if you put them in the place of the game's own ones in the folder `sound`.
 - **Size:** the page with the backgrounds also has the width and the height of the level, from 100x100 to 1000x1000
   cells.
-- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 42
+- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 44
   short steps and on a level of its own. Yours stays as it is. The arrow keys go back and on, Space is for a pause, a
   click on the bar goes to any step, and Esc ends it. "Tutorial" in the tools plays it again.
 
@@ -777,6 +781,52 @@ F1 or the button with the question mark shows all keys.
   changes it back. A new one begins with some ground for all teams. The Blupi button then has their 8 start points, and
   no chests or goal are needed.
 
+#### Level hubs
+
+A level hub is a level with doors to your other levels, like the hubs of the two games. A door can also lead to another hub
+with doors of its own, and so on. So you can make a whole game: with several worlds, with levels directly in the main hub,
+or both.
+
+<p align="center">
+  <img src="screenshot-hub.png" width="80%" alt="A hub made in the editor: two world doors that are done, one with lava on it that is open, one that is still locked, and doors with numbers above. The golden columns next to the open doors have gone up">
+</p>
+
+**Make one:**
+
+1. Open the level that should be the hub in the editor. Press F2, or choose "Level hub" in the tools. A small window
+   lists the other levels of this saved game.
+2. Drag a level from the list into the hub, and it gets a door there. If you drop it on a door, this door leads to it.
+   You can also place a "Level door" or a "World door" with the last button at the left, and type the number of the
+   level.
+3. Point at a door. A box above it has the number of the door (1 to 9999), the level behind it, whether it is always
+   open, and its picture. With "Picture...", the door shows any block or item of the editor, in any look and any color
+   that it can have. Without one, it is the blue sign with its number.
+4. For a hub in the hub, make a second level with doors of its own, and let a door of the first one lead to it. The "Way
+   back" is a sign that brings Blupi back to the hub before. In the main hub, it ends the game.
+5. A "Hub gate" is a column next to a door, up to two cells away. It slides up when the door is open.
+
+**How the doors open:** in the order of their numbers. The one with the lowest number is open at first. When its level
+is done, the next one opens. Several doors can have the same number: they open together, and the next number needs all
+of them. A hub behind a door is done when all its levels are, or earlier if Blupi finds a golden key in one of them or
+reaches a goal in the hub itself. The whole game is won at a goal in the main hub, or when everything is done if it has
+none. When Blupi has lost all his lives, the doors to the levels of this hub close again, as in the original. Those to
+other hubs stay open. The button at the bottom of the window changes that. With several players, no door closes.
+
+**Play it:** open a saved game. On the page where you choose the first or the second game, press the button with the
+door ("Add a hub"), and choose one: also one from another saved game. It is then on this page next to the games, and you
+can add as many as you like. If you only have the files of one game, the page comes as soon as you have made a hub. A
+click begins the hub, or goes on with it. Blupi goes through a door when he stands still in front of it, so he can walk
+past the others. After each level he is back in front of its door. A small button in the corner of a hub shows a list of
+all its levels: you can go straight to each one whose door is open. What you have done is kept for each saved game and
+is never taken back when you open an older saved level.
+
+**Play it with friends:** in the lobby, choose "Level hubs" on the settings page. The hubs are those of the saved game
+that is chosen there. The others don't need any of the levels, they get them from the host. What you do together is kept
+in the host's saved game, and the host can save in the middle of a level.
+
+**Give it to others:** export the hub, and you get one zip file with all its levels. When somebody imports this file,
+all doors lead to the right levels again.
+
 #### Colors
 
 Many blocks and things can have any color: slime, lava, rocks, tech-blocks, bricks, trees, crates, bombs, birds, chests
@@ -813,6 +863,9 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Item | What it does |
 | --- | --- |
 | Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
+| Level door, world door | They lead to another level of yours: see [level hubs](#level-hubs). A world door has the picture of an item. |
+| Way back | It leads out of a hub, to the one before. |
+| Hub gate | A column next to a door of a hub. It slides up when this door is open. There is a blue and a golden one. |
 | Gravity machine | Blupi falls upwards in the glowing field above it, and walks on the ceiling. A jump takes him down from there for a moment. The field ends at the next block, at water or lava, or after as many cells as you type. Put several side by side for a wide one. If there is no ceiling, it throws him out at the top. Crates, enemies and vehicles stay on the ground. |
 | Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |
@@ -842,9 +895,9 @@ laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
 
-Version 1.72 and older don't know gravity machines: nothing is at their place. In co-op, a level with one of them only
-begins if everybody has a newer version, and a player with an older one goes back to the lobby when somebody uses one while
-you [build together](#building-together).
+Version 1.72 and older don't know gravity machines and the doors of [level hubs](#level-hubs): nothing is at their place. In
+co-op, a level with one of them and a hub only begin if everybody has a newer version, and a player with an older one goes
+back to the lobby when somebody uses one while you [build together](#building-together).
 
 Version 1.72 and older also show the biting fish as a usual fish, which is gone after it has caught somebody, and the submarine
 as a helicopter that doesn't work in water. Teleporters that need chests always work there. Players with version 1.7 to

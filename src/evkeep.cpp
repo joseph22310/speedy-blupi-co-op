@@ -10,6 +10,7 @@
 #include "event.h"
 #include "folders.h"
 #include "game.h"
+#include "hubgame.h"
 #include "levels.h"
 #include "misc.h"
 #include "pixmap.h"
@@ -100,6 +101,7 @@ void CEvent::TakeButton()
 	pLevel = CoopGetPreview(CoopGetMission(), &size);
 	pCopy = (BYTE*)malloc(size);
 	if (pCopy != NULL) memcpy(pCopy, pLevel, size);
+	if (pCopy != NULL) HubForget(pCopy, size, TRUE);
 	if (pCopy != NULL && !LevelGetMaker(pCopy, maker)) LevelSetMaker(pCopy, CoopGetName(0));
 	result = TakeLevel(pCopy, size, &number);
 	free(pCopy);
@@ -146,6 +148,7 @@ void CEvent::TakeRecorded(int index, char* pText)
 			if (!bMayKeep) bRefused = TRUE;
 			else
 			{
+				if (pLevel != NULL && CoopCheckLevel(pLevel, size)) HubForget(pLevel, size, pHead->kind != RECORD_SOLO && pHead->self != 0);
 				if (pLevel != NULL && size >= (int)sizeof(DescFile) && pHead->kind != RECORD_SOLO && pHead->self != 0 && !LevelGetMaker(pLevel, maker)) LevelSetMaker(pLevel, pHead->name[0]);
 				now = TakeLevel(pLevel, size, &number);
 				if (now == TAKE_NEW) nbNew++;

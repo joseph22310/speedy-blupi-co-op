@@ -72,6 +72,11 @@ struct AiPut
 	int			length;			// of lightning, or 0
 	int			need;			// so many chests for a teleporter, or -1
 	int			ghost;			// 0, 1, or -1: as it is
+	BOOL		bDoor;			// of a hub, see hub.h. -1: as it is
+	int			door;			// its number
+	int			level;
+	int			free;
+	int			channel, icon;	// its picture
 };
 
 // What the player has chosen in the menus of the editor
@@ -124,6 +129,8 @@ protected:
 	static int		TakeEmote(const Json& json);
 	static int		TakeNext(const Json& json, int usual, int nb);
 	static DWORD64	ReadTalk(const Json& json);
+	static void		ReadDoor(const Json& json, AiPut* pPut);
+	static void		ChangeDoor(MoveObject* pObject, const AiPut* pPut);
 	static void		ChangeObject(int rank, const AiPut* pPut, POINT cel);
 	static void		Place(int menu, int index, POINT cel);
 	static void		PutStart(const AiPut* pPut, POINT cel);

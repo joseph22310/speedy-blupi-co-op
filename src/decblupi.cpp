@@ -6,6 +6,7 @@
 #include "decor.h"
 #include "electric.h"
 #include "gravity.h"
+#include "hubgame.h"
 #include "deccustom.h"
 #include "cheats.h"
 #include "game.h"
@@ -4605,7 +4606,11 @@ void CDecor::BlupiStep()
 		num = ShareGetDoor(IsWorld(m_blupiPos)); // original: IsWorld
 		if (num != -1)
 		{
-			if (m_mission == 1)
+			if (HubIsOn() && (HubIsHere() || num == HUBBACK)) // not in the original
+			{
+				m_term = HUBTERM + num;
+			}
+			else if (m_mission == 1)
 			{
 				m_term = num * 10;
 			}

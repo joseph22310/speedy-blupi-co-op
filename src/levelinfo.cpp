@@ -10,6 +10,8 @@
 #include "decor.h"
 #include "folders.h"
 #include "game.h"
+#include "hub.h"
+#include "hubgame.h"
 #include "levels.h"
 #include "misc.h"
 
@@ -32,7 +34,8 @@ struct Known
 {
 	DWORD		size;
 	FILETIME	time;
-	int			kind;			// or -1: not yet, like the next two
+	int			kind;			// or -1: not yet, like the next ones
+	BOOL		bHub;
 	char		title[100];
 	char		maker[COOP_NAME + 1];
 	BOOL		bInfo;
@@ -100,7 +103,8 @@ BOOL LevelPutMaker(const char* pPath, const char* pName)
 
 /////////////////////////////////////////////////////////////////////////////
 
-// The same level with another title, another number or another maker has the same mark.
+// The same level with another title, another number or another maker has the same mark. The levels behind its doors are not a part
+// of it either: somebody who imports them has other numbers for them.
 
 ULONGLONG LevelGetMark(const void* pLevel, int size)
 {
@@ -108,14 +112,25 @@ ULONGLONG LevelGetMark(const void* pLevel, int size)
 	const DescFile*	pDesc = (const DescFile*)pLevel;
 	const int		title = (const BYTE*)pDesc->name - p, number = (const BYTE*)&pDesc->LEVELNUMBER - p, maker = (const BYTE*)&pDesc->LEVELMAKER - p;
 	ULONGLONG		mark = 14695981039346656037ULL;		// FNV-1a
+	const int		place = (const BYTE*)&pDesc->LEVELPLACE - p;
+	BYTE*			pCopy = NULL;
 	int				i;
+
+	if (size >= (int)sizeof(DescFile) && pDesc->LEVELHUB != 0) pCopy = (BYTE*)malloc(size);
+	if (pCopy != NULL)
+	{
+		memcpy(pCopy, p, size);
+		HubForget(pCopy, size, TRUE);
+		p = pCopy;
+	}
 
 	for (i = 0; i < size; i++)
 	{
 		if ((i >= title && i < title + (int)sizeof(pDesc->name)) || (i >= number && i < number + (int)sizeof(DWORD)) ||
 			(i >= maker && i < maker + (int)sizeof(LevelMaker))) continue;
-		mark = (mark ^ p[i]) * 1099511628211ULL;
+		mark = (mark ^ ((i == place || i == place + 1) ? 0 : p[i])) * 1099511628211ULL;
 	}
+	free(pCopy);
 	return mark;
 }
 
@@ -143,6 +158,7 @@ static Known* ReadBegin(int gamer, const LevelFile* pFile)
 
 	if (p->kind != -1) return p;
 	p->title[0] = p->maker[0] = 0;
+	p->bHub = FALSE;
 	LevelGetPath(gamer, pFile->number, path);
 	file = fopen(path, "rb");
 	if (file == NULL) return p;
@@ -150,6 +166,7 @@ static Known* ReadBegin(int gamer, const LevelFile* pFile)
 	fclose(file);
 	if (p->kind == LEVEL_BAD) return p;
 	LevelGetMaker(&desc, p->maker);
+	p->bHub = (desc.LEVELHUB != 0 && p->kind != LEVEL_BATTLE);
 	if (desc.majRev < 1 || desc.minRev < 3) return p;	// it has no title, see CDecor::Read
 	for (i = 0; i < (int)sizeof(p->title) - 1 && desc.name[i] != 0; i++) p->title[i] = ((BYTE)desc.name[i] < ' ') ? ' ' : desc.name[i];
 	p->title[i] = 0;
@@ -161,6 +178,13 @@ int LevelGetKind(int gamer, const LevelFile* pFile)
 	const Known*	p = ReadBegin(gamer, pFile);
 
 	return (p->kind != -1) ? p->kind : LEVEL_BAD;	// it can be another moment
+}
+
+// Has it doors to other levels?
+
+BOOL LevelIsHub(int gamer, const LevelFile* pFile)
+{
+	return ReadBegin(gamer, pFile)->bHub;
 }
 
 BOOL LevelGetNames(int gamer, const LevelFile* pFile, const char** ppTitle, const char** ppMaker)
@@ -177,6 +201,7 @@ BOOL LevelGetNames(int gamer, const LevelFile* pFile, const char** ppTitle, cons
 void LevelsForget()
 {
 	g_known.clear();
+	HubForget();
 }
 
 const LevelInfo* LevelGetInfo(CDecor* pDecor, int gamer, const LevelFile* pFile)

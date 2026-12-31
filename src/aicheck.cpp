@@ -15,11 +15,15 @@
 #include "deccustom.h"
 #include "def.h"
 #include "electric.h"
+#include "event.h"
+#include "hub.h"
 #include "submarine.h"
 #include "game.h"
 #include "paint.h"
 #include "resource.h"
 #include "teleport.h"
+
+extern CEvent*	g_pEvent;
 
 // Not in the original: this looks for the usual mistakes in a level: things that hang in the air, objects inside of blocks, keys
 // without a door, and places that Blupi can't reach, or can't leave any more.
@@ -363,7 +367,9 @@ void AiHelper::CheckObjects()
 	POINT	cel, end, at;
 	std::string	name;
 	MoveObject*	pObject;
-	BOOL	bGoal = FALSE, bLift, bSwitch;
+	BOOL	bGoal = m_pDecor->HubIs(), bLift, bSwitch;		// a hub doesn't need one
+	HubDoor	hub;
+	int		text;
 
 	nbChest = m_pDecor->ChestCount();
 	for (i = 0; i < g_nbPlace; i++)
@@ -376,6 +382,14 @@ void AiHelper::CheckObjects()
 		bGoal   |= (pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE);
 		rank = KeyGetRank(pObject->type);
 		if (rank >= 0 && rank < 6 && key[rank]++ == 0) firstKey[rank] = i;
+		if (pObject->type == TYPE_HUBDOOR)
+		{
+			HubGetDoor(pObject, &hub);
+			text = hub.bBack ? 0 : g_pEvent->HubGetProblem(hub.level);
+			if (text != 0) TellObject(text, i, NULL, hub.level);
+			if (text == TX_CHECKHUBNONE) Hint(HINT_KEY, "%s (%d, %d) leads nowhere: it needs a level", name.c_str(), cel.x, cel.y);
+			else if (text != 0) Hint(HINT_KEY, "%s (%d, %d) can't lead to level %d", name.c_str(), cel.x, cel.y, hub.level);
+		}
 		bLift = (pObject->type == TYPE_ASCENSEUR || pObject->type == TYPE_ASCENSEURs || pObject->type == TYPE_ASCENSEURsi);
 
 		nb = max(abs(end.x - cel.x), abs(end.y - cel.y));
@@ -426,6 +440,7 @@ void AiHelper::CheckObjects()
 		case TYPE_CAISSE:
 		case TYPE_SIGN:
 		case TYPE_NPC:
+		case TYPE_HUBDOOR:
 		case TYPE_TIMED:
 		case TYPE_AIR:
 		case TYPE_CHARGE:
@@ -857,7 +872,7 @@ void AiHelper::PrepareWay()
 		cel = ObjectGetCel(pObject->posStart);
 		end = ObjectGetCel(pObject->posEnd);
 		if (pObject->type == 0 || !PtInRect(&all, cel) || !PtInRect(&all, end)) continue;
-		if ((pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE) && !g_way.isGoal[CEL(cel.x, cel.y)])
+		if ((pObject->type == TYPE_GOAL || pObject->type == TYPE_CLE || (m_pDecor->HubIs() && pObject->type == TYPE_HUBDOOR)) && !g_way.isGoal[CEL(cel.x, cel.y)])
 		{
 			g_way.isGoal[CEL(cel.x, cel.y)] = TRUE;
 			g_way.goal.push_back(CEL(cel.x, cel.y));
@@ -881,7 +896,7 @@ void AiHelper::PrepareWay()
 void AiHelper::CheckWay()
 {
 	static const int	table_need[] = { TYPE_TRESOR, TYPE_GOAL, TYPE_CLE, TYPE_CLE1, TYPE_CLE2, TYPE_CLE3, TYPE_CLE4, TYPE_CLE5, TYPE_CLE6, TYPE_EGG, TYPE_POWER, TYPE_SHIELD, TYPE_DRINK,
-		TYPE_BULLET, TYPE_CHARGE, TYPE_DYNAMITE, TYPE_HELICO, TYPE_OVER, TYPE_JEEP, TYPE_TANK, TYPE_SKATE, TYPE_SIGN, TYPE_NPC, TYPE_TIMED };
+		TYPE_BULLET, TYPE_CHARGE, TYPE_DYNAMITE, TYPE_HELICO, TYPE_OVER, TYPE_JEEP, TYPE_TANK, TYPE_SKATE, TYPE_SIGN, TYPE_NPC, TYPE_HUBDOOR, TYPE_TIMED };
 	DWORD	begin = GetTickCount();
 	POINT	cel = ObjectGetCel(m_pDecor->m_blupiStartPos[0]);
 	RECT	all = m_pDecor->BuildGetAll(), box;

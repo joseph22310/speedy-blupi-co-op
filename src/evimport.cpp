@@ -11,6 +11,7 @@
 #include "event.h"
 #include "folders.h"
 #include "game.h"
+#include "hubgame.h"
 #include "levels.h"
 #include "misc.h"
 #include "pickfile.h"
@@ -59,12 +60,26 @@ typedef struct
 }
 Item;
 
-typedef struct
+typedef struct ImportMark
 {
 	ULONGLONG	level;			// without its title
 	char		title[100];
+	int			number;
 }
 Mark;
+
+typedef struct					// a hub that seems to be there already
+{
+	BYTE*		pData;			// as it is in its file
+	int			sizeData;
+	BYTE*		pLevel;
+	int			size;
+	int			place;			// the number that it had
+	int			rank;			// Mark: the one that it seems to be
+	Mark		mark;
+	BOOL		bTitle;
+}
+SameHub;
 
 typedef struct ImportState		// while they are being imported
 {
@@ -399,6 +414,7 @@ static void FindSources()
 
 static void GetMark(const BYTE* pLevel, int size, Mark* pMark)
 {
+	pMark->number = 0;
 	pMark->level = LevelGetMark(pLevel, size);
 	strcpy(pMark->title, ((const DescFile*)pLevel)->name);	// CoopCheckLevel has looked for its end
 }
@@ -452,9 +468,10 @@ BOOL CEvent::ImportPrepare(BYTE* pData, int size, const WCHAR* pName, BOOL* pbTi
 	if (size < (int)sizeof(DescFile)) return FALSE;
 	if (pDesc->majRev == 1 && pDesc->minRev >= 3 && pDesc->name[0] == 0)
 	{
-		GetTitle(pName, pDesc->name);
+		if (pDesc->LEVELPLACE == 0) GetTitle(pName, pDesc->name); // else it comes from a hub, and there this name has been made
 		*pbTitle = FALSE;
 	}
+	pDesc->LEVELPLACE = 0;
 	LevelSetNumber(pData, 0);
 	m_pDecor->ImportLevel(pData, size);
 	return TRUE;
@@ -488,15 +505,52 @@ static int ImportFolder(const Source* pSource)
 	return (folder != 0) ? folder : FoldersAdd(name);
 }
 
+static BOOL IsMark(const Mark* pOld, const Mark* pNew, BOOL bTitle)
+{
+	return pOld->level == pNew->level && (!bTitle || pOld->title[0] == 0 || strcmp(pOld->title, pNew->title) == 0);
+}
+
+// Writes one of them. Returns its number, or 0.
+
+int CEvent::ImportPut(const Source* pSource, State* p, const BYTE* pData, int size, const ImportMark* pMark, int* pFolder)
+{
+	char	file[MAX_PATH];
+
+	for (; p->place <= NBCUSTOM && p->bUsed[p->place]; p->place++);
+	if (p->place > NBCUSTOM)
+	{
+		g_nbFull++;
+		return 0;
+	}
+	m_pDecor->GetMissionPath(file, m_gamer, p->place, TRUE);
+	if (!WriteItem(p->temp, pData, size) || !MoveFile(p->temp, file))
+	{
+		g_nbBad++;
+		return 0;
+	}
+	p->bUsed[p->place] = TRUE;
+	p->mark[p->nbMark] = *pMark;		// there can't be more than numbers
+	p->mark[p->nbMark++].number = p->place;
+	if (p->first == 0) p->first = p->place;
+	if (*pFolder == -1) *pFolder = ImportFolder(pSource);
+	FoldersPut(p->place, *pFolder);
+	g_nbNew++;
+	return p->place;
+}
+
 void CEvent::ImportSource(const Source* pSource, State* p)
 {
+	static int	place[NBCUSTOM + 1];	// the levels of a hub: which numbers they have now
+	std::vector<SameHub>	same;
+	std::vector<int>		hub;
+	SameHub	here;
 	Mark	mark;
 	char	file[MAX_PATH];
 	FILE*	pZip = NULL;
 	BYTE*	pData;
 	BYTE*	pLevel;
-	int		i, j, size, sizeData, folder = -1;
-	BOOL	bTitle, bOK;
+	int		i, j, size, sizeData, old, number, folder = -1;
+	BOOL	bTitle, bOK, bHub;
 
 	bOK = FindItems(pSource);
 	if (bOK && pSource->kind == SOURCE_ZIP)
@@ -510,9 +564,11 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 		g_nbBad++;
 		return;
 	}
+	ZeroMemory(place, sizeof(place));
 	for (i = 0; i < g_nbItem; i++)
 	{
 		pData = ReadItem(g_item[i], pZip, &sizeData);
+		old = (pData != NULL && sizeData >= (int)sizeof(DescFile) && ISCUSTOM(((DescFile*)pData)->LEVELPLACE)) ? ((DescFile*)pData)->LEVELPLACE : 0;
 		bOK = (pData != NULL && ImportPrepare(pData, sizeData, g_item[i]->path, &bTitle));
 		pLevel = bOK ? m_pDecor->ReadLevelData(pData, sizeData, &size) : NULL;
 		if (pLevel == NULL || !CoopCheckLevel(pLevel, size))
@@ -523,39 +579,83 @@ void CEvent::ImportSource(const Source* pSource, State* p)
 			continue;
 		}
 		GetMark(pLevel, size, &mark);
-		free(pLevel);
+		bHub = (((DescFile*)pLevel)->LEVELHUB != 0);
 		for (j = 0; j < p->nbMark; j++)
 		{
-			if (p->mark[j].level == mark.level && (!bTitle || p->mark[j].title[0] == 0 || strcmp(p->mark[j].title, mark.title) == 0)) break;
+			if (IsMark(&p->mark[j], &mark, bTitle)) break;
 		}
 		if (j < p->nbMark)
 		{
+			if (old != 0) place[old] = p->mark[j].number;
+			if (j < p->nbOld && old != 0 && bHub)	// its levels can be other ones now: see below
+			{
+				here.pData    = pData;
+				here.sizeData = sizeData;
+				here.pLevel   = pLevel;
+				here.size     = size;
+				here.place    = old;
+				here.rank     = j;
+				here.mark     = mark;
+				here.bTitle   = bTitle;
+				same.push_back(here);
+				continue;
+			}
 			if (j < p->nbOld) g_nbHave++;
 			else g_nbSame++;		// several files have the same level: it is imported once
 			free(pData);
+			free(pLevel);
 			continue;
 		}
-		for (; p->place <= NBCUSTOM && p->bUsed[p->place]; p->place++);
-		if (p->place > NBCUSTOM)
-		{
-			g_nbFull++;
-			free(pData);
-			continue;
-		}
-		m_pDecor->GetMissionPath(file, m_gamer, p->place, TRUE);
-		bOK = WriteItem(p->temp, pData, sizeData);
+		free(pLevel);
+		number = ImportPut(pSource, p, pData, sizeData, &mark, &folder);
 		free(pData);
-		if (!bOK || !MoveFile(p->temp, file))
+		if (number == 0) continue;
+		if (old != 0) place[old] = number;
+		if (bHub) hub.push_back(number);
+	}
+
+	// A hub that is there already, but one of its doors leads to another level than before: this is a new hub. Then it is also
+	// another one for the door that leads to it.
+	do
+	{
+		bOK = TRUE;
+		for (i = (int)same.size() - 1; i >= 0; i--)	// those that are in another one come after it
 		{
-			g_nbBad++;
-			continue;
+			if (same[i].pData == NULL) continue;
+			for (j = same[i].rank; j < p->nbOld; j++)
+			{
+				if (!IsMark(&p->mark[j], &same[i].mark, same[i].bTitle)) continue;
+				m_pDecor->GetMissionPath(file, m_gamer, p->mark[j].number, TRUE);
+				if (HubSameDoors(file, same[i].pLevel, same[i].size, place)) break;
+			}
+			if (j == same[i].rank) continue;
+			bOK = FALSE;
+			if (j < p->nbOld)
+			{
+				same[i].rank = j;
+				place[same[i].place] = p->mark[j].number;
+				continue;
+			}
+			number = ImportPut(pSource, p, same[i].pData, same[i].sizeData, &same[i].mark, &folder);
+			free(same[i].pData);
+			free(same[i].pLevel);
+			same[i].pData = NULL;
+			place[same[i].place] = number;
+			if (number != 0) hub.push_back(number);
 		}
-		p->bUsed[p->place] = TRUE;
-		p->mark[p->nbMark++] = mark;		// there can't be more than numbers
-		if (p->first == 0) p->first = p->place;
-		if (folder == -1) folder = ImportFolder(pSource);
-		FoldersPut(p->place, folder);
-		g_nbNew++;
+	}
+	while (!bOK);
+	for (i = 0; i < (int)same.size(); i++)
+	{
+		if (same[i].pData == NULL) continue;
+		free(same[i].pData);
+		free(same[i].pLevel);
+		g_nbHave++;
+	}
+	for (i = 0; i < (int)hub.size(); i++)
+	{
+		m_pDecor->GetMissionPath(file, m_gamer, hub[i], TRUE);
+		HubMapDoors(file, place);
 	}
 	if (pZip != NULL) fclose(pZip);
 	FreeItems();
@@ -582,6 +682,7 @@ void CEvent::ImportAll(BOOL bStay)
 		pInfo = LevelGetInfo(m_pDecor, m_gamer, &pList[i]);
 		if (!pInfo->bGood) continue;
 		p->mark[p->nbMark].level = pInfo->mark;
+		p->mark[p->nbMark].number = pList[i].number;
 		strcpy(p->mark[p->nbMark++].title, pInfo->title);
 	}
 	free(pList);

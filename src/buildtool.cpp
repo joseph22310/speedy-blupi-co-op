@@ -58,6 +58,7 @@ static const ToolTile	table_tool[] =
 	{ WM_BUILDPIECES,	IC_BT_PIECES,	TX_BUILDPIECES,	TX_TOOLPIECETIP, "R" },
 	{ WM_BUILDLOOKS,	IC_BT_LOOKS,	TX_TOOLLOOKS,	TX_LOOKSTIP,	"V" },
 	{ WM_BUILDPLACE,	IC_BT_PLACE,	TX_TOOLPLACE,	TX_PLACETIP,	"X" },
+	{ WM_BUILDHUB,		IC_BT_HUB,		TX_HUBWINDOW,	TX_HUBTIP,		"F2" },
 	{ WM_BUILDCOUNT,	IC_BT_COUNT,	TX_TOOLCOUNT,	TX_COUNTTIP,	"A" },
 	{ WM_BUILDCHECK,	IC_BT_CHECK,	TX_TOOLCHECK,	TX_CHECKTIP,	"K" },
 	{ WM_BUILDMAP,		IC_BT_MAP,		TX_TOOLMAP,		TX_BUILDMAP,	"Tab" },
@@ -164,6 +165,7 @@ static BOOL IsOn(int message)
 		case WM_BUILDVERSIONS:	return SideGet() == SIDE_VERSIONS;
 		case WM_BUILDCHECK:		return SideGet() == SIDE_CHECK;
 		case WM_BUILDCOUNT:		return SideGet() == SIDE_COUNT;
+		case WM_BUILDHUB:		return SideGet() == SIDE_HUB;
 		case WM_BUILDLAYERS:	return SideGet() == SIDE_LAYERS || LayersAreUsed();
 	}
 	return FALSE;
@@ -249,6 +251,7 @@ void CEvent::ToolsPlace()
 	for ( ; pTile->message!=0 && g_nbTile<MAXTOOL ; pTile++ )
 	{
 		if ( pTile->message == WM_BUILDPENCIL && !BuildHasPaint() )  continue;
+		if ( pTile->message == WM_BUILDHUB && !BuildHasLatest() )    continue;		// a level of the games, or an old host
 		if ( pTile->message == WM_BUILDTOUR && JointIsHere() )       continue;		// the others would see it
 		if ( pTile->message == WM_BUILDVERSIONS && JointIsHere() )   continue;		// their host has them
 		if ( pTile->message == WM_BUILDAI && !AiIsOn() )             continue;		// see aihelp.h

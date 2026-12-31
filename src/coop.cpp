@@ -104,6 +104,13 @@ typedef struct
 }
 MsgFinish;
 
+typedef struct					// with this type too, for a door in a hub of the host: all know it who are in it
+{
+	MsgFinish	finish;
+	WORD		door;
+}
+MsgFinishHub;
+
 typedef struct
 {
 	BYTE	type;
@@ -323,6 +330,7 @@ static BYTE			g_doors[200];
 static double		g_timeLevel;		// when the host has sent it
 static BOOL			g_bFinish;			// this player has already said that he is at the goal
 static BOOL			g_bHub = FALSE;		// do they go from level to level?
+static int			g_hubMission = COOP_HUB;	// host: where they have begun
 static int			g_hubSave = 1;		// the save of the host for this
 static BOOL			g_bHubDoors = FALSE;	// player: has g_doors come with such a level?
 static int			g_hubGame;				// for which game. In the lobby, the host can choose the other one
@@ -1215,13 +1223,20 @@ int CoopFindOldJoint()
 	return -1;
 }
 
+// While a level runs, somebody who is in the lobby doesn't count: he doesn't get the next one, and can't come in (see Enter).
+
+static BOOL IsAsked(int i)
+{
+	return g_player[i].bPresent && !(CoopIsRunning() && g_player[i].bAway && !g_player[i].bJoin);
+}
+
 int CoopFindOldLarge()
 {
 	int		i;
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_LARGE) )  return i;
+		if ( IsAsked(i) && !(g_player[i].know & HELLO_LARGE) )  return i;
 	}
 	return -1;
 }
@@ -1232,7 +1247,7 @@ int CoopFindOldPaint()
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_PAINT) )  return i;
+		if ( IsAsked(i) && !(g_player[i].know & HELLO_PAINT) )  return i;
 	}
 	return -1;
 }
@@ -1249,7 +1264,7 @@ int CoopFindOldNewest()
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_NEWEST) )  return i;
+		if ( IsAsked(i) && !(g_player[i].know & HELLO_NEWEST) )  return i;
 	}
 	return -1;
 }
@@ -1266,7 +1281,7 @@ int CoopFindOldLatest()
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_player[i].bPresent && !(g_player[i].know & HELLO_LATEST) )  return i;
+		if ( IsAsked(i) && !(g_player[i].know & HELLO_LATEST) )  return i;
 	}
 	return -1;
 }
@@ -2153,6 +2168,11 @@ BOOL CoopIsHub()
 	return CoopIsPlaying() && g_bHub;
 }
 
+BOOL CoopIsOwnHub()
+{
+	return CoopIsHub() && g_mission > COOP_CUSTOM;
+}
+
 BOOL CoopGetAllDoors()
 {
 	return g_bAllDoors;
@@ -2232,7 +2252,8 @@ static void ChooseStarts(int player)
 
 static BOOL IsArea(int mission)
 {
-	return mission < COOP_CUSTOM && (mission == COOP_HUB || (mission%10 == 0 && mission != 10));
+	if ( mission > COOP_CUSTOM )  return g_bHub && g_pLevelData != NULL && ((const DescFile*)g_pLevelData)->LEVELHUB != 0;
+	return (mission == COOP_HUB || (mission%10 == 0 && mission != 10));
 }
 
 // bSaved: the host goes on with a level that he has saved (coopsave.h). For him it begins at once, and all others come in
@@ -2240,14 +2261,14 @@ static BOOL IsArea(int mission)
 
 static BOOL Start(int mission, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors, BOOL bRefill, BOOL bSaved)
 {
-	BOOL	bEnter[MAXCOOP];
+	BOOL	bEnter[MAXCOOP], bArea = IsArea(g_mission);
 	int		i;
 
 	if ( size <= 0 || !SetLevel(pLevel, size) )  return FALSE;
 	if ( g_levelPacked+sizeof(MsgLevel) > LINK_MAXSURE )  return FALSE;
 
 	SendLobbyNow();
-	if ( g_bWon && !IsArea(g_mission) )  SendResult();
+	if ( g_bWon && !bArea )  SendResult();
 	g_bWon = FALSE;
 	for ( i=0 ; i<MAXCOOP ; i++ )
 	{
@@ -2259,7 +2280,8 @@ static BOOL Start(int mission, const void* pLevel, int size, BOOL bOriginal, con
 	}
 	if ( g_state == COOP_LOBBY && !bSaved )
 	{
-		g_bHub = (mission == COOP_HUB);
+		g_bHub = (mission == COOP_HUB) || (mission > COOP_CUSTOM && !g_bBattle && ((const DescFile*)g_pLevelData)->LEVELHUB != 0);
+		g_hubMission = mission;
 		g_player[0].bIdle = FALSE;	// he has just chosen it
 	}
 	if ( mission > COOP_CUSTOM )  KeepPreview(mission, pLevel, size);	// all have it now
@@ -2302,9 +2324,11 @@ BOOL CoopStart(int mission, const void* pLevel, int size, BOOL bOriginal, const 
 
 static BOOL IsMission(int game, int mission);
 
-BOOL CoopStartSaved(int game, int mission, BOOL bHub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors)
+// hub: the mission where they have begun, or 0
+
+BOOL CoopStartSaved(int game, int mission, int hub, const void* pLevel, int size, BOOL bOriginal, const BYTE* pDoors, BOOL bAllDoors)
 {
-	int		i, oldGame = g_game;
+	int		i, oldGame = g_game, oldMission = g_hubMission;
 	BOOL	bOldHub = g_bHub;
 
 	if ( !CoopIsHost() || g_bBattle || g_bReplay || !IsMission(game, mission) )  return FALSE;
@@ -2313,10 +2337,12 @@ BOOL CoopStartSaved(int game, int mission, BOOL bHub, const void* pLevel, int si
 		if ( g_player[i].bPresent && !g_player[i].bFirstGame )  return FALSE;
 	}
 	g_game = game;
-	g_bHub = bHub;
+	g_bHub = (hub != 0);
+	g_hubMission = hub;
 	if ( Start(mission, pLevel, size, bOriginal, pDoors, bAllDoors, TRUE, TRUE) )  return TRUE;
 	g_game = oldGame;
 	g_bHub = bOldHub;
+	g_hubMission = oldMission;
 	return FALSE;
 }
 
@@ -2428,7 +2454,8 @@ static void End(int reason, int player)
 	FreeState();
 	for ( i=0 ; i<MAXCOOP ; i++ )  g_player[i].bOut = g_player[i].bAway = g_player[i].bJoin = FALSE;
 	g_bPause = FALSE;
-	if ( g_bHub )  g_mission = COOP_HUB;
+	if ( g_bHub && g_bHost )  g_mission = g_hubMission;
+	else if ( g_bHub && g_mission < COOP_CUSTOM )  g_mission = COOP_HUB;	// otherwise the host tells it
 	g_bHub   = FALSE;
 	CheckGame();
 	PushEvent(COOPEVENT_END, player, reason);
@@ -2454,12 +2481,14 @@ static void Finish(int player, int way, int number)
 
 void CoopFinish(int way, int number)
 {
-	MsgFinish	msg = { COOPMSG_FINISH, g_level, (BYTE)way, (BYTE)number };
+	MsgFinish		msg = { COOPMSG_FINISH, g_level, (BYTE)way, (BYTE)number };
+	MsgFinishHub	hub = { msg, (WORD)number };
 
 	if ( g_state != COOP_PLAY || g_bFinish || g_bBattle || g_player[g_self].bOut )  return;
 	g_bFinish = TRUE;
-	if ( g_bHost )  Finish(0, way, number);
-	else            LinkSend(0, &msg, sizeof(msg), TRUE);
+	if ( g_bHost )              Finish(0, way, number);
+	else if ( CoopIsOwnHub() )  LinkSend(0, &hub, sizeof(hub), TRUE);
+	else                        LinkSend(0, &msg, sizeof(msg), TRUE);
 }
 
 // Host: the player who should do it is idle.
@@ -2732,7 +2761,7 @@ static void Enter(int player)
 		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) ||
 		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) ||
 		 ((CustomIsNewestFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+NEWCUSTOM) && !(g_player[player].know & HELLO_NEWEST)) ||
-		 (CustomIsLatestFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_LATEST)) )
+		 ((CustomIsLatestFile(g_pLevelData, g_levelSize) || CoopIsOwnHub()) && !(g_player[player].know & HELLO_LATEST)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2968,11 +2997,11 @@ static void SendPreviewOlder(int player, int older)
 		SendPreviewTo(player, g_pPreview, size, g_pPreviewPacked, g_previewPacked-tune, older);
 		return;
 	}
-	pLevel = (BYTE*)malloc(size);		// version 1.64 gets it with usual bombs and chests, version 1.72 without the gravity machines
+	pLevel = (BYTE*)malloc(size);		// version 1.64 gets it with usual bombs and chests, version 1.72 without the gravity machines and the doors to other levels
 	if ( pLevel == NULL )  return;
 	memcpy(pLevel, g_pPreview, size);
 	if ( older == OLDER_NEWEST )  CustomRemoveNewest(pLevel, size);
-	else                          CustomRemoveLatest(pLevel);
+	else                          CustomRemoveLatest(pLevel, size);
 	pPacked = LevelPack(pLevel, size, &packed);
 	if ( pPacked != NULL )  SendPreviewTo(player, pLevel, size, pPacked, packed, older);
 	free(pPacked);
@@ -3174,7 +3203,7 @@ static void ReceiveLevel(const BYTE* pData, int size)
 	g_bRefill = msg.bRefill != 0;
 	g_bLost   = msg.bLost != 0;
 	memcpy(g_doors, msg.doors, sizeof(g_doors));
-	g_bHubDoors = g_bHub && !g_bBattle;
+	g_bHubDoors = g_bHub && !g_bBattle && g_mission < COOP_CUSTOM;
 	g_hubGame = g_game;
 	memcpy(g_startTeam, msg.team, sizeof(g_startTeam));
 	FreeState();
@@ -3253,6 +3282,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 	int			know;
 	MsgChat		chat;
 	MsgFinish	finish;
+	MsgFinishHub	finishHub;
 	MsgOut		out;
 	MsgDied		died;
 	MsgByte		msg;
@@ -3307,6 +3337,13 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		memcpy(&finish, pData, sizeof(finish));
 		if ( g_bBattle || finish.level != g_level || g_state != COOP_PLAY || finish.way > COOPWAY_DOOR || g_player[peer].bOut )  return;
 		Finish(peer, finish.way, finish.number);
+		return;
+	}
+	if ( pData[0] == COOPMSG_FINISH && size == sizeof(finishHub) )
+	{
+		memcpy(&finishHub, pData, sizeof(finishHub));
+		if ( !CoopIsOwnHub() || finishHub.finish.level != g_level || g_state != COOP_PLAY || finishHub.finish.way > COOPWAY_DOOR || g_player[peer].bOut )  return;
+		Finish(peer, finishHub.finish.way, finishHub.door);
 		return;
 	}
 	if ( pData[0] == COOPMSG_OUT && size == sizeof(out) )

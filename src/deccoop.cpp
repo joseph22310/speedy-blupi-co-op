@@ -137,6 +137,7 @@ BOOL CDecor::CoopIsLevel(int gamer, int mission)
 	if (pData == NULL) return FALSE;
 	if (CoopCheckLevel(pData, size))
 	{
+		if (mission > COOP_CUSTOM && ((DescFile*)pData)->LEVELHUB != 0) bLevel = TRUE; // they play all its levels: see hubgame.h
 		for (i = 0; i < LevelGetNbObject(pData, size); i++)
 		{
 			pObject = LevelGetObject(pData, i);

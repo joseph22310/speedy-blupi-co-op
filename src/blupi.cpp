@@ -28,6 +28,7 @@
 #include "build.h"
 #include "buildnpc.h"
 #include "record.h"
+#include "hubgame.h"
 #include "solo.h"
 #include "network.h"
 #include "misc.h"
@@ -378,7 +379,11 @@ void UpdateFrame(void)
 	{
 		term = g_pDecor->IsTerminated();
 		
-		if (g_pEvent->IsPrivate())
+		if (HubGameIsOn()) // not in the original
+		{
+			if (term != 0) g_pEvent->HubTerm(term);
+		}
+		else if (g_pEvent->IsPrivate())
 		{
 			if (term == -1)
 			{
@@ -522,6 +527,7 @@ void SetDecor()
 
 	UpdateView();
 	g_pEvent->LevelsStep(); // not in the original, like the next ones
+	g_pEvent->HubsStep();
 	g_pEvent->MapsStep();
 	g_pEvent->TourStep();
 	g_pPixmap->HudClear();

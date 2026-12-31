@@ -11,6 +11,7 @@
 #include "decor.h"
 #include "game.h"
 #include "gravity.h"
+#include "hubgame.h"
 #include "jauge.h"
 #include "misc.h"
 #include "npc.h"
@@ -42,6 +43,7 @@ static int		g_nbUnitFirst;		// so many are in the first recordings
 static int		g_nbUnitSecond;		// so many are in those up to version 1.41
 static int		g_nbUnitThird;		// and up to version 1.5
 static int		g_nbUnitFourth;		// and up to version 1.72
+static int		g_nbUnitFifth;		// and before there were hubs of the player
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
 static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, or 0
@@ -240,6 +242,8 @@ void CDecor::StateList(StateMove move)
 	STATE(m_iceAir);
 	if (move == MoveCount) g_nbUnitFourth = g_nbUnit;
 	GravityState(move);
+	if (move == MoveCount) g_nbUnitFifth = g_nbUnit;
+	HubState(move);
 	ChanceSet(chance);
 }
 
@@ -314,13 +318,20 @@ void* CDecor::StateTake(int* pNb)
 	return pData;
 }
 
-// Returns FALSE if it comes from a version that had something else in it.
+// Returns FALSE if it comes from a version that had something else in it. An older version can have less: that isn't there then,
+// like gravity machines.
 
 BOOL CDecor::StatePut(const void* pData, int nb)
 {
+	DWORD*	pState;
+
 	StateInit();
-	if (nb != g_nbUnit) return FALSE;
-	StateLoad((DWORD*)pData);
+	if (nb != g_nbUnit && nb != g_nbUnitFourth && nb != g_nbUnitFifth) return FALSE;
+	pState = (DWORD*)calloc(STATESIZE, 1);
+	if (pState == NULL) return FALSE;
+	memcpy(pState, pData, nb * sizeof(DWORD));
+	StateLoad(pState);
+	free(pState);
 	StateLimit();
 	return TRUE;
 }
@@ -618,7 +629,7 @@ void SoloNew(int gamer, const char* pName, BOOL bSaved)
 void SoloLeave(BOOL bGame)
 {
 	int		term = (g_pDecor != NULL) ? g_pDecor->IsTerminated() : 0;
-	BOOL	bWon = (!g_bArea && term != 0 && term != -1);
+	BOOL	bWon = (!g_bArea && term != 0 && term != -1 && term < HUBTERM);
 
 	if (g_bRun)
 	{
@@ -641,7 +652,7 @@ void CDecor::SoloBegin()
 	StateInit();
 	g_bNew = FALSE;
 	g_bRun = TRUE;
-	g_bArea = (!m_bPrivate && (m_mission == COOP_HUB || m_mission % 10 == 0));
+	g_bArea = (!m_bPrivate && (m_mission == COOP_HUB || m_mission % 10 == 0)) || HubIsHere();
 	g_nbChest = m_nbTresor;
 	g_nbKey = m_blupiCle;
 	g_bVehicle = IsBlupiVehicle();
@@ -964,7 +975,7 @@ static BOOL GetState(int item)
 			StateInit();
 			g_in.nbUnit = GetNumber(4);
 		}
-		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond && g_in.nbUnit != g_nbUnitThird && g_in.nbUnit != g_nbUnitFourth) return FALSE;
+		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond && g_in.nbUnit != g_nbUnitThird && g_in.nbUnit != g_nbUnitFourth && g_in.nbUnit != g_nbUnitFifth) return FALSE;
 	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;

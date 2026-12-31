@@ -10,6 +10,7 @@
 #include "def.h"
 #include "electric.h"
 #include "game.h"
+#include "hub.h"
 #include "mapfile.h"
 #include "misc.h"
 #include "paint.h"
@@ -79,6 +80,7 @@ int ObjectGetIcon(const MoveObject* pObject)
 	int		kind, place;
 
 	if ( pObject->type == TYPE_TRESOR && pObject->icon > 0 )  return pObject->icon & ((1<<CHESTBITS)-1);
+	if ( pObject->type == TYPE_HUBDOOR )  return HubGetIcon(pObject);
 	kind = ObjectGetKind(pObject);
 	if ( kind == 0 )  return pObject->icon;
 	place = GetPlace(pObject->type);

@@ -22,6 +22,7 @@
 #include "colors.h"
 #include "pixtables.h"
 #include "custom.h"
+#include "hub.h"
 
 /////////////////////////////////////////////////////////////////////////////
 
@@ -903,11 +904,12 @@ void CPixmap::ThumbIcon(int channel, int rank, POINT pos, DWORD paint, int shape
 	POINT		offset;
 	RECT		rect;
 	int			dim;
-	BOOL		bDoor = (channel == CHOBJECT && ChestDoorIs(rank));
+	BOOL		bSign = (channel == CHOBJECT && HubSignIs(rank)), bDoor = bSign || (channel == CHOBJECT && ChestDoorIs(rank));	// they are made when they are needed
 
 	if ( g_pThumbNow == NULL || g_pTiny == NULL || channel < 0 || channel >= MAXIMAGE || rank < 0 || (rank >= TINYRANK && !bDoor) )  return;
 	ppIcon = &g_pTiny[channel*TINYRANK + (bDoor ? 0 : rank)];
-	if ( (paint & PAINT_ON) || shape != 0 )
+	if ( bSign )  ppIcon = &TinyFind((DWORD64)3 << 62 | HubSignGetSerial(rank))->pIcon;
+	else if ( (paint & PAINT_ON) || shape != 0 )
 	{
 		if ( g_tinyCell < TINYSHAPE && shape != 0 )  shape = NBICESHAPE-1;		// its edge would be too small to see it
 		if ( shape != 0 )  shape |= ICESHAPE_ODDX | ICESHAPE_ODDY;
@@ -1184,7 +1186,7 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 	if ((unsigned)channel > CHMAX && (channel < CHBLUPI4 || channel > CHPAINT)) return;
 	channel = GetExistingChannel(channel);
 	if (rank < 0 || m_pSurface[channel] == NULL) return;
-	if (channel == CHOBJECT && ChestDoorIs(rank) && !PaintFind(&channel, &rank, 0, 0, 0)) return; // not in the original
+	if (channel == CHOBJECT && (ChestDoorIs(rank) || HubSignIs(rank)) && !PaintFind(&channel, &rank, 0, 0, 0)) return; // not in the original
 
 	if (FirstGameIcon(&channel, &rank, &rect, &pos))
 	{

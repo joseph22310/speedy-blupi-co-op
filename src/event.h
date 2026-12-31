@@ -146,6 +146,7 @@ public:
 
 	void	NetStep();			// not in the original, like the next ones
 	void	LevelsStep();
+	void	HubsStep();
 	void	MapsStep();
 	void	AiStep();				// aipanel.cpp
 	void	DropFiles(void* hDrop);	// see evdrop.cpp
@@ -204,6 +205,8 @@ public:
 	void	BuildZoomBegin();
 	void	BuildZoomEnd();
 	void	BuildSaveNow();			// buildsave.cpp
+	BOOL	HubGetName(int level, char* pText);	// buildhub.cpp
+	void	HubTerm(int term);			// evhub.cpp
 
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);
@@ -301,6 +304,7 @@ protected:
 	void	ItemsChoose(int tile);
 	BOOL	ItemsMouse(UINT message, POINT pos, int fwKeys);
 	BOOL	ItemsKey(WPARAM key);
+	void	ItemsGetPicture(int menu, int item, int* pChannel, int* pIcon, DWORD* pPaint, DWORD* pInk);
 	void	ItemsDrawPicture(int menu, int item, RECT rect);
 	int		ItemsGetShown();
 	void	ItemsDraw();
@@ -335,6 +339,40 @@ protected:
 	void	CountDrawRow(int row, RECT rect);
 	void	CountDraw(RECT foot);
 	void	JumpShow(RECT area);		// buildjump.cpp
+	UINT	HubGetPage();				// evhub.cpp: a hub is played, see hubgame.h
+	void	HubPhase(UINT* pPhase);
+	BOOL	HubRead();
+	void	HubTell();
+	void	HubsInit();					// evhubs.cpp, like the next ones: the page with the games
+	void	HubsBegin(BOOL bAdd);
+	void	HubsShow(int list);
+	void	HubsPage(int step);
+	BOOL	HubsBack();
+	BOOL	HubsIsOn(POINT pos);
+	BOOL	HubsIsShut(int index);
+	void	HubsOpen(int index, int part);
+	BOOL	HubsMouse(UINT message, POINT pos);
+	void	HubsButton(UINT message);
+	BOOL	HubsKey(WPARAM key);
+	void	HubsDrawMark(int index, int part);
+	void	HubsDrawTile(int index);
+	void	HubsDrawLarge();
+	void	HubsDraw();
+	void	GetDoorsText(BOOL bFirst, char* pText);
+	void	HubMake();					// buildhub.cpp: the doors to other own levels, see hub.h
+	BOOL	HubHasLevels();
+	int		HubStep(int level, int way);
+	BOOL	HubStepList(BOOL bOpen);
+	void	HubListPlace(struct SideLook* pLook);
+	void	HubListPress(int what, int value);
+	void	HubListDrawRow(int row, RECT rect);
+	void	HubListDraw(RECT foot);
+	void	HubDragStop();
+	BOOL	HubMouse(UINT message, POINT pos, int fwKeys);
+	void	HubDragDraw();
+	void	HubPickOpen();
+	void	HubPickItem(int menu, int index);
+	void	HubPickTake(int channel, int icon, DWORD paint);
 	void	LayersPlace(struct SideLook* pLook);	// buildlayer.cpp
 	void	LayersPress(int what, int value);
 	void	LayersDrawRow(int row, RECT rect);
@@ -558,6 +596,11 @@ protected:
 	void	CoopPushChat(const char* pText);
 	void	CoopChange();
 	int		CoopFindLevel(int step);
+	void	CoopStepLevel(int step);
+	BOOL	HubCoopBegin();				// several players in a hub of the host
+	void	HubCoopGo(BOOL bRefill);
+	void	HubCoopNext(int way, int number);
+	void	HubChoose(int owner, int root);
 	void	CoopDrawLobby();
 	BOOL	IsCoopLobby();
 	void	CoopShowMap();
@@ -658,6 +701,13 @@ protected:
 	void	TuneButton(UINT message);
 	void	TuneDraw();
 	void	ImportSource(const struct ImportFrom* pSource, struct ImportState* p);
+	int		ImportPut(const struct ImportFrom* pSource, struct ImportState* p, const BYTE* pData, int size, const struct ImportMark* pMark, int* pFolder);
+	int		HubGetProblem(int level);	// of a door that leads there: a text, or 0
+	int		HubGetLevel(int rank);
+	void	HubGetPicture(int menu, int index, int* pChannel, int* pIcon, DWORD* pPaint);
+	BOOL	HubIsExport();				// this level is exported with all others behind its doors
+	BOOL	HubDoExport();
+	void	HubDrawExport();
 	void	ImportPick(BOOL bFolder);
 	void	ImportInit();
 	void	ImportShow();

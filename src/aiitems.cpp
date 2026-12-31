@@ -171,6 +171,12 @@ static const AiItem	table_item[] =
 	{ "goal",				10, 0,	O, "the red turning end of the level. There can be several: the first one that he touches is the end", NULL },
 	{ "golden_key",			10, 7,	O, "an end like in the original special levels, instead of the goal", NULL },
 
+	{ NULL, 0, 0, 0, "LEVEL HUBS: a level with doors to other levels of the player (get_level has their numbers), like the hubs of the games. A hub needs no goal. A door can also lead to another hub. The doors open in the order of their numbers: the next one as soon as the level of the one before is done", NULL },
+	{ "hub_door",			11, CUSTOM_HUBLEVEL,	O, "a door with its number on a sign, on the ground, for a level. Blupi goes in when he stands still in front of it. Leave 2 cells or more between two doors. \"door\": {\"number\": 1 to 9999 (without it: the next free one), \"level\": the number of the level, \"open\": true if it is open from the beginning}", NULL },
+	{ "world_door",			11, CUSTOM_HUBWORLD,	O, "the same with a picture instead of the number: for another hub, or a special level. Also in \"door\": \"picture\": the name of any item, \"look\": how this item looks. \"color\" is that of the picture", NULL },
+	{ "hub_way_back",		11, CUSTOM_HUBBACK,	O, "a sign that leads back to the hub where he came from. For the hubs behind a door", NULL },
+	{ "hub_gate",			11, CUSTOM_HUBGATE,	B, "a column that one can't pass, up to 2 cells beside a door in the same row. It goes up when this door is open", "1 blue, 2 golden" },
+
 	{ NULL, 0, 0, 0, "ONLY FOR SEVERAL PLAYERS", NULL },
 	{ "team_switch",		11, CUSTOM_TEAMSWITCH,	B, "all team doors of its color open for good as soon as somebody stands at each switch of this color at the same time (or all players, if there are fewer of them). With one switch, one player is enough", "1 red, 2 green, 3 blue, 4 yellow" },
 	{ "team_door",			11, CUSTOM_TEAMDOOR,	B, "one cell", "1 red, 2 green, 3 blue, 4 yellow" },

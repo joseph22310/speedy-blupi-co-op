@@ -8,6 +8,7 @@
 #include "decor.h"
 #include "event.h"
 #include "folders.h"
+#include "hubgame.h"
 #include "game.h"
 #include "misc.h"
 #include "network.h"
@@ -476,11 +477,11 @@ typedef struct
 }
 RenameList;
 
-// All files of a save: its progress in both games, its own levels, and the games that were saved in it.
+// All files of a save: its progress in both games and in the hubs, its own levels, and the games that were saved in it.
 
 static void AddFiles(RenameList* pList, int from, int to)
 {
-	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-", "folders%.3d" };
+	static const char* const	table_kind[] = { "info%.3d", "u%.3d-", "s%.3d-", "folders%.3d", "hubs%.3d" };
 	WIN32_FIND_DATA		find;
 	HANDLE		hFind;
 	Rename*		pNew;
@@ -562,7 +563,7 @@ BOOL CEvent::MoveSave(int from, int to)
 	RenameList	list = { NULL, 0, TRUE };
 	Copy		copy[MAXGAMER], keep;
 	BYTE		number[MAXGAMER], n;
-	int			battle;
+	int			battle, place[MAXGAMER + 1];
 	BOOL		bOK, bCopy;
 
 	if (from == to || from < 1 || to < 1 || from > MAXGAMER || to > MAXGAMER || CoopIsOn()) return FALSE;
@@ -595,6 +596,10 @@ BOOL CEvent::MoveSave(int from, int to)
 	if (!bOK) return FALSE;
 
 	FoldersForget();
+	for (n = 0; n <= MAXGAMER; n++) place[n] = n;
+	place[from] = to;
+	place[to] = from;
+	if (!HubMoveSave(place)) m_pSound->PlayImage(SOUND_JUMPEND, POINT(LXIMAGE / 2, LYIMAGE / 2));
 	if (m_gamer == from) m_gamer = to;
 	else if (m_gamer == to) m_gamer = from;
 	SetSetting(SET_LASTSAVE, m_gamer);

@@ -7,9 +7,10 @@
 
 // Not in the original: the window with a list at the right side of the editor (buildside.cpp). It stays open while the player goes
 // on building. What it shows is in other files: the older versions of the level (buildsave.cpp), what the level check has found
-// (buildcheck.cpp), the items of the level (buildcount.cpp) and the layers (buildlayer.cpp).
+// (buildcheck.cpp), the items of the level (buildcount.cpp), the layers (buildlayer.cpp)
+// and the other levels, for the doors of a hub (buildhub.cpp).
 
-enum { SIDE_NONE, SIDE_VERSIONS, SIDE_CHECK, SIDE_COUNT, SIDE_LAYERS };
+enum { SIDE_NONE, SIDE_VERSIONS, SIDE_CHECK, SIDE_COUNT, SIDE_LAYERS, SIDE_HUB };
 
 // What can be pressed in it
 

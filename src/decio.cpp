@@ -4,6 +4,7 @@
 #include "chestdoor.h"
 #include "def.h"
 #include "decor.h"
+#include "hubgame.h"
 #include "levels.h"
 #include "tune.h"
 #include "custom.h"
@@ -323,6 +324,7 @@ void CDecor::FillDesc(DescFile* pBuffer)
 	pBuffer->region = m_region;
 	pBuffer->reserve2[0] = FILE_GAME; // not in the original, see ImportMission
 	pBuffer->reserve2[1] = m_bBattleLevel ? FILE_BATTLE : 0;
+	pBuffer->LEVELHUB = HubIs();
 	LevelSetNumber(pBuffer, m_levelNumber);
 	LevelSetMaker(pBuffer, m_maker);
 	LevelSetDim(pBuffer, POINT(g_celX, g_celY));
@@ -833,6 +835,7 @@ BOOL CDecor::CurrentWrite(int gamer, int mission, BOOL bUser)
 	pBuffer->reseve1[1] = (m_slimeGun & PAINT_ON) ? 0 : m_slimeGun; // the others: see WritePaintGame
 	pBuffer->reseve1[2] = (m_slimeRide & PAINT_ON) ? 0 : m_slimeRide;
 	pBuffer->reseve1[3] = (m_slimeOn & PAINT_ON) ? 0 : m_slimeOn;
+	HubGameWrite(&pBuffer->reseve1[HUBKEEPAT]);
 	CellWrite((FileCell*)pBuffer->decor, m_decor.cell, OLDCELX * OLDCELY); // original: memcpy, like the next one
 	CellWrite((FileCell*)pBuffer->bigDecor, m_bigDecor.cell, OLDCELX * OLDCELY);
 	memcpy(pBuffer->balleTraj, m_balleTraj, sizeof(pBuffer->balleTraj));
@@ -1159,6 +1162,9 @@ BOOL CDecor::CurrentRead(int gamer, int mission, int *pMission, BOOL *pbPrivate)
 	*pMission = m_mission;
 	ReadPaintGame(file); // not in the original, like the next one
 	ReadTuneGame(file);
+	HubGameRead(&pBuffer->reseve1[HUBKEEPAT], gamer);
+	if (HubGameIsHub()) HubPrepare(); // something can have been done since then
+	HubResume(HubGameIsOn());
 
 	free(pBuffer);
 	fclose(file);
