@@ -13,6 +13,7 @@
 #include "dectables.h"
 #include "emote.h"
 #include "game.h"
+#include "gravity.h"
 #include "misc.h"
 #include "notice.h"
 #include "record.h"
@@ -203,6 +204,7 @@ void CDecor::CoopStep()
 	if (m_bHelicoStop) sample.flags |= COOPFLAG_ENGINE << 1;
 	if (m_bJeepMarch) sample.flags |= COOPFLAG_ENGINE << 2;
 	if (m_bJeepStop) sample.flags |= COOPFLAG_ENGINE << 3;
+	if (GravityIsTurned(-1)) sample.flags |= COOPFLAG_UP;
 
 	sample.crate = ShareGetCrate(&sample.crateX);
 	ShareGetBody(&sample);
@@ -237,7 +239,7 @@ void CDecor::CoopSounds()
 	{
 		if (i == CoopGetSelf()) continue;
 		pos = POINT(0, 0);
-		flags = CoopGetBlupi(i, &pos, &sample) ? sample.flags : 0;
+		flags = CoopGetBlupi(i, &pos, &sample) && !GravityIsSample(&sample) ? sample.flags : 0;
 		for (j = 0; j < 4; j++) m_pSound->LoopOther(i, engine[j], (flags & (COOPFLAG_ENGINE << j)) != 0, GetPosSound(pos));
 	}
 }
@@ -401,6 +403,7 @@ void CDecor::CoopFillNet()
 		g_netBlupi[i].pos = pos;
 		g_netBlupi[i].icon = sample.icon;
 		g_netBlupi[i].bSub = SubIsIcon(sample.icon) && SubIsWater(CoopGetPos(&sample));
+		g_netBlupi[i].bUp = GravityIsSample(&sample);
 		g_netBlupi[i].sec = sample.sec;
 		g_netBlupi[i].channel = sample.channel;
 	}
@@ -466,6 +469,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		{
 			m_pPixmap->SlimeIcon(channel, sample.icon, pos, SlimeGetOn(i, channel, sample.icon));
 		}
+		m_pPixmap->SetFlip(FALSE);
 		EmoteEffect(i, pos);
 		SizeEnd();
 	}

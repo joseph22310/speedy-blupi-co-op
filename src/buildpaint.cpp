@@ -12,6 +12,7 @@
 #include "deccustom.h"
 #include "def.h"
 #include "event.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "misc.h"
 #include "paint.h"
@@ -191,6 +192,7 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		CellSetPaint(pCell, PaintHasBlock(i == 1, pCell->icon) ? paint : 0);
 		if ( i == 0 && bItem )  EdgeSet(cel, paint);
 		if ( i == 0 && bItem && pCell->icon == ICON_LIGHTNINGMAKER && BodyCan() )  LightningSetLength(cel, (g_buildLightning == 0) ? LIGHTNINGUSUAL : g_buildLightning);
+		if ( i == 0 && bItem && pCell->icon == ICON_GRAVITY )  GravitySetLength(cel, (g_buildGravity == 0) ? GRAVITYMOST : g_buildGravity);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{

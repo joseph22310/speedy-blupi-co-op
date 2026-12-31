@@ -186,6 +186,7 @@ static const TourItem	scene_ghost[] = { FIELD(ROCK, 1, 2, 5, 2), THING(CHEST, 5,
 static const TourItem	scene_room[] = { FIELD(TECH, 1, 1, 5, 1), FIELD(TECH, 1, 2, 1, 2), FIELD(TECH, 5, 2, 1, 2), NOTHING };
 static const TourItem	scene_field[] = { THING(TIMED, 1, 3), NOTHING };
 static const TourItem	scene_light[] = { FIELD(TECH, 1, 0, 5, 1), NOTHING };
+static const TourItem	scene_gravity[] = { FIELD(TECH, 0, 0, 6, 1), NOTHING };
 static const TourItem	scene_sign[] = { THING(SIGN, 1, 3), THING(TIMED, 5, 3), NOTHING };
 static const TourItem	scene_exact[] = { THING(CHEST, 1, 3), THING(CRATE, 4, 3), NOTHING };
 static const TourItem	scene_layer[] = { FIELD(TECH, 1, 3, 4, 1), THING(CHEST, 1, 2), THING(PALM, 3, 2), THING(CRATE, 4, 2), NOTHING };
@@ -328,6 +329,10 @@ static const TourOp	do_field[] =
 	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_FIELD), WAIT(400), CLICK, GO(3.5, 1.5), LDOWN, GO(3.5, 3.5), LUP, WAIT(700), BUTTON(WM_DECOR12), CLICK, WAIT(200), TILE(CUSTOM_SLIMEBOMB), WAIT(300), CLICK,
 	GO(5.5, 3.5), CLICK, BUTTON(WM_DECOR12), CLICK, WAIT(200), TILE(CUSTOM_ELECBOMB), WAIT(300), CLICK, GO(6.4, 3.5), CLICK, WAIT(500), { OP_END }
 };
+static const TourOp	do_gravity[] =
+{
+	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_GRAVITY), WAIT(500), CLICK, GO(1.5, 3.5), CLICK, GO(2.5, 3.5), CLICK, WAIT(1200), GO(4.5, 3.5), CLICK, WAIT(700), { OP_TYPE, 0, 0, 0, "2" }, WAIT(1500), { OP_END }
+};
 static const TourOp	do_light[] =
 {
 	GO(1.5, 1.5), CLICK, WAIT(900), { OP_TYPE, 0, 0, 0, "1" }, WAIT(900), GO(4.5, 1.5), CLICK, WAIT(900), SPOT(SPOT_PLUS, 0), WAIT(300), CLICK, WAIT(900), { OP_END }
@@ -404,6 +409,7 @@ static const TourPart	table_part[] =
 	{ scene_pick,		do_pipette,	TX_TOURPICK1,	CRATE },
 	{ scene_none,		do_new,		TX_TOUR37,	TECH },
 	{ scene_field,		do_field,	TX_TOURFIELD1,	TECH },
+	{ scene_gravity,	do_gravity,	TX_TOURGRAVITY1,	TECH },
 	{ scene_light,		do_light,	TX_TOURLIGHT1,	LIGHTNING },
 	{ scene_none,		do_chest,	TX_TOURCHEST1,	TECH },
 	{ scene_none,		do_tele,	TX_TOURTELE1,	TELEPORTER },

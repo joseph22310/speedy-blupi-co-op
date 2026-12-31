@@ -290,6 +290,13 @@ BOOL CEvent::BuildHasNewest()
 	return BuildHasPaint() && (!JointIsHere() || JointIsNewest());
 }
 
+// The same for what is newer than version 1.72: gravity machines.
+
+BOOL CEvent::BuildHasLatest()
+{
+	return BuildHasNewest() && (!JointIsHere() || JointIsLatest());
+}
+
 BOOL BuildIsMenu()
 {
 	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS ||

@@ -25,6 +25,7 @@ enum
 	PART_YELLOW,
 	PART_BRICK,		// without what is between them
 	PART_GRAY,
+	PART_VIOLET,
 	PART_LAVA		// all. It goes from dark red to bright yellow: the red part says nothing about how bright it is
 };
 
@@ -92,6 +93,8 @@ static const PaintRule table_rule[] =
 	{ CHOBJECT, ICON_ONEWAY,   ICON_ONEWAY+NBONEWAY-1,     ICON_ONEWAY, PART_GRAY, 75 },
 	{ CHOBJECT, ICON_FIELD,    ICON_FIELDOFF,  ICON_FIELDFLASH, PART_ALL, 70 },
 	{ CHOBJECT, ICON_FIELDFLASH, ICON_FIELDRAIL-1, ICON_FIELDFLASH, PART_ALL, 70 },
+	{ CHOBJECT, ICON_GRAVITY,  ICON_GRAVITY,   ICON_GRAVITY,  PART_VIOLET, 85 },
+	{ CHOBJECT, ICON_GRAVITYMOVE, ICON_GRAVITYARROW, ICON_GRAVITY, PART_VIOLET, 85 },
 	{ CHOBJECT, ICON_ONEWAYOPEN, ICON_ONEWAYOPEN+NBONEWAY-1, ICON_ONEWAY, PART_GRAY, 75 },
 
 	{ CHELEMENT,   0,  11,   6, PART_YELLOW, 85 },	// chest
@@ -152,6 +155,7 @@ BOOL PaintIsPart(const PaintRule* pRule, DWORD pixel)
 		case PART_RED:     return r > g+24 && r > b+24 && r*2 > g*3;
 		case PART_YELLOW:  return r > b+24 && g > b+8;
 		case PART_BRICK:   return r > b+16 && r*2 > g*3;
+		case PART_VIOLET:  return b > g+24 && r > g+8;
 		case PART_GRAY:    return (GetHigh(pixel)-GetLow(pixel)) * 4 < GetHigh(pixel);
 	}
 	return TRUE;

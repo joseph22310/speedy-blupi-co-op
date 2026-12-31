@@ -314,7 +314,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	if (IsDeepWater(pos) || IsSurfWater(pos)) return TRUE;
 	rect.top = pos.y + DIMBLUPIY - 2;
 	rect.bottom = pos.y + DIMBLUPIY + 4;
-	return DecorDetect(rect);
+	return DecorDetect(rect) || GravityIsPlace(pos);
 }
 
 // He is there. The others see it too: the first step tells them about the stars.
@@ -694,6 +694,7 @@ BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater)
 	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
 
 	if (icon == 378 || icon == 379 || icon == 317 || IsField(pos, TRUE)) return FALSE; // a saw, also one that is off at the moment, or a crusher
+	if (bSafe && GravityIsAt(POINT(pos.x + DIMBLUPIX / 2, pos.y + DIMBLUPIY / 2))) return FALSE; // he would fall up, and nobody knows to where
 	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, bWater ? RISK_SWIM : -1) >= 0);
 }
 

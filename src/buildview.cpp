@@ -37,7 +37,8 @@
 #define STATUSDY		18
 #define STATUSRIGHT		10			// to the buttons
 #define STATUSEDGE		8
-#define STATUSCELL		136			// for the place of the mouse
+#define STATUSCELL		136			// for the place of the mouse, more in a large level
+#define STATUSNAME		90			// so much should be left for what is there
 #define STATUSCOUNT		74			// for the number of the objects
 #define SLIDERDX		72
 #define SLIDERSTEP		14			// for the signs at its ends
@@ -176,6 +177,17 @@ static int SliderGetPlace(int step, int nb)
 	return KNOBDX/2+((nb > 1) ? step*(SLIDERDX-KNOBDX)/(nb-1) : (SLIDERDX-KNOBDX)/2);
 }
 
+// So much room does the place of the mouse need, wherever it is in this level: what comes next doesn't move then.
+
+static int GetPlaceWidth(const char* pFormat)
+{
+	char	text[200], *p;
+
+	sprintf(text, pFormat, g_celX-1, g_celY-1, g_celX*DIMOBJX-1, g_celY*DIMOBJY-1);
+	for ( p=text ; *p!=0 ; p++ )  if ( *p >= '0' && *p <= '9' )  *p = '0';		// a wide one
+	return max(GetTextWidth(text, FONTLITTLE)+12, (strstr(pFormat, "   ") != NULL) ? STATUSCELL : 0);
+}
+
 void CEvent::StatusDraw()
 {
 	POINT	mouse = BuildGetMouse(), place = m_pDecor->GetPosView()+mouse, dim = GetToolsDim();
@@ -213,8 +225,9 @@ void CEvent::StatusDraw()
 	LoadString(TX_BUILDCOUNT, format, sizeof(format));
 	sprintf(text, format, m_pDecor->BuildCount());
 	if ( JointIsHere() && !JointIsLarge() )  sprintf(text+strlen(text), "/%d", OLDOBJECT);
-	DrawFit(m_pPixmap, right-STATUSCOUNT, right, y, text, FONTLITTLE);
-	right -= STATUSCOUNT+6;
+	x = max(GetTextWidth(text, FONTLITTLE), STATUSCOUNT);
+	DrawFit(m_pPixmap, right-x, right, y, text, FONTLITTLE);
+	right -= x+6;
 
 	// The mouse
 	if ( !bHere )
@@ -224,6 +237,12 @@ void CEvent::StatusDraw()
 		return;
 	}
 	LoadString(TX_STATUSCELL, format, sizeof(format));
+	x = GetPlaceWidth(format);
+	if ( g_status.left+STATUSEDGE+x > right-STATUSNAME && strstr(format, "   ") != NULL )		// no room for the pixels
+	{
+		*strstr(format, "   ") = 0;
+		x = GetPlaceWidth(format);
+	}
 	sprintf(text, format, (int)place.x/DIMOBJX, (int)place.y/DIMOBJY, (int)place.x, (int)place.y);
 	DrawFit(m_pPixmap, g_status.left+STATUSEDGE, right, y, text, FONTLITTLE);
 	if ( !m_pDecor->BuildPick(mouse, &item) )  return;
@@ -231,7 +250,7 @@ void CEvent::StatusDraw()
 	if ( name == 0 )  return;
 	m_pPixmap->SetInk(256, RGB(255, 255, 255));
 	LoadString(name, text, sizeof(text));
-	DrawFit(m_pPixmap, g_status.left+STATUSEDGE+STATUSCELL, right, y, text, FONTLITTLE);
+	DrawFit(m_pPixmap, g_status.left+STATUSEDGE+x, right, y, text, FONTLITTLE);
 	m_pPixmap->SetInk(256);
 }
 

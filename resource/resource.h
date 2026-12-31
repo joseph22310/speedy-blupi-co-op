@@ -355,6 +355,12 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_TOURGRAVITY2                 5934
+#define TX_TOURGRAVITY1                 5933
+#define TX_CHECKGRAVITY                 5932
+#define TX_BOXGRAVITY                   5931
+#define TX_GRAVITYFOR                   5930
+#define TX_GRAVITY                      5929
 #define TX_COOPOLDBOMB                  5928
 #define TX_CHECKSUB                     5927
 #define TX_SUBMARINEFOR                 5926

@@ -475,6 +475,7 @@ void AiHelper::CheckObjects()
 				for (bSwitch = FALSE, i = 0; i < (int)field.size() && !bSwitch; i++) bSwitch = HasSwitch(field[i].x, field[i].y);
 				if (!bSwitch) { Hint(HINT_KEY, "no switch in a row of the electric field (%d, %d): it is always on, like lava", x, y); TellCell(TX_CHECKSWITCH, x, y); }
 			}
+			if (icon == ICON_GRAVITY && IsSolid(x, y - 1) && GetIcon(x, y - 1) != ICON_GRAVITY) { Hint(HINT_KEY, "a block is directly above the gravity_machine (%d, %d): it has no field", x, y); TellCell(TX_CHECKGRAVITY, x, y); }
 			if (icon != 378 && icon != 379) continue;
 			if (!HasSwitch(x, y)) { Hint(HINT_KEY, "no switch in the row of the saw (%d, %d): Blupi must be able to jump over it", x, y); if (icon == 379) TellCell(TX_CHECKSWITCH, x, y); }
 		}

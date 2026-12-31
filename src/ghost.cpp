@@ -13,6 +13,7 @@
 #include "decor.h"
 #include "game.h"
 #include "ghost.h"
+#include "gravity.h"
 #include "misc.h"
 #include "pixmap.h"
 #include "record.h"
@@ -35,6 +36,7 @@
 #define RESULTTIME		8000			// milliseconds
 
 #define PLACE_FRONT		1				// he is in front of everything
+#define PLACE_UP		2				// he is upside down, see gravity.h
 
 typedef struct
 {
@@ -293,7 +295,7 @@ static void AddPlace()
 		g_runMax += 2000;
 	}
 	g_pDecor->GhostGetPlace(&place.x, &place.y, &place.icon, &place.channel, &bFront);
-	place.flags = bFront ? PLACE_FRONT : 0;
+	place.flags = (bFront ? PLACE_FRONT : 0) | (GravityIsTurned() ? PLACE_UP : 0);
 	g_pRun[g_nbRun++] = place;
 }
 
@@ -406,7 +408,9 @@ void CDecor::GhostDraw(POINT posDecor, BOOL bFront)
 	if (SubIsIcon(pFrom->icon) && SubIsWater(POINT(pFrom->x, pFrom->y))) SubDraw(m_pPixmap, CHTEMP, channel, pFrom->icon, POINT(0, 0));
 	else m_pPixmap->DrawIcon(CHTEMP, channel, pFrom->icon, POINT(0, 0), 1, FALSE);
 	m_pPixmap->DrawIcon(CHTEMP, CHOBJECT, 0xED, POINT(0, 0), 0, TRUE);
+	if (pFrom->flags & PLACE_UP) m_pPixmap->SetFlip(TRUE, 2 * pos.y + UPPICTURE);
 	m_pPixmap->QuickIcon(CHTEMP, 0, pos);
+	m_pPixmap->SetFlip(FALSE);
 }
 
 /////////////////////////////////////////////////////////////////////////////

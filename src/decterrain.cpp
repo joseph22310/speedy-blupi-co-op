@@ -10,6 +10,7 @@
 #include "decor.h"
 #include "dectables.h"
 #include "game.h"
+#include "gravity.h"
 #include "misc.h"
 #include "obstacle.h"
 #include "step.h"
@@ -32,7 +33,7 @@ static int IconAt(CDecor* pDecor, int x, int y)
 	return pDecor->GetCellIcon(x / DIMOBJX, y / DIMOBJY);
 }
 
-static BOOL IsSolid(int icon)
+static BOOL IsSolid(int icon)		// where he stands on it
 {
 	int		i;
 
@@ -40,7 +41,7 @@ static BOOL IsSolid(int icon)
 	if (icon < 0 || icon >= MAXQUART) return FALSE;
 	for (i = 0; i < 4; i++)
 	{
-		if (table_decor_quart[icon * 16 + i] != 0) return TRUE;		// the upper side
+		if (table_decor_quart[icon * 16 + i + (GravityIsUp() ? 12 : 0)] != 0) return TRUE;		// the upper side, or the lower one
 	}
 	return FALSE;
 }
@@ -59,7 +60,7 @@ int CDecor::GetCellIcon(int x, int y)
 
 BOOL CDecor::IceIsUnder(POINT pos)
 {
-	int		y = pos.y + DIMBLUPIY, icon;
+	int		y = pos.y + GravityFoot(), icon;
 
 	if (pos.x < 0 || y < 0) return FALSE;
 	icon = IconAt(this, pos.x + DIMBLUPIX / 2, y);

@@ -13,6 +13,7 @@
 #include "record.h"
 #include "dectables.h"
 #include "game.h"
+#include "gravity.h"
 #include "solo.h"
 #include "step.h"
 #include "submarine.h"
@@ -637,7 +638,7 @@ void CDecor::MoveObjectStepLine(int i)
 		m_moveObject[i].type == TYPE_ASCENSEURs ||
 		m_moveObject[i].type == TYPE_ASCENSEURsi) &&
 		!m_blupiSuspend &&
-		!FlyIsOn()) // not in the original
+		!FlyIsOn() && !GravityIsTurned(-1)) // not in the original
 	{
 		RECT src;
 		src.left = m_blupiPos.x + 20;
@@ -2131,6 +2132,7 @@ int CDecor::MockeryDetect(POINT pos)
 	{
 		return 0;
 	}
+	if (m_blupiAir && GravityIsUp()) return 0; // not in the original: nothing below him is a danger
 	if (m_blupiAir)
 	{
 		POINT tinyPoint;
@@ -2287,6 +2289,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 		{
 			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i) && !m_bMulti)) continue; // not in the original
 			if (ShareIsEndless(i) && (IsBlupiVehicle() || ShareIsJustOut(i))) continue; // it is still there after he has taken it
+			if (GravityIsUp() && (GravityIsVehicle(m_moveObject[i].type) || (m_moveObject[i].type == TYPE_BOMBEDOWN && m_blupiAction == ACTION_DOWN))) continue; // it is on the ground, and he is above it
 			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
 			if ((m_moveObject[i].type == TYPE_HELICO ||
 				m_moveObject[i].type == TYPE_OVER ||
@@ -2310,7 +2313,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY;
 			if (m_moveObject[i].type == TYPE_BOMBEUP)
 			{
-				if (m_blupiAction == ACTION_DOWN)
+				if (m_blupiAction == ACTION_DOWN && !GravityIsUp()) // not in the original: GravityIsUp. See below
 				{
 					continue;
 				}

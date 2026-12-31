@@ -7,6 +7,7 @@
 #include "custom.h"
 #include "coop.h"
 #include "decor.h"
+#include "gravity.h"
 #include "dectables.h"
 #include "jauge.h"
 #include "misc.h"
@@ -431,6 +432,7 @@ static BOOL IsHanging(int channel, int icon)
 
 int CDecor::SizeTop(int player, int channel, int icon)
 {
+	if (GravityIsTurned(player)) return 0; // his feet are there
 	return (int)((GetZoom(player) - 1) * (IsHanging(channel, icon) ? HANDY : FOOTY));
 }
 
@@ -440,11 +442,18 @@ void CDecor::SizeBegin(int player, POINT pos, int channel, int icon)
 {
 	double	zoom = GetZoom(player);
 
+	if (GravityIsTurned(player))
+	{
+		if (zoom != 1) m_pPixmap->SetZoom(zoom, POINT(pos.x + DIMBLUPIX / 2, pos.y + UPPICTURE - FOOTY));
+		m_pPixmap->SetFlip(TRUE, 2 * pos.y + UPPICTURE);
+		return;
+	}
 	if (zoom != 1) m_pPixmap->SetZoom(zoom, POINT(pos.x + DIMBLUPIX / 2, pos.y + (IsHanging(channel, icon) ? HANDY : FOOTY)));
 }
 
 void CDecor::SizeEnd()
 {
+	m_pPixmap->SetFlip(FALSE);
 	m_pPixmap->SetZoom(1, POINT(0, 0));
 }
 

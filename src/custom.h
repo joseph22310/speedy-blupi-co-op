@@ -38,7 +38,8 @@ class CSurface;
 #define ICON_KEYDOOR	552		// the doors for the keys TYPE_CLE4...
 #define ICON_FIELD		580		// an electric field, see electric.h
 #define ICON_FIELDOFF	581
-#define ICON_BLOCKEND	582		// after the last block, like MAXQUART. Those from 555 to 579 are only pictures
+#define ICON_GRAVITY	582		// see gravity.h
+#define ICON_BLOCKEND	583		// after the last block, like MAXQUART. Those from 555 to 579 are only pictures
 
 // These are only pictures.
 
@@ -55,16 +56,18 @@ class CSurface;
 #define ICON_SAWSTILL	531		// no picture: a moving saw that a switch has stopped
 #define ICON_ONEWAYOPEN	555		// somebody is in it
 #define ICON_KEYMORE	559		// the keys TYPE_CLE4...: 7 pictures for each one
-#define ICON_FIELDFLASH	582		// for each half of a cell (up, down, left, right) 8 pictures: 4 go on, 4 end there
-#define ICON_FIELDRAIL	614		// at each side: off and on
-#define ICON_BOMBMORE	622		// slime bombs and electric bombs: for each place 9 pictures, like the usual ones
+#define ICON_FIELDFLASH	583		// for each half of a cell (up, down, left, right) 8 pictures: 4 go on, 4 end there
+#define ICON_FIELDRAIL	615		// at each side: off and on
+#define ICON_BOMBMORE	623		// slime bombs and electric bombs: for each place 9 pictures, like the usual ones
 #define NBBOMBPLACE		5			// on the ground, below a ceiling, on a way, at a wall on the left, on the right
-#define ICON_FISHBITE	712		// the fish with the red eyes: like the usual ones from FISHFIRST on
+#define ICON_FISHBITE	713		// the fish with the red eyes: like the usual ones from FISHFIRST on
 #define FISHFIRST		78
 #define NBFISH			11
-#define ICON_SUBMARINE	723		// see submarine.h
-#define ICON_FISHEYE	745		// only the eyes of the fish: see CDecor::FishDrawEyes
-#define ICON_CUSTOMEND	756
+#define ICON_SUBMARINE	724		// see submarine.h
+#define ICON_FISHEYE	746		// only the eyes of the fish: see CDecor::FishDrawEyes
+#define ICON_GRAVITYMOVE	757	// 3 more pictures of the machine
+#define ICON_GRAVITYARROW	760	// what goes up in its field
+#define ICON_CUSTOMEND	761
 
 enum // the kinds of water: how long the air of Blupi lasts in it
 {
@@ -124,6 +127,7 @@ typedef enum
 	CUSTOM_NPC,							// see npc.h
 	CUSTOM_FISH,						// see electric.h
 	CUSTOM_SUBMARINE,					// see submarine.h
+	CUSTOM_GRAVITY,						// see gravity.h
 	NBCUSTOMITEM
 }
 CustomItem;

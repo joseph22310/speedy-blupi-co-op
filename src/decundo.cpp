@@ -401,6 +401,7 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 
 	if ( JointIsHere() && !JointIsNew() )          CustomRemoveAll(JointIsLarge());
 	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
+	else if ( JointIsHere() && !JointIsLatest() )  CustomRemoveLatest();
 	PaintClean();
 	TeleAdapt();
 	if ( bEdges )  EdgeFollow(&g_before);
@@ -495,7 +496,7 @@ void CDecor::UndoTake(const BuildState* pLevel)
 
 	for ( i=0 ; i<level.nbPlace && !HasFirstGame() ; i++ )
 	{
-		if ( level.moveObject[i].type == TYPE_ASCENSEUR && level.moveObject[i].icon >= Object::Dream_1 && level.moveObject[i].icon <= Object::Dream_20 )  level.moveObject[i].icon = Object::KidsSquare_1;
+		if ( (level.moveObject[i].type == TYPE_ASCENSEUR || level.moveObject[i].type == TYPE_CAISSE) && level.moveObject[i].icon >= Object::Dream_1 && level.moveObject[i].icon <= Object::Dream_20 )  level.moveObject[i].icon = Object::KidsSquare_1;
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{

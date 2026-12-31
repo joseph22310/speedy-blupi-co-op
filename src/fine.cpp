@@ -139,7 +139,7 @@ static BOOL Extend(Fine* p, RECT rect)
 
 // The same as CSurface::BltZoom, which comes after it. x and y don't have to be whole numbers here.
 
-void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint)
+void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bFlip)
 {
 	Fine*			p = &g_fine[g_nbFine];
 	FineIcon*		pIcon;
@@ -170,7 +170,7 @@ void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, 
 	pIcon->part = part;
 	for ( j=0 ; j<pIcon->dy ; j++ )
 	{
-		s = pSrc->ReadRow(rect.top+j)+rect.left;
+		s = pSrc->ReadRow(bFlip ? rect.bottom-1-j : rect.top+j)+rect.left;
 		d = pIcon->pPixel+j*pIcon->dx;
 		for ( i=0 ; i<pIcon->dx ; i++ )
 		{

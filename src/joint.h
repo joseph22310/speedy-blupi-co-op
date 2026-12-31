@@ -42,8 +42,10 @@ enum // JointGetPlayer
 
 extern BOOL		JointIsOn();				// do they build a level?
 extern BOOL		JointIsHere();				// does this player take part?
+extern BOOL		FirstItemsAreThere();		// evjoint.cpp. Are there the pictures for the items of the first game?
 extern int		JointGetMost();					// so many places for objects are possible: it depends on the version of the host
 extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects, and the items of custom.h?
+extern BOOL		JointIsLatest();			// does the host know what is newer than version 1.72?
 extern BOOL		JointIsNewest();			// and what is newer than version 1.64?
 extern BOOL		JointIsNew();				// and what is newer than version 1.5?
 extern BOOL		JointIsOut(int player);		// host: his version is too old for this level

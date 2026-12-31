@@ -16,6 +16,7 @@
 #include "event.h"
 #include "misc.h"
 #include "npc.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "paint.h"
 #include "pixmap.h"
@@ -58,6 +59,8 @@ BOOL CustomIsObjectItem(int index)
 		index == CUSTOM_CHEST || index == CUSTOM_SLIMEBOMB || index == CUSTOM_ELECBOMB || index == CUSTOM_NPC || index == CUSTOM_SUBMARINE;
 }
 
+static int	g_buildOne = 0;			// for what has only one look
+
 static const BlockKind	table_kind[] =
 {
 	{ CUSTOM_ENTER,			ICON_ENTER,			NBCUSTOMCOLOR,	&g_buildColor },
@@ -68,6 +71,7 @@ static const BlockKind	table_kind[] =
 	{ CUSTOM_ONEWAY,		ICON_ONEWAY,		NBONEWAY,		&g_buildOneWay },
 	{ CUSTOM_KEYDOOR,		ICON_KEYDOOR,		NBKEYMORE,		&g_buildKeyMore },
 	{ CUSTOM_FIELD,			ICON_FIELD,			2,				&g_buildField },
+	{ CUSTOM_GRAVITY,		ICON_GRAVITY,		1,				&g_buildOne },
 };
 #define NBKIND	(sizeof(table_kind)/sizeof(table_kind[0]))
 
@@ -98,6 +102,7 @@ const BlockKind* KindGet(int index)
 int CustomGetText(int index)
 {
 	if ( index == CUSTOM_NPC )    return TX_NPC;
+	if ( index == CUSTOM_GRAVITY )  return TX_GRAVITY;
 	if ( index > CUSTOM_NPC )     return TX_FISHBITE+2*(index-CUSTOM_FISH);
 	if ( index >= CUSTOM_CHEST )  return TX_CUSTOM23+2*(index-CUSTOM_CHEST);
 	return (index < FIRSTTEXT) ? TX_CUSTOM1+2*index : TX_CUSTOM18+2*(index-FIRSTTEXT);
@@ -517,6 +522,7 @@ int CDecor::BoxGetRows(const BoxItem* pItem, int* pRow)
 
 	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && ChestDoorGet(m_decor[pItem->cel.x][pItem->cel.y].icon) != 0 )  pRow[nb++] = ROW_DOOR;
 	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_LIGHTNINGMAKER && BodyCan() )  pRow[nb++] = ROW_LENGTH;
+	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_GRAVITY )  pRow[nb++] = ROW_LENGTH;
 	if ( pItem->kind == BOX_BLOCK && !pItem->bBig && HasNeed(&m_decor[pItem->cel.x][pItem->cel.y]) )  pRow[nb++] = ROW_NEED;
 	if ( rank == -1 )  return nb;
 	if ( ChestGetGroup(&m_moveObject[rank]) != 0 )  pRow[nb++] = ROW_CHEST;
@@ -600,12 +606,13 @@ int CDecor::BoxGetValue(const BoxItem* pItem, int row)
 		value = ChestDoorGet(m_decor[pItem->cel.x][pItem->cel.y].icon);
 		return (value == 0) ? -1 : value;
 	}
+	if ( pItem->kind == BOX_BLOCK && row == ROW_LENGTH && m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_GRAVITY )  return GravityGetLength(pItem->cel);
 	if ( pItem->kind == BOX_BLOCK && row == ROW_LENGTH )  return (m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_LIGHTNINGMAKER) ? LightningGetLength(pItem->cel) : -1;
 	if ( pItem->kind == BOX_BLOCK && row == ROW_NEED )    return TeleHasNeed(m_decor[pItem->cel.x][pItem->cel.y].icon) ? TeleGetNeed(&m_decor[pItem->cel.x][pItem->cel.y]) : -1;
 	if ( pItem->kind == BOX_BLOCK )
 	{
 		pKind = KindFind(m_decor[pItem->cel.x][pItem->cel.y].icon);
-		return (pKind == NULL) ? -1 : m_decor[pItem->cel.x][pItem->cel.y].icon-pKind->first;
+		return (pKind == NULL || pKind->nb == 1) ? -1 : m_decor[pItem->cel.x][pItem->cel.y].icon-pKind->first;
 	}
 	rank = BoxFind(pItem);
 	if ( rank == -1 )  return 0;
@@ -642,7 +649,7 @@ void CDecor::BoxGetTitle(const BoxItem* pItem, char* pText)
 	else if ( pItem->kind == BOX_BLOCK )
 	{
 		icon = m_decor[pItem->cel.x][pItem->cel.y].icon;
-		text = (ChestDoorGet(icon) != 0) ? TX_BOXDOOR : (icon == ICON_LIGHTNINGMAKER) ? TX_BOXLIGHTNING : (icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? TX_BOXICE : (icon >= ICON_ONEWAY && icon < ICON_ONEWAY+NBONEWAY) ? TX_BOXONEWAY : FieldIs(icon) ? TX_BOXFIELD : TX_BOXCOLOR;
+		text = (ChestDoorGet(icon) != 0) ? TX_BOXDOOR : (icon == ICON_LIGHTNINGMAKER) ? TX_BOXLIGHTNING : (icon == ICON_GRAVITY) ? TX_BOXGRAVITY : (icon >= ICON_ICE && icon < ICON_ICE+NBICE) ? TX_BOXICE : (icon >= ICON_ONEWAY && icon < ICON_ONEWAY+NBONEWAY) ? TX_BOXONEWAY : FieldIs(icon) ? TX_BOXFIELD : TX_BOXCOLOR;
 	}
 	else if ( IsKeyMore(pItem->type) )        text = TX_BOXCOLOR;
 	else if ( pItem->kind == BOX_TEXT )       text = TX_BOXTEXT;
@@ -680,6 +687,13 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 	{
 		m_decor[pItem->cel.x][pItem->cel.y].icon = ChestDoorIcon(value);
 		m_lastDecorIndexes[SLOTCHESTDOOR] = min(max(value, 1), MAXCHESTDOOR)-1;		// for the next one
+		UndoAfter(FALSE);
+		return;
+	}
+	if ( pItem->kind == BOX_BLOCK && row == ROW_LENGTH && m_decor[pItem->cel.x][pItem->cel.y].icon == ICON_GRAVITY )
+	{
+		GravitySetLength(pItem->cel, value);
+		g_buildGravity = GravityGetLength(pItem->cel);		// for the next one
 		UndoAfter(FALSE);
 		return;
 	}
@@ -812,7 +826,7 @@ void BoxClose()
 
 void CustomTour(int what)
 {
-	static int		kept[7];
+	static int		kept[8];
 	static DWORD64	npc;
 
 	if ( what == TOUR_KEEP )
@@ -824,6 +838,7 @@ void CustomTour(int what)
 		kept[4] = g_buildChest;
 		kept[5] = g_buildField;
 		kept[6] = g_buildLightning;
+		kept[7] = g_buildGravity;
 		npc     = g_buildNpc;
 		return;
 	}
@@ -834,6 +849,7 @@ void CustomTour(int what)
 	g_buildChest  = (what == TOUR_BACK) ? kept[4] : 0;
 	g_buildField  = (what == TOUR_BACK) ? kept[5] : 0;
 	g_buildLightning = (what == TOUR_BACK) ? kept[6] : 0;
+	g_buildGravity = (what == TOUR_BACK) ? kept[7] : 0;
 	g_buildNpc    = (what == TOUR_BACK) ? npc : 0;
 }
 
@@ -969,7 +985,7 @@ void CEvent::BoxPlace()
 
 	g_swatchDim = HasPictures(m_pDecor) ? PICTUREDIM : SWATCHDIM;
 	g_nbSwatch  = g_box.bSlime ? NBSLIME : 0;
-	if ( GetKind(m_pDecor) != NULL )  g_nbSwatch = GetKind(m_pDecor)->nb;
+	if ( GetKind(m_pDecor) != NULL && GetKind(m_pDecor)->nb > 1 )  g_nbSwatch = GetKind(m_pDecor)->nb;
 	if ( g_box.item.kind == BOX_OBJECT && IsKeyMore(g_box.item.type) && !PlaceIsBox() )  g_nbSwatch = NBKEYMORE;
 	bSlimeTile = (g_box.bSlime && BodyHas(g_box.item.type) && BuildHasPaint());
 	g_nbTile = g_nbSwatch+(((HasTile(m_pDecor) && g_box.bPaint) || bSlimeTile) ? 1 : 0);

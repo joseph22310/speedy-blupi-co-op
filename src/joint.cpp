@@ -488,7 +488,7 @@ static void Compare(const BuildState* pBefore, const BuildState* pNow, Edit* pEd
 	}
 }
 
-// Without the first game, a player sees another picture for some lifts, see CDecor::UndoTake. With bAny, the pictures don't
+// Without the first game, a player sees another picture for some lifts and crates, see CDecor::UndoTake. With bAny, the pictures don't
 // matter: somebody else can have chosen another one in the meantime.
 
 static int FindObject(const MoveObject* pObject, int nb, const SmallObject* pSmall, BOOL bAny)
@@ -1129,7 +1129,7 @@ static void FreeWaiting(int id)
 
 // Which version does a player need for this level?
 
-enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST };		// see CoopKnowsLarge and the others
+enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST, NEED_LATEST };		// see CoopKnowsLarge and the others
 
 static int GetNeed(const BuildState* pState)
 {
@@ -1137,6 +1137,10 @@ static int GetNeed(const BuildState* pState)
 	BOOL	bNewest;
 	int		nb, i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
 
+	for ( i=0 ; i<pState->decor.GetNb() ; i++ )
+	{
+		if ( CustomIsLatestBlock(pState->decor.cell[i].icon) )  return NEED_LATEST;
+	}
 	if ( CountObjects(pState) > FULLOBJECT || g_mission > COOP_CUSTOM+NEWCUSTOM )  return NEED_NEWEST;
 	nb      = TeleCollect(pState->decor.cell, pState->decor.GetNb(), &pList);
 	bNewest = TeleIsNewest(pList, nb);
@@ -1160,7 +1164,7 @@ static int GetNeed(const BuildState* pState)
 
 static int GetKnown(int player)
 {
-	return CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
+	return CoopKnowsLatest(player) ? NEED_LATEST : CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
 }
 
 // Host: the level has become too large for these players, or has the items of custom.h. bLarge: they don't even know the message that would come now. They
@@ -1173,7 +1177,7 @@ static void PutOut(BOOL bLarge)
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_NEWEST )  continue;
+		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_LATEST )  continue;
 		if ( need == -1 )  need = GetNeed(&g_sure);
 		if ( bLarge )  need = max(need, NEED_LARGE);
 		if ( GetKnown(i) >= need )  continue;
@@ -1377,6 +1381,11 @@ int JointGetMost()
 BOOL JointIsLarge()
 {
 	return CoopKnowsLarge(0);
+}
+
+BOOL JointIsLatest()
+{
+	return CoopKnowsLatest(0);
 }
 
 BOOL JointIsNewest()

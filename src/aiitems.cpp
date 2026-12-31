@@ -154,6 +154,7 @@ static const AiItem	table_item[] =
 	{ "spring",				8, 5,	B, "throws him up to about 5 cells high. On solid ground", NULL },
 	{ "vanishing_block",	8, 6,	B, "a thin platform that is gone for a moment now and then", NULL },
 	{ "fragile_bridge",		8, 7,	B, "breaks some moments after he has stepped on it", NULL },
+	{ "gravity_machine",	11, CUSTOM_GRAVITY,	B, "a solid block for the ground. In the field above it, Blupi falls UP and walks on the ceiling with his head down: he jumps down from there and falls up again. The field ends at the next block, at water or lava, or after \"length\" cells (60: no limit). It has no width of its own: put several side by side. Leave 2 cells or more between it and the ceiling. Without a ceiling, he is thrown out at the top and falls back. Dangers hurt him there too. Only Blupi feels it, and not in a vehicle", NULL },
 	{ "crate",				8, 8,	O, "a box of one cell that one can push and pull, and climb on. It must stand on something", "1-2 light wood, 3 dark wood" },
 	{ "secret_crate",		8, 9,	O, "can be pushed, but it looks like a block", "1-2 tech_block, 3-4 steel, 5 cupboard, 6-7 toys, 8 cheese, 9 slime, 10 palace" },
 

@@ -438,8 +438,21 @@ void CPixmap::SetZoom(double zoom, POINT pos)
 	if ( zoom != floor(zoom) && GetViewShrink() == 1 )  FineBegin(m_pSurfaceBack);		// otherwise all pixels are equally large
 }
 
+// The same upside down: what would be at y is at sum-y. With another size, g_zoomPos is there where it stays then.
+
+static BOOL		g_bFlip = FALSE;
+static int		g_flipSum;
+
+void CPixmap::SetFlip(BOOL bFlip, int sum)
+{
+	g_bFlip   = bFlip;
+	g_flipSum = sum;
+}
+
 void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD ink, BOOL bTint)
 {
+	if ( g_bFlip )  pos.y = g_flipSum-(pos.y+rect.bottom-rect.top);
+
 	int		x = g_zoomPos.x + (int)floor((pos.x - g_zoomPos.x) * g_zoom);
 	int		y = g_zoomPos.y + (int)floor((pos.y - g_zoomPos.y) * g_zoom);
 	int		shrink = GetViewShrink();
@@ -451,8 +464,8 @@ void CPixmap::BltZoom(int channel, POINT pos, const RECT& rect, int part, DWORD 
 		y = FarDiv(y, shrink);
 		clip = RECT(clip.left/shrink, clip.top/shrink, clip.right/shrink, clip.bottom/shrink);
 	}
-	FineAdd(m_pSurface[channel], rect, g_zoomPos.x+(pos.x-g_zoomPos.x)*g_zoom, g_zoomPos.y+(pos.y-g_zoomPos.y)*g_zoom, g_zoom, clip, part, ink, bTint);
-	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint, shrink == 1);
+	FineAdd(m_pSurface[channel], rect, g_zoomPos.x+(pos.x-g_zoomPos.x)*g_zoom, g_zoomPos.y+(pos.y-g_zoomPos.y)*g_zoom, g_zoom, clip, part, ink, bTint, g_bFlip);
+	if ( m_pSurfaceBack != NULL )  m_pSurfaceBack->BltZoom(x, y, m_pSurface[channel], rect, g_zoom/shrink, clip, part, ink, bTint, shrink == 1, g_bFlip);
 }
 
 // What is drawn between these two gets another size, but still looks smooth: at first, it is in a layer of its own, and nothing
@@ -1237,12 +1250,12 @@ void CPixmap::QuickIcon(int channel, int rank, POINT pos)
 		rect.bottom = rect.top + rect.bottom;
 	}
 
-	if (GetViewShrink() != 1 && !m_bHud && g_zoom == 1) // not in the original, like the next one
+	if (GetViewShrink() != 1 && !m_bHud && g_zoom == 1 && !g_bFlip) // not in the original, like the next one
 	{
 		FarBlt(channel, pos, rect, g_viewPart, NOPIXEL, FALSE, TRUE);
 		return;
 	}
-	if (g_zoom != 1 && !m_bHud)
+	if ((g_zoom != 1 || g_bFlip) && !m_bHud)
 	{
 		BltZoom(channel, pos, rect, g_viewPart, NOPIXEL, FALSE);
 		return;
@@ -1358,12 +1371,12 @@ BOOL CPixmap::BltFast(int chDst, int channel,
 {
 	int			limit;
 
-	if ( GetViewShrink() != 1 && chDst < 0 && !m_bHud && g_zoom == 1 )	// not in the original, like the next one
+	if ( GetViewShrink() != 1 && chDst < 0 && !m_bHud && g_zoom == 1 && !g_bFlip )	// not in the original, like the next one
 	{
 		FarBlt(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint, mode == 0);
 		return TRUE;
 	}
-	if ( g_zoom != 1 && chDst < 0 && !m_bHud )
+	if ( (g_zoom != 1 || g_bFlip) && chDst < 0 && !m_bHud )
 	{
 		BltZoom(channel, dst, rcRect, g_inkPart, g_inkColor, g_bInkTint);
 		return TRUE;

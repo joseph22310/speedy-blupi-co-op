@@ -15,6 +15,7 @@
 #include "decor.h"
 #include "chest.h"
 #include "electric.h"
+#include "gravity.h"
 #include "coop.h"
 #include "deccustom.h"
 #include "joint.h"
@@ -935,7 +936,8 @@ void CDecor::Build(RECT rect)
 		}
 	}
 
-	CoopFillNet(); // not in the original
+	GravityDraw(posDecor); // not in the original, like the next one
+	CoopFillNet();
 	if (m_bMulti && m_phase != WM_PHASE_BUILD)
 	{
 		for (int i = 0; i < MAXCOOP; i++) // original: MAXNETPLAYER, and m_netBlupiPos... in place of g_netBlupi
@@ -944,6 +946,7 @@ void CDecor::Build(RECT rect)
 			if (pNet->icon != -1 && (pNet->icon < 276 || pNet->icon > 284) && pNet->sec != SEC_HIDE)
 			{
 				POINT blupiIconPos = EmotePos(i, pNet->pos - posDecor); // original: 0x404448, without EmotePos
+				if (pNet->bUp) m_pPixmap->SetFlip(TRUE, 2 * blupiIconPos.y + UPPICTURE); // not in the original
 				if (pNet->sec == SEC_SHIELDFIRST || (pNet->sec == SEC_SHIELD && HasFirstLook()))
 				{
 					m_pPixmap->QuickIcon(CHELEMENT, ICON_SHIELDFIRST - 144 + table_first_shield_blupi[m_time / 2 % 4], blupiIconPos + POINT(0, 2));
@@ -970,7 +973,8 @@ void CDecor::Build(RECT rect)
 				if (blupiChannel == CHBLUPI) blupiChannel = GetBlupiChannel(team);
 				if (pNet->bSub) SubDraw(m_pPixmap, -1, blupiChannel, pNet->icon, blupiIconPos); // not in the original
 				else m_pPixmap->SlimeIcon(blupiChannel, pNet->icon, blupiIconPos, SlimeGetOn(i, blupiChannel, pNet->icon)); // original: QuickIcon
-				EmoteEffect(i, blupiIconPos); // not in the original
+				m_pPixmap->SetFlip(FALSE); // not in the original, like the next one
+				EmoteEffect(i, blupiIconPos);
 				if (team < MAXTEAM) m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
 				else m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK + team, blupiIconPos + POINT(10, -20));
 			}
@@ -1051,7 +1055,8 @@ void CDecor::Build(RECT rect)
 		}
 		if (bDrawBlupi && m_blupiHelico == VEHICLE_SUB && SubIsIcon(m_blupiIcon)) SubDraw(m_pPixmap, -1, GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // not in the original
 		else if (bDrawBlupi) m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon)); // original: 0x404771, QuickIcon
-		EmoteEffect(-1, tinyPoint); // not in the original
+		m_pPixmap->SetFlip(FALSE); // not in the original, like the next one
+		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
 
@@ -1119,6 +1124,7 @@ void CDecor::Build(RECT rect)
 				}
 				if (WaterGetColor(num2) != -1) num2 = 91; // not in the original, like the next one: this water comes later too
 				if (num2 >= ICON_TEAMSWITCH && num2 < ICON_TEAMSWITCH + NBCUSTOMCOLOR) num2 = 384;	// and these are already there
+				if (num2 == ICON_GRAVITY && num2 == m_decor[i][j].icon && !(CellGetPaint(&m_decor[i][j]) & PAINT_GHOST) && !g_bMap) num2 = GravityGetPicture(m_time); // not in the original
 				if (num2 >= ICON_ONEWAY && num2 < ICON_ONEWAY + NBONEWAY && num2 == m_decor[i][j].icon) num2 = OneWayGetPicture(num2, i, j);
 				switch (num2)
 				{
@@ -1368,6 +1374,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
 		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);
 		m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon));
+		m_pPixmap->SetFlip(FALSE);
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}

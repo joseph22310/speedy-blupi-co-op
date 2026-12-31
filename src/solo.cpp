@@ -10,6 +10,7 @@
 #include "custom.h"
 #include "decor.h"
 #include "game.h"
+#include "gravity.h"
 #include "jauge.h"
 #include "misc.h"
 #include "npc.h"
@@ -40,6 +41,7 @@ static POINT	g_unitDim;
 static int		g_nbUnitFirst;		// so many are in the first recordings
 static int		g_nbUnitSecond;		// so many are in those up to version 1.41
 static int		g_nbUnitThird;		// and up to version 1.5
+static int		g_nbUnitFourth;		// and up to version 1.72
 static int		g_nbColumn;
 static WORD		g_column[MAXUNIT];	// numbers that mean the same have the same one
 static WORD		g_row[MAXUNIT];		// so many places before, there is a similar one, or 0
@@ -236,6 +238,8 @@ void CDecor::StateList(StateMove move)
 	if (move == MoveCount) g_nbUnitThird = g_nbUnit;
 	STATE(m_iceSpeed);
 	STATE(m_iceAir);
+	if (move == MoveCount) g_nbUnitFourth = g_nbUnit;
+	GravityState(move);
 	ChanceSet(chance);
 }
 
@@ -960,7 +964,7 @@ static BOOL GetState(int item)
 			StateInit();
 			g_in.nbUnit = GetNumber(4);
 		}
-		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond && g_in.nbUnit != g_nbUnitThird) return FALSE;
+		if (g_in.nbUnit != g_nbUnit && g_in.nbUnit != g_nbUnitFirst && g_in.nbUnit != g_nbUnitSecond && g_in.nbUnit != g_nbUnitThird && g_in.nbUnit != g_nbUnitFourth) return FALSE;
 	}
 	if (!Grow((void**)&g_pChangeAt, g_nbState, &g_maxState, sizeof(int)) || g_nbState == 0xffffff) return FALSE;
 	g_pChangeAt[g_nbState] = g_nbChange;

@@ -286,6 +286,7 @@ protected:
 	BOOL	BuildHasCustom();
 	BOOL	BuildHasPaint();
 	BOOL	BuildHasNewest();
+	BOOL	BuildHasLatest();
 	BOOL	BuildIsGhost();
 	void	BuildGhost(POINT cel, int fwKeys, BOOL bMix);
 	int		ItemsGetName(int menu, int item, BOOL bShort);	// builditem.cpp

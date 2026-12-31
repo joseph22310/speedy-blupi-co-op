@@ -32,10 +32,11 @@
 #define NBMENU			12			// WM_DECOR1... The first one only deletes
 #define NBTILEX			6			// in a row
 #define TILEDX			92
-#define TILEDY			70
+#define TILEDY			70			// at most: see g_tileDY
+#define TILEDYMIN		50
 #define TILEGAP			4
 #define PICTUREDX		64			// in a tile
-#define PICTUREDY		42
+#define TILETEXT		31			// below the picture
 #define PANELEDGE		8
 #define PANELHEAD		21			// the name of the group
 #define PARTHEAD		16			// the name of a part of it
@@ -78,14 +79,14 @@ static const ItemGroup table_group[NBMENU] =
 	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 4,
 	{
 		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_SUBMARINE } },
-		{ TX_CUSTOMROW2, 13, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH,
-			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_ICE, CUSTOM_CHEST } },
+		{ TX_CUSTOMROW2, 12, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH,
+			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_CHEST } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
-		{ TX_CUSTOMROW4, 6, { CUSTOM_GHOST, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_HEAVY, CUSTOM_SIGN, CUSTOM_NPC } },
+		{ TX_CUSTOMROW4, 8, { CUSTOM_GHOST, CUSTOM_ICE, CUSTOM_GRAVITY, CUSTOM_HEAVY, CUSTOM_ENTER, CUSTOM_EXIT, CUSTOM_SIGN, CUSTOM_NPC } },
 	} },
 };
 
-// Five rows of tiles in four parts are all that a window of 640 x 480 has room for. CUSTOM_SLIME is only there together with
+// In a small window, the tiles are lower if there are many rows of them (see g_tileDY). CUSTOM_SLIME is only there together with
 // a host who has an old version: then the newest ones are not (see BuildFindMenu).
 
 // What the items look like in the level: BIG for the blocks of m_bigDecor, OBJ for the objects. Those that are not here have
@@ -136,6 +137,7 @@ static int		g_menu = 1;			// the group that is shown
 static RECT		g_rect;
 static ItemTile	g_tile[MAXTILE];
 static int		g_nbTile = 0;
+static int		g_tileDY = TILEDY;	// from one row to the next: as much as there is room for
 static int		g_head[MAXPART];	// where the name of each part is
 static int		g_over = -1;		// this tile is chosen with the mouse or with the keys
 static POINT	g_mouse;			// it was here then
@@ -216,8 +218,15 @@ void CEvent::ItemsPlace()
 	const ItemGroup*	pGroup = &table_group[g_menu];
 	CButton*	pButton = BuildGetButton(WM_DECOR1+g_menu);
 	POINT		screen = GetToolsDim(), corner = GetButtonPos(GetButtonIndex(WM_DECOR1+g_menu)), pos;
-	int			part, i, x, y, nb, item, left;
+	int			part, i, x, y, nb, item, left, room = (int)(TourGetRoom(g_viewDim.y, FALSE)/GetToolsZoom())-4, nbRow = 0;
 
+	for ( part=0 ; part<pGroup->nbPart ; part++ )
+	{
+		for ( i=0, nb=0 ; i<pGroup->part[part].nb ; i++ )  nb += (BuildFindMenu(g_menu, pGroup->part[part].item[i]) != -1);
+		nbRow += max((nb+NBTILEX-1)/NBTILEX, 1);
+	}
+	g_tileDY = TILEDY;
+	if ( nbRow > 0 )  g_tileDY = max(min((room-PANELEDGE-PANELHEAD-pGroup->nbPart*PARTHEAD-PANELFOOT)/nbRow, TILEDY), TILEDYMIN);
 	left     = min(corner.x+DIMBUTTONX+PANELLEFT, screen.x-NBTILEX*TILEDX-2*PANELEDGE-2);
 	y        = PANELEDGE+PANELHEAD;
 	g_nbTile = 0;
@@ -233,15 +242,15 @@ void CEvent::ItemsPlace()
 			if ( x == NBTILEX )
 			{
 				x = 0;
-				y += TILEDY;
+				y += g_tileDY;
 			}
 			pos = POINT(left+PANELEDGE+x*TILEDX, y);
 			g_tile[g_nbTile].item = item;
-			g_tile[g_nbTile].rect = RECT(pos.x, pos.y, pos.x+TILEDX-TILEGAP, pos.y+TILEDY-TILEGAP);
+			g_tile[g_nbTile].rect = RECT(pos.x, pos.y, pos.x+TILEDX-TILEGAP, pos.y+g_tileDY-TILEGAP);
 			g_nbTile ++;
 			x ++;
 		}
-		y += TILEDY;
+		y += g_tileDY;
 	}
 	y += PANELFOOT;
 	g_rect = RECT(left, 0, left+NBTILEX*TILEDX-TILEGAP+2*PANELEDGE, y);
@@ -545,7 +554,7 @@ void CEvent::ItemsDraw()
 		InflateRect(&rect, (i == current) ? -2 : -1, (i == current) ? -2 : -1);
 		m_pPixmap->FillPart(rect, (i == g_over) ? RGB(96, 86, 66) : (i == current) ? RGB(78, 70, 54) : RGB(56, 51, 42));
 		rect    = g_tile[i].rect;
-		picture = RECT((rect.left+rect.right-PICTUREDX)/2, rect.top+3, (rect.left+rect.right+PICTUREDX)/2, rect.top+3+PICTUREDY-3);
+		picture = RECT((rect.left+rect.right-PICTUREDX)/2, rect.top+3, (rect.left+rect.right+PICTUREDX)/2, rect.top+g_tileDY-TILETEXT);
 		ItemsDrawPicture(g_menu, g_tile[i].item, picture);
 		ItemsDrawName(m_pPixmap, rect, ItemsGetName(g_menu, g_tile[i].item, TRUE), FONTLITTLE);
 		count = LooksCount(g_menu, g_tile[i].item);

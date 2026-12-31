@@ -14,6 +14,7 @@
 #include "deccustom.h"
 #include "decor.h"
 #include "electric.h"
+#include "gravity.h"
 #include "dectables.h"
 #include "game.h"
 #include "misc.h"
@@ -60,7 +61,14 @@ BOOL CustomIsObject(const MoveObject* pObject)
 
 BOOL CustomIsNewestBlock(int icon)
 {
-	return FieldIs(icon) || ChestDoorIs(icon);
+	return FieldIs(icon) || ChestDoorIs(icon) || icon == ICON_GRAVITY;
+}
+
+// Only the versions after 1.72 know these.
+
+BOOL CustomIsLatestBlock(int icon)
+{
+	return icon == ICON_GRAVITY;
 }
 
 BOOL CustomIsNewestObject(const MoveObject* pObject)
@@ -156,6 +164,29 @@ BOOL CustomIsNewestFile(const void* pLevel, int size)
 	return FALSE;
 }
 
+BOOL CustomIsLatestFile(const void* pLevel, int size)
+{
+	const FileCell*	pCell = (const FileCell*)((const BYTE*)pLevel + sizeof(DescFile));
+	int				i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsLatestBlock(pCell[i].icon)) return TRUE;
+	}
+	return FALSE;
+}
+
+void CustomRemoveLatest(void* pLevel)
+{
+	FileCell*	pCell = (FileCell*)((BYTE*)pLevel + sizeof(DescFile));
+	int			i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsLatestBlock(pCell[i].icon)) pCell[i].icon = -1;
+	}
+}
+
 // What an older version gets instead: nothing, or the door for 20 chests.
 
 static short GetUsual(int icon)
@@ -232,6 +263,16 @@ void CDecor::CustomRemoveNewest()
 	for (i = 0; i < g_nbPlace; i++) MakeUsual(&m_moveObject[i]);
 }
 
+void CDecor::CustomRemoveLatest()
+{
+	int		i;
+
+	for (i = 0; i < m_decor.GetNb(); i++)
+	{
+		if (CustomIsLatestBlock(m_decor.cell[i].icon)) CellClear(&m_decor.cell[i], 1);
+	}
+}
+
 void CDecor::CustomRemoveAll(BOOL bNew)
 {
 	int		i;
@@ -264,6 +305,7 @@ void CDecor::CustomInit()
 	m_slimeGun = m_slimeRide = m_slimeOn = 0;
 	m_iceSpeed = 0;
 	m_iceAir = FALSE;
+	GravityReset();
 	m_teamAt = -1;
 	g_slimeNow = 0;
 }

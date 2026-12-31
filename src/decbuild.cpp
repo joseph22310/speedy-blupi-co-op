@@ -8,6 +8,7 @@
 #include <string.h>
 #include <io.h>
 #include "chestdoor.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "paint.h"
 #include "def.h"
@@ -21,6 +22,7 @@
 #include "deccustom.h"
 #include "dectables.h"
 #include "game.h"
+#include "joint.h"
 #include "misc.h"
 #include "npc.h"
 #include "resource.h"
@@ -111,6 +113,14 @@ static const ItemTable table_item[] =
 	{ FALSE, 10, 6, 91, table_36760 },
 };
 
+// The first game has nine crates that look like a block: seven of them are in the second game, too. The other two look like
+// Dream blocks. They come at the end, so that the ones of the second game keep their numbers.
+
+int* SecretCrates()
+{
+	return FirstItemsAreThere() ? table_secretfirst : table_36a18;
+}
+
 // Many blocks take their look from those around them (AdaptMidBorder): all of these are the same item.
 
 struct ItemFamily
@@ -165,6 +175,7 @@ static const ItemFamily table_family[] =
 	{ ICON_ONEWAY, ICON_ONEWAY+NBONEWAY-1,		MENUCUSTOM, CUSTOM_ONEWAY, -1, 0 },
 	{ ICON_KEYDOOR, ICON_KEYDOOR+NBKEYMORE-1,	MENUCUSTOM, CUSTOM_KEYDOOR, -1, 0 },
 	{ ICON_FIELD, ICON_FIELDOFF,				MENUCUSTOM, CUSTOM_FIELD, -1, 0 },
+	{ ICON_GRAVITY, ICON_GRAVITY,				MENUCUSTOM, CUSTOM_GRAVITY, -1, 0 },
 };
 
 static const int table_objectitem[][3] =	// type, menu, index
@@ -333,7 +344,7 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 			SetItem(pItem, 8, 8, 73, variant);
 			return TRUE;
 		}
-		variant = FindInTable(table_36a18, pObject->icon);
+		variant = FindInTable(table_secretfirst, pObject->icon);
 		SetItem(pItem, 8, 9, (variant == -1) ? -1 : 73, variant);
 		return TRUE;
 	}
@@ -419,6 +430,7 @@ BOOL CDecor::BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem)
 	if ( bBig )  return TRUE;
 	pItem->paint &= ~PAINT_KEEP;
 	if ( pCell->icon == ICON_LIGHTNINGMAKER )  pItem->length = LightningGetLength(cel);
+	if ( pCell->icon == ICON_GRAVITY )  pItem->length = GravityGetLength(cel);
 	return TRUE;
 }
 
@@ -491,7 +503,7 @@ void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
 	if ( menu == 8 && index >= 8 && index <= 9 )
 	{
 		slot   = 73;
-		pTable = (index == 8) ? table_36a08 : table_36a18;
+		pTable = (index == 8) ? table_36a08 : SecretCrates();
 		if ( m_lastDecorIndexes[slot] >= pTable[0] )  m_lastDecorIndexes[slot] = 0;		// it was that of the other crate
 	}
 	SetItem(pItem, menu, index, slot, (slot != -1) ? m_lastDecorIndexes[slot] : 0);
@@ -522,7 +534,8 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	BuildSetLast();
 	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
 	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  NextSetPaint(pItem->menu, pItem->index+NEXTSLIME, pItem->slime);
-	if ( pItem->length != 0 )  g_buildLightning = pItem->length;
+	if ( pItem->length != 0 && pItem->menu == MENUCUSTOM )  g_buildGravity = pItem->length;
+	else if ( pItem->length != 0 )  g_buildLightning = pItem->length;
 	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC )  g_buildNpc = pItem->npc;
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
 	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;

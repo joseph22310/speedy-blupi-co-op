@@ -5,6 +5,7 @@
 #include "misc.h"
 #include "decor.h"
 #include "electric.h"
+#include "gravity.h"
 #include "deccustom.h"
 #include "cheats.h"
 #include "game.h"
@@ -260,8 +261,7 @@ BOOL CDecor::BlupiIsGround()
 	if (m_blupiTransport == -1)
 	{
 		RECT rect = BlupiRect(m_blupiPos);
-		rect.top = m_blupiPos.y + DIMBLUPIY - 2;
-		rect.bottom = m_blupiPos.y + DIMBLUPIY - 1;
+		GravityBand(&rect, m_blupiPos.y, DIMBLUPIY - 2, DIMBLUPIY - 1); // not in the original: GravityBand, like in all the other places
 		return DecorDetect(rect, TRUE);
 	}
 	else {
@@ -319,7 +319,13 @@ int CDecor::BlupiOutWater(int dy)
 RECT CDecor::BlupiRect(POINT pos)
 {
 	RECT result;
-	if (m_blupiHelico == VEHICLE_SUB) // not in the original
+	if (GravityIsUp()) // not in the original, like the next one
+	{
+		result.left = pos.x + 12;
+		result.right = pos.x + DIMBLUPIX - 12;
+		GravityBand(&result, pos.y, 11, DIMBLUPIY - 2);
+	}
+	else if (m_blupiHelico == VEHICLE_SUB)
 	{
 		result.left = pos.x + 6;
 		result.right = pos.x + DIMBLUPIX - 6;
@@ -407,23 +413,23 @@ void CDecor::BlupiAdjust()
 	for (i = 0; i < 50; i++)
 	{
 		RECT rect = tinyRect;
-		rect.bottom = rect.top + 2;
+		if (GravityIsUp()) rect.top = rect.bottom - 2; // his head
+		else rect.bottom = rect.top + 2;
 		rect.left = m_blupiPos.x + 12;
 		rect.right = m_blupiPos.x + 60 - 12;
 		if (!DecorDetect(rect))
 		{
 			break;
 		}
-		tinyRect.top += 2;
-		tinyRect.bottom += 2;
-		m_blupiPos.y = m_blupiPos.y + 2;
+		tinyRect.top += GravityWay(2);
+		tinyRect.bottom += GravityWay(2);
+		m_blupiPos.y = m_blupiPos.y + GravityWay(2);
 	}
 	for (i = 0; i < 50; i++)
 	{
 		RECT rect = tinyRect;
 		rect.right = rect.left + 2;
-		rect.top = m_blupiPos.y + 11;
-		rect.bottom = m_blupiPos.y + 60 - 2;
+		GravityBand(&rect, m_blupiPos.y, 11, 60 - 2);
 		if (!DecorDetect(rect))
 		{
 			break;
@@ -436,8 +442,7 @@ void CDecor::BlupiAdjust()
 	{
 		RECT rect = tinyRect;
 		rect.left = rect.right - 2;
-		rect.top = m_blupiPos.y + 11;
-		rect.bottom = m_blupiPos.y + 60 - 2;
+		GravityBand(&rect, m_blupiPos.y, 11, 60 - 2);
 		if (!DecorDetect(rect))
 		{
 			break;
@@ -545,7 +550,8 @@ void CDecor::BlupiStep()
 	FlyBegin(); // not in the original, like all the others of cheats.h
 	HeadBegin();
 	DeadFloat();
-	WaterFloor water(CheatIsOn(CHEAT_WATER) && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
+	GravityBegin();
+	WaterFloor water(CheatIsOn(CHEAT_WATER) && !GravityIsUp() && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
 	BOOL bNear;
 	int icon;
 	POINT tinyPoint;
@@ -574,8 +580,7 @@ void CDecor::BlupiStep()
 	if (m_blupiVector.x != 0 || m_blupiVector.y != 0)
 	{
 		rect = BlupiRect(m_blupiPos);
-		rect.top = m_blupiPos.y + 11;
-		rect.bottom = m_blupiPos.y + DIMBLUPIY - 2;
+		GravityBand(&rect, m_blupiPos.y, 11, DIMBLUPIY - 2);
 		TestPath(rect, m_blupiPos, &end);
 	}
 	m_blupiVent = FALSE;
@@ -594,11 +599,11 @@ void CDecor::BlupiStep()
 		{
 			end.x += StepPart(9);
 		}
-		if (num == 118 && !bLanded)
+		if (num == 118 && (!bLanded || GravityIsUp()))
 		{
 			end.y -= StepPart(20);
 		}
-		if (num == 122)
+		if (num == 122 && (!bLanded || !GravityIsUp()))
 		{
 			end.y += StepPart(20);
 		}
@@ -607,16 +612,14 @@ void CDecor::BlupiStep()
 			m_blupiVent = TRUE;
 			rect.left = m_blupiPos.x + 12;
 			rect.right = m_blupiPos.x + DIMBLUPIX - 12;
-			rect.top = m_blupiPos.y + 11;
-			rect.bottom = m_blupiPos.y + DIMBLUPIY - 2;
+			GravityBand(&rect, m_blupiPos.y, 11, DIMBLUPIY - 2);
 			TestPath(rect, m_blupiPos, &end);
 		}
 	}
 	if (m_blupiTransport == -1)
 	{
 		rect = BlupiRect(end);
-		rect.top = end.y + DIMBLUPIY - 2;
-		rect.bottom = end.y + DIMBLUPIY - 1;
+		GravityBand(&rect, end.y, DIMBLUPIY - 2, DIMBLUPIY - 1);
 		bAirStart = !DecorDetect(rect);
 	}
 	else
@@ -624,8 +627,7 @@ void CDecor::BlupiStep()
 		bAirStart = FALSE;
 	}
 	rect = BlupiRect(end);
-	rect.top = end.y + 10;
-	rect.bottom = end.y + 20;
+	GravityBand(&rect, end.y, 10, 20);
 	BOOL bHeadDetect = DecorDetect(rect); // original: 0x40aaca
 	int detectIcon = m_detectIcon;
 	// not in the original: g_bStepBegin, because the way of a fall or a jump begins with a whole step
@@ -766,17 +768,17 @@ void CDecor::BlupiStep()
 			}
 			m_blupiVitesse.y = 1;
 		}
-		end.y += StepPart(m_blupiVitesse.y * 2);
+		end.y += GravityWay(StepPart(m_blupiVitesse.y * 2));
 		if (g_bStepEnd)
 		{
 			m_blupiVitesse.y = FallSpeed(m_blupiVitesse.y);
 		}
 		rect = BlupiRect(end);
-		rect.top = end.y + DIMBLUPIY - 30;
-		rect.bottom = end.y + DIMBLUPIY - 1;
+		GravityBand(&rect, end.y, DIMBLUPIY - 30, DIMBLUPIY - 1);
 		if (m_blupiVitesse.y >= 0 && DecorDetect(rect))
 		{
-			end.y = end.y / 32 * 32 + BLUPIOFFY;
+			if (GravityIsUp()) GravityLand(&end);
+			else end.y = end.y / 32 * 32 + BLUPIOFFY;
 			if (!IsRessort(end))
 			{
 				PlaySound(SoundEnviron(SOUND_JUMPEND, m_detectIcon), end);
@@ -805,8 +807,8 @@ void CDecor::BlupiStep()
 		rect.right = end.x + DIMBLUPIX - 20;
 		rect.top = end.y + DIMBLUPIY - 35; // original: 0x40b251 (end.y + 25)
 		rect.bottom = end.y + DIMBLUPIY - 1;
-		icon = AscenseurDetect(rect, m_blupiPos, end);
-		if (icon == -1) icon = HeadDetect(m_blupiPos, end); // not in the original
+		icon = GravityIsUp() ? -1 : AscenseurDetect(rect, m_blupiPos, end);
+		if (icon == -1 && !GravityIsUp()) icon = HeadDetect(m_blupiPos, end); // not in the original
 		if (m_blupiVitesse.y >= 0 && icon != -1)
 		{
 			m_blupiTransport = icon;
@@ -1047,12 +1049,12 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiAction == ACTION_UP && m_blupiPhase == 4 && g_bStepBegin)
 	{
-		m_scrollAdd.y = -150;
+		m_scrollAdd.y = GravityWay(-150);
 		PlaySound(SOUND_LOOKUP, end);
 	}
 	if (m_blupiAction == ACTION_DOWN && m_blupiPhase == 4 && g_bStepBegin)
 	{
-		m_scrollAdd.y = 150;
+		m_scrollAdd.y = GravityWay(150);
 		PlaySound(SOUND_DOWN, end);
 	}
 	if (!IsBlupiVehicle() &&
@@ -2584,7 +2586,7 @@ void CDecor::BlupiStep()
 			rect.right = end.x + 20;
 			rect.top = end.y + 60 - 2;
 			rect.bottom = end.y + 60;
-			bIsOpen = !DecorDetect(rect);
+			bIsOpen = GravityIsUp() || !DecorDetect(rect); // not in the original: nothing stays below a ceiling
 			rect.left = end.x + 60 - 20;
 			rect.right = end.x + 60 - 18;
 			rect.top = end.y + 60 - 2;
@@ -2615,7 +2617,7 @@ void CDecor::BlupiStep()
 				rect.right = end.x + 20;
 				rect.top = end.y + DIMBLUPIY - 2;
 				rect.bottom = end.y + DIMBLUPIY;
-				bIsOpen = !DecorDetect(rect);
+				bIsOpen = GravityIsUp() || !DecorDetect(rect);
 				rect.left = end.x + DIMBLUPIX - 20;
 				rect.right = end.x + DIMBLUPIX - 18;
 				rect.top = end.y + DIMBLUPIY - 2;
@@ -2727,15 +2729,12 @@ void CDecor::BlupiStep()
 		}
 		else
 		{
+			GravityBand(&rect, end.y, DIMBLUPIY - 2, DIMBLUPIY);
 			rect.left = end.x + 24;
 			rect.right = end.x + 26;
-			rect.top = end.y + DIMBLUPIY - 2;
-			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen = !DecorDetect(rect);
 			rect.left = end.x + DIMBLUPIX - 26;
 			rect.right = end.x + DIMBLUPIX - 24;
-			rect.top = end.y + DIMBLUPIY - 2;
-			rect.bottom = end.y + DIMBLUPIY;
 			bIsOpen2 = !DecorDetect(rect);
 		}
 		if (m_blupiDir == DIR_LEFT && bIsOpen && !bIsOpen2)
@@ -3295,7 +3294,7 @@ void CDecor::BlupiStep()
 		StopVehicleSound();
 		PlaySound(SOUND_BOUM, m_blupiPos);
 	}
-	if (m_blupiFocus && !m_blupiSuspend && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && m_blupiNoBarre == 0 && GetTypeBarre(m_blupiPos) == 1)
+	if (m_blupiFocus && !m_blupiSuspend && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && m_blupiNoBarre == 0 && !GravityIsUp() && GetTypeBarre(m_blupiPos) == 1)
 	{
 		tinyPoint4.x = m_blupiPos.x;
 		tinyPoint4.y = (m_blupiPos.y + 22) / DIMOBJY * DIMOBJY + BLUPISUSPEND;
@@ -4243,7 +4242,7 @@ void CDecor::BlupiStep()
 		m_goalPhase = 0;
 	}
 	// original: 0x41239f
-	NetPlayerCollide(m_blupiPos, &num);
+	NetPlayerCollide(POINT(m_blupiPos.x, m_blupiPos.y - GravityShift()), &num); // original: m_blupiPos
 	if (num != -1 &&
 		g_netBlupi[num].sec == SEC_CLOUD &&
 		!m_blupiNage &&
@@ -4637,7 +4636,7 @@ void CDecor::BlupiStep()
 		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && (!m_blupiHelico || m_blupiHelico == VEHICLE_SUB) && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
 			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
 			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && !IsField(m_blupiPos, TRUE) && // what the first game doesn't have
-			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
+			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)) && (!GravityIsUp() || GravityIsRoom()))
 		{
 			if (m_blupiFifoNb > 0)
 			{
@@ -4668,8 +4667,9 @@ void CDecor::BlupiStep()
 		!IsTemp(m_blupiPos) &&
 		!IsBalleTraj(m_blupiPos) &&
 		!IsMoveTraj(m_blupiPos) &&
-		!IsField(m_blupiPos, TRUE) && // not in the original, like the next one
-		(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)))
+		!IsField(m_blupiPos, TRUE) && // not in the original, like the next ones
+		(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)) &&
+		(!GravityIsUp() || GravityIsRoom()))
 	{
 		if (m_blupiFifoNb > 0)
 		{
@@ -4683,11 +4683,11 @@ void CDecor::BlupiStep()
 	if (g_bStepBegin)
 	{
 		scrollStart = m_scrollPoint;
-		scrollBlupi = blupiPos;
+		scrollBlupi = POINT(blupiPos.x, blupiPos.y - GravityShift()); // not in the original: GravityShift
 		scrollAdd = m_scrollAdd;
 	}
 	end.x = m_blupiPos.x + scrollAdd.x;
-	end.y = m_blupiPos.y + scrollAdd.y;
+	end.y = m_blupiPos.y - GravityShift() + scrollAdd.y;
 	LONGLONG way = (LONGLONG)SCROLL_SPEED * g_stepTo;
 	way += ScrollFaster(scrollBlupi.x + scrollAdd.x - scrollStart.x, end.x - scrollStart.x, SCROLL_MARGX * 2);
 	way += ScrollFaster(scrollBlupi.y + scrollAdd.y - scrollStart.y, end.y - scrollStart.y, SCROLL_MARGY * 2);
@@ -4707,6 +4707,7 @@ void CDecor::BlupiStep()
 	if (g_bStepEnd) VoyageStep();
 
 	m_lastKeyPress = m_keyPress;
+	GravityEnd(); // not in the original
 
 #ifdef _DEBUG // time and action display, debug builds only
 	sprintf(m_notifText[0], "time %d", m_time);

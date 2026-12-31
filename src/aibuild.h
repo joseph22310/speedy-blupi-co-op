@@ -80,7 +80,7 @@ struct Chosen
 {
 	int			look[200];
 	int			lift;
-	int			key, channel, slime, keyMore, chest, time, lightning;
+	int			key, channel, slime, keyMore, chest, time, lightning, gravity;
 	BOOL		bBelt;
 	int			kind[NBCUSTOMITEM];
 	DWORD		paint[MENUCUSTOM + 1][MAXNEXT];

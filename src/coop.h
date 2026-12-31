@@ -329,7 +329,9 @@ extern int		CoopFindOldLarge();		// host: the same for a level with more than OL
 extern BOOL		CoopKnowsSwarm();		// does everybody know what comes out of a nest that is destroyed?
 extern int		CoopFindOldPaint();		// host: the same for a level with something that is newer than version 1.5 (CustomIsNewFile)
 extern int		CoopFindOldNewest();	// host: the same for what is newer than version 1.64 (CustomIsNewestFile)
-extern BOOL		CoopKnowsNewest(int player);	// like the next ones
+extern int		CoopFindOldLatest();	// host: the same for what is newer than version 1.72 (CustomIsLatestFile)
+extern BOOL		CoopKnowsLatest(int player);	// like the next ones
+extern BOOL		CoopKnowsNewest(int player);
 extern BOOL		CoopKnowsPaint(int player);
 extern BOOL		CoopKnowsLarge(int player);	// does his version know it? A player who isn't the host only knows it of the host and of himself
 extern void		CoopSendJoint(int player, const void* pData, int size, BOOL bSure);	// player: only for the host, -1 = all

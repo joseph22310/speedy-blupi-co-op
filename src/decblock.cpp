@@ -8,6 +8,7 @@
 #include "obstacle.h"
 #include "dectables.h"
 #include "game.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "coop.h"
 #include "deccustom.h"
@@ -240,6 +241,7 @@ BOOL CDecor::IsLave(POINT pos)
 
 BOOL CDecor::IsPiege(POINT pos)
 {
+	if (GravityIsUp()) return FALSE; // not in the original: he is above it
 	pos.x += DIMBLUPIX / 2;
 	pos.y += DIMBLUPIY;
 	return pos.x % 64 >= 15 && pos.x % 64 <= 49 && pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 373;
@@ -318,6 +320,7 @@ BOOL CDecor::IsBlitz(POINT pos, BOOL bAlways)
 
 BOOL CDecor::IsRessort(POINT pos)
 {
+	if (GravityIsUp()) return FALSE; // not in the original, like all the others of gravity.h
 	pos.x += 30;
 	pos.y += 60;
 	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 211;
@@ -326,21 +329,21 @@ BOOL CDecor::IsRessort(POINT pos)
 BOOL CDecor::IsTemp(POINT pos)
 {
 	pos.x += 30;
-	pos.y += 60;
+	pos.y += GravityFoot(); // original: 60
 	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 324;
 }
 
 BOOL CDecor::IsBridge(POINT pos, POINT *outCelBridge)
 {
 	pos.x += 30;
-	pos.y += 60;
+	pos.y += GravityFoot(); // original: 60, like below
 	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
 		outCelBridge->y = pos.y / DIMOBJY;
 		return TRUE;
 	}
-	pos.y -= 60;
+	pos.y -= GravityFoot();
 	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
@@ -391,7 +394,7 @@ BOOL CDecor::EnterHasExit(POINT cel)
 
 int CDecor::IsTeleporte(POINT pos, BOOL bAlways)
 {
-	if (pos.x % DIMOBJX > 6)
+	if (GravityIsUp() || pos.x % DIMOBJX > 6) // not in the original: GravityIsUp
 	{
 		return -1;
 	}

@@ -11,6 +11,7 @@
 #include "decor.h"
 #include "chest.h"
 #include "deccustom.h"
+#include "gravity.h"
 #include "misc.h"
 #include "notice.h"
 #include "npc.h"
@@ -819,6 +820,7 @@ BOOL CDecor::GoalIsPlace(POINT pos, BOOL bGround)
 
 POINT CDecor::GoalPlace(int num, int player, POINT from)
 {
+	GravityStand	stand;		// he is on his feet there
 	POINT	goal = m_moveObject[num].posCurrent, pos;
 	BOOL	bGround, bEnd[2] = { FALSE, FALSE };
 	int		i, j, side;

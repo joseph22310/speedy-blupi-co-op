@@ -143,6 +143,7 @@ extern int table_367d0[];
 extern int table_367e0[];
 extern int table_36a08[];
 extern int table_36a18[];
+extern int table_secretfirst[];
 extern int table_36a48[];
 extern int table_36848[];
 extern int table_36888[];

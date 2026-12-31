@@ -1135,19 +1135,20 @@ void CDecor::PlaceDecor8(POINT cel, int index, int fwKeys, BOOL bMix)
 	// Secret wooden case
 	if (index == 9)
 	{
+		int* pTable = SecretCrates(); // original: table_36a18
 		mobId = MoveObjectSearch(POINT(cel.x * DIMOBJX, cel.y * DIMOBJY), -1);
 		if (mobId != -1 && !g_bBuildKeep)
 		{
 			icon = m_moveObject[mobId].icon;
-			for (i = 0; i < table_36a18[0]; i++)
+			for (i = 0; i < pTable[0]; i++)
 			{
-				if (icon == table_36a18[i + 1]) m_lastDecorIndexes[73] = i;
+				if (icon == pTable[i + 1]) m_lastDecorIndexes[73] = i;
 			}
 			m_lastDecorIndexes[73]++;
-			if (m_lastDecorIndexes[73] >= table_36a18[0]) m_lastDecorIndexes[73] = 0;
+			if (m_lastDecorIndexes[73] >= pTable[0]) m_lastDecorIndexes[73] = 0;
 		}
-		if (m_lastDecorIndexes[73] >= table_36a18[0]) m_lastDecorIndexes[73] = 0; // not in the original: it can be the number of the other crate
-		icon = table_36a18[m_lastDecorIndexes[73] + 1];
+		if (m_lastDecorIndexes[73] >= pTable[0]) m_lastDecorIndexes[73] = 0; // not in the original: it can be the number of the other crate
+		icon = pTable[m_lastDecorIndexes[73] + 1];
 		MoveObjectDelete(cel);
 		mobId = MoveObjectFree();
 		if (mobId == -1) return;

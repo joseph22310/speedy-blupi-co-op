@@ -1107,6 +1107,82 @@ static void MakeSubmarine(CSurface* pDst)
 	}
 }
 
+// The gravity machine: a block of metal with two coils. Three arrows light up one after the other, from below, and there is light
+// where the field comes out of it. What shines is the only part with a strong color: PART_VIOLET, see recolor.cpp.
+
+#define GRAVITYCOLOR	0xA050FF
+
+static void Chevron(Cell cell, int cx, int y, int wide, int thick, DWORD color, DWORD edge)
+{
+	int		x, k;
+
+	for ( x=-wide ; x<=wide ; x++ )
+	{
+		for ( k=-1 ; k<=thick ; k++ )
+		{
+			if ( edge != TRANSPARENT_PIXEL || (k >= 0 && k < thick) )  Put(cell, cx+x, y+abs(x)+k, (k < 0 || k == thick || abs(x) == wide) ? edge : (k == 0) ? Shade(color, 1.45) : color);
+		}
+	}
+}
+
+static void MakeGravity(CSurface* pDst)
+{
+	static const int	lit[4] = { 7, 1, 3, 6 };		// which arrows, 1 is the lowest one
+	DWORD	metal = 0x7C8088, dark = 0x201828;
+	Cell	cell;
+	int		i, k, x, y, side;
+	double	light;
+
+	for ( i=0 ; i<4 ; i++ )
+	{
+		Empty(cell);
+		Plate(cell, 0, 0, CELL, CELL, metal);
+		Box(cell, 2, 8, CELL-2, 9, Shade(metal, 0.45));
+		Box(cell, 2, 9, CELL-2, 10, Shade(metal, 1.4));
+		for ( y=1 ; y<7 ; y++ )							// the slit
+		{
+			for ( x=4 ; x<CELL-4 ; x++ )
+			{
+				light = 1.75 - abs(y-3)*0.22 - abs(2*x-CELL+1)/120.0;
+				Put(cell, x, y, (y == 6 || x == 4 || x == CELL-5) ? dark : Shade(GRAVITYCOLOR, (i == 0) ? light : light - 0.12));
+			}
+		}
+		for ( side=0 ; side<2 ; side++ )				// the coils
+		{
+			x = side ? CELL-13 : 3;
+			Box(cell, x, 12, x+10, 60, 0x101010);
+			for ( y=13 ; y<59 ; y++ )
+			{
+				for ( k=0 ; k<8 ; k++ )
+				{
+					light = ((y-13)%5 == 4) ? 0.25 : (0.55 + 0.75*sin((k+0.8)/8*3.14)) * ((y-13)%5 == 1 ? 1 : (y-13)%5 == 3 ? 0.6 : 0.85);
+					Put(cell, x+1+k, y, Shade(0xB87840, light));
+				}
+			}
+		}
+		Box(cell, 15, 12, CELL-15, 60, 0x101010);		// the window
+		for ( y=13 ; y<59 ; y++ )
+		{
+			for ( x=16 ; x<CELL-16 ; x++ )
+			{
+				light = 0.18 + 0.20*(59-y)/46;
+				Put(cell, x, y, Shade(GRAVITYCOLOR, (y == 13 || x == 16) ? 0.10 : light));
+			}
+		}
+		for ( k=0 ; k<3 ; k++ )
+		{
+			Chevron(cell, 31, 45-k*14, 11, 6, (lit[i] & 1<<k) ? 0xC490FF : 0x502880, dark);
+			for ( y=0 ; y<6 && (lit[i] & 1<<k) ; y++ )  Put(cell, 31, 45-k*14+y, 0xE8D0FF);
+		}
+		for ( k=0 ; k<4 ; k++ )  Put(cell, (k%2) ? CELL-3 : 2, (k/2) ? CELL-3 : 11, Shade(metal, 1.8));
+		Keep(pDst, (i == 0) ? ICON_GRAVITY : ICON_GRAVITYMOVE+i-1, cell);
+	}
+
+	Empty(cell);										// the arrow of the field
+	Chevron(cell, 31, 4, 15, 7, 0xC490FF, TRANSPARENT_PIXEL);
+	Keep(pDst, ICON_GRAVITYARROW, cell);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 
 // Makes the picture with all of them.
@@ -1140,6 +1216,7 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 	MakeMoreBombs(pDst, pElement);
 	MakeFish(pDst, pElement);
 	MakeSubmarine(pDst);
+	MakeGravity(pDst);
 	return pDst;
 }
 
@@ -1155,7 +1232,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_TIMED, ICON_TEAMSWITCH, ICON_TEAMDOOR, ICON_ENTER, ICON_EXIT, ICON_HEAVY, ICON_SIGN,
 	ICON_ICE, ICON_ONEWAY, ICON_KEYMORE, ICON_KEYDOOR, -2, -3,
 	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2, -4,
-	ICON_FISHBITE+4, ICON_SUBMARINE+NBSUBPICTURE-1,
+	ICON_FISHBITE+4, ICON_SUBMARINE+NBSUBPICTURE-1, ICON_GRAVITY,
 };
 
 // How long the air lasts in the water.

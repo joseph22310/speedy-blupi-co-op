@@ -42,9 +42,14 @@ static BOOL		g_bFailed;				// the level could not be saved, and he knows it
 
 // The items of the first game are only there if all have their pictures.
 
-BOOL CEvent::HasFirstItems()
+BOOL FirstItemsAreThere()
 {
 	return JointIsHere() ? g_bFirst : HasFirstGame();
+}
+
+BOOL CEvent::HasFirstItems()
+{
+	return FirstItemsAreThere();
 }
 
 void CEvent::JointTell(BOOL bLobby, int text, const char* pName)

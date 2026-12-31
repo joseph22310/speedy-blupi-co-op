@@ -63,10 +63,11 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   tutorial shows you all of it when you open the editor for the first time.
 - **[Any color](#colors):** give blocks, lava, enemies and other things the color that you want, one by one or with a
   pencil. Teleporters with the same color belong together, so a level can have as many as you like.
-- **[New items for your own levels](#new-items):** a submarine, fish that bite, slippery ice, blocks that you can walk
-  through, one-way doors, three more keys with their doors, colored water, connected chests, electric fields, bombs with
-  slime or electricity, bombs on walls, signs, moving saws, timed switches, team doors, heavy crates, nests, one-way
-  teleporters, teleporters that need chests, air bubbles, and Blupis who talk to you and wait for your answer.
+- **[New items for your own levels](#new-items):** gravity machines that let you walk on the ceiling, a submarine, fish that
+  bite, slippery ice, blocks that you can walk through, one-way doors, three more keys with their doors, colored water,
+  connected chests, electric fields, bombs with slime or electricity, bombs on walls, signs, moving saws, timed switches,
+  team doors, heavy crates, nests, one-way teleporters, teleporters that need chests, air bubbles, and Blupis who talk to
+  you and wait for your answer.
 - **[Larger levels, and more of them](#level-editor):** up to 1000x1000 cells instead of 100x100, 20,000 objects instead
   of 200, and as many levels in a save as you like instead of 20, on a page with a small picture of each.
 - **Fixes:** the music starts without a pause, and [some old bugs](#intended-differences-from-the-original) are gone.
@@ -749,6 +750,8 @@ F1 or the button with the question mark shows all keys.
   doors for 1 to 20 chests.
 - **Lightning:** point at the machine that makes it, and choose how long it is, from 1 to 60 cells. The usual length is 4.
   A block in its way still stops it.
+- **Gravity machines:** point at one, and type how high its field is, from 1 to 60 cells. With 60, it always goes up to the
+  next block.
 - **Teleporters:** give two of them the same [color](#colors), and they belong together, no matter of which kind they are.
   So there can be as many pairs as you like. Without a color, or if no other one has it, everything is as in the original:
   they lead to the next one of the same kind. Point at a teleporter, and a small button next to it shows you the other one.
@@ -757,7 +760,8 @@ F1 or the button with the question mark shows all keys.
 - It has the items of both games. The Dream blocks are the last item of the fifth button, and an arrow
   on the background screen leads to the first game's 24 backgrounds. The first game's lava is next to the usual one in
   the sixth button, and its shield is next to the usual one in the eighth. Both look the same on every background. The
-  usual ones look like those of the game that the background comes from. Your own levels can mix everything.
+  usual ones look like those of the game that the background comes from. The secret crate has the first game's two looks
+  like Dream blocks, too. Your own levels can mix everything.
 - You can undo the last 100 steps: Ctrl+Z or the button with the arrow to the left, and Ctrl+Y or the other
   arrow to do them again. One step is all that you draw without releasing the mouse button, and a lift is one step too.
   If the change is not in the picture, the view goes there. The steps are still there after trying the level out or
@@ -809,6 +813,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Item | What it does |
 | --- | --- |
 | Ice | It is slippery: Blupi needs a moment to get going, and slides on when you release the key. |
+| Gravity machine | Blupi falls upwards in the glowing field above it, and walks on the ceiling. A jump takes him down from there for a moment. The field ends at the next block, at water or lava, or after as many cells as you type. Put several side by side for a wide one. If there is no ceiling, it throws him out at the top. Crates, enemies and vehicles stay on the ground. |
 | Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |
 | New keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
@@ -837,9 +842,13 @@ laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
 
-Version 1.72 and older show the biting fish as a usual fish, which is gone after it has caught somebody, and the submarine
+Version 1.72 and older don't know gravity machines: nothing is at their place. In co-op, a level with one of them only
+begins if everybody has a newer version, and a player with an older one goes back to the lobby when somebody uses one while
+you [build together](#building-together).
+
+Version 1.72 and older also show the biting fish as a usual fish, which is gone after it has caught somebody, and the submarine
 as a helicopter that doesn't work in water. Teleporters that need chests always work there. Players with version 1.7 to
-1.72 can still join a level with them in co-op.
+1.72 can still join a level with these three in co-op.
 
 Version 1.64 and older don't know these fish and submarines, connected chests, electric fields, the bombs with slime or
 electricity, talking Blupis, chest doors for more than 20 chests, enemies with a color of their own, teleporters that

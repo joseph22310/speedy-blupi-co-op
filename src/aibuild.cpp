@@ -22,6 +22,7 @@
 #include "event.h"
 #include "game.h"
 #include "joint.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "paint.h"
 #include "teleport.h"
@@ -179,6 +180,7 @@ BOOL AiHelper::IsThere(const AiItem* pItem)
 {
 	int		menu = pItem->menu, index = pItem->index;
 
+	if (menu == MENUCUSTOM && index >= CUSTOM_GRAVITY) return m_pEvent->BuildHasLatest();
 	if (menu == MENUCUSTOM && index >= CUSTOM_CHEST) return m_pEvent->BuildHasNewest();
 	if (menu == MENUCUSTOM) return m_pEvent->BuildHasCustom();
 	if (menu == 7 && index == ITEM_SHIELDFIRST) return m_pEvent->HasFirstShield();
@@ -224,7 +226,7 @@ int* AiHelper::GetLook(const AiItem* pItem, int lift, int* pNb, int* pBase)
 	}
 	if (menu == 8 && index >= 8)
 	{
-		*pNb = ((index == 8) ? table_36a08 : table_36a18)[0];
+		*pNb = ((index == 8) ? table_36a08 : SecretCrates())[0];
 		return &m_pDecor->m_lastDecorIndexes[73];
 	}
 	if (menu == MENUCUSTOM)
@@ -850,7 +852,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 		g_nbObject++;
 		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) < BOMBKINDS) Problem("%s can't have another color", pItem->pName);
 		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter and enemy_tank");
-		if (pPut->length != 0) Problem("length is only for lightning");
+		if (pPut->length != 0) Problem("length is only for lightning and gravity_machine");
 		if (pPut->need > 0) Problem("chests is only for teleporters");
 		if (pPut->ghost == TRUE) Problem("walk_through is only for blocks");
 		ChangeObject(now, pPut, cel);
@@ -865,7 +867,8 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pPut->bPaint && pPut->paint != 0 && pCell->icon != -1 && !(CellGetPaint(pCell) & PAINT_ON)) Problem("%s can't have another color", pItem->pName);
 	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter and enemy_tank");
 	if (pPut->length != 0 && pCell->icon == ICON_LIGHTNINGMAKER) m_pDecor->LightningSetLength(cel, pPut->length);
-	else if (pPut->length != 0) Problem("length is only for lightning");
+	else if (pPut->length != 0 && pCell->icon == ICON_GRAVITY) m_pDecor->GravitySetLength(cel, pPut->length);
+	else if (pPut->length != 0) Problem("length is only for lightning and gravity_machine");
 	if (pPut->need != -1 && pItem->kind == AIKIND_BLOCK && TeleHasNeed(pCell->icon)) m_pDecor->TeleSetAll(cel, pPut->need);
 	else if (pPut->need > 0) Problem((pItem->menu == 8 && pItem->index == 2) ? "how many chests a chest_door needs is its look" : "chests is only for teleporter and teleporter_in");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
@@ -1141,6 +1144,13 @@ void AiHelper::DoSet(const Json& json)
 					nb++;
 					continue;
 				}
+				if (put.length != 0 && i == 0 && pCell->icon == ICON_GRAVITY)
+				{
+					CellSetPaint(pCell, paint);
+					m_pDecor->GravitySetLength(POINT(x, y), put.length);
+					nb++;
+					continue;
+				}
 				if (put.need != -1 && i == 0 && TeleHasNeed(pCell->icon) && TeleGetNeed(pCell) != put.need)
 				{
 					CellSetPaint(pCell, paint);
@@ -1196,6 +1206,7 @@ void AiHelper::KeepChosen(Chosen* pChosen, BOOL bBack)
 	KEEP(pChosen->chest, g_buildChest);
 	KEEP(pChosen->time, g_buildTime);
 	KEEP(pChosen->lightning, g_buildLightning);
+	KEEP(pChosen->gravity, g_buildGravity);
 	for (i = 0; i < NBCUSTOMITEM; i++)
 	{
 		pKind = KindGet(i);

@@ -165,7 +165,7 @@ int CDecor::BuildGetLooks(int menu, int index, BuildLook* pLook)
 			   (menu == 8 && index >= 8 && index <= 9) )
 	{
 		if ( menu == 8 && index == 8 )  pTable = table_36a08;
-		if ( menu == 8 && index == 9 )  pTable = table_36a18;
+		if ( menu == 8 && index == 9 )  pTable = SecretCrates();
 		if ( menu == 8 && index == 3 )  item.paint = 0;
 		count = pTable[0];
 		for ( i=0 ; i<count ; i++ )

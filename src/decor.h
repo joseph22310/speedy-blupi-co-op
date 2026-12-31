@@ -15,7 +15,7 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#define MAXQUART		582 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
+#define MAXQUART		583 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
 #define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
@@ -37,6 +37,8 @@ typedef struct
 	BYTE	flag, red, green, blue;	// not in the original: another color, or nobody touches it. See paint.h
 }
 Cellule;
+
+extern int*		SecretCrates();	// not in the original: the pictures of crates that look like a block. See decbuild.cpp
 
 typedef struct						// not in the original: the same in a file, or in a message
 {
@@ -793,6 +795,7 @@ public:
 	void	SignGetText(POINT place, char* pText);
 	BOOL	SignSetText(POINT place, const char* pText);
 	void	CustomRemoveNewest();
+	void	CustomRemoveLatest();
 	void	CustomRemoveAll(BOOL bNew);
 	void	GhostHide();
 	void	GhostShow();
@@ -960,6 +963,21 @@ public:
 	BOOL	BackIsBad(POINT pos);
 	BOOL	FishIsWay(POINT pos);
 	void	DeadFloat();
+
+	// gravity.cpp (not in the original)
+	int		GravityGetLength(POINT cel);
+	void	GravitySetLength(POINT cel, int length);
+	BOOL	GravityIsAt(POINT pos);
+	int		GravityGetTop(POINT cel, BOOL* pbWall);
+	BOOL	GravityIsPlace(POINT pos);
+	BOOL	GravityIsTurned(int player);
+	BOOL	GravityCan();
+	void	GravityBegin();
+	void	GravityEnd();
+	void	GravityLand(POINT* pEnd);
+	BOOL	GravityIsRoom();
+	void	GravityFind(int x, int top, int bottom, void* pList);
+	void	GravityDraw(POINT posDecor);
 	void	FishDrawEyes(POINT posDecor);
 	BOOL	BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
@@ -1324,6 +1342,7 @@ typedef struct
 	POINT	pos;
 	int		icon, sec, channel;
 	BOOL	bSub;			// he is in a submarine
+	BOOL	bUp;			// he is upside down, see gravity.h
 }
 NetBlupi;
 
