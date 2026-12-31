@@ -191,6 +191,11 @@ static void AddName(WCHAR* pPath, const char* pName)
 	wcscat(pPath, name);
 }
 
+void FileAddName(WCHAR* pPath, const char* pName)
+{
+	AddName(pPath, pName);
+}
+
 // The folder for the pictures of this set, and of this level in it. It is made if it isn't there.
 
 static void GetMapFolder(int kind, int level, const char* pSave, WCHAR* pPath)

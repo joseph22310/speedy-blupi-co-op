@@ -744,6 +744,7 @@ enum {
 	WM_BUILDCORNER,			// see buildview.cpp
 	WM_BUILDSTATUS,
 	WM_BUILDTRACE,
+	WM_PHASE_VIDEO,			// makes a video of a recorded game, see evvideo.cpp
 };
 
 // Types de gestion de la souris.
@@ -995,6 +996,7 @@ enum {
 	IC_BT_PICTURECLEAR,
 	IC_BT_PICTUREPART,
 	IC_BT_PICTUREPARTCLEAR,
+	IC_BT_VIDEO, // UI: a video of a recorded game
 	IC_BT_MAX
 };
 

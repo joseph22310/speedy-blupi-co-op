@@ -353,7 +353,7 @@ BOOL CDecor::NpcFollow()
 
 void CDecor::NpcUpdate()
 {
-	DWORD		now = GetTickCount();
+	DWORD		now = (DWORD)(LONGLONG)GameClock();
 	POINT		blupi = (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlace() : m_blupiPos;
 	BOOL		bStop = (RecIsShown() && RecIsStopped()), bFollow;
 	double		move = (m_bPause || CoopGetPause() || bStop) ? 0 : min((int)(now-g_last), 200);

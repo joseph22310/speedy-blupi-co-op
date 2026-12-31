@@ -17,6 +17,12 @@ extern POINT ConvLongToPos(LPARAM lParam);
 // Not in the original: how far away something is, squared. In a large level, that is too much for an int.
 extern LONGLONG GetFar(int dx, int dy);
 
+// Not in the original: the time in milliseconds, for what fades away and doesn't belong to the steps of the level. While a
+// video is made, it stands still, and only goes on with the pictures of the video (see evvideo.cpp).
+extern double GameClock();
+extern void GameClockHold(double add);
+extern void GameClockFree();
+
 extern void InitRandom();
 extern int  Random(int min, int max);
 

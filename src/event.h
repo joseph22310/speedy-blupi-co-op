@@ -84,6 +84,11 @@ public:
 
 	void	OutputNetDebug(const char* str);
 	POINT	GetMousePos();
+	BOOL	RecVideoIsRunning();	// not in the original, like the next ones: see evvideo.cpp
+	BOOL	RecVideoIsBusy();
+	void	RecVideoStep();
+	void	RecVideoTimer();
+	void	RecVideoStop();
 	void	AdaptView();
 	void	UseSettings();
 	void	ListJoysticks();
@@ -723,6 +728,24 @@ protected:
 	void	RecBarStep();
 	void	RecBarUse(int item);
 	void	RecBarDraw();
+	BOOL	RecVideoEnter();		// a video of it: see evvideo.cpp
+	void	RecVideoLeave();
+	BOOL	RecVideoAdapt();
+	void	RecVideoPicture();
+	void	RecVideoTakeLook();
+	void	RecVideoLook(int step);
+	void	RecVideoBegin();
+	BOOL	RecVideoNext();
+	void	RecVideoEnd(BOOL bCancel);
+	void	RecVideoOpen(BOOL bBar);
+	void	RecVideoPage();
+	void	RecVideoShow();
+	void	RecVideoClose();
+	void	RecVideoChange(int row, int step);
+	void	RecVideoPull(int step);
+	void	RecVideoButton(int message);
+	BOOL	RecVideoEvent(UINT message, WPARAM wParam, LPARAM lParam);
+	void	RecVideoDraw();
 	BOOL	RecEvent(UINT message, WPARAM wParam, LPARAM lParam);
 	void	CoopNext(int way, int number);
 	void	CoopBack();

@@ -3194,6 +3194,135 @@ static Phase table[] =
 		},
 	},
 	{
+		WM_PHASE_VIDEO, // not in the original: see RecVideoDraw
+		"coopset.blp",
+		FALSE,
+		FALSE,
+		{
+			{
+				WM_BUTTON1,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 94,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON2,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 94,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON3,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 135,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON4,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 135,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON5,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 176,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON6,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 176,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON7,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 217,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON8,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 217,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON9,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 258,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON10,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 258,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON11,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 299,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON12,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 299,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON13,
+				0,{ 1, IC_BT_ARROWLEFT },
+				214, 340,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON14,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				254, 340,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON15,
+				0,{ 1, IC_BT_ARROWLEFT },
+				513, 246,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON16,
+				0,{ 1, IC_BT_ARROWRIGHT },
+				553, 246,
+				{ 1, 107 }
+			},
+			{
+				WM_BUTTON17,
+				0,{ 1, IC_BT_VIDEO },
+				356, VIDEODOY,
+				{ 1, TX_VIDEOSTARTTIP }
+			},
+			{
+				WM_BUTTON18,
+				0,{ 1, IC_BT_CANCEL2 },
+				356, VIDEODOY,
+				{ 1, TX_VIDEOSTOPTIP }
+			},
+			{
+				WM_BUTTON19,
+				0,{ 1, IC_BT_FOLDER },
+				VIDEOFOLDERX, VIDEODOY,
+				{ 1, TX_VIDEOFOLDERTIP }
+			},
+			{
+				WM_BUTTON20,
+				0,{ 1, IC_BT_ACCEPT },
+				549, 410,
+				{ 1, 174 }
+			},
+			{ 0 }
+		},
+	},
+	{
 		WM_PHASE_COOPSET, // not in the original: see CoopSetDraw
 		"coopset.blp",
 		FALSE,
@@ -3365,13 +3494,19 @@ static Phase table[] =
 				{ 1, TX_RECWATCH }
 			},
 			{
+				WM_BUTTON19,
+				0,{ 1, IC_BT_VIDEO },
+				446, 339,
+				{ 1, TX_VIDEOMAKETIP }
+			},
+			{
 				WM_BUTTON13,
 				0,{ 1, IC_BT_DELETE },
-				474, 339,
+				552, 339,
 				{ 1, TX_RECDELETE }
 			},
 			{
-				WM_BUTTON17,		// the same two places, if there is a level to keep
+				WM_BUTTON17,		// the same, if there is a level to keep
 				0,{ 1, IC_BT_DELETE },
 				552, 339,
 				{ 1, TX_RECDELETE }
@@ -3379,7 +3514,7 @@ static Phase table[] =
 			{
 				WM_BUTTON18,
 				0,{ 1, IC_BT_WRITE },
-				438, 339,
+				499, 339,
 				{ 1, TX_TAKEREC }
 			},
 			{
@@ -5181,6 +5316,7 @@ BOOL CEvent::DrawButtons()
 	if (m_phase == WM_PHASE_COOPSET) CoopSetDraw();
 	if (m_phase == WM_PHASE_PLAYERS) PlayersDraw();
 	if (m_phase == WM_PHASE_RECORDS) RecDraw();
+	if (m_phase == WM_PHASE_VIDEO) RecVideoDraw();
 	if (m_phase == WM_PHASE_BEST) BestDraw();
 	if (m_phase == WM_PHASE_LEVELS) LevelsDraw();
 	if (m_phase == WM_PHASE_IMPORT) ImportDraw();
@@ -5908,7 +6044,8 @@ BOOL CEvent::TreatEvent(UINT message, WPARAM wParam, LPARAM lParam)
 			return TRUE;
 		}
 	}
-	if (RecIsShown() && m_phase == WM_PHASE_PLAY && RecEvent(message, wParam, lParam)) return TRUE; // not in the original, like the next one
+	if (RecIsShown() && m_phase == WM_PHASE_PLAY && RecEvent(message, wParam, lParam)) return TRUE; // not in the original, like the next ones
+	if (RecVideoEvent(message, wParam, lParam)) return TRUE;
 	if (TourEvent(message, wParam, lParam)) return TRUE;
 
 	return TreatEventBase(message, wParam, lParam);
@@ -9265,6 +9402,11 @@ void CEvent::ChangeButtons(int message)
 	if (m_phase == WM_PHASE_RECORDS) // not in the original, like the next one
 	{
 		RecButton(message);
+		return;
+	}
+	if (m_phase == WM_PHASE_VIDEO)
+	{
+		RecVideoButton(message);
 		return;
 	}
 	if (m_phase == WM_PHASE_BEST)

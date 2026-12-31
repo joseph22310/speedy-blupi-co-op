@@ -2653,6 +2653,30 @@ static const char* table_alignspready[DIMSYMBOL] =
 	"....................",
 };
 
+static const char* table_video[DIMSYMBOL] =		// a piece of film
+{
+	"....................",
+	"....................",
+	"####################",
+	"#oo#oo#oo##oo#oo#oo#",
+	"#oo#oo#oo##oo#oo#oo#",
+	"####################",
+	"#bbbbbbbbbbbbbbbbbb#",
+	"#bbbbbb##bbbbbbyybb#",
+	"#bbbbbb#o##bbbbyybb#",
+	"#bbbbbb#ooo##bbbbbb#",
+	"#bbbbbb#ooooo#bbbbb#",
+	"#gggbbb#ooo##bbbggg#",
+	"#gggggg#o##gggggggg#",
+	"#gggggg##gggggggggg#",
+	"####################",
+	"#oo#oo#oo##oo#oo#oo#",
+	"#oo#oo#oo##oo#oo#oo#",
+	"####################",
+	"....................",
+	"....................",
+};
+
 static const char* table_alignsnap[DIMSYMBOL] =
 {
 	"....................",
@@ -2778,6 +2802,7 @@ CSurface* DrawOwnIcons(CSurface* pButton)
 		{ IC_BT_PICTURECLEAR,		table_pictureclear,	0x000000 },
 		{ IC_BT_PICTUREPART,		table_picturepart,	0x000000 },
 		{ IC_BT_PICTUREPARTCLEAR,	table_picturepartclear,	0x000000 },
+		{ IC_BT_VIDEO,	table_video,	0x000000 },
 		{ IC_BT_CORNER,	table_corner,	0x000000 },
 		{ IC_BT_STATUS,	table_status,	0x000000 },
 		{ IC_BT_TRACE,	table_trace,	0x000000 },

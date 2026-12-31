@@ -139,6 +139,8 @@ void CEvent::RecChange()
 	SetEnable(WM_BUTTON11, g_recFirst + RECROWS < g_nbRec);
 	SetHide(WM_BUTTON12, g_rec == -1 || g_bRecAsk);
 	SetEnable(WM_BUTTON12, pHead != NULL && pHead->nbLevel > 0);
+	SetHide(WM_BUTTON19, g_rec == -1 || g_bRecAsk);
+	SetEnable(WM_BUTTON19, pHead != NULL && pHead->nbLevel > 0);
 	bTake = (g_rec != -1 && !g_bRecAsk && TakeIsRecorded(g_rec));
 	SetHide(WM_BUTTON13, g_rec == -1 || g_bRecAsk || bTake);
 	SetHide(WM_BUTTON17, !bTake);
@@ -176,6 +178,17 @@ void CEvent::RecButton(int message)
 	if (message == WM_BUTTON12)
 	{
 		if (RecPlay()) return;
+	}
+	if (message == WM_BUTTON19)
+	{
+		m_pSound->SetQuiet(TRUE);
+		RecPlay();
+		m_pSound->SetQuiet(FALSE);
+		if (RecIsShown())
+		{
+			RecVideoOpen(FALSE);
+			return;
+		}
 	}
 	if (message == WM_BUTTON13 || message == WM_BUTTON17) g_bRecAsk = TRUE;
 	if (message == WM_BUTTON18) TakeRecorded(g_rec, g_recTaken);
@@ -445,14 +458,9 @@ void CEvent::RecDraw()
 	}
 	LoadString(TX_RECWATCH, text, 100);
 	DrawTextLeft(m_pPixmap, POINT(RECRIGHT + DIMBUTTONX + 6, 339 + 12), text, FONTWHITE);
-	if (GetHide(WM_BUTTON13))
-	{
-		LoadString(TX_TAKE, text, 100);
-		DrawTextLeft(m_pPixmap, POINT(438 + DIMBUTTONX + 4, 339 + 12), text, FONTWHITE);
-		return;
-	}
-	LoadString(TX_RECDELETE, text, 100);
-	DrawTextLeft(m_pPixmap, POINT(474 + DIMBUTTONX + 6, 339 + 12), text, FONTWHITE);
+	if (GetHide(WM_BUTTON13)) return;
+	LoadString(TX_VIDEOMAKE, text, 100);
+	DrawTextLeft(m_pPixmap, POINT(446 + DIMBUTTONX + 6, 339 + 12), text, FONTWHITE);
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -464,7 +472,7 @@ void CEvent::RecDraw()
 #define BARBOTTOM		476
 #define BARBUTTONY		431
 #define LINELEFT		156			// the timeline
-#define LINERIGHT		488
+#define LINERIGHT		474
 #define LINEY			456
 #define PLAYERTOP		393			// above it, all who can be followed
 #define PLAYERBOTTOM	423
@@ -472,9 +480,9 @@ void CEvent::RecDraw()
 #define BARTIME			3000		// milliseconds without the mouse, and it goes away
 #define BARJUMP			200			// steps for the arrows: 10 seconds
 
-enum { BAR_BACK, BAR_PLAY, BAR_FORWARD, BAR_SPEED, BAR_CLOSE, BAR_LINE, BAR_NONE, BAR_PLAYER };	// the last one + his number
+enum { BAR_BACK, BAR_PLAY, BAR_FORWARD, BAR_SPEED, BAR_VIDEO, BAR_CLOSE, BAR_LINE, BAR_NONE, BAR_PLAYER };	// the last one + his number
 
-static const int	g_barX[] = { 14, 56, 98, 536, 580 };	// of the buttons
+static const int	g_barX[] = { 14, 56, 98, 494, 538, 582 };	// of the buttons
 static const int	g_barSpeed[] = { 1, 2, 4, 8 };
 
 static BOOL		g_bShow = FALSE;
@@ -491,11 +499,6 @@ static BOOL		g_bDrag;			// he moves on the timeline
 static int		g_dragStep;
 static int		g_dragShown;		// the picture shows this moment
 static int		g_barPress = BAR_NONE;
-
-BOOL RecIsStopped()
-{
-	return g_bStop;
-}
 
 BOOL RecIsShown()
 {
@@ -545,6 +548,36 @@ static int GetLineX(int step)
 	return LINELEFT + (int)((double)(LINERIGHT - LINELEFT) * step / max(GetPartBegin(RecordGetNbPart()), 1));
 }
 
+int RecGetBegin(int part)
+{
+	return GetPartBegin(part);
+}
+
+int RecGetPartAt(int step)
+{
+	return GetPartAt(step);
+}
+
+int RecGetNow()
+{
+	return GetNow();
+}
+
+BOOL RecIsEnd()
+{
+	return g_bEnd;
+}
+
+BOOL RecIsStopped()
+{
+	return g_bStop;
+}
+
+void RecForget()
+{
+	g_part = -1;
+}
+
 static void SetPace()
 {
 	BOOL	bStop = (g_bStop || g_bEnd || g_bDrag);
@@ -556,6 +589,13 @@ static void SetPace()
 	}
 	if (bStop != SoloIsStopped()) g_pDecor->SoloSounds(!bStop);
 	SoloSpeed(g_barSpeed[g_speedNb] * SPEEDONE, bStop);
+}
+
+void RecHold(BOOL bStop)
+{
+	g_bStop = bStop;
+	if (!bStop) g_speedNb = 0;
+	SetPace();
 }
 
 // Shows the chosen one. FALSE: it isn't possible, g_recError tells why.
@@ -831,6 +871,11 @@ static void ChoosePlayer(int player)
 	if (g_bStop || g_bEnd) g_pDecor->WatchJump();
 }
 
+int RecGetChoice()
+{
+	return (WatchGetPlayer() == g_recSelf || SoloIsOpen()) ? -1 : WatchGetPlayer();
+}
+
 static void NextPlayer(int step)
 {
 	int		list[MAXCOOP], nb = GetPlayers(list), now, i;
@@ -890,6 +935,9 @@ void CEvent::RecBarUse(int item)
 	case BAR_SPEED:
 		g_speedNb = (g_speedNb + 1) % (sizeof(g_barSpeed) / sizeof(g_barSpeed[0]));
 		SetPace();
+		break;
+	case BAR_VIDEO:
+		RecVideoOpen(TRUE);
 		break;
 	case BAR_CLOSE:
 		RecStop();
@@ -1032,7 +1080,7 @@ static void DrawPlayers(CPixmap* pPixmap, int item)
 
 void CEvent::RecBarDraw()
 {
-	static const int	tip[] = { TX_RECBACK, TX_RECPAUSE, TX_RECFORWARD, TX_RECSPEED, TX_RECCLOSE, TX_RECJUMP };
+	static const int	tip[] = { TX_RECBACK, TX_RECPAUSE, TX_RECFORWARD, TX_RECSPEED, TX_VIDEOMAKETIP, TX_RECCLOSE, TX_RECJUMP };
 	const RecordPart*	pPart = RecordGetPart(g_part);
 	char	text[200], time[40];
 	POINT	pos;
@@ -1063,7 +1111,7 @@ void CEvent::RecBarDraw()
 			DrawTextLeft(m_pPixmap, POINT(pos.x + (DIMBUTTONX - GetTextWidth(text)) / 2, pos.y + 12), text, FONTWHITE);
 			continue;
 		}
-		icon = (i == BAR_BACK) ? IC_BT_LEVELBACK : (i == BAR_FORWARD) ? IC_BT_LEVELNEXT : (i == BAR_CLOSE) ? IC_BT_CANCEL2 : (g_bStop || g_bEnd) ? IC_BT_RECPLAY : IC_BT_RECPAUSE;
+		icon = (i == BAR_BACK) ? IC_BT_LEVELBACK : (i == BAR_FORWARD) ? IC_BT_LEVELNEXT : (i == BAR_VIDEO) ? IC_BT_VIDEO : (i == BAR_CLOSE) ? IC_BT_CANCEL2 : (g_bStop || g_bEnd) ? IC_BT_RECPLAY : IC_BT_RECPAUSE;
 		m_pPixmap->DrawIcon(-1, CHBUTTON, icon + 6, pos);
 	}
 

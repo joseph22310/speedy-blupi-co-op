@@ -10,6 +10,7 @@
 #include "decor.h"
 #include "dectables.h"
 #include "misc.h"
+#include "record.h"
 #include "replay.h"
 #include "resource.h"
 #include "share.h"
@@ -183,7 +184,7 @@ void CDecor::LivesDraw()
 		if (lives != -1) sprintf(text, "%d", lives);
 		DrawText(m_pPixmap, pos, text, (player == CoopGetSelf()) ? FONTGOLD : FONTWHITE);
 		m_pPixmap->SetInk(256);
-		if (nb > LIVESNAMES) continue;
+		if (nb > LIVESNAMES || VideoHidesNames()) continue;
 
 		pos.x += GetTextWidth(text) + 4;
 		pos.y += 2;

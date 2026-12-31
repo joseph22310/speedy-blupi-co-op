@@ -299,6 +299,9 @@
     <ClCompile Include="src\evdrop.cpp" />
     <ClCompile Include="src\tune.cpp" />
     <ClCompile Include="src\evmaps.cpp" />
+    <ClCompile Include="src\evvideo.cpp" />
+    <ClCompile Include="src\videofile.cpp" />
+    <ClCompile Include="src\videosound.cpp" />
     <ClCompile Include="src\folders.cpp" />
     <ClCompile Include="src\levelinfo.cpp" />
     <ClCompile Include="src\mapfile.cpp" />
@@ -375,6 +378,8 @@
     <ClInclude Include="src\ghost.h" />
     <ClInclude Include="src\folders.h" />
     <ClInclude Include="src\levels.h" />
+    <ClInclude Include="src\videofile.h" />
+    <ClInclude Include="src\videosound.h" />
     <ClInclude Include="src\mapfile.h" />
     <ClInclude Include="src\pickfile.h" />
     <ClInclude Include="src\unzip.h" />

@@ -360,6 +360,25 @@ void GetView(POINT dimWindow, POINT dimDecor, VIEW* pView)
 	pView->dimHud = FitView(dimWindow, dx, dy, scaleHud, !g_bFixedRatio, &pView->rectHud);
 }
 
+// The same for a video, whatever the player has chosen for his screen. height is how much of the level is seen from the top
+// to the bottom, if it scrolls in both directions. The counters always have their usual size.
+
+void GetVideoView(POINT dimVideo, POINT dimDecor, int height, VIEW* pView)
+{
+	double	scaleHud = dimVideo.y / (double)LYIMAGE;
+	double	scale = (dimDecor.y == 0) ? scaleHud : dimVideo.y / (double)height;
+
+	ZeroMemory(pView, sizeof(VIEW));
+	pView->shrink = 1;
+	if ( dimDecor.x == 0 )		// there is nothing beside it
+	{
+		pView->dim = FitView(dimVideo, scaleHud*LXIMAGE, dimVideo.y, scaleHud, FALSE, &pView->rect);
+		return;
+	}
+	pView->dim    = FitView(dimVideo, dimVideo.x, dimVideo.y, scale, TRUE, &pView->rect);
+	pView->dimHud = FitView(dimVideo, dimVideo.x, dimVideo.y, scaleHud, TRUE, &pView->rectHud);
+}
+
 /////////////////////////////////////////////////////////////////////////////
 
 static POINT	g_dimHud = { 0, 0 };
@@ -368,11 +387,18 @@ static double	g_hudX = 0, g_hudY = 0;		// the level in the layer of the counters
 static BOOL		g_bHudEnable = TRUE;
 static int		g_toolsZoom = 1;
 static int		g_viewShrink = 1;
+static VIEW		g_lastView;
+
+void GetLastView(VIEW* pView)
+{
+	*pView = g_lastView;
+}
 
 void SetView(const VIEW* pView)
 {
 	double	scale;
 
+	g_lastView = *pView;
 	g_dimHud  = pView->dimHud;
 	g_hudZoom = 1;
 	g_hudX = g_hudY = 0;

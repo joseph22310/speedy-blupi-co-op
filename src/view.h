@@ -54,6 +54,8 @@ struct VIEW
 
 extern void		GetView(POINT dimWindow, POINT dimDecor, VIEW* pView);
 extern void		SetView(const VIEW* pView);
+extern void		GetLastView(VIEW* pView);	// what SetView has got
+extern void		GetVideoView(POINT dimVideo, POINT dimDecor, int height, VIEW* pView);	// for a video, see evvideo.cpp
 extern void		EnableHud(BOOL bEnable);
 extern BOOL		IsHud();
 extern POINT	GetHudDim();

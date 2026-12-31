@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   The demos on the title screen show how all that looks.
 - **[Recordings](#recordings):** every game is recorded: alone, in co-op and in battles. You can watch it again, go to any
   moment of it on a timeline, follow any of the players, and see your statistics: chests, lost lives and what has cost
-  them, and more.
+  them, and more. A recording can also be saved as a video (MP4), up to 4K with 60 pictures per second.
 - **[Best times](#best-times):** the game keeps your best run of every level. You can race against it: a see-through Blupi
   shows where you were then.
 - **Emotes:** hold V in co-op and battles to wave, laugh, dance, explode and more, with the game's own animations and
@@ -181,6 +181,7 @@ to different machine code.
 | Recordings of co-op games and battles, compared with the real game after every step: up to 8 players, both games, joining late, being idle or out, and a level of 28 minutes | The level is the same at the end of all of them. In between, a few things happen a moment earlier or later |
 | Recordings of 126 levels of both games, played alone with random keys, cheats, vehicles and speeds: the whole state of the level after every step, compared with the real game | No differences in 26,207 steps |
 | More than 1,800 damaged recordings | None could stop the game |
+| Videos of recordings: all sizes, zooms and qualities, both games, co-op, battles, cancelling at any moment, and whether picture and sound are together | They show the same as the recording. Not tried on an "N" edition of Windows |
 | Playing together over the real internet | Works |
 | Films | Only tested with a homemade film, the game disc doesn't contain any |
 | The new display code of this branch, compared with the DirectDraw code of `main` | No differences in 168,461 pictures (demos, levels, menus, editor) |
@@ -569,6 +570,7 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
   | Tab | Follows the next player |
   | Esc | Back to the list |
 
+- "Video" next to the list, or the button with the film in the bar, makes a [video](#videos-of-recordings) of it.
 - Next to the list, there are the statistics of the chosen recording: how long you have played, levels and battles won,
   your chests and those of the team, keys, vehicles, shots, how far you have gone, and what has cost you your lives.
   "All my games" adds up everything since the first game with this version.
@@ -581,6 +583,29 @@ rest is the same as in co-op, because DirectPlay is no longer a part of Windows:
   but the names of the players and what they have written in the chat.
 - To watch a recording from the first game, you need its files. If a later version of this game changes a rule, older
   recordings can look a little different there.
+
+#### Videos of recordings
+
+- A recording can be saved as an MP4 file (H.264 and AAC), which every player, phone and website can show. The page has
+  these choices, and keeps them for the next time:
+
+  | Choice | What there is |
+  | --- | --- |
+  | Part | The whole recording, one of its levels, or from one moment to another: move the ends of the yellow line |
+  | Resolution | 720p, 1080p, 1440p or 4K |
+  | Pictures per second | 30 or 60 |
+  | Quality | Small file, good or best. The page shows about how large the file will be |
+  | Zoom | How large the level is in the video. The page says at which zooms the pixels are sharpest |
+  | Player | In a game with others: whose way the video follows |
+  | Names and chat | Shown, or not |
+  | Sound | Sounds and music, without music, or none |
+
+- The game plays the recording for the video as fast as the computer can, so it can be faster or slower than watching it.
+  You can use other windows meanwhile. At the end, the game reads the file again and checks it.
+- The videos go to `C:\User\Videos`. "Folder" opens it.
+- A video of a game with others shows their names and what they have written, if you don't switch that off.
+- The game uses the video encoder of Windows for this. The "N" editions of Windows only have it with the "Media Feature
+  Pack" of Microsoft. The page tells you if it isn't there.
 
 #### Best times
 

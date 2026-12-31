@@ -108,6 +108,39 @@ LONGLONG GetFar(int dx, int dy)
 
 // Réinitialise le générateus aléatoire.
 
+static double	g_clockHeld = 0;
+static double	g_clockAdd = 0;
+static BOOL		g_bClockHeld = FALSE;
+
+static double GetRealClock()
+{
+	static LARGE_INTEGER	frequency = { 0 };
+	LARGE_INTEGER			counter;
+
+	if (frequency.QuadPart == 0) QueryPerformanceFrequency(&frequency);
+	QueryPerformanceCounter(&counter);
+	return counter.QuadPart * 1000.0 / frequency.QuadPart;
+}
+
+double GameClock()
+{
+	return g_bClockHeld ? g_clockHeld : GetRealClock() + g_clockAdd;
+}
+
+void GameClockHold(double add)
+{
+	g_clockHeld = GameClock() + add;
+	g_bClockHeld = TRUE;
+}
+
+// It goes on by itself again, without a jump.
+
+void GameClockFree()
+{
+	if (g_bClockHeld) g_clockAdd = g_clockHeld - GetRealClock();
+	g_bClockHeld = FALSE;
+}
+
 void InitRandom()
 {
 	ChanceSet(1); // original: srand

@@ -1487,7 +1487,7 @@ void CDecor::SignDraw()
 	static POINT	shown = { -1, -1 };
 	static double	part = 0;
 	static DWORD	last = 0;
-	DWORD			now = GetTickCount();
+	DWORD			now = (DWORD)(LONGLONG)GameClock();
 	POINT			pos = (CoopIsWatching() || CoopIsReplay()) ? WatchGetPlace() : m_blupiPos, place = { -1, -1 };
 	double			move = min((int)(now - last), SIGNFADE) / (double)SIGNFADE;
 	LONGLONG		dist, best = SIGNNEAR * SIGNNEAR + 1;

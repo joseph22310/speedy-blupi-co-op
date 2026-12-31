@@ -52,6 +52,12 @@ public:
 	void StopOther(int player, int channel);
 	void StopAllOther(BOOL bExit);
 
+	// Not in the original: a video is made, see evvideo.cpp and videosound.h.
+	void SetQuiet(BOOL bQuiet) { m_bQuiet = bQuiet; }	// nothing begins
+	void VideoBegin(BOOL bMusic);
+	void VideoMix(short* pSample, int nb);
+	void VideoEnd();
+
 	BOOL PlayMusic(HWND hWnd, int music);
 	BOOL RestartMusic();
 	void SuspendMusic();
@@ -92,6 +98,10 @@ protected:
 	int                     m_midiVolume;
 	int                     m_lastMidiVolume;
 	int                     m_nbSuspendSkip;
+	BOOL					m_bQuiet;
+	BOOL					m_bVideo;		// nothing is heard, all goes into the video
+	BOOL					m_bVideoMusic;	// also its music
+	BOOL VideoMusic(int music);
 	
 };
 

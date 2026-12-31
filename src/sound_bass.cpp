@@ -13,6 +13,8 @@
 #include "tune.h"
 #include "bass.h"
 #include "bassmidi.h"
+#include "videofile.h"
+#include "videosound.h"
 #include "winfont.h"
 
 /////////////////////////////////////////////////////////////////////////////
@@ -319,6 +321,7 @@ static BOOL GetMusicNameMCI(char *pName)
 // waited, and that note went on alone. After the two others, Windows is silent for the three minutes.
 
 static BYTE*	g_pMusic = NULL;	// the music that is played, BASS reads it from here
+static DWORD	g_musicFlags = 0;	// for a video, see CSound::VideoBegin
 
 static DWORD MidiNumber(const BYTE *pData, DWORD &pos, DWORD end)
 {
@@ -489,6 +492,7 @@ static HSTREAM OpenMusic(int music)
 	free(g_pMusic);
 	g_pMusic = ReadMusic(music, &size);
 	if (g_pMusic == NULL)  return 0;
+	flags |= g_musicFlags;
 
 	bUsual = IsUsualMusic(g_pMusic, size);
 	if (bUsual)  FixMusicEnd(g_pMusic, size);
@@ -762,6 +766,7 @@ CSound::CSound()
 	m_midiVolume = 10;	// original: 0x42a660
 	m_lastMidiVolume = 0;
 	m_nbSuspendSkip = 0;
+	m_bQuiet = m_bVideo = m_bVideoMusic = FALSE;
 	BASS_Init(-1, 44100, BASS_DEVICE_FREQ, m_hWnd, NULL);	// up to version 1.64: 22050, and the cymbals were duller
 	// BASS has no instruments of its own. Without this file it gets those of Windows, and
 	// if there are none, Windows plays the music (MCI).
@@ -856,24 +861,47 @@ void CSound::SetState(BOOL bState)
 
 // Gestion des volumes audio (.wav) et midi (.mid).
 
+static struct		// while a video is made: what the player has
+{
+	LPDIRECTSOUND		lpDS;
+	LPDIRECTSOUNDBUFFER	lpDSB[MAXSOUND];
+	BOOL				bEnable;
+	BOOL				bState;
+	int					audioVolume;
+	int					midiVolume;
+}
+g_keep;
+
 void CSound::SetAudioVolume(int volume)
 {
+	if (m_bVideo)
+	{
+		g_keep.audioVolume = volume;
+		return;
+	}
 	m_audioVolume = volume;
 }
 
 int CSound::GetAudioVolume()
 {
+	if (m_bVideo)  return g_keep.bEnable ? g_keep.audioVolume : 0; // it is saved
 	if (!m_bEnable)  return 0;
 	return m_audioVolume;
 }
 
 void CSound::SetMidiVolume(int volume)
 {
+	if (m_bVideo)
+	{
+		g_keep.midiVolume = volume;
+		return;
+	}
 	m_midiVolume = volume;
 }
 
 int CSound::GetMidiVolume()
 {
+	if (m_bVideo)  return g_keep.bEnable ? g_keep.midiVolume : 0;
 	if (!m_bEnable)  return 0;
 	return m_midiVolume;
 }
@@ -932,7 +960,7 @@ void CSound::Flush(int channel)
 // original: 0x42a860, the last argument selects DSBPLAY_LOOPING (vehicle motors)
 BOOL CSound::Play(int channel, int volume, int pan, BOOL bLoop)
 {
-	if (!m_bEnable)  return TRUE;
+	if (!m_bEnable || m_bQuiet)  return TRUE;
 	if (!m_bState || m_audioVolume == 0)  return TRUE;
 
 	volume -= (MAXVOLUME - m_audioVolume) * ((10000 / 4) / MAXVOLUME);
@@ -1091,6 +1119,8 @@ BOOL CSound::PlayMusic(HWND hWnd, int music)
 	char			string[MAX_PATH];
 	char			buf[100];
 
+	if (m_bQuiet)  return TRUE; // not in the original, like the next one
+	if (m_bVideo)  return VideoMusic(music);
 
 	if (m_bCDAudio && music < TUNE_FIRST)
 	{
@@ -1216,6 +1246,11 @@ void CSound::SuspendMusic()
 		m_nbSuspendSkip--;
 		return;
 	}
+	if (m_bVideo) // not in the original
+	{
+		m_bVideoMusic = FALSE;
+		return;
+	}
 
 	CloseMusicMCI();
 
@@ -1248,6 +1283,11 @@ void CSound::AdaptVolumeMusic()
 {
 	BOOL	bPlaying;
 
+	if (m_bVideo) // not in the original
+	{
+		if (!m_bVideoMusic)  RestartMusic();
+		return;
+	}
 	if (m_bSoundFont)  bPlaying = (BASS_ChannelIsActive(m_hBassStream) == BASS_ACTIVE_PLAYING);
 	else               bPlaying = (m_MidiDeviceID != 0);
 
@@ -1260,6 +1300,110 @@ void CSound::AdaptVolumeMusic()
 		RestartMusic();
 	}
 }
+
+/////////////////////////////////////////////////////////////////////////////
+// Not in the original: a video is made (see evvideo.cpp). Nothing is heard meanwhile. The game plays its sounds as usual, but
+// with other buffers (videosound.cpp), and the music is only decoded. VideoMix takes what would be heard in this time.
+// It is as loud as with the usual volumes, whatever the player has chosen for himself.
+
+#define VIDEOVOLUME		MAXVOLUME
+#define VIDEOMIDI		10
+
+void CSound::VideoBegin(BOOL bMusic)
+{
+	int		i;
+
+	if (m_bVideo)  return;
+	StopAllOther(TRUE);
+	StopAllSounds();
+	m_nbSuspendSkip = 0;
+	StopMusic();
+	if (m_hBassStream)  BASS_ChannelFree(m_hBassStream);
+	m_hBassStream = 0;
+
+	g_keep.lpDS          = m_lpDS;
+	g_keep.bEnable       = m_bEnable;
+	g_keep.bState        = m_bState;
+	g_keep.audioVolume   = m_audioVolume;
+	g_keep.midiVolume    = m_midiVolume;
+	for (i = 0; i < MAXSOUND; i++)
+	{
+		g_keep.lpDSB[i] = m_lpDSB[i];
+		m_lpDSB[i] = NULL;
+	}
+
+	m_lpDS = MixCreate();
+	m_bVideo = TRUE;
+	m_bVideoMusic = FALSE;
+	m_bEnable = TRUE;
+	m_bState = TRUE;
+	m_audioVolume = VIDEOVOLUME;
+	m_midiVolume = bMusic ? VIDEOMIDI : 0;
+	g_musicFlags = BASS_STREAM_DECODE | BASS_SAMPLE_FLOAT;
+	if (BASS_GetDevice() == (DWORD)-1)  BASS_Init(0, VIDEO_SOUND, 0, NULL, NULL); // this computer has nothing to play sounds with
+	CacheAll();
+}
+
+BOOL CSound::VideoMusic(int music)
+{
+	if (m_midiVolume == 0 || !m_bSoundFont)  return TRUE;
+	if (music != m_music || !m_hBassStream)
+	{
+		if (m_hBassStream)  BASS_ChannelFree(m_hBassStream);
+		m_hBassStream = OpenMusic(music);
+	}
+	m_bVideoMusic = TRUE;
+	m_music = music;
+	return TRUE;
+}
+
+// So many samples for each ear, VIDEO_SOUND of them are one second.
+
+void CSound::VideoMix(short* pSample, int nb)
+{
+	static float	mix[2 * VIDEO_SOUND / 10], tune[2 * VIDEO_SOUND / 10];
+	int		i, got;
+
+	nb = min(nb, VIDEO_SOUND / 10);
+	ZeroMemory(mix, nb * 2 * sizeof(float));
+	MixAdd(mix, nb);
+	if (m_bVideoMusic && m_hBassStream)
+	{
+		got = (int)BASS_ChannelGetData(m_hBassStream, tune, (nb * 2 * sizeof(float)) | BASS_DATA_FLOAT);
+		for (i = 0; i < got / (int)sizeof(float); i++)  mix[i] += tune[i] * table[m_midiVolume];
+	}
+	MixLimit(mix, nb, pSample);
+}
+
+// It is as before.
+
+void CSound::VideoEnd()
+{
+	int		i;
+
+	if (!m_bVideo)  return;
+	StopAllOther(TRUE);
+	if (m_hBassStream)  BASS_ChannelFree(m_hBassStream);
+	m_hBassStream = 0;
+	m_music = 0;
+	g_musicFlags = 0;
+	for (i = 0; i < MAXSOUND; i++)
+	{
+		if (m_lpDSB[i] != NULL)  m_lpDSB[i]->Release();
+		m_lpDSB[i] = g_keep.lpDSB[i];
+	}
+	m_lpDS->Release();
+	MixReset();
+
+	m_bVideo = m_bVideoMusic = FALSE;
+	m_lpDS        = g_keep.lpDS;
+	m_bEnable     = g_keep.bEnable;
+	m_bState      = g_keep.bState;
+	m_audioVolume = g_keep.audioVolume;
+	m_midiVolume  = g_keep.midiVolume;
+}
+
+/////////////////////////////////////////////////////////////////////////////
 
 // Indique le nombre de suspend à sauter.
 

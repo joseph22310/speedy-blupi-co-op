@@ -1395,7 +1395,7 @@ void CDecor::DrawInfo()
 		if (m_phase == WM_PHASE_PLAY) EmoteDraw();
 		pos = HudPos(10, (CoopIsReplay() && m_bDemoPlay) ? 10 + DIMTEXTY : 10); // original: 10, where "Demo" is in a demo
 		for (i = 0; i < MAXNOTIF; i++) {
-			if (m_notifText[i][0] != '\0') {
+			if (m_notifText[i][0] != '\0' && !VideoHidesNames()) {
 				DrawText(m_pPixmap, pos, m_notifText[i], FONTWHITE);
 			}
 			pos.y += DIMTEXTY;

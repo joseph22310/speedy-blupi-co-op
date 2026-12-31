@@ -463,6 +463,15 @@ static void NetStep()
 	g_bNetwork = g_pNetwork->IsOpen();
 }
 
+// Not in the original: for a video, the time goes on as far as evvideo.cpp needs it.
+
+void GameGoOn(int time)
+{
+	NetStep();
+	UpdateTime(GetStepTime(time, FALSE));
+	NetStep();
+}
+
 // Not in the original: gives the picture the size of the view for a level, and the original size
 // for all other screens.
 
@@ -580,6 +589,15 @@ static void NextPicture()
 	LONGLONG now = GetCounter();
 	LONGLONG time;
 
+	if (g_pEvent->GetPhase() == WM_PHASE_VIDEO) // the level stands still behind this page
+	{
+		g_timeGame = g_timePicture = now;
+		g_pEvent->RecVideoTimer();
+		SetDecor();
+		g_pPixmap->Display();
+		return;
+	}
+
 	// If the computer is too slow, or the game was stopped, it doesn't try to catch up.
 	if (now - g_timeGame > step * 2) g_timeGame = now - step;
 	time = (now - g_timeGame) * STEPONE / step;
@@ -652,7 +670,8 @@ BOOL FlushGame()
 
 static void FinishObjects(void)
 {
-	SoloLeave(TRUE); // not in the original: the game that is still being recorded
+	if (g_pEvent != NULL) g_pEvent->RecVideoStop(); // not in the original, like the next ones
+	SoloLeave(TRUE); // the game that is still being recorded
 	if (g_pEvent != NULL) g_pEvent->JointFlush();
 	if (g_pEvent != NULL) g_pEvent->BuildSaveNow();
 	RecordClose();
@@ -752,6 +771,7 @@ BOOL TreatWindow(HWND hWnd, UINT message, WPARAM wParam, LPARAM* pParam, LRESULT
 	case WM_ENDSESSION: // Windows ends now, and perhaps the window is never closed
 		if (wParam && g_pEvent != NULL)
 		{
+			g_pEvent->RecVideoStop();
 			g_pEvent->JointFlush();
 			g_pEvent->BuildSaveNow();
 		}
@@ -871,6 +891,19 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		message = WM_KEYUP;
 	}
 
+	if (g_pEvent != NULL && g_pEvent->RecVideoIsBusy()) // not in the original, like the next one
+	{
+		if (message == WM_SETCURSOR) return TRUE;
+		if (message == WM_TIMER || message == WM_UPDATE || message == WM_ENDSESSION) return 0;
+		if (message == WM_SIZE || message == WM_ACTIVATEAPP || message == WM_CLOSE || message == WM_SYSCOMMAND || message == WM_DROPFILES || message == WM_DISPLAYCHANGE ||
+			(message >= WM_KEYFIRST && message <= WM_KEYLAST) || (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) || (message >= WM_USER && message < 0xC000))
+		{
+			PostMessage(hWnd, message, wParam, lParam);
+			return 0;
+		}
+		return DefWindowProc(hWnd, message, wParam, lParam);
+	}
+
 	if (TreatWindow(hWnd, message, wParam, &lParam, &result)) return result;
 
 	if (g_pEvent != NULL &&
@@ -883,6 +916,12 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 		if (g_pEvent != NULL && !g_pEvent->IsMovie() && !g_pEvent->IsMouseRelease())  // pas de film en cours ?
 		{
 			g_pEvent->GetPhase(); // ?
+			if (g_pEvent->GetPhase() == WM_PHASE_VIDEO) // not in the original, like the next one
+			{
+				if ((IsRunning() || g_pEvent->RecVideoIsRunning()) && GetElapsed(g_timePicture) > (g_pEvent->RecVideoIsRunning() ? 100 : 2 * g_timerInterval / 3)) NextPicture();
+				if (g_timer > 0) g_timer--;
+				break;
+			}
 			if (IsFreeRate())
 			{
 				// not in the original: the main loop makes the pictures, but not while the window is moved
@@ -948,7 +987,7 @@ LRESULT CALLBACK WindowProc(HWND hWnd, UINT message,
 			{
 				FlushGame();
 			}
-			bGoesOn = (g_pEvent != NULL && g_pEvent->GetPhase() == WM_PHASE_BUILD); // not in the original, see IsRunning
+			bGoesOn = (g_pEvent != NULL && (g_pEvent->GetPhase() == WM_PHASE_BUILD || g_pEvent->GetPhase() == WM_PHASE_VIDEO)); // not in the original, see IsRunning
 			if (bGoesOn) return 0;
 			SetWindowText(hWnd, "Blupi -- stop");
 			if (g_pSound != NULL) g_pSound->SuspendMusic();
@@ -1307,7 +1346,12 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance,
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
 		}
-		else if (IsFreeRate()) // not in the original
+		else if (g_pEvent != NULL && g_pEvent->RecVideoIsRunning()) // not in the original, like the next one
+		{
+			g_pEvent->RecVideoStep();
+			g_pPixmap->DisplayMouse();
+		}
+		else if (IsFreeRate())
 		{
 			if (WaitPicture()) NextPicture();
 		}

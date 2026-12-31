@@ -149,6 +149,22 @@ extern const int*	RecordGetStats();		// of all games together
 extern BOOL		RecIsShown();				// evrecord.cpp: is one of them shown now?
 extern BOOL		RecIsSolo();				// and is it one of these?
 extern int		RecGetLook();				// the color of this player then
+
+// A video of it, see evvideo.cpp. All levels of the recording are one line, with 20 steps for a second.
+
+extern int		RecGetBegin(int part);		// where this level begins. The number of levels: where the last one ends
+extern int		RecGetPartAt(int step);
+extern int		RecGetNow();
+extern BOOL		RecIsEnd();
 extern BOOL		RecIsStopped();
+extern void		RecHold(BOOL bStop);		// it stands still, or it goes on with its usual speed
+extern void		RecForget();				// the next RecSeek begins the level again, with its music
+extern int		RecGetChoice();				// whom the player wants to follow, or -1
+extern void		GetLevelText(int mission, int kind, const char* pTitle, char* pText);
+extern BOOL		VideoHidesNames();			// neither the names of the players nor what they say are drawn
+
+#define VIDEOROWY		94			// the table in event.cpp has the same places
+#define VIDEODOY		339
+#define VIDEOFOLDERX	474
 
 #endif

@@ -19,12 +19,7 @@
 
 static double GetClock()		// ms
 {
-	static LARGE_INTEGER	frequency = { 0 };
-	LARGE_INTEGER			counter;
-
-	if (frequency.QuadPart == 0) QueryPerformanceFrequency(&frequency);
-	QueryPerformanceCounter(&counter);
-	return counter.QuadPart * 1000.0 / frequency.QuadPart;
+	return GameClock();
 }
 
 // From 0 to 1 during the time dim, fast at first.

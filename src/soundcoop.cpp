@@ -103,7 +103,7 @@ void CSound::PlayOther(int player, int channel, POINT pos)
 {
 	int		volume, pan;
 
-	if (!m_bEnable || !m_bState || !GetOther(pos, &volume, &pan)) return;
+	if (!m_bEnable || !m_bState || m_bQuiet || !GetOther(pos, &volume, &pan)) return;
 	StartOther(player, channel, volume, pan, FALSE);
 }
 
@@ -139,7 +139,7 @@ void CSound::LoopOther(int player, int channel, BOOL bOn, POINT pos)
 	Voice*	pVoice = FindVoice(player, channel);
 	int		volume, pan;
 
-	if (!m_bEnable || !m_bState) return;
+	if (!m_bEnable || !m_bState || m_bQuiet) return;
 	if (!bOn)
 	{
 		if (pVoice != NULL) FreeVoice(pVoice);

@@ -589,7 +589,7 @@ void CDecor::CoopDrawNames()
 	rect = NoticeGetRect();
 	if (!IsRectEmpty(&rect)) last[nb++] = rect;
 
-	for (i = 0; i < MAXCOOP && (!m_bMulti || CoopIsWatching()); i++) // in a battle, nobody tells the others where he is
+	for (i = 0; i < MAXCOOP && (!m_bMulti || CoopIsWatching()) && !VideoHidesNames(); i++) // in a battle, nobody tells the others where he is
 	{
 		if (!CoopGetBlupi(i, &pos, &sample)) continue;
 
@@ -653,10 +653,13 @@ void CDecor::CoopDrawNames()
 
 	rect = NoticeGetRect();
 	if (!IsRectEmpty(&rect)) name[nbName++] = rect;
-	CoopDrawBubbles(top, name, nbName);
-	NoticeDraw(m_pPixmap);
-	if (CoopGetState() == COOP_PLAY) NoticeDrawResult(m_pPixmap, FALSE);
-	if (CoopGetState() == COOP_PLAY) NoticeDrawJoin(m_pPixmap);
+	if (!VideoHidesNames())
+	{
+		CoopDrawBubbles(top, name, nbName);
+		NoticeDraw(m_pPixmap);
+		if (CoopGetState() == COOP_PLAY) NoticeDrawResult(m_pPixmap, FALSE);
+		if (CoopGetState() == COOP_PLAY) NoticeDrawJoin(m_pPixmap);
+	}
 
 	// He waits at a door until all are there.
 	if ((i = ShareCountDoor(&j)) > 0 && !CoopGetPause())

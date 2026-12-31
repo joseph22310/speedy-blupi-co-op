@@ -61,6 +61,12 @@ g_setting[SET_MAX] =
 	{ "BuildSpeed=",	NOSETTING },
 	{ "TourSeen=",		NOSETTING },
 	{ "BuildAI=",		NOSETTING },
+	{ "VideoSize=",		NOSETTING },
+	{ "VideoRate=",		NOSETTING },
+	{ "VideoQuality=",	NOSETTING },
+	{ "VideoLarge=",	NOSETTING },	// not "...Zoom=", as above
+	{ "VideoNames=",	NOSETTING },
+	{ "VideoSound=",	NOSETTING },
 	{ "KeyLeft=",		NOSETTING },
 	{ "KeyRight=",		NOSETTING },
 	{ "KeyUp=",			NOSETTING },

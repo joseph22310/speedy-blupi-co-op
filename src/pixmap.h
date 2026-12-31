@@ -24,6 +24,10 @@ public:
 	BOOL    SetDim(POINT dim, POINT dimHud, int shrink = 1);
 	int     GetShrink();
 	POINT   GetDim();
+	void    VideoSwap(BOOL bOn);	// not in the original, like the next ones: for a video, see evvideo.cpp
+	BOOL    VideoHas(POINT dim, POINT dimHud);
+	BOOL    VideoGet(BOOL bHud, const DWORD** ppPixel, POINT* pDim);
+	void    VideoFree();
 	void    SetFullScreen(BOOL bFullScreen);
 	BOOL    Flush();
 	BOOL    Restore();
@@ -196,6 +200,7 @@ protected:
 	CSurface*              m_pSurfaceTools;	// buttons of the editor that are larger than the level, or NULL
 	CSurface*              m_pSurfaceKeep;	// the counters, while this one is in their place, or NULL
 	RECT                   m_rectMouse;		// part of m_pSurfaceBack to show again
+	BOOL                   m_bVideo;		// what is drawn now is for a video: see VideoSwap
 	DWORD                  m_timeDisplay;
 	COLORREF               m_colorSurface[2*MAXIMAGE];
 

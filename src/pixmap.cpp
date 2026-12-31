@@ -61,6 +61,7 @@ CPixmap::CPixmap()
 	m_pSurfaceAlone = NULL;
 	m_bMouseBackHud = FALSE;
 	SetRectEmpty(&m_rectMouse);
+	m_bVideo       = FALSE;
 	m_timeDisplay  = 0;
 
 	for ( i=0 ; i<MAXIMAGE ; i++ )
@@ -99,6 +100,7 @@ void CPixmap::ReleaseAll()
 	m_pSurfaceHud = NULL;
 	delete m_pSurfaceTools;
 	m_pSurfaceTools = NULL;
+	VideoFree();
 
 	for ( i=0 ; i<MAXIMAGE ; i++ )
 	{
@@ -189,7 +191,7 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud, int shrink)
 	m_pSurfaceHud  = pHud;
 	m_shrink = shrink;
 	if ( shrink == 1 )  FarFree();
-	m_pScreen->SetDim(dim);
+	if ( !m_bVideo )  m_pScreen->SetDim(dim);
 	HudClear();
 
 	m_dim = dim;
@@ -198,6 +200,78 @@ BOOL CPixmap::SetDim(POINT dim, POINT dimHud, int shrink)
 	m_bMouseBack     = FALSE;
 	m_bBackDisplayed = FALSE;
 	return TRUE;
+}
+
+// While a video is made, the level is drawn in other pictures than what is on the screen, with other sizes. The two sets
+// change places, so all functions draw in the one that is needed.
+
+static struct
+{
+	CSurface*	pBack;
+	CSurface*	pHud;
+	CSurface*	pTools;
+	POINT		dim;
+	int			shrink;
+	RECT		clip;
+	RECT		rectMouse;
+	BOOL		bMouseBack;
+	BOOL		bMouseBackHud;
+	BOOL		bBackDisplayed;
+}
+g_other = { NULL, NULL, NULL, { 0, 0 }, 1 };
+
+template <class T> static void Exchange(T* p1, T* p2)
+{
+	T	keep = *p1;
+
+	*p1 = *p2;
+	*p2 = keep;
+}
+
+void CPixmap::VideoSwap(BOOL bOn)
+{
+	if ( bOn == m_bVideo )  return;
+	m_bVideo = bOn;
+	Exchange(&m_pSurfaceBack,	&g_other.pBack);
+	Exchange(&m_pSurfaceHud,	&g_other.pHud);
+	Exchange(&m_pSurfaceTools,	&g_other.pTools);
+	Exchange(&m_dim,			&g_other.dim);
+	Exchange(&m_shrink,			&g_other.shrink);
+	Exchange(&m_clipRect,		&g_other.clip);
+	Exchange(&m_rectMouse,		&g_other.rectMouse);
+	Exchange(&m_bMouseBack,		&g_other.bMouseBack);
+	Exchange(&m_bMouseBackHud,	&g_other.bMouseBackHud);
+	Exchange(&m_bBackDisplayed,	&g_other.bBackDisplayed);
+}
+
+// Do these pictures have the right sizes already? At first, there are none.
+
+BOOL CPixmap::VideoHas(POINT dim, POINT dimHud)
+{
+	if ( m_pSurfaceBack == NULL || m_shrink != 1 || m_dim.x != dim.x || m_dim.y != dim.y )  return FALSE;
+	if ( m_pSurfaceHud == NULL )  return dimHud.x == 0;
+	return m_pSurfaceHud->GetDx() == dimHud.x && m_pSurfaceHud->GetDy() == dimHud.y;
+}
+
+// The pixels of the level, or those of the layer of the counters. FALSE: there is no such layer.
+
+BOOL CPixmap::VideoGet(BOOL bHud, const DWORD** ppPixel, POINT* pDim)
+{
+	CSurface*	pSurface = bHud ? m_pSurfaceHud : m_pSurfaceBack;
+
+	if ( pSurface == NULL )  return FALSE;
+	*ppPixel = pSurface->ReadRow(0);
+	*pDim = POINT(pSurface->GetDx(), pSurface->GetDy());
+	return TRUE;
+}
+
+void CPixmap::VideoFree()
+{
+	VideoSwap(FALSE);
+	delete g_other.pBack;
+	delete g_other.pHud;
+	delete g_other.pTools;
+	g_other.pBack = g_other.pHud = g_other.pTools = NULL;
 }
 
 POINT CPixmap::GetDim()

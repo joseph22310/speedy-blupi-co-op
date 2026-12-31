@@ -2879,7 +2879,7 @@ void CEvent::TalkPush(const char* pText)
 		g_nbTalk--;
 	}
 	strcpy(g_talk[g_nbTalk].text, pText);
-	g_talk[g_nbTalk++].time = GetTickCount();
+	g_talk[g_nbTalk++].time = (DWORD)(LONGLONG)GameClock();
 }
 
 void CEvent::TalkTell(int text)
@@ -2910,7 +2910,7 @@ void CEvent::TalkDraw()
 	}
 	for (i = g_nbTalk - 1; i >= 0; i--)
 	{
-		if (!IsTalking() && GetTickCount() - g_talk[i].time > TALKTIME) break;
+		if (!IsTalking() && (DWORD)(LONGLONG)GameClock() - g_talk[i].time > TALKTIME) break;
 		pos.y -= DIMTEXTY;
 		DrawTextLeft(m_pPixmap, HudPos(pos.x, pos.y), g_talk[i].text, FONTWHITE);
 	}
