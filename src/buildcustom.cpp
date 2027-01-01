@@ -593,7 +593,7 @@ static BOOL IsSameItem(const BoxItem* pA, const BoxItem* pB)
 int CDecor::BoxGetRows(const BoxItem* pItem, int* pRow)
 {
 	int		rank = (pItem->kind == BOX_OBJECT) ? BoxFind(pItem) : -1, nb = 0;
-	BOOL	bNest;
+	BOOL	bNest, bFar;
 	const MoveObject*	pObject;
 
 	if ( PlaceIsBox() )  return PlaceGetRows(pItem, pRow);
@@ -616,8 +616,10 @@ int CDecor::BoxGetRows(const BoxItem* pItem, int* pRow)
 	{
 		pRow[nb++] = ROW_CANNONWAY;
 		pRow[nb++] = ROW_CANNONAIM;
+		bFar = (CannonGet(pObject, CANNON_AIM) && FarCan());	// always as many rows: so the box stays where it is
+		if ( bFar )   pRow[nb++] = ROW_CANNONFAR;
 		pRow[nb++] = ROW_CANNONTURN;
-		pRow[nb++] = ROW_CANNONEVERY;
+		if ( !bFar )  pRow[nb++] = ROW_CANNONEVERY;
 		pRow[nb++] = ROW_CANNONRATE;
 		pRow[nb++] = ROW_CANNONFIRST;
 		return nb;
@@ -675,6 +677,7 @@ static int CannonFromRow(int row)
 	{
 		case ROW_CANNONWAY:		return CANNON_WAY;
 		case ROW_CANNONAIM:		return CANNON_AIM;
+		case ROW_CANNONFAR:		return CANNON_FAR;
 		case ROW_CANNONTURN:	return CANNON_TURN;
 		case ROW_CANNONEVERY:	return CANNON_EVERY;
 		case ROW_CANNONRATE:	return CANNON_RATE;
@@ -893,7 +896,9 @@ void CDecor::BoxSetValue(const BoxItem* pItem, int row, int value, const char* p
 	value = min(max(value, GetLeast(row)), GetMost(pItem, row));
 	if ( CannonFromRow(row) != -1 )
 	{
-		CannonSet(pObject, CannonFromRow(row), value);
+		if ( row == ROW_CANNONAIM )  CannonSetAim(pObject, value);
+		else                         CannonSet(pObject, CannonFromRow(row), value);
+		if ( CannonGet(pObject, CANNON_AIM) )  g_buildCannonFar = CannonGet(pObject, CANNON_FAR);
 		g_buildCannon    = CannonGetKey(pObject);		// for the next one
 		g_buildCannonWay = CannonGet(pObject, CANNON_WAY);
 		UndoAfter(FALSE);
@@ -984,7 +989,7 @@ void BoxClose()
 
 void CustomTour(int what)
 {
-	static int		kept[14];
+	static int		kept[15];
 	static DWORD64	npc, cannon;
 
 	HubTour(what);
@@ -1004,6 +1009,7 @@ void CustomTour(int what)
 		kept[11] = g_buildLightningWay;
 		kept[12] = g_buildFire;
 		kept[13] = g_buildCannonWay;
+		kept[14] = g_buildCannonFar;
 		npc     = g_buildNpc;
 		cannon  = g_buildCannon;
 		return;
@@ -1022,6 +1028,7 @@ void CustomTour(int what)
 	g_buildLightningWay = (what == TOUR_BACK) ? kept[11] : 0;
 	g_buildFire         = (what == TOUR_BACK) ? kept[12] : 0;
 	g_buildCannonWay    = (what == TOUR_BACK) ? kept[13] : CANNONUSUAL;
+	g_buildCannonFar    = (what == TOUR_BACK) ? kept[14] : FARUSUAL;
 	g_buildNpc    = (what == TOUR_BACK) ? npc : 0;
 	g_buildCannon = (what == TOUR_BACK) ? cannon : 0;
 }
@@ -1405,6 +1412,14 @@ static int GetSwatchAt(POINT pos)
 	return (i < nb) ? i : -1;
 }
 
+// The next whole number of cells. The usual one is between two of them.
+
+static int FarStep(int value, int way)
+{
+	if ( value == FARUSUAL || value+way == FARUSUAL )  return value+way;
+	return value+2*way;
+}
+
 // The next round number of seconds
 
 void CEvent::BoxStep(int row, int way)
@@ -1417,6 +1432,7 @@ void CEvent::BoxStep(int row, int way)
 	else if ( g_box.row[row] == ROW_HUBFREE || g_box.row[row] == ROW_CANNONAIM )   value = !value;
 	else if ( g_box.row[row] == ROW_CANNONWAY )  value = (value+way+NBCANNON)%NBCANNON;
 	else if ( g_box.row[row] == ROW_CANNONTURN )  value += way;
+	else if ( g_box.row[row] == ROW_CANNONFAR )  value = FarStep(value, way);
 	else if ( g_box.row[row] == ROW_FIRE && value == 0 )  value = (way > 0) ? FIREUSUAL : 0;
 	else if ( PlaceIsRow(g_box.row[row]) )  value = min(max(value+((GetKeyState(VK_SHIFT) < 0) ? 8*way : way), 0), PlaceGetMost(g_box.row[row]));
 	else if ( g_box.row[row] == ROW_SIZE )  value = (way > 0) ? (value/NPCSIZESTEP+1)*NPCSIZESTEP : (value-1)/NPCSIZESTEP*NPCSIZESTEP;
@@ -1538,6 +1554,11 @@ static void WriteValue(char* pText, int row, int value)
 {
 	int		len;
 
+	if ( row == ROW_CANNONFAR )
+	{
+		sprintf(pText, (value%2 != 0) ? "%d.5" : "%d", value/2);
+		return;
+	}
 	if ( IsWhole(row) )
 	{
 		sprintf(pText, "%d", IsDegrees(row) ? value*CANNONANGLE : value);
@@ -1558,6 +1579,7 @@ static int ReadValue(const char* pText, int row)
 		if ( row == ROW_CANNONWAY )  return value%NBCANNON;
 		return (value == -NBCANNON/2) ? NBCANNON/2 : value;		// half a turn is the same to both sides
 	}
+	if ( row == ROW_CANNONFAR )  return (int)(atof(pText)*2+0.5);
 	return IsWhole(row) ? value : (int)(atof(pText)*STEPSECOND+0.5);
 }
 
@@ -1565,8 +1587,8 @@ BOOL CEvent::BoxKeyNumber(WPARAM key)
 {
 	int		len = strlen(g_box.typed), row = g_box.row[g_box.select], digit;
 	BOOL	bTwo = (row == ROW_TIME || row == ROW_CHEST || row == ROW_LENGTH);		// from 1 to 99
-	int		most = (bTwo || row == ROW_NEED) ? 2 : (row == ROW_DOOR || row == ROW_HUBLEVEL || PlaceIsRow(row)) ? 5 : (row == ROW_HUBNUMBER) ? 4 : 3;		// digits
-	BOOL	bDot = (key == VK_OEM_PERIOD || key == VK_OEM_COMMA || key == VK_DECIMAL) && !IsWhole(row);
+	int		most = (bTwo || row == ROW_NEED || row == ROW_CANNONFAR) ? 2 : (row == ROW_DOOR || row == ROW_HUBLEVEL || PlaceIsRow(row)) ? 5 : (row == ROW_HUBNUMBER) ? 4 : 3;		// digits
+	BOOL	bDot = (key == VK_OEM_PERIOD || key == VK_OEM_COMMA || key == VK_DECIMAL) && (!IsWhole(row) || row == ROW_CANNONFAR);
 	BOOL	bMinus = (row == ROW_CANNONTURN && (key == VK_SUBTRACT || key == VK_OEM_MINUS));
 	char*	pDot;
 
@@ -1621,6 +1643,7 @@ BOOL CEvent::BoxKeyNumber(WPARAM key)
 	if ( row >= ROW_RED && atoi(g_box.typed) > 255 )  strcpy(g_box.typed, "255");
 	if ( row == ROW_CANNONWAY && atoi(g_box.typed) > 360 )  strcpy(g_box.typed, "360");
 	if ( row == ROW_CANNONTURN && abs(atoi(g_box.typed)) > 180 )  strcpy(g_box.typed, "180");
+	if ( row == ROW_CANNONFAR && atof(g_box.typed)*2 > FARMOST )  sprintf(g_box.typed, "%d", FARMOST/2);
 	if ( row == ROW_DOOR && atoi(g_box.typed) > MAXCHESTDOOR )  sprintf(g_box.typed, "%d", MAXCHESTDOOR);
 	if ( PlaceIsRow(row) && atoi(g_box.typed) > PlaceGetMost(row) )  sprintf(g_box.typed, "%d", PlaceGetMost(row));
 	if ( row == ROW_HUBLEVEL && atoi(g_box.typed) > NBCUSTOM )  sprintf(g_box.typed, "%d", NBCUSTOM);
@@ -1729,6 +1752,7 @@ static int RowGetLabel(int row)
 	if ( row == ROW_CANNONWAY )   return TX_BOXWAY;
 	if ( row == ROW_CANNONTURN )  return TX_BOXTURN;
 	if ( row == ROW_CANNONAIM )   return TX_BOXAIM;
+	if ( row == ROW_CANNONFAR )   return TX_BOXFAR;
 	return (row >= 0 && row <= ROW_CHEST) ? label[row] : TX_BOXNUMBER;
 }
 

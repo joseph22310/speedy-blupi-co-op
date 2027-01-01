@@ -1140,7 +1140,7 @@ static void FreeWaiting(int id)
 
 // Which version does a player need for this level?
 
-enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST, NEED_LATEST, NEED_TURNED };		// see CoopKnowsLarge and the others
+enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST, NEED_LATEST, NEED_TURNED, NEED_FAR };		// see CoopKnowsLarge and the others
 
 static int GetNeed(const BuildState* pState)
 {
@@ -1148,6 +1148,10 @@ static int GetNeed(const BuildState* pState)
 	BOOL	bNewest;
 	int		nb, i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
 
+	for ( i=0 ; i<pState->nbPlace ; i++ )
+	{
+		if ( CustomIsFarObject(&pState->moveObject[i]) )  return NEED_FAR;
+	}
 	for ( i=0 ; i<pState->decor.GetNb() ; i++ )
 	{
 		if ( CustomIsTurnedBlock(pState->decor.cell[i].icon) )  return NEED_TURNED;
@@ -1187,7 +1191,7 @@ static int GetNeed(const BuildState* pState)
 
 static int GetKnown(int player)
 {
-	return CoopKnowsTurned(player) ? NEED_TURNED : CoopKnowsLatest(player) ? NEED_LATEST : CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
+	return CoopKnowsFar(player) ? NEED_FAR : CoopKnowsTurned(player) ? NEED_TURNED : CoopKnowsLatest(player) ? NEED_LATEST : CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
 }
 
 // Host: the level has become too large for these players, or has the items of custom.h. bLarge: they don't even know the message that would come now. They
@@ -1200,7 +1204,7 @@ static void PutOut(BOOL bLarge)
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_TURNED )  continue;
+		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_FAR )  continue;
 		if ( need == -1 )  need = GetNeed(&g_sure);
 		if ( bLarge )  need = max(need, NEED_LARGE);
 		if ( GetKnown(i) >= need )  continue;
@@ -1409,6 +1413,11 @@ BOOL JointIsLarge()
 BOOL JointIsTurned()
 {
 	return CoopKnowsTurned(0);
+}
+
+BOOL JointIsFar()
+{
+	return CoopKnowsFar(0);
 }
 
 BOOL JointIsLatest()

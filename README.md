@@ -894,7 +894,7 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
 | Electric field | It is deadly like lava. A switch in its row turns it off and on again, and you choose how it is at first. |
 | Lightning machine | Like the lightning of the game, but to any of the four sides. Lightning to the left or right comes when Blupi is near its row. You choose how long it is. |
-| Glue cannon | It shoots glue in any direction. In its box, you choose the direction, how often it shoots, and when it begins. It can turn by itself, by as many degrees and as often as you like, or aim at the closest Blupi: then it has a red lamp. It has a color, and so has its glue. |
+| Glue cannon | It shoots glue in any direction. In its box, you choose the direction, how often it shoots, and when it begins. It can turn by itself, by as many degrees and as often as you like, or aim at the closest Blupi: then it has a red lamp, and you choose how far it sees him (1 to 39 cells, usually 15½). It has a color, and so has its glue. |
 | Slime bomb | It covers Blupi with slime, also in a vehicle, and is gone without an explosion. It can be on the ground, at a wall or below a ceiling, or move. |
 | Electric bomb | It kills Blupi with an electric shock and is gone. It only explodes if he is in a vehicle. It has the same places as the slime bomb. |
 | Biting fish | It looks like the fish of the game, but with red eyes. It bites Blupi in half like a saw, and it is still there afterwards. |
@@ -914,6 +914,9 @@ box that comes next. With each text, and when somebody comes or goes away, he ca
 laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
+
+Version 1.74 doesn't know how far a glue cannon sees: there, it is always 15½ cells. One can still play such a level together, but to build it
+together, everybody needs a newer version.
 
 Version 1.73 and older don't know glue cannons, tanks and helicopters for which you have chosen how often they shoot, springs for
 walls and ceilings, and gravity machines and lightning in other directions than those before. In co-op, a level with one of

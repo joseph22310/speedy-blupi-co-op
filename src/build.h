@@ -83,6 +83,7 @@ extern const BlockKind*	KindGet(int index);		// the one of this item
 extern int		KindGetIcon(const BlockKind* pKind, int look);	// the block
 extern int		KindGetLook(const BlockKind* pKind, int icon);	// the other way round. -1: it has no such block
 extern BOOL		TurnedCan();			// are there machines, springs and lightning in all directions, and cannons?
+extern BOOL		FarCan();				// can one choose how far a cannon sees?
 
 extern int		CustomGetText(int index);		// the name of an item. The next text is what it is for
 extern BOOL		CustomIsName(int text);

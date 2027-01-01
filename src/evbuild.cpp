@@ -312,6 +312,13 @@ BOOL TurnedCan()
 	return g_pEvent->BuildHasTurned();
 }
 
+// Version 1.74 already has cannons, but not this.
+
+BOOL FarCan()
+{
+	return TurnedCan() && (!JointIsHere() || JointIsFar());
+}
+
 BOOL BuildIsMenu()
 {
 	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS ||

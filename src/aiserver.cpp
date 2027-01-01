@@ -97,7 +97,7 @@ static const AiTool	table_tool[] =
 		"\"end_x\":{\"type\":\"integer\"},\"end_y\":{\"type\":\"integer\"},\"move_x\":{\"type\":\"integer\"},\"move_y\":{\"type\":\"integer\"},"
 		"\"wait_start\":{\"type\":\"number\"},\"go\":{\"type\":\"number\"},\"wait_end\":{\"type\":\"number\"},\"back\":{\"type\":\"number\"},"
 		"\"text\":{\"type\":\"string\"},\"talk\":{\"description\":\"for talking_blupi, see list_items\"},\"door\":{\"type\":\"object\",\"description\":\"for hub_door and world_door, see list_items\"},\"seconds\":{\"type\":\"number\"},"
-		"\"angle\":{\"type\":\"number\",\"description\":\"for glue_cannon, like aim, turn, turn_every and first_shot: see list_items\"},\"aim\":{\"type\":\"boolean\"},\"turn\":{\"type\":\"number\"},\"turn_every\":{\"type\":\"number\"},\"shoot_every\":{\"type\":\"number\"},\"first_shot\":{\"type\":\"number\"},"
+		"\"angle\":{\"type\":\"number\",\"description\":\"for glue_cannon, like aim, aim_cells, turn, turn_every and first_shot: see list_items\"},\"aim\":{\"type\":\"boolean\"},\"aim_cells\":{\"type\":\"number\"},\"turn\":{\"type\":\"number\"},\"turn_every\":{\"type\":\"number\"},\"shoot_every\":{\"type\":\"number\"},\"first_shot\":{\"type\":\"number\"},"
 		"\"direction\":{\"type\":\"string\",\"enum\":[\"left\",\"right\"]},\"player\":{\"type\":\"integer\"},"
 		"\"made_of\":{\"type\":\"string\"},\"wind\":{\"type\":\"integer\"},\"offset_x\":{\"type\":\"integer\"},\"offset_y\":{\"type\":\"integer\"},"
 		"\"rows\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"legend\":{\"type\":\"object\"},"

@@ -304,7 +304,7 @@ std::string AiHelper::Describe(int rank)
 	if (pObject->type == TYPE_HUBDOOR) text += GetDoor(pObject);
 	if (pObject->type == TYPE_CANNON)
 	{
-		if (CannonGet(pObject, CANNON_AIM)) text += " aim: at the closest Blupi";
+		if (CannonGet(pObject, CANNON_AIM)) text += AiFormat(" aim: at the closest Blupi, aim_cells %g", CannonGet(pObject, CANNON_FAR) / 2.0);
 		else text += AiFormat(" angle %d", CannonGet(pObject, CANNON_WAY) * CANNONANGLE);
 		if (!CannonGet(pObject, CANNON_AIM) && CannonGet(pObject, CANNON_TURN) != 0) text += AiFormat(" turn %d, turn_every ", CannonGet(pObject, CANNON_TURN) * CANNONANGLE) + GetSeconds(CannonGet(pObject, CANNON_EVERY));
 		text += ", shoot_every " + GetSeconds(CannonGet(pObject, CANNON_RATE)) + ", first_shot " + GetSeconds(CannonGet(pObject, CANNON_FIRST));

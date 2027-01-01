@@ -792,7 +792,7 @@ public:
 	void	CustomStepIcon(int i);
 	void	FireStep(int i);				// cannon.cpp, like the next two
 	void	CannonStep(int i);
-	BOOL	CannonFind(POINT middle, POINT* pTo);
+	BOOL	CannonFind(POINT middle, int most, POINT* pTo);
 	void	CannonAim(int i);
 	void	CannonShoot(int i, POINT to);
 	BOOL	ShotStart(POINT pos, POINT end, int dist);
@@ -832,6 +832,7 @@ public:
 	void	CustomRemoveNewest();
 	void	CustomRemoveLatest();
 	void	CustomRemoveTurned();
+	void	CustomRemoveFar();
 	void	CustomRemoveAll(BOOL bNew);
 	void	GhostHide();
 	void	GhostShow();

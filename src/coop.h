@@ -333,6 +333,7 @@ extern int		CoopFindOldLatest();	// host: the same for what is newer than versio
 extern BOOL		CoopKnowsLatest(int player);	// like the next ones
 extern int		CoopFindOldTurned();	// host: the same for what is newer than version 1.73 (CustomIsTurnedFile)
 extern BOOL		CoopKnowsTurned(int player);
+extern BOOL		CoopKnowsFar(int player);
 extern BOOL		CoopKnowsNewest(int player);
 extern BOOL		CoopKnowsPaint(int player);
 extern BOOL		CoopKnowsLarge(int player);	// does his version know it? A player who isn't the host only knows it of the host and of himself

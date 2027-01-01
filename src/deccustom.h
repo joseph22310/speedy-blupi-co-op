@@ -45,6 +45,7 @@ extern BOOL		CustomIsTurnedBlock(int icon);
 extern BOOL		CustomIsTurnedObject(const MoveObject* pObject);
 extern BOOL		CustomIsTurnedFile(const void* pLevel, int size);	// is there something that is newer than version 1.73?
 extern void		CustomRemoveTurned(void* pLevel, int size);
+extern BOOL		CustomIsFarObject(const MoveObject* pObject);			// ...than version 1.74? That one can play it, but not build it: it puts the usual number back
 extern BOOL		CustomIsLatestFile(const void* pLevel, int size);	// is there something that is newer than version 1.72?
 extern void		CustomRemoveLatest(void* pLevel, int size);
 extern BOOL		CustomIsNewestObject(const MoveObject* pObject);		// version 1.64 doesn't know it yet

@@ -89,6 +89,8 @@ MsgHello;
 #define HELLOCOLOR_LATEST	8		// the older versions ignore this bit (MAXCOLOR)
 #define HELLO_TURNED	1024		// what is newer than version 1.73, see CustomIsTurnedFile. The host tells it in the same way
 #define HELLOCOLOR_TURNED	16
+#define HELLO_FAR		2048		// what is newer than version 1.74, see CustomIsFarObject. It is told in the same way too
+#define HELLOCOLOR_FAR	32
 #define HELLO_TOLD		256			// only for the host, not in the message: it has been told that he can't watch, see Enter
 
 typedef struct
@@ -514,6 +516,7 @@ static BOOL			g_bHostPaint = FALSE;	// see LOBBY_PAINT
 static BOOL			g_bHostNewest = FALSE;	// see LOBBY_NEWEST
 static BOOL			g_bHostLatest = FALSE;	// see LOBBY_LATEST
 static BOOL			g_bHostTurned = FALSE;	// see HELLOCOLOR_TURNED
+static BOOL			g_bHostFar = FALSE;		// see HELLOCOLOR_FAR
 
 static void CheckGame()
 {
@@ -557,7 +560,7 @@ static void FillLobby(MsgLobby* pMsg)
 		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE|LOBBY_PAINT|LOBBY_NEWEST|LOBBY_LATEST;
 		if ( i == 0 && CoopKnowsSwarm() )  pMsg->player[i].bPresent |= LOBBY_SWARM;
 		pMsg->player[i].color      = g_player[i].color;
-		if ( i == 0 )             pMsg->player[i].color |= HELLOCOLOR_TURNED;
+		if ( i == 0 )             pMsg->player[i].color |= HELLOCOLOR_TURNED|HELLOCOLOR_FAR;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
 		pMsg->player[i].team       = g_player[i].team;
 		pMsg->player[i].bTick      = g_player[i].bTick != FALSE;
@@ -741,7 +744,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 
 	ZeroMemory(&msg, sizeof(msg));
 	msg.type       = COOPMSG_HELLO;
-	msg.color      = (color % MAXCOLOR) | HELLOCOLOR_LATEST|HELLOCOLOR_TURNED;
+	msg.color      = (color % MAXCOLOR) | HELLOCOLOR_LATEST|HELLOCOLOR_TURNED|HELLOCOLOR_FAR;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
 	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM|HELLO_PAINT|HELLO_NEWEST;
@@ -1313,6 +1316,12 @@ BOOL CoopKnowsTurned(int player)
 {
 	if ( player == g_self )  return TRUE;
 	return g_bHost ? (g_player[player].know & HELLO_TURNED) != 0 : (player == 0 && g_bHostTurned);
+}
+
+BOOL CoopKnowsFar(int player)
+{
+	if ( player == g_self )  return TRUE;
+	return g_bHost ? (g_player[player].know & HELLO_FAR) != 0 : (player == 0 && g_bHostFar);
 }
 
 // If somebody has an older version, nothing comes out of a nest that is destroyed, for nobody: he wouldn't see it.
@@ -3270,6 +3279,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_bHostNewest = (msg.player[0].bPresent & LOBBY_NEWEST) != 0;
 	g_bHostLatest = (msg.player[0].bPresent & LOBBY_LATEST) != 0;
 	g_bHostTurned = (msg.player[0].color & HELLOCOLOR_TURNED) != 0;
+	g_bHostFar    = (msg.player[0].color & HELLOCOLOR_FAR) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{
@@ -3330,6 +3340,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		know = (BYTE)hello.name[COOP_NAME];
 		if ( hello.color & HELLOCOLOR_LATEST )  know |= HELLO_LATEST;
 		if ( hello.color & HELLOCOLOR_TURNED )  know |= HELLO_TURNED;
+		if ( hello.color & HELLOCOLOR_FAR )     know |= HELLO_FAR;
 		hello.name[COOP_NAME] = 0;
 		if ( g_bHelloBattle[peer] != g_bBattle )	// the host has switched since then
 		{

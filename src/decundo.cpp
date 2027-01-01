@@ -404,6 +404,7 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
 	else if ( JointIsHere() && !JointIsLatest() )  CustomRemoveLatest();
 	else if ( JointIsHere() && !JointIsTurned() )  CustomRemoveTurned();
+	else if ( JointIsHere() && !JointIsFar() )     CustomRemoveFar();
 	PaintClean();
 	TeleAdapt();
 	if ( bEdges )  EdgeFollow(&g_before);

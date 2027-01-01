@@ -47,6 +47,7 @@ extern int		JointGetMost();					// so many places for objects are possible: it d
 extern BOOL		JointIsLarge();				// can the level have more than OLDOBJECT objects, and the items of custom.h?
 extern BOOL		JointIsLatest();			// does the host know what is newer than version 1.72?
 extern BOOL		JointIsTurned();			// ...than version 1.73?
+extern BOOL		JointIsFar();				// ...than version 1.74?
 extern BOOL		JointIsNewest();			// and what is newer than version 1.64?
 extern BOOL		JointIsNew();				// and what is newer than version 1.5?
 extern BOOL		JointIsOut(int player);		// host: his version is too old for this level

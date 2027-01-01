@@ -19,6 +19,7 @@
 int			g_buildFire = 0;
 int			g_buildCannonWay = CANNONUSUAL;
 DWORD64		g_buildCannon = 0;
+int			g_buildCannonFar = FARUSUAL;
 
 /////////////////////////////////////////////////////////////////////////////
 // Enemies with a gun
@@ -103,8 +104,8 @@ void CDecor::FireStep(int i)
 // - stepAdvance: CANNON_RATE
 // - stepRecede: CANNON_EVERY
 // - timeStopStart: CANNON_FIRST
-// - timeStopEnd: CANNON_TURN and CANNON_AIM, where others have the time that they wait, see SlimeGetStop. The color of its slime is
-//   there too
+// - timeStopEnd: CANNON_TURN, CANNON_AIM and CANNON_FAR, where others have the time that they wait, see SlimeGetStop. The color of
+//   its slime is there too. Version 1.74 sees in the same way whether it aims, but doesn't know CANNON_FAR
 //
 // When the level is played, phase counts the steps to the next shot, and time those to the next turn. After the first shot, step is
 // STEP_STOPEND.
@@ -120,6 +121,7 @@ int CannonGet(const MoveObject* pObject, int what)
 		case CANNON_EVERY:	return pObject->stepRecede;
 		case CANNON_RATE:	return pObject->stepAdvance;
 		case CANNON_FIRST:	return pObject->timeStopStart;
+		case CANNON_FAR:	return (SlimeGetStop(pObject) < 2*NBCANNON) ? FARUSUAL : min((SlimeGetStop(pObject)/NBCANNON-1)*2, FARMOST);
 		case CANNON_AIM:	return SlimeGetStop(pObject) >= NBCANNON;
 	}
 	return 0;
@@ -128,48 +130,65 @@ int CannonGet(const MoveObject* pObject, int what)
 int CannonGetLeast(int what)
 {
 	if ( what == CANNON_TURN )  return -(NBCANNON/2-1);
+	if ( what == CANNON_FAR )   return 2;
 	return (what == CANNON_WAY || what == CANNON_FIRST || what == CANNON_AIM) ? 0 : FIRELEAST;
 }
 
 int CannonGetMost(int what)
 {
 	if ( what == CANNON_TURN )  return NBCANNON/2;
+	if ( what == CANNON_FAR )   return FARMOST;
 	return (what == CANNON_WAY) ? NBCANNON-1 : (what == CANNON_AIM) ? TRUE : FIREMOST;
 }
 
 void CannonSet(MoveObject* pObject, int what, int value)
 {
+	int		stop = SlimeGetStop(pObject);
+
 	value = min(max(value, CannonGetLeast(what)), CannonGetMost(what));
 	switch ( what )
 	{
 		case CANNON_WAY:	pObject->icon = ICON_CANNON+(value+UPICON)%NBCANNON; break;
-		case CANNON_TURN:	SlimeSetStop(pObject, (value+NBCANNON)%NBCANNON+CannonGet(pObject, CANNON_AIM)*NBCANNON); break;
+		case CANNON_TURN:	SlimeSetStop(pObject, (value+NBCANNON)%NBCANNON+stop/NBCANNON*NBCANNON); break;
 		case CANNON_EVERY:	pObject->stepRecede = value; break;
 		case CANNON_RATE:	pObject->stepAdvance = value; break;
 		case CANNON_FIRST:	pObject->timeStopStart = value; break;
-		case CANNON_AIM:	SlimeSetStop(pObject, SlimeGetStop(pObject)%NBCANNON+value*NBCANNON); break;
+		case CANNON_FAR:	if ( stop >= NBCANNON )  SlimeSetStop(pObject, stop%NBCANNON+((value == FARUSUAL) ? 1 : (value+1)/2+1)*NBCANNON); break;
+		case CANNON_AIM:	if ( value != (stop >= NBCANNON) )  SlimeSetStop(pObject, stop%NBCANNON+value*NBCANNON); break;
 	}
 }
 
-#define KEYBITS		12
+void CannonSetAim(MoveObject* pObject, BOOL bAim)
+{
+	BOOL	bOld = CannonGet(pObject, CANNON_AIM);
+
+	if ( bOld && !bAim )  g_buildCannonFar = CannonGet(pObject, CANNON_FAR);	// if he wants it back
+	CannonSet(pObject, CANNON_AIM, bAim);
+	if ( !bOld && bAim )  CannonSet(pObject, CANNON_FAR, g_buildCannonFar);
+}
+
+static const int	table_bits[NBCANNONVALUE] = { 0, 5, 11, 11, 11, 7, 1 };		// of each number in the key
 
 DWORD64 CannonGetKey(const MoveObject* pObject)
 {
 	DWORD64	key = 0;
 	int		what;
 
-	for ( what=CANNON_TURN ; what<NBCANNONVALUE ; what++ )  key = key<<KEYBITS | (CannonGet(pObject, what)-CannonGetLeast(what));
+	for ( what=CANNON_TURN ; what<NBCANNONVALUE ; what++ )  key = key<<table_bits[what] | (CannonGet(pObject, what)-CannonGetLeast(what));
 	return key+1;
 }
 
 void CannonSetKey(MoveObject* pObject, DWORD64 key)
 {
-	static const int	usual[NBCANNONVALUE] = { 0, 0, FIREUSUAL, FIREUSUAL, FIREUSUAL/2, FALSE };
+	static const int	usual[NBCANNONVALUE] = { 0, 0, FIREUSUAL, FIREUSUAL, FIREUSUAL/2, FARUSUAL, FALSE };
+	BOOL	bUsual = (key == 0);
 	int		what;
 
-	for ( what=NBCANNONVALUE-1 ; what>=CANNON_TURN ; what-- )
+	key --;
+	for ( what=NBCANNONVALUE-1 ; what>=CANNON_TURN ; what-- )		// CANNON_AIM before CANNON_FAR
 	{
-		CannonSet(pObject, what, (key == 0) ? usual[what] : (int)((key-1)>>((NBCANNONVALUE-1-what)*KEYBITS) & ((1<<KEYBITS)-1))+CannonGetLeast(what));
+		CannonSet(pObject, what, bUsual ? usual[what] : (int)(key & ((1<<table_bits[what])-1))+CannonGetLeast(what));
+		key >>= table_bits[what];
 	}
 }
 
@@ -231,7 +250,6 @@ static const short	table_cos[NBCANNON] =
 	1024, 989, 887, 724, 512, 265, 0, -265, -512, -724, -887, -989, -1024, -989, -887, -724, -512, -265, 0, 265, 512, 724, 887, 989,
 };
 
-#define AIMFAR		1000		// pixels: whoever is farther away is none of its business. About as much as one can see
 #define AIMSTEP		2			// so fast does it turn to him
 
 // The place at the other end of a way. (dx, dy) has the length COSONE.
@@ -247,36 +265,37 @@ static POINT GetWay(int picture)
 	return POINT(table_cos[picture%NBCANNON], table_cos[(picture+UPICON)%NBCANNON]);
 }
 
-static DWORD GetFar(POINT a, POINT b)
+static DWORD GetFar(POINT a, POINT b, int most)
 {
-	return (abs(a.x-b.x) > AIMFAR || abs(a.y-b.y) > AIMFAR) ? AIMFAR*AIMFAR+1 : (a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y);
+	return (abs(a.x-b.x) > most || abs(a.y-b.y) > most) ? most*most+1 : (a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y);
 }
 
-// The nearest Blupi: his middle. Nobody looks for those who are invisible, or who have just had an accident.
+// The nearest Blupi: his middle. Nobody looks for those who are invisible, or who have just had an accident. most: pixels. Whoever
+// is farther away is none of its business.
 
-BOOL CDecor::CannonFind(POINT middle, POINT* pTo)
+BOOL CDecor::CannonFind(POINT middle, int most, POINT* pTo)
 {
 	static const POINT	half = { DIMBLUPIX/2, DIMBLUPIY/2 };
 	CoopSample	sample;
 	POINT		pos;
-	DWORD		best = AIMFAR*AIMFAR+1, far_;
+	DWORD		best = most*most+1, far_;
 	int			i;
 
 	if ( m_blupiFocus && !m_blupiHide && ShareHasBody() )
 	{
 		*pTo = m_blupiPos+half;
-		best = min(GetFar(*pTo, middle), best);
+		best = min(GetFar(*pTo, middle, most), best);
 	}
 	for ( i=0 ; i<MAXCOOP && CoopIsRunning() ; i++ )
 	{
 		if ( i == CoopGetSelf() || !CoopGetBlupi(i, &pos, &sample) || sample.bodyLeft == 0 || sample.sec == SEC_HIDE )  continue;
 		pos  = pos+half;
-		far_ = GetFar(pos, middle);
+		far_ = GetFar(pos, middle, most);
 		if ( far_ >= best )  continue;
 		best = far_;
 		*pTo = pos;
 	}
-	return best <= AIMFAR*AIMFAR;
+	return best <= (DWORD)(most*most);
 }
 
 static POINT GetMiddle(const MoveObject* pObject)
@@ -314,10 +333,10 @@ void CDecor::CannonAim(int i)
 {
 	MoveObject*	pObject = &m_moveObject[i];
 	POINT		middle = GetMiddle(pObject), to, way;
-	int			now = (pObject->icon-ICON_CANNON+NBCANNON)%NBCANNON, j, turn, sum, best = 0, want = 0, limit;
+	int			now = (pObject->icon-ICON_CANNON+NBCANNON)%NBCANNON, j, turn, sum, best = 0, want = 0, limit, most = CannonGet(pObject, CANNON_FAR);
 	double		length;
 
-	if ( !CannonFind(middle, &to) )
+	if ( !CannonFind(middle, (most == FARUSUAL) ? 1000 : most*DIMOBJX/2, &to) )
 	{
 		pObject->phase = 0;
 		pObject->step  = STEP_STOPSTART;

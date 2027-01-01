@@ -156,7 +156,7 @@ int CDecor::BuildGetLooks(int menu, int index, BuildLook* pLook)
 			ZeroMemory(&object, sizeof(object));
 			object.icon = ICON_CANNON;
 			CannonSetKey(&object, now.npc);
-			CannonSet(&object, CANNON_AIM, i == NBCANNON/CANNONCLICK);
+			CannonSetAim(&object, i == NBCANNON/CANNONCLICK);
 			item.npc   = CannonGetKey(&object);
 			item.color = (i*CANNONCLICK)%NBCANNON;
 			if ( i == NBCANNON/CANNONCLICK )  item.color = now.color;

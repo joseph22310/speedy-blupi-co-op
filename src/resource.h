@@ -204,6 +204,7 @@
 #define TX_COOPGOES                     587
 #define TX_COOPATDOOR                   588
 #define TX_COOPCHEST                    594
+#define TX_BOXFAR                       6031
 #define TX_TOURCANNON2                  6030
 #define TX_TOURCANNON1                  6029
 #define TX_BOXDEGREES                   6028

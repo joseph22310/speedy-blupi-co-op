@@ -215,6 +215,13 @@ BOOL CustomIsTurnedFile(const void* pLevel, int size)
 	return FALSE;
 }
 
+// Only the versions after 1.74 know these: a cannon that sees farther than usual, or not so far.
+
+BOOL CustomIsFarObject(const MoveObject* pObject)
+{
+	return pObject->type == TYPE_CANNON && CannonGet(pObject, CANNON_FAR) != FARUSUAL;
+}
+
 static void RemoveTurned(MoveObject* pObject)
 {
 	if (pObject->type == TYPE_CANNON) pObject->type = 0;
@@ -353,6 +360,16 @@ void CDecor::CustomRemoveTurned()
 		if (CustomIsTurnedBlock(m_decor.cell[i].icon)) CellClear(&m_decor.cell[i], 1);
 	}
 	for (i = 0; i < g_nbPlace; i++) RemoveTurned(&m_moveObject[i]);
+}
+
+void CDecor::CustomRemoveFar()
+{
+	int		i;
+
+	for (i = 0; i < g_nbPlace; i++)
+	{
+		if (CustomIsFarObject(&m_moveObject[i])) CannonSet(&m_moveObject[i], CANNON_FAR, FARUSUAL);
+	}
 }
 
 void CDecor::CustomRemoveAll(BOOL bNew)

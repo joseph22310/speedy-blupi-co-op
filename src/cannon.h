@@ -37,6 +37,7 @@ enum
 	CANNON_EVERY,		// steps from one turn to the next
 	CANNON_RATE,		// from one shot to the next
 	CANNON_FIRST,		// before the first one. With CANNON_AIM: after a Blupi has come near
+	CANNON_FAR,			// half cells: how far it sees him. Only with CANNON_AIM, otherwise it is always FARUSUAL
 	CANNON_AIM,			// TRUE: at the nearest Blupi. CANNON_TURN and CANNON_EVERY don't count then
 	NBCANNONVALUE
 };
@@ -45,8 +46,12 @@ enum
 #define CANNONUSUAL		(NBCANNON/4)	// CANNON_WAY of the first one in the editor: to the right
 #define CANNONCLICK		(NBCANNON/8)	// a click on one that is there
 
+#define FARUSUAL		31				// 15.5 cells. It is the only one with a half, and really 1000 pixels: version 1.74 only knew this one
+#define FARMOST			(2*39)
+
 extern int		CannonGet(const MoveObject* pObject, int what);
 extern void		CannonSet(MoveObject* pObject, int what, int value);
+extern void		CannonSetAim(MoveObject* pObject, BOOL bAim);	// in the editor: it also gets g_buildCannonFar
 extern int		CannonGetLeast(int what);
 extern int		CannonGetMost(int what);
 extern DWORD64	CannonGetKey(const MoveObject* pObject);	// all but CANNON_WAY. It is never 0
@@ -59,5 +64,6 @@ extern int		CannonGetIcon(int way, DWORD64 key);	// what it looks like
 extern int		g_buildFire;			// for the next ones in the editor: 0: as always
 extern int		g_buildCannonWay;
 extern DWORD64	g_buildCannon;
+extern int		g_buildCannonFar;		// for one that begins to aim
 
 #endif

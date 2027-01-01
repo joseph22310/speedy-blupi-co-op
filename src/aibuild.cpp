@@ -375,7 +375,8 @@ static BOOL GetColor(const Json& json, DWORD* pPaint)
 	return TRUE;
 }
 
-// What shoots, see cannon.h: "angle": 90, "aim": false, "turn": 45, "turn_every": 2, "shoot_every": 1.5, "first_shot": 1
+// What shoots, see cannon.h: "angle": 90, "aim": false, "turn": 45, "turn_every": 2, "shoot_every": 1.5, "first_shot": 1,
+// "aim_cells": 15.5
 
 void AiHelper::ReadCannon(const Json& json, AiPut* pPut)
 {
@@ -383,6 +384,7 @@ void AiHelper::ReadCannon(const Json& json, AiPut* pPut)
 	{
 		{ "angle", CANNON_WAY, 1.0 / CANNONANGLE }, { "turn", CANNON_TURN, 1.0 / CANNONANGLE },
 		{ "turn_every", CANNON_EVERY, 20 }, { "shoot_every", CANNON_RATE, 20 }, { "first_shot", CANNON_FIRST, 20 },
+		{ "aim_cells", CANNON_FAR, 2 },
 	};
 	int		i, value, what;
 
@@ -397,7 +399,7 @@ void AiHelper::ReadCannon(const Json& json, AiPut* pPut)
 		if (!json.Has(table_cannon[i].pName)) continue;
 		if (!one.IsNumber() || fabs(one.number) > 1000)
 		{
-			Problem("%s: a number of %s", table_cannon[i].pName, (table_cannon[i].unit < 1) ? "degrees" : "seconds");
+			Problem("%s: a number of %s", table_cannon[i].pName, (what == CANNON_FAR) ? "cells" : (table_cannon[i].unit < 1) ? "degrees" : "seconds");
 			continue;
 		}
 		value = (int)floor(one.number * table_cannon[i].unit + 0.5);
@@ -416,8 +418,13 @@ void AiHelper::ReadCannon(const Json& json, AiPut* pPut)
 		pPut->cannon[CANNON_AIM] = GetTruth(json.Get("aim"));
 		pPut->bCannon = TRUE;
 	}
+	if (pPut->cannon[CANNON_FAR] != NOTGIVEN && !FarCan())
+	{
+		Problem("aim_cells isn't possible here");
+		pPut->cannon[CANNON_FAR] = NOTGIVEN;
+	}
 	if (!pPut->bCannon || m_pEvent->BuildHasTurned()) return;
-	Problem("angle, aim, turn, turn_every, shoot_every and first_shot aren't possible here");
+	Problem("angle, aim, aim_cells, turn, turn_every, shoot_every and first_shot aren't possible here");
 	pPut->bCannon = FALSE;
 }
 
@@ -427,16 +434,17 @@ void AiHelper::ChangeCannon(MoveObject* pObject, const AiPut* pPut)
 
 	if (pObject->type == TYPE_CANNON)
 	{
-		for (i = 0; i < NBCANNONVALUE; i++)
+		for (i = NBCANNONVALUE - 1; i >= 0; i--) // CANNON_AIM before CANNON_FAR
 		{
 			if (pPut->cannon[i] != NOTGIVEN) CannonSet(pObject, i, pPut->cannon[i]);
 		}
+		if (pPut->cannon[CANNON_FAR] != NOTGIVEN && !CannonGet(pObject, CANNON_AIM)) Problem("aim_cells is only for a glue_cannon with \"aim\": true");
 		return;
 	}
 	if (pPut->fire != NOTGIVEN && FireHas(pObject->type)) FireSet(pObject, pPut->fire);
 	else if (pPut->fire != NOTGIVEN) Problem("shoot_every is only for glue_cannon, enemy_tank and enemy_helicopter");
 	for (i = 0; i < NBCANNONVALUE && (i == CANNON_RATE || pPut->cannon[i] == NOTGIVEN); i++);
-	if (i < NBCANNONVALUE) Problem("angle, aim, turn, turn_every and first_shot are only for glue_cannon");
+	if (i < NBCANNONVALUE) Problem("angle, aim, aim_cells, turn, turn_every and first_shot are only for glue_cannon");
 }
 
 // What an item and a change have in common
@@ -1010,7 +1018,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pItem->kind == AIKIND_BACK) pCell = &m_pDecor->m_bigDecor[cel.x][cel.y];
 	if (pPut->bPaint && pPut->paint != 0 && pCell->icon != -1 && !(CellGetPaint(pCell) & PAINT_ON)) Problem("%s can't have another color", pItem->pName);
 	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter, enemy_tank and glue_cannon");
-	if (pPut->bCannon) Problem("angle, aim, turn, turn_every, shoot_every and first_shot are only for glue_cannon");
+	if (pPut->bCannon) Problem("angle, aim, aim_cells, turn, turn_every, shoot_every and first_shot are only for glue_cannon");
 	if (pPut->length != 0 && LightningIsMaker(pCell->icon)) m_pDecor->LightningSetLength(cel, pPut->length);
 	else if (pPut->length != 0 && GravityIsMachine(pCell->icon)) m_pDecor->GravitySetLength(cel, pPut->length);
 	else if (pPut->length != 0) Problem("length is only for lightning, lightning_turned and gravity_machine");
