@@ -4,6 +4,7 @@
 
 #include <windows.h>
 #include "fine.h"
+#include "flip.h"
 
 class CSurface;
 class CScreen;
@@ -60,7 +61,7 @@ public:
 	void    SetInk(int part, COLORREF color = CLR_INVALID);
 	void    SetTint(int part, COLORREF color);
 	void    SetZoom(double zoom, POINT pos);
-	void    SetFlip(BOOL bFlip, int sum = 0);
+	void    SetFlip(int flip, POINT add = POINT(0, 0));
 	BOOL    LayerBegin(POINT dim);
 	void    LayerEnd(POINT pos, double zoom, int part);
 	BOOL    KeepBegin(RECT rect);

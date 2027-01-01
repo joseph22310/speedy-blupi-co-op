@@ -207,6 +207,7 @@ public:
 	void	BuildSaveNow();			// buildsave.cpp
 	BOOL	HubGetName(int level, char* pText, BOOL bNumber = FALSE);	// buildhub.cpp
 	void	HubTerm(int term);			// evhub.cpp
+	BOOL	BuildHasTurned();		// evbuild.cpp
 
 protected:
 	void	DrawTextCenter(int res, int x, int y, int font=0);

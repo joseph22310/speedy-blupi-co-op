@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cannon.h"
 #include "chest.h"
 #include "chestdoor.h"
 #include "coop.h"
@@ -287,9 +288,18 @@ static int GetPlace16(short value)
 /////////////////////////////////////////////////////////////////////////////
 // Edits
 
+// What of its icon has the player chosen? For most objects it is only their picture, and they move.
+
+static int GetIcon(const SmallObject* pSmall)
+{
+	int		icon = pSmall->icon & ((1<<ICONBITS)-1);
+
+	return (BuildHasIcon(pSmall->type) || (FireHas(pSmall->type) && icon >= FIREICON)) ? icon : 0;
+}
+
 static BOOL IsSameSmall(const SmallObject* pA, const SmallObject* pB)
 {
-	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
+	if ( GetIcon(pA) != GetIcon(pB) )  return FALSE;
 	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
 	if ( pA->type == TYPE_TRESOR && pA->icon>>CHESTBITS != pB->icon>>CHESTBITS )  return FALSE;
 	if ( pA->icon>>ICONBITS != pB->icon>>ICONBITS || pA->paint != pB->paint )  return FALSE;
@@ -708,7 +718,7 @@ static DWORD GetSum(const BuildState* pState)
 		if ( pState->moveObject[i].type == 0 )  continue;
 		item = PackObject(&pState->moveObject[i]);
 		if ( item.type == TYPE_TRESOR )        item.icon &= ~((1<<CHESTBITS)-1);
-		else if ( !BuildHasIcon(item.type) )   item.icon &= ~((1<<ICONBITS)-1);	// it moves
+		else                                   item.icon = (item.icon & ~((1<<ICONBITS)-1)) | GetIcon(&item);
 		if ( !BuildHasColor(item.type) )  item.channel = 0;
 		objects += Hash(2166136261u, &item, (item.paint == 0) ? SMALLDIM : sizeof(item));
 	}
@@ -1130,7 +1140,7 @@ static void FreeWaiting(int id)
 
 // Which version does a player need for this level?
 
-enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST, NEED_LATEST };		// see CoopKnowsLarge and the others
+enum { NEED_NONE, NEED_LARGE, NEED_PAINT, NEED_NEWEST, NEED_LATEST, NEED_TURNED };		// see CoopKnowsLarge and the others
 
 static int GetNeed(const BuildState* pState)
 {
@@ -1138,6 +1148,14 @@ static int GetNeed(const BuildState* pState)
 	BOOL	bNewest;
 	int		nb, i, need = (g_mission > COOP_CUSTOM+OLDCUSTOM || IsWide() || CountObjects(pState) > OLDOBJECT) ? NEED_LARGE : NEED_NONE;	// this number, or this size
 
+	for ( i=0 ; i<pState->decor.GetNb() ; i++ )
+	{
+		if ( CustomIsTurnedBlock(pState->decor.cell[i].icon) )  return NEED_TURNED;
+	}
+	for ( i=0 ; i<pState->nbPlace ; i++ )
+	{
+		if ( CustomIsTurnedObject(&pState->moveObject[i]) )  return NEED_TURNED;
+	}
 	for ( i=0 ; i<pState->decor.GetNb() ; i++ )
 	{
 		if ( CustomIsLatestBlock(pState->decor.cell[i].icon) )  return NEED_LATEST;
@@ -1169,7 +1187,7 @@ static int GetNeed(const BuildState* pState)
 
 static int GetKnown(int player)
 {
-	return CoopKnowsLatest(player) ? NEED_LATEST : CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
+	return CoopKnowsTurned(player) ? NEED_TURNED : CoopKnowsLatest(player) ? NEED_LATEST : CoopKnowsNewest(player) ? NEED_NEWEST : CoopKnowsPaint(player) ? NEED_PAINT : CoopKnowsLarge(player) ? NEED_LARGE : NEED_NONE;
 }
 
 // Host: the level has become too large for these players, or has the items of custom.h. bLarge: they don't even know the message that would come now. They
@@ -1182,7 +1200,7 @@ static void PutOut(BOOL bLarge)
 
 	for ( i=1 ; i<MAXCOOP ; i++ )
 	{
-		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_LATEST )  continue;
+		if ( g_bOut[i] || !CoopIsPlayer(i) || GetKnown(i) == NEED_TURNED )  continue;
 		if ( need == -1 )  need = GetNeed(&g_sure);
 		if ( bLarge )  need = max(need, NEED_LARGE);
 		if ( GetKnown(i) >= need )  continue;
@@ -1386,6 +1404,11 @@ int JointGetMost()
 BOOL JointIsLarge()
 {
 	return CoopKnowsLarge(0);
+}
+
+BOOL JointIsTurned()
+{
+	return CoopKnowsTurned(0);
 }
 
 BOOL JointIsLatest()

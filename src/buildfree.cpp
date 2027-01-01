@@ -183,7 +183,7 @@ static POINT LimitPlace(POINT pos)
 
 BOOL ObjectCanMove(int type)
 {
-	return type != 0 && type != TYPE_CAISSE && type != TYPE_TIMED && type != TYPE_AIR && type != TYPE_SIGN && type != TYPE_NPC && type != TYPE_HUBDOOR && !CustomIsText(type);
+	return type != 0 && type != TYPE_CAISSE && type != TYPE_TIMED && type != TYPE_AIR && type != TYPE_SIGN && type != TYPE_NPC && type != TYPE_HUBDOOR && type != TYPE_CANNON && !CustomIsText(type);
 }
 
 BOOL ObjectIsMoving(const MoveObject* pObject)

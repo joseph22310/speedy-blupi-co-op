@@ -8,11 +8,13 @@
 #include "paint.h"
 #include "misc.h"
 #include "cheats.h"
+#include "cannon.h"
 #include "coop.h"
 #include "custom.h"
 #include "decor.h"
 #include "electric.h"
 #include "emote.h"
+#include "gravity.h"
 #include "resource.h"
 #include "watch.h"
 #include "share.h"
@@ -157,6 +159,8 @@ void CDecor::JoinObjects(CState* pState)
 			pState->Num(paint, 0, BodyHas(pObject->type) ? PAINT_MOST : PAINT_ON | 0xFFFFFF);
 			ObjectSetRaw(pObject, paint);
 		}
+
+		if (pState->IsLoad() && pObject->type == TYPE_CANNON) CannonCheck(pObject);
 
 		// Behind its end, it would never stop.
 		if (pObject->step == STEP_ADVANCE && pObject->stepAdvance > 0) pObject->time = min(pObject->time, pObject->stepAdvance);
@@ -308,7 +312,7 @@ BOOL CDecor::JoinIsPlace(POINT pos, int safe)
 	if (m_mission == 10 && !m_bPrivate && ((m_nbTresor == 0 && pos.x > 212) || (m_nbTresor == 1 && pos.x > 788))) return FALSE; // see DrawInfo
 	if (safe == 0) return TRUE;
 
-	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos)) return FALSE;
+	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || LightningIsAcross(pos, TRUE) || IsTemp(pos)) return FALSE;
 	if (IsSwitch(pos, &cel) || IsBridge(pos, &cel) || IsTeleporte(pos, TRUE) != -1 || IsField(pos, TRUE)) return FALSE;
 	if (safe == 2 && (IsBalleTraj(pos) || IsMoveTraj(pos))) return FALSE;
 	if (IsDeepWater(pos) || IsSurfWater(pos)) return TRUE;
@@ -488,16 +492,17 @@ void CDecor::IdleBegin(BOOL bNow)
 
 BOOL CDecor::IdleIsPlace(POINT* pPos, BOOL bAir)
 {
-	POINT	pos = *pPos;
+	POINT	pos = *pPos, cell;
 	int		i;
 
 	if (!JoinIsPlace(pos, 0)) return FALSE;
-	for (i = 0; !bAir && !GoalIsPlace(pos, TRUE) && !IsDeepWater(pos) && !IsSurfWater(pos); i++)
+	for (i = 0; !bAir && !GoalIsPlace(pos, TRUE) && !IsDeepWater(pos) && !IsSurfWater(pos) && !GravityIsPlace(pos); i++)
 	{
 		pos.y++;
 		if (i == IDLEDOWN || !GoalIsPlace(pos, FALSE)) return FALSE;
 	}
-	if (IsLave(pos) || IsPiege(pos) || IsGoutte(pos, TRUE) || IsScie(pos) || IsBlitz(pos, TRUE) || IsTemp(pos) || IsField(pos, TRUE)) return FALSE;
+	cell = GravityCellThen(pos);
+	if (IsLave(cell) || IsPiege(pos) || IsGoutte(cell, TRUE) || IsScie(cell) || IsBlitz(cell, TRUE) || LightningIsAcross(pos, TRUE) || IsTemp(pos) || IsField(cell, TRUE)) return FALSE;
 	*pPos = pos;
 	return TRUE;
 }
@@ -683,7 +688,9 @@ POINT CDecor::JoinChoose(const POINT* pPlace, const BOOL* pValid, int nb, POINT 
 
 BOOL CDecor::BackIsBad(POINT pos)
 {
-	if (IsField(pos, FALSE) || FishIsWay(pos)) return TRUE;
+	if (FishIsWay(pos)) return TRUE;
+	pos = GravityCellThen(pos);
+	if (IsField(pos, FALSE)) return TRUE;
 	return IsScie(pos) || (IsScie(POINT(pos.x - 8, pos.y)) && IsScie(POINT(pos.x + 8, pos.y)));
 }
 
@@ -694,7 +701,8 @@ BOOL CDecor::BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater)
 	int		icon = m_decor[(pos.x + DIMBLUPIX / 2) / DIMOBJX][pos.y / DIMOBJY].icon;
 
 	if (icon == 378 || icon == 379 || icon == 317 || IsField(pos, TRUE)) return FALSE; // a saw, also one that is off at the moment, or a crusher
-	if (bSafe && GravityIsAt(POINT(pos.x + DIMBLUPIX / 2, pos.y + DIMBLUPIY / 2))) return FALSE; // he would fall up, and nobody knows to where
+	icon = GravityFindWay(POINT(pos.x + DIMBLUPIX / 2, pos.y + DIMBLUPIY / 2), GRAVITY_NONE);
+	if (bSafe && icon != GRAVITY_NONE && icon != GRAVITY_DOWN) return FALSE; // he would fall up or to the side, and nobody knows to where
 	return StandIsPlace(pos, 1) && (!bSafe || BattleGetRisk(pos, bWater ? RISK_SWIM : -1) >= 0);
 }
 

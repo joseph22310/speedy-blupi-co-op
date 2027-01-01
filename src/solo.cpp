@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cannon.h"
 #include "chestdoor.h"
 #include "coop.h"
 #include "custom.h"
@@ -378,6 +379,7 @@ void CDecor::StateLimit()
 		LIMIT(pObject->step, 0, STEP_RECEDE);
 		LIMIT(pObject->time, -1, SHRT_MAX);
 		LIMIT(pObject->phase, -1, SHRT_MAX);
+		if (pObject->type == TYPE_CANNON) CannonCheck(pObject);
 	}
 	LIMIT(m_nbRankCaisse, 0, g_nbPlace);
 	LIMIT(m_nbLinkCaisse, 0, g_nbPlace);

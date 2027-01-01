@@ -741,5 +741,17 @@ short table_decor_quart[MAXQUART * 16] =		// those that are not here are empty
 	Q_EMPTY,
 	Q_EMPTY,
 	Q_EMPTY,
-	Q_FULL // 582: the gravity machine
+	Q_FULL, // 582: the gravity machines
+	Q_FULL,
+	Q_FULL,
+	Q_FULL,
+	Q_FULL, // 586: springs at a ceiling and at a wall
+	Q_FULL,
+	Q_FULL,
+	Q_FULL, // 589: machines for lightning, and it
+	Q_EMPTY,
+	Q_FULL,
+	Q_EMPTY,
+	Q_FULL,
+	Q_EMPTY
 };

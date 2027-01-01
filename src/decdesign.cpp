@@ -7,6 +7,7 @@
 #include "deccustom.h"
 #include "decor.h"
 #include "build.h"
+#include "cannon.h"
 #include "custom.h"
 #include "misc.h"
 #include "dectables.h"
@@ -425,6 +426,7 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 	int nbTable;
 	int rank;
 	int distX, distY;
+	int fire;
 	MoveObject* pMob;
 
 	if (!IsValidCel(cel) || !bMix) return;
@@ -456,7 +458,9 @@ void CDecor::PlaceDecor6(POINT cel, int index, int fwKeys, BOOL bMix)
 			// same cel again: next icon of the table
 			m_lastDecorIndexes[50]++;
 			if (m_lastDecorIndexes[50] >= nbTable) m_lastDecorIndexes[50] = 0;
+			fire = FireGet(pMob); // not in the original: it is in the icon
 			pMob->icon = pTable[m_lastDecorIndexes[50] + 1];
+			FireSet(pMob, fire);
 			return;
 		}
 		// other cel: this is the end position

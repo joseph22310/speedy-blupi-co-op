@@ -278,6 +278,7 @@
     <ClCompile Include="src\hubfile.cpp" />
     <ClCompile Include="src\hubgame.cpp" />
     <ClCompile Include="src\lightning.cpp" />
+    <ClCompile Include="src\cannon.cpp" />
     <ClCompile Include="src\buildtour.cpp" />
     <ClCompile Include="src\aibuild.cpp" />
     <ClCompile Include="src\aicheck.cpp" />
@@ -388,6 +389,8 @@
     <ClInclude Include="src\ice.h" />
     <ClInclude Include="src\drawjob.h" />
     <ClInclude Include="src\fine.h" />
+    <ClInclude Include="src\flip.h" />
+    <ClInclude Include="src\cannon.h" />
     <ClInclude Include="src\deccustom.h" />
     <ClInclude Include="src\solo.h" />
     <ClInclude Include="src\ghost.h" />

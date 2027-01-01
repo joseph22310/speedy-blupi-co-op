@@ -18,9 +18,9 @@
 
 enum { VIEW_ITEM, VIEW_CHIP, VIEW_COLOR };
 enum { BOX_NONE, BOX_BLOCK, BOX_OBJECT, BOX_TEXT, BOX_PENCIL };
-enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_NEED, ROW_SIZE, ROW_HUBNUMBER, ROW_HUBLEVEL, ROW_HUBFREE, ROW_PLACEX, ROW_PLACEY, ROW_ENDX, ROW_ENDY, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
+enum { ROW_COLOR = -1, ROW_TIME, ROW_WAITSTART, ROW_GO, ROW_WAITEND, ROW_BACK, ROW_FIRE, ROW_CANNONRATE, ROW_CANNONFIRST, ROW_CANNONEVERY, ROW_CHEST, ROW_DOOR, ROW_LENGTH, ROW_NEED, ROW_SIZE, ROW_HUBNUMBER, ROW_HUBLEVEL, ROW_HUBFREE, ROW_CANNONWAY, ROW_CANNONTURN, ROW_CANNONAIM, ROW_PLACEX, ROW_PLACEY, ROW_ENDX, ROW_ENDY, ROW_RANGE, ROW_RED, ROW_GREEN, ROW_BLUE };
 
-#define MAXROW		5
+#define MAXROW		6
 
 // The same box can also have the place of an object instead: see buildplace.cpp.
 
@@ -86,8 +86,8 @@ extern int		ColorGetPart(int row);					// red, green or blue
 extern void		ColorClose();
 extern RECT		ColorGetRect(int x, int y, int dx, int dy);	// a place in this box
 extern void		ColorKeep(DWORD paint);					// it goes to those that he has chosen before
-#define MAXNEXT			64			// items of a menu, for NextGetPaint
-#define NEXTSLIME		32			// NextGetPaint for the item + this: its slime, for what also has its own color
+#define MAXNEXT			128			// items of a menu, for NextGetPaint
+#define NEXTSLIME		64			// NextGetPaint for the item + this: its slime, for what also has its own color
 
 extern BOOL		PaintHasBlock(BOOL bBig, int icon);		// can it have another color?
 extern BOOL		PaintHasObject(const MoveObject* pObject);

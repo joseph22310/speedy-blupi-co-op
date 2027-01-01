@@ -17,6 +17,7 @@
 #include "paint.h"
 #include "pixmap.h"
 #include "recolor.h"
+#include "cannon.h"
 #include "resource.h"
 #include "submarine.h"
 #include "text.h"
@@ -34,7 +35,7 @@
 #define NBTILEX			6			// in a row
 #define TILEDX			92
 #define TILEDY			70			// at most: see g_tileDY
-#define TILEDYMIN		50
+#define TILEDYMIN		47
 #define TILEGAP			4
 #define PICTUREDX		64			// in a tile
 #define TILETEXT		31			// below the picture
@@ -80,10 +81,10 @@ static const ItemGroup table_group[NBMENU] =
 	{ TX_ITEMS12, MENU_CUSTOM+CUSTOM_ICE, 5,
 	{
 		{ TX_CUSTOMROW1, 6, { CUSTOM_WATER, CUSTOM_WATER+1, CUSTOM_WATER+2, CUSTOM_WATER+3, CUSTOM_AIR, CUSTOM_SUBMARINE } },
-		{ TX_CUSTOMROW2, 12, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH,
-			CUSTOM_FIELD, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE, CUSTOM_CHEST } },
+		{ TX_CUSTOMROW2, 13, { CUSTOM_WALLBOMB, CUSTOM_SAW, CUSTOM_NESTBIRD, CUSTOM_NESTWASP, CUSTOM_SLIME, CUSTOM_FISH, CUSTOM_CANNON,
+			CUSTOM_FIELD, CUSTOM_LIGHTNING, CUSTOM_SLIMEBOMB, CUSTOM_SLIMEMOVE, CUSTOM_ELECBOMB, CUSTOM_ELECMOVE } },
 		{ TX_CUSTOMROW3, 6, { CUSTOM_TIMED, CUSTOM_TEAMSWITCH, CUSTOM_TEAMDOOR, CUSTOM_ONEWAY, CUSTOM_KEY, CUSTOM_KEYDOOR } },
-		{ TX_CUSTOMROW4, 6, { CUSTOM_GHOST, CUSTOM_ICE, CUSTOM_GRAVITY, CUSTOM_HEAVY, CUSTOM_ENTER, CUSTOM_EXIT } },
+		{ TX_CUSTOMROW4, 8, { CUSTOM_GHOST, CUSTOM_ICE, CUSTOM_GRAVITY, CUSTOM_SPRING, CUSTOM_HEAVY, CUSTOM_CHEST, CUSTOM_ENTER, CUSTOM_EXIT } },
 		{ TX_CUSTOMROW5, 6, { CUSTOM_HUBLEVEL, CUSTOM_HUBWORLD, CUSTOM_HUBGATE, CUSTOM_HUBBACK, CUSTOM_SIGN, CUSTOM_NPC } },
 	} },
 };
@@ -476,7 +477,8 @@ void CEvent::ItemsGetPicture(int menu, int item, int* pChannel, int* pIcon, DWOR
 	if ( menu == MENUCUSTOM )
 	{
 		pKind = (item < CUSTOM_WATER+NBWATER) ? NULL : KindGet(item);
-		if ( pKind != NULL )                   channel = CHOBJECT, icon = pKind->first+*pKind->pLast;
+		if ( pKind != NULL )                   channel = CHOBJECT, icon = GetShownIcon(KindGetIcon(pKind, *pKind->pLast));
+		else if ( item == CUSTOM_CANNON )    channel = CHOBJECT, icon = CannonGetIcon(g_buildCannonWay, g_buildCannon);
 		else if ( item == CUSTOM_KEY )       channel = CHOBJECT, icon = ICON_KEYMORE+g_buildKeyMore*7+3;
 		else if ( item == CUSTOM_SAW )       channel = CHOBJECT, icon = ICON_SAWMOVE;
 		else if ( item == CUSTOM_NESTBIRD )  channel = CHOBJECT, icon = ICON_NESTBIRD;

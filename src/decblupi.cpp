@@ -552,7 +552,7 @@ void CDecor::BlupiStep()
 	HeadBegin();
 	DeadFloat();
 	GravityBegin();
-	WaterFloor water(CheatIsOn(CHEAT_WATER) && !GravityIsUp() && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
+	WaterFloor water(CheatIsOn(CHEAT_WATER) && !GravityIsHigh() && !m_blupiNage && !m_blupiSurf, m_blupiPos.y + DIMBLUPIY - BLUPIFLOOR);
 	BOOL bNear;
 	int icon;
 	POINT tinyPoint;
@@ -591,7 +591,7 @@ void CDecor::BlupiStep()
 	if (m_blupiTransport == -1 && !m_blupiJeep && !m_blupiTank && !m_blupiSkate
 		&& m_blupiFocus && !FlyIsOn() && !CheatIsOn(CHEAT_STEADY))
 	{
-		num = m_decor[(end.x + DIMBLUPIX / 2) / DIMOBJX][(end.y + DIMBLUPIY / 2) / DIMOBJY].icon;
+		num = GravityGetFan(POINT(end.x + DIMBLUPIX / 2, end.y + DIMBLUPIY / 2)); // original: m_decor
 		if (num == 110)
 		{
 			end.x -= StepPart(9);
@@ -671,7 +671,7 @@ void CDecor::BlupiStep()
 			m_blupiSkate = FALSE;
 			tinyPoint.x = end.x - 34;
 			tinyPoint.y = end.y - 34;
-			ObjectStart(tinyPoint, TYPE_EXPLO2, 0, TRUE); // original: 0x40ac07
+			ObjectStart(GravityThing(tinyPoint, 64, 64), TYPE_EXPLO2, 0, TRUE); // original: 0x40ac07
 			m_decorAction = 1;
 			m_decorPhase = 0;
 			StopVehicleSound();
@@ -705,7 +705,8 @@ void CDecor::BlupiStep()
 		bLastBlupiAir = TRUE;
 		PlaySound(SOUND_RESSORT, end);
 	}
-	BOOL bAirJump = AirJumpBegins(); // not in the original
+	if (g_bStepBegin && SpringThrow(end, FALSE) && m_blupiAir) bLastBlupiAir = TRUE; // not in the original, like the next one
+	BOOL bAirJump = AirJumpBegins();
 	if ((m_keyPress & KEY_JUMP || bAirJump) &&
 		!IsBlupiMotorVehicle() &&
 		!m_blupiBalloon &&
@@ -756,7 +757,7 @@ void CDecor::BlupiStep()
 	}
 	if (m_blupiAir)
 	{
-		if (g_bStepBegin && bHeadDetect && m_blupiVitesse.y < 0)
+		if (g_bStepBegin && bHeadDetect && m_blupiVitesse.y < 0 && !SpringThrow(end, TRUE)) // not in the original: SpringThrow
 		{
 			if (m_blupiVitesse.y < (HasFirstRules() ? -13 : -14) && !IsDeadAction(m_blupiAction) && !m_blupiSkate)
 			{
@@ -778,7 +779,7 @@ void CDecor::BlupiStep()
 		GravityBand(&rect, end.y, DIMBLUPIY - 30, DIMBLUPIY - 1);
 		if (m_blupiVitesse.y >= 0 && DecorDetect(rect))
 		{
-			if (GravityIsUp()) GravityLand(&end);
+			if (GravityIsHigh()) GravityLand(&end);
 			else end.y = end.y / 32 * 32 + BLUPIOFFY;
 			if (!IsRessort(end))
 			{
@@ -808,8 +809,8 @@ void CDecor::BlupiStep()
 		rect.right = end.x + DIMBLUPIX - 20;
 		rect.top = end.y + DIMBLUPIY - 35; // original: 0x40b251 (end.y + 25)
 		rect.bottom = end.y + DIMBLUPIY - 1;
-		icon = GravityIsUp() ? -1 : AscenseurDetect(rect, m_blupiPos, end);
-		if (icon == -1 && !GravityIsUp()) icon = HeadDetect(m_blupiPos, end); // not in the original
+		icon = GravityIsHigh() ? -1 : AscenseurDetect(rect, m_blupiPos, end);
+		if (icon == -1 && !GravityIsHigh()) icon = HeadDetect(m_blupiPos, end); // not in the original
 		if (m_blupiVitesse.y >= 0 && icon != -1)
 		{
 			m_blupiTransport = icon;
@@ -973,7 +974,7 @@ void CDecor::BlupiStep()
 			StopBlupi(TRUE);
 			m_blupiPower = TRUE;
 			m_blupiTimeShield = 100;
-			m_blupiPosMagic = m_blupiPos;
+			m_blupiPosMagic = GravityPlace(m_blupiPos); // not in the original: GravityPlace
 			m_jauges[JAUGE_POWER].SetHide(FALSE);
 			PlaySound(SOUND_STARTPOWER, end);
 		}
@@ -985,7 +986,7 @@ void CDecor::BlupiStep()
 			StopBlupi(TRUE);
 			m_blupiHide = TRUE;
 			m_blupiTimeShield = 100;
-			m_blupiPosMagic = m_blupiPos;
+			m_blupiPosMagic = GravityPlace(m_blupiPos);
 			m_jauges[JAUGE_POWER].SetHide(FALSE);
 			PlaySound(SOUND_STARTHIDE, end);
 		}
@@ -1701,6 +1702,10 @@ void CDecor::BlupiStep()
 					m_blupiVitesse.y += 5;
 				}
 			}
+			else if (GravityGetPull() == GRAVITY_UP) // not in the original
+			{
+				if (m_blupiVitesse.y > 0) m_blupiVitesse.y -= 1;
+			}
 			else if (m_blupiVitesse.y < 12 && GetRuleTime() % 2 == 0)
 			{
 				m_blupiVitesse.y += 1;
@@ -1961,7 +1966,7 @@ void CDecor::BlupiStep()
 			{
 				if (m_blupiVitesse.y < 50)
 				{
-					m_blupiVitesse.y += 5;
+					m_blupiVitesse.y += GravityIsHeavy() ? 9 : 5; // original: always 5
 				}
 			}
 			else
@@ -2079,7 +2084,7 @@ void CDecor::BlupiStep()
 					m_blupiVitesse.x -= 12;
 				}
 				SlimeUse slime(SlimeGetShot()); // not in the original
-				if (ObjectStart(tinyPoint, TYPE_BALLE, num4, TRUE)) // original: 0x40d5d7
+				if (ObjectStart(GravityThing(tinyPoint, 32, 19), TYPE_BALLE, GravityGetShot(num4), TRUE)) // original: 0x40d5d7
 				{
 					m_blupiAction = 53;
 					m_blupiPhase = 0;
@@ -2115,7 +2120,7 @@ void CDecor::BlupiStep()
 			{
 				if (m_blupiVitesse.y < 50)
 				{
-					m_blupiVitesse.y += 5;
+					m_blupiVitesse.y += GravityIsHeavy() ? 9 : 5; // original: always 5
 				}
 			}
 			else
@@ -2587,7 +2592,7 @@ void CDecor::BlupiStep()
 			rect.right = end.x + 20;
 			rect.top = end.y + 60 - 2;
 			rect.bottom = end.y + 60;
-			bIsOpen = GravityIsUp() || !DecorDetect(rect); // not in the original: nothing stays below a ceiling
+			bIsOpen = GravityIsHigh() || !DecorDetect(rect); // not in the original: nothing stays below a ceiling
 			rect.left = end.x + 60 - 20;
 			rect.right = end.x + 60 - 18;
 			rect.top = end.y + 60 - 2;
@@ -2618,7 +2623,7 @@ void CDecor::BlupiStep()
 				rect.right = end.x + 20;
 				rect.top = end.y + DIMBLUPIY - 2;
 				rect.bottom = end.y + DIMBLUPIY;
-				bIsOpen = GravityIsUp() || !DecorDetect(rect);
+				bIsOpen = GravityIsHigh() || !DecorDetect(rect);
 				rect.left = end.x + DIMBLUPIX - 20;
 				rect.right = end.x + DIMBLUPIX - 18;
 				rect.top = end.y + DIMBLUPIY - 2;
@@ -2655,6 +2660,9 @@ void CDecor::BlupiStep()
 		rect.top = m_blupiPos.y + 15;
 		rect.bottom = m_blupiPos.y + DIMBLUPIY - 10;
 	}
+	POINT pull; // not in the original, like the next two
+	tinyPoint4 = GravityPull(end, &pull);
+	end = end + tinyPoint4;
 	if (!(g_bStepBegin && g_bStepEnd) && m_blupiTransport == -1 && !FlyIsOn() && (m_blupiHelico || m_blupiOver || m_blupiBalloon || m_blupiEcrase || m_blupiJeep || m_blupiTank || m_blupiSkate || m_blupiNage || m_blupiSurf))
 	{
 		// In a whole step, he only goes along a floor or a ceiling that he is pressed against if his way
@@ -2662,6 +2670,7 @@ void CDecor::BlupiStep()
 		tinyPoint4 = m_blupiVitesse;
 		if (m_blupiNage) tinyPoint4.x = tinyPoint4.x * table_vitesse_nage[m_blupiPhase % 14 / 2] / 7;
 		if (m_blupiSkate) tinyPoint4.y = m_blupiAir ? tinyPoint4.y * 2 : 0;
+		tinyPoint4 = tinyPoint4 + pull;
 		POINT contact = m_blupiPos;
 		if (tinyPoint4.y > 0) contact.y++;
 		if (tinyPoint4.y < 0 && !m_blupiSurf) contact.y--;
@@ -2703,6 +2712,14 @@ void CDecor::BlupiStep()
 		}
 	}
 	if (m_blupiHelico == VEHICLE_SUB) SubLimit(tinyPoint4, &end); // not in the original
+	if (m_iceAir && m_blupiAir && end.x == m_blupiPos.x && tinyPoint4.x != m_blupiPos.x) // not in the original: if it was the ceiling, he slides on below it
+	{
+		OffsetRect(&rect, 0, end.y - m_blupiPos.y);
+		tinyPoint4.y = end.y;
+		POINT side = end;
+		end.x = tinyPoint4.x;
+		TestPath(rect, side, &end);
+	}
 	POINT blupiPos = m_blupiPos;
 	if (end.x == m_blupiPos.x && tinyPoint4.x != m_blupiPos.x) m_iceSpeed = 0; // not in the original: there is a wall
 	m_blupiPos = end;
@@ -2931,6 +2948,7 @@ void CDecor::BlupiStep()
 	if (g_bStepBegin) timeShield = m_blupiTimeShield;
 	BOOL bTimeShield = g_bStepEnd && m_blupiTimeShield == timeShield; // not for what has begun during this step
 	BlupiSearchIcon();
+	GravityLeave(&end, &blupiPos); // not in the original
 	if (bTimeShield && m_blupiShield)
 	{
 		if (m_blupiTimeShield == 10)
@@ -3130,7 +3148,7 @@ void CDecor::BlupiStep()
 		{
 			m_blupiVitesse.y = max(m_blupiVitesse.y, 0);
 		}
-		else if (DecorDetect(rect))
+		else if (DecorDetect(rect) && !SpringThrow(m_blupiPos, TRUE)) // not in the original: SpringThrow
 		{
 			StopBlupi();
 			m_blupiHelico = FALSE;
@@ -3197,7 +3215,7 @@ void CDecor::BlupiStep()
 		}
 		tinyPoint4.x = m_blupiPos.x;
 		tinyPoint4.y = m_blupiPos.y - DIMBLUPIY; // original: 0x40f6d1
-		if ((m_blupiSurf || m_blupiNage) && (m_blupiPos.y % DIMOBJY == DIMOBJY - BLUPISURF || m_blupiPos.y % DIMOBJY == DIMOBJY / 2) && IsOutWater(tinyPoint4) && m_keyPress & KEY_JUMP && g_bStepEnd)
+		if ((m_blupiSurf || m_blupiNage) && (m_blupiPos.y % DIMOBJY == DIMOBJY - BLUPISURF || m_blupiPos.y % DIMOBJY == DIMOBJY / 2) && IsOutWater(tinyPoint4) && (m_keyPress & KEY_JUMP || GravityLifts()) && g_bStepEnd) // not in the original: GravityLifts
 		{
 			m_blupiPos.y += BlupiOutWater(0); // not in the original
 			m_blupiNage = FALSE;
@@ -3295,7 +3313,7 @@ void CDecor::BlupiStep()
 		StopVehicleSound();
 		PlaySound(SOUND_BOUM, m_blupiPos);
 	}
-	if (m_blupiFocus && !m_blupiSuspend && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && m_blupiNoBarre == 0 && !GravityIsUp() && GetTypeBarre(m_blupiPos) == 1)
+	if (m_blupiFocus && !m_blupiSuspend && !m_blupiHelico && !m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiNage && !m_blupiSurf && m_blupiNoBarre == 0 && !GravityIsHigh() && GetTypeBarre(m_blupiPos) == 1)
 	{
 		tinyPoint4.x = m_blupiPos.x;
 		tinyPoint4.y = (m_blupiPos.y + 22) / DIMOBJY * DIMOBJY + BLUPISUSPEND;
@@ -3353,7 +3371,7 @@ void CDecor::BlupiStep()
 		m_blupiAction != ACTION_CLEAR8)
 	{
 		if (m_blupiHelico == VEHICLE_SUB) SubTouch(); // not in the original
-		if (IsLave(m_blupiPos) && !m_blupiShield && !m_bSuperBlupi)
+		if (IsLave(GravityCell(m_blupiPos)) && !m_blupiShield && !m_bSuperBlupi)
 		{
 			if (HasFirstRules())
 			{
@@ -3369,7 +3387,7 @@ void CDecor::BlupiStep()
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
 			PlaySound(SOUND_FALL, m_blupiPos);
 		}
-		if (IsField(m_blupiPos, FALSE) && !m_blupiShield && !m_bSuperBlupi && (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE)) ElectricDie(FALSE); // not in the original
+		if (IsField(GravityCell(m_blupiPos), FALSE) && !m_blupiShield && !m_bSuperBlupi && (m_blupiFocus || m_blupiAction == ACTION_AIR || m_blupiAction == ACTION_JUMPAIE)) ElectricDie(FALSE); // not in the original
 		if (IsPiege(m_blupiPos) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_GLU, -1);
@@ -3380,7 +3398,7 @@ void CDecor::BlupiStep()
 			ObjectStart(m_blupiPos, TYPE_TENTACULE, 0, TRUE);
 			PlaySound(SOUND_GLU, m_blupiPos);
 		}
-		if (IsGoutte(m_blupiPos, FALSE) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
+		if (IsGoutte(GravityCell(m_blupiPos), FALSE) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_GLU, -1);
 			RecordDied(STAT_DIEDSLIME);
@@ -3389,7 +3407,7 @@ void CDecor::BlupiStep()
 			m_blupiAir = TRUE;
 			PlaySound(SOUND_GLU, m_blupiPos);
 		}
-		if ((IsScie(m_blupiPos) || SawIsHere(m_blupiPos)) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
+		if ((IsScie(GravityCell(m_blupiPos)) || SawIsHere(m_blupiPos)) && !m_blupiOver && !m_blupiJeep && !m_blupiTank && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			BlupiDead(ACTION_CLEAR4, -1);
 			RecordDied(STAT_DIEDSAW);
@@ -3399,7 +3417,7 @@ void CDecor::BlupiStep()
 		}
 		// original: 0x40fef4
 		// Only where a step ends, like in the original: Blupi can run over a switch or through a teleporter.
-		if (g_bStepEnd && IsSwitch(m_blupiPos, &tinyPoint) && m_blupiHelico != VEHICLE_SUB && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
+		if (g_bStepEnd && IsSwitch(GravityCell(m_blupiPos), &tinyPoint) && m_blupiHelico != VEHICLE_SUB && !m_blupiOver && !m_blupiBalloon && !m_blupiJeep && !m_blupiTank && !m_blupiSkate && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus && m_blupiPosHelico.x == -1)
 		{
 			
 			ActiveSwitch(m_decor[tinyPoint.x][tinyPoint.y].icon == 385, tinyPoint);
@@ -3410,7 +3428,7 @@ void CDecor::BlupiStep()
 			m_blupiVitesse.y = 0;
 			m_blupiPosHelico = m_blupiPos;
 		}
-		if (IsBlitz(m_blupiPos, FALSE) && !m_blupiShield && !m_bSuperBlupi)
+		if ((IsBlitz(GravityCell(m_blupiPos), FALSE) || LightningIsAcross(m_blupiPos, FALSE)) && !m_blupiShield && !m_bSuperBlupi) // original: only the first one
 		{
 			BlupiDead(ACTION_CLEAR1, -1);
 			RecordDied(STAT_DIEDELECTRO);
@@ -3419,7 +3437,7 @@ void CDecor::BlupiStep()
 			m_blupiPos.y = m_blupiPos.y / DIMOBJY * DIMOBJY + BLUPIOFFY;
 			PlaySound(SOUND_FALL, m_blupiPos);
 		}
-		if (IsEcraseur(m_blupiPos) && !m_blupiEcrase && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
+		if (IsEcraseur(GravityCell(m_blupiPos)) && !m_blupiEcrase && !m_blupiShield && !m_bSuperBlupi && m_blupiFocus)
 		{
 			StopBlupi();
 			m_blupiVitesse.x = 0;
@@ -4639,9 +4657,9 @@ void CDecor::BlupiStep()
 	if (HasFirstRules())
 	{
 		if (g_bStepEnd && m_blupiFocus && !m_blupiAir && (!m_blupiHelico || m_blupiHelico == VEHICLE_SUB) && !m_blupiShield && !bIsOpen && !bIsOpen2 && m_blupiTransport == -1 &&
-			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(m_blupiPos) && !IsGoutte(m_blupiPos, TRUE) &&
-			!IsPiege(m_blupiPos) && !IsBlitz(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && !IsField(m_blupiPos, TRUE) && // what the first game doesn't have
-			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)) && (!GravityIsUp() || GravityIsRoom()))
+			!m_blupiOver && !m_blupiBalloon && !m_blupiEcrase && !IsScie(GravityCell(m_blupiPos)) && !IsGoutte(GravityCell(m_blupiPos), TRUE) &&
+			!IsPiege(m_blupiPos) && !IsBlitz(GravityCell(m_blupiPos), TRUE) && !LightningIsAcross(m_blupiPos, TRUE) && !IsTemp(m_blupiPos) && !IsBridge(m_blupiPos, &tinyPoint) && !IsField(GravityCell(m_blupiPos), TRUE) && // what the first game doesn't have
+			(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)) && (!GravityIsHigh() || GravityIsRoom()))
 		{
 			if (m_blupiFifoNb > 0)
 			{
@@ -4661,20 +4679,21 @@ void CDecor::BlupiStep()
 		!bIsOpen &&
 		!bIsOpen2 &&
 		m_blupiTransport == -1 &&
-		!IsLave(m_blupiPos) &&
+		!IsLave(GravityCell(m_blupiPos)) &&
 		!IsPiege(m_blupiPos) &&
-		!IsGoutte(m_blupiPos, TRUE) &&
-		!IsScie(m_blupiPos) &&
-		!IsSwitch(m_blupiPos, &tinyPoint) && // original: 0x41302a
+		!IsGoutte(GravityCell(m_blupiPos), TRUE) &&
+		!IsScie(GravityCell(m_blupiPos)) &&
+		!IsSwitch(GravityCell(m_blupiPos), &tinyPoint) && // original: 0x41302a
 		!IsBridge(m_blupiPos, &tinyPoint) &&
 		IsTeleporte(m_blupiPos, TRUE) == -1 && // not in the original: TRUE
-		!IsBlitz(m_blupiPos, TRUE) &&
+		!IsBlitz(GravityCell(m_blupiPos), TRUE) &&
+		!LightningIsAcross(m_blupiPos, TRUE) && // not in the original
 		!IsTemp(m_blupiPos) &&
 		!IsBalleTraj(m_blupiPos) &&
 		!IsMoveTraj(m_blupiPos) &&
-		!IsField(m_blupiPos, TRUE) && // not in the original, like the next ones
+		!IsField(GravityCell(m_blupiPos), TRUE) && // not in the original, like the next ones
 		(!FlyIsOn() || StandIsPlace(m_blupiPos, 1)) &&
-		(!GravityIsUp() || GravityIsRoom()))
+		(!GravityIsHigh() || GravityIsRoom()))
 	{
 		if (m_blupiFifoNb > 0)
 		{
@@ -4689,7 +4708,7 @@ void CDecor::BlupiStep()
 	{
 		scrollStart = m_scrollPoint;
 		scrollBlupi = POINT(blupiPos.x, blupiPos.y - GravityShift()); // not in the original: GravityShift
-		scrollAdd = m_scrollAdd;
+		scrollAdd = GravityGetLook(); // original: m_scrollAdd
 	}
 	end.x = m_blupiPos.x + scrollAdd.x;
 	end.y = m_blupiPos.y - GravityShift() + scrollAdd.y;
@@ -4851,6 +4870,7 @@ void CDecor::BlupiAddFifo(POINT pos)
 BOOL CDecor::DecorDetect(RECT rect, BOOL bCaisse)
 {
 	m_detectIcon = -1;
+	GravityRect(&rect); // not in the original
 	if (rect.left < 0 || rect.top < 0)
 	{
 		return TRUE;

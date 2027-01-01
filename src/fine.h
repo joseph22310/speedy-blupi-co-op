@@ -24,7 +24,7 @@ FineLayer;
 
 extern void		FineClear();						// a new picture of the level begins
 extern void		FineBegin(CSurface* pPicture);		// all that is drawn until FineEnd belongs together
-extern void		FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bFlip);
+extern void		FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, int flip);
 extern void		FineEnd();
 extern int		FineMake(CSurface* pPicture, RECT dest, POINT dim, FineLayer* pLayer);	// dest: where the picture is in the window
 extern BOOL		FineIsThere();

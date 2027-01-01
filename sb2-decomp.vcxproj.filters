@@ -137,6 +137,12 @@
     <ClInclude Include="src\fine.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\flip.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\cannon.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\deccustom.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -504,6 +510,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\lightning.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\cannon.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\buildtour.cpp">

@@ -181,6 +181,7 @@ BOOL AiHelper::IsThere(const AiItem* pItem)
 {
 	int		menu = pItem->menu, index = pItem->index;
 
+	if (menu == MENUCUSTOM && index >= CUSTOM_SPRING) return m_pEvent->BuildHasTurned();
 	if (menu == MENUCUSTOM && index >= CUSTOM_GRAVITY) return m_pEvent->BuildHasLatest();
 	if (menu == MENUCUSTOM && index >= CUSTOM_CHEST) return m_pEvent->BuildHasNewest();
 	if (menu == MENUCUSTOM) return m_pEvent->BuildHasCustom();
@@ -270,6 +271,7 @@ static const char* const	table_key[] =	// what an operation can have. See GetKey
 {
 	"op", "x", "y", "to_x", "to_y",
 	"item", "at", "look", "color", "slime_color", "length", "chests", "walk_through", "end_x", "end_y", "move_x", "move_y", "wait_start", "go", "wait_end", "back", "text", "talk", "door", "seconds",
+	"angle", "aim", "turn", "turn_every", "shoot_every", "first_shot",
 	"direction", "player", "made_of", "wind", "offset_x", "offset_y",
 	"rows", "legend", "what", "at_x", "at_y", "mirror", "with_empty", "only",
 };
@@ -373,6 +375,70 @@ static BOOL GetColor(const Json& json, DWORD* pPaint)
 	return TRUE;
 }
 
+// What shoots, see cannon.h: "angle": 90, "aim": false, "turn": 45, "turn_every": 2, "shoot_every": 1.5, "first_shot": 1
+
+void AiHelper::ReadCannon(const Json& json, AiPut* pPut)
+{
+	static const struct { const char* pName; int what; double unit; }	table_cannon[] =
+	{
+		{ "angle", CANNON_WAY, 1.0 / CANNONANGLE }, { "turn", CANNON_TURN, 1.0 / CANNONANGLE },
+		{ "turn_every", CANNON_EVERY, 20 }, { "shoot_every", CANNON_RATE, 20 }, { "first_shot", CANNON_FIRST, 20 },
+	};
+	int		i, value, what;
+
+	for (i = 0; i < NBCANNONVALUE; i++) pPut->cannon[i] = NOTGIVEN;
+	pPut->fire    = NOTGIVEN;
+	pPut->bCannon = FALSE;
+	for (i = 0; i < sizeof(table_cannon) / sizeof(table_cannon[0]); i++)
+	{
+		const Json&	one = json.Get(table_cannon[i].pName);
+
+		what = table_cannon[i].what;
+		if (!json.Has(table_cannon[i].pName)) continue;
+		if (!one.IsNumber() || fabs(one.number) > 1000)
+		{
+			Problem("%s: a number of %s", table_cannon[i].pName, (table_cannon[i].unit < 1) ? "degrees" : "seconds");
+			continue;
+		}
+		value = (int)floor(one.number * table_cannon[i].unit + 0.5);
+		if (what == CANNON_WAY) value = (value % NBCANNON + NBCANNON) % NBCANNON;
+		if (what == CANNON_RATE) pPut->fire = (value <= 0) ? 0 : min(max(value, FIRELEAST), FIREMOST);
+		if (value < CannonGetLeast(what) || value > CannonGetMost(what))
+		{
+			if (what != CANNON_RATE || value != 0) Problem("%s: from %g to %g", table_cannon[i].pName, CannonGetLeast(what) / table_cannon[i].unit, CannonGetMost(what) / table_cannon[i].unit);
+			value = min(max(value, CannonGetLeast(what)), CannonGetMost(what));
+		}
+		pPut->cannon[what] = value;
+		pPut->bCannon = TRUE;
+	}
+	if (json.Has("aim"))
+	{
+		pPut->cannon[CANNON_AIM] = GetTruth(json.Get("aim"));
+		pPut->bCannon = TRUE;
+	}
+	if (!pPut->bCannon || m_pEvent->BuildHasTurned()) return;
+	Problem("angle, aim, turn, turn_every, shoot_every and first_shot aren't possible here");
+	pPut->bCannon = FALSE;
+}
+
+void AiHelper::ChangeCannon(MoveObject* pObject, const AiPut* pPut)
+{
+	int		i;
+
+	if (pObject->type == TYPE_CANNON)
+	{
+		for (i = 0; i < NBCANNONVALUE; i++)
+		{
+			if (pPut->cannon[i] != NOTGIVEN) CannonSet(pObject, i, pPut->cannon[i]);
+		}
+		return;
+	}
+	if (pPut->fire != NOTGIVEN && FireHas(pObject->type)) FireSet(pObject, pPut->fire);
+	else if (pPut->fire != NOTGIVEN) Problem("shoot_every is only for glue_cannon, enemy_tank and enemy_helicopter");
+	for (i = 0; i < NBCANNONVALUE && (i == CANNON_RATE || pPut->cannon[i] == NOTGIVEN); i++);
+	if (i < NBCANNONVALUE) Problem("angle, aim, turn, turn_every and first_shot are only for glue_cannon");
+}
+
 // What an item and a change have in common
 
 BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
@@ -418,6 +484,7 @@ BOOL AiHelper::ReadCommon(const Json& json, AiPut* pPut)
 		pPut->bSlime = FALSE;
 		pPut->length = 0;
 	}
+	ReadCannon(json, pPut);
 	pPut->ghost = json.Has("walk_through") ? GetTruth(json.Get("walk_through")) : -1;
 	if (pPut->ghost == TRUE && !m_pEvent->BuildHasPaint())
 	{
@@ -798,6 +865,7 @@ void AiHelper::ChangeObject(int rank, const AiPut* pPut, POINT cel)
 	else if (pPut->npc != 0) NpcSetKey(pObject, pPut->npc);
 	if (pPut->bDoor && pObject->type != TYPE_HUBDOOR) Problem("door is only for hub_door and world_door");
 	else if (pPut->bDoor) ChangeDoor(pObject, pPut);
+	if (pPut->bCannon) ChangeCannon(pObject, pPut);
 	if (pPut->shift.x != 0 || pPut->shift.y != 0) Shift(rank, pPut->shift);
 }
 
@@ -890,7 +958,7 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	if (pItem->menu == 3 && pItem->index == 9) m_pDecor->m_lastDecorIndexes[24] = 0;	// see FixWater
 	m_pDecor->m_iconLift = pPut->lift;
 	NextSetPaint(pItem->menu, pItem->index, pPut->bPaint ? pPut->paint : 0);
-	if (pItem->menu == 6 && pItem->index < NEXTSLIME) NextSetPaint(pItem->menu, pItem->index + NEXTSLIME, pPut->bSlime ? pPut->slime : 0);
+	if ((pItem->menu == 6 && pItem->index < NEXTSLIME) || (pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_CANNON)) NextSetPaint(pItem->menu, pItem->index + NEXTSLIME, pPut->bSlime ? pPut->slime : 0);
 
 	if (bObject)
 	{
@@ -926,8 +994,8 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 		g_nbObject++;
 		ChangeObject(now, pPut, cel);
 		if (pPut->bPaint && pPut->paint != 0 && ObjectGetPaint(&m_pDecor->m_moveObject[now]) < BOMBKINDS) Problem("%s can't have another color", pItem->pName);
-		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter and enemy_tank");
-		if (pPut->length != 0) Problem("length is only for lightning and gravity_machine");
+		if (pPut->bSlime && !BodyHas(m_pDecor->m_moveObject[now].type)) Problem("slime_color is only for enemy_helicopter, enemy_tank and glue_cannon");
+		if (pPut->length != 0) Problem("length is only for lightning, lightning_turned and gravity_machine");
 		if (pPut->need > 0) Problem("chests is only for teleporters");
 		if (pPut->ghost == TRUE) Problem("walk_through is only for blocks");
 		if (pItem->kind == AIKIND_MOVE && !ObjectGetWay(&m_pDecor->m_moveObject[now]) && !(pItem->menu == 6 && pItem->index == 4)) Problem("%s at (%d, %d) has no way: give it end_x and end_y", pItem->pName, cel.x, cel.y);
@@ -941,10 +1009,11 @@ BOOL AiHelper::Put(const AiPut* pPut, POINT cel)
 	g_nbBlock++;
 	if (pItem->kind == AIKIND_BACK) pCell = &m_pDecor->m_bigDecor[cel.x][cel.y];
 	if (pPut->bPaint && pPut->paint != 0 && pCell->icon != -1 && !(CellGetPaint(pCell) & PAINT_ON)) Problem("%s can't have another color", pItem->pName);
-	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter and enemy_tank");
-	if (pPut->length != 0 && pCell->icon == ICON_LIGHTNINGMAKER) m_pDecor->LightningSetLength(cel, pPut->length);
-	else if (pPut->length != 0 && pCell->icon == ICON_GRAVITY) m_pDecor->GravitySetLength(cel, pPut->length);
-	else if (pPut->length != 0) Problem("length is only for lightning and gravity_machine");
+	if (pPut->bSlime) Problem("slime_color is only for enemy_helicopter, enemy_tank and glue_cannon");
+	if (pPut->bCannon) Problem("angle, aim, turn, turn_every, shoot_every and first_shot are only for glue_cannon");
+	if (pPut->length != 0 && LightningIsMaker(pCell->icon)) m_pDecor->LightningSetLength(cel, pPut->length);
+	else if (pPut->length != 0 && GravityIsMachine(pCell->icon)) m_pDecor->GravitySetLength(cel, pPut->length);
+	else if (pPut->length != 0) Problem("length is only for lightning, lightning_turned and gravity_machine");
 	if (pPut->need != -1 && pItem->kind == AIKIND_BLOCK && TeleHasNeed(pCell->icon)) m_pDecor->TeleSetAll(cel, pPut->need);
 	else if (pPut->need > 0) Problem((pItem->menu == 8 && pItem->index == 2) ? "how many chests a chest_door needs is its look" : "chests is only for teleporter and teleporter_in");
 	if (pPut->ghost == TRUE && pItem->kind == AIKIND_BACK) Problem("one walks in front of it anyway: walk_through is only for blocks");
@@ -1214,14 +1283,14 @@ void AiHelper::DoSet(const Json& json)
 				paint = CellGetPaint(pCell);
 				if (put.bPaint && PaintHasBlock(i == 1, pCell->icon)) paint = (paint & PAINT_KEEP) | put.paint;
 				if (put.ghost != -1 && i == 0) paint = (paint & ~PAINT_GHOST) | (put.ghost ? PAINT_GHOST : 0);
-				if (put.length != 0 && i == 0 && pCell->icon == ICON_LIGHTNINGMAKER)
+				if (put.length != 0 && i == 0 && LightningIsMaker(pCell->icon))
 				{
 					CellSetPaint(pCell, paint);
 					m_pDecor->LightningSetLength(POINT(x, y), put.length);
 					nb++;
 					continue;
 				}
-				if (put.length != 0 && i == 0 && pCell->icon == ICON_GRAVITY)
+				if (put.length != 0 && i == 0 && GravityIsMachine(pCell->icon))
 				{
 					CellSetPaint(pCell, paint);
 					m_pDecor->GravitySetLength(POINT(x, y), put.length);
@@ -1252,7 +1321,7 @@ void AiHelper::DoSet(const Json& json)
 		if (put.bPaint && SlimeHas(pObject->type) && !BodyHas(pObject->type)) SlimeSet(pObject, put.paint);
 		else if (put.bPaint && PaintHasObject(pObject)) ObjectSetPaint(pObject, put.paint);
 		else if (put.bSlime && BodyHas(pObject->type)) ;
-		else if (!put.bEnd && !put.bText && put.npc == 0 && !put.bDoor && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
+		else if (!put.bEnd && !put.bText && put.npc == 0 && !put.bDoor && !put.bCannon && put.seconds < 0 && put.time[0] < 0 && put.time[1] < 0 && put.time[2] < 0 && put.time[3] < 0 && put.shift.x == 0 && put.shift.y == 0) continue;
 		if (put.bEnd && !ObjectCanMove(pObject->type)) Problem("%s can't move by itself", (BuildFindObject(pObject, &item) && AiItemOf(item.menu, item.index) != NULL) ? AiItemOf(item.menu, item.index)->pName : "this");
 		else ChangeObject(i, &put, cel);
 		nb++;
@@ -1284,6 +1353,15 @@ void AiHelper::KeepChosen(Chosen* pChosen, BOOL bBack)
 	KEEP(pChosen->time, g_buildTime);
 	KEEP(pChosen->lightning, g_buildLightning);
 	KEEP(pChosen->gravity, g_buildGravity);
+	KEEP(pChosen->fire, g_buildFire);
+	KEEP(pChosen->cannonWay, g_buildCannonWay);
+	KEEP(pChosen->cannon, g_buildCannon);
+	if (!bBack)
+	{
+		g_buildFire      = 0;
+		g_buildCannonWay = CANNONUSUAL;
+		g_buildCannon    = 0;
+	}
 	for (i = 0; i < NBCUSTOMITEM; i++)
 	{
 		pKind = KindGet(i);
@@ -1323,6 +1401,7 @@ void AiHelper::Edit(const Json& argument, AiAnswer* pAnswer)
 	g_buildSlime = 0;
 	g_buildTime  = TIMEDUSUAL;
 	g_buildLightning = 0;
+	g_buildGravity = 0;
 	m_pDecor->UndoStroke();
 	m_pDecor->UndoBefore();
 	nb = min((int)list.item.size(), MAXOPERATION);

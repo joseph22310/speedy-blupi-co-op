@@ -29,7 +29,8 @@ struct BuildItem
 	DWORD	paint;		// what the player has chosen instead of its color, see NextGetPaint
 	DWORD	slime;		// the color of its slime, if it also has its own color
 	int		length;		// of lightning, see lightning.h
-	DWORD64	npc;		// what this Blupi says (npc.h). 0: he is a new one
+	int		fire;		// how often an enemy shoots, see cannon.h
+	DWORD64	npc;		// what this Blupi says (npc.h). 0: he is a new one. For a cannon: CannonGetKey
 };
 
 // One of several items in the same place, see buildpile.cpp.
@@ -73,11 +74,15 @@ struct BlockKind
 	int		index;		// of the item, see custom.h
 	int		first, nb;	// its blocks
 	int*	pLast;		// the next one that is placed
+	const short*	pIcon;	// its blocks, if their numbers aren't one after the other
 };
 
 extern int		GetShownIcon(int icon);
 extern const BlockKind*	KindFind(int icon);		// the one that has this block, or NULL
 extern const BlockKind*	KindGet(int index);		// the one of this item
+extern int		KindGetIcon(const BlockKind* pKind, int look);	// the block
+extern int		KindGetLook(const BlockKind* pKind, int icon);	// the other way round. -1: it has no such block
+extern BOOL		TurnedCan();			// are there machines, springs and lightning in all directions, and cannons?
 
 extern int		CustomGetText(int index);		// the name of an item. The next text is what it is for
 extern BOOL		CustomIsName(int text);
@@ -98,6 +103,7 @@ extern BOOL		CustomHasWay(int index);		// buildcustom.cpp
 extern BOOL		CustomIsObjectItem(int index);
 extern BOOL		BoxIsOpen();					// the box above an item
 extern BOOL		BoxIsText();
+extern BOOL		BoxIsMinus();			// is - a part of what he is typing there?
 extern BOOL		BoxIsTyping();
 extern BOOL		ColorIsDrag();
 extern BOOL		BuildShowsChests();				// does he have connected chests? Then he sees all lines between them

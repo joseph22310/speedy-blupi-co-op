@@ -15,6 +15,8 @@
 #include "deccustom.h"
 #include "def.h"
 #include "electric.h"
+#include "gravity.h"
+#include "lightning.h"
 #include "event.h"
 #include "hub.h"
 #include "submarine.h"
@@ -185,6 +187,8 @@ BOOL AiHelper::IsGround(int x, int y)
 	return y >= m_pDecor->BuildGetAll().bottom || IsSolid(x, y);
 }
 
+static const POINT	table_pull[NBGRAVITY] = { { 0, 0 }, { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } };	// see GravityGetMachine
+
 static BOOL IsIn(int value, const int* pList, int nb)
 {
 	int		i;
@@ -229,6 +233,16 @@ void AiHelper::CheckBig()
 	}
 }
 
+// Springs and machines for lightning that point to another side than those of the original: what is behind them?
+
+static POINT GetHold(int icon)
+{
+	if (icon == ICON_SPRINGDOWN) return POINT(0, -1);
+	if (icon == ICON_SPRINGSIDE || icon == ICON_SPRINGSIDE + 1) return POINT((icon == ICON_SPRINGSIDE) ? -1 : 1, 0);
+	if (!LightningIsMaker(icon) || icon == ICON_LIGHTNINGMAKER) return POINT(0, 0);
+	return POINT(-LightningGetWay(icon).x, -LightningGetWay(icon).y);
+}
+
 // The small ones. A row of columns must hold on to something at one end at least.
 
 void AiHelper::CheckBlocks()
@@ -236,6 +250,7 @@ void AiHelper::CheckBlocks()
 	static const int	pole[] = { 76, 77, 199, 198, 200, 201, 235, 236, 375, 376, 377, 399, 400, 182, 183 };
 	static const int	hang[] = { 304, 317, 404, 410, 138, 202 };
 	RECT	all = m_pDecor->BuildGetAll();
+	POINT	hold;
 	int		x, y, icon, from, to;
 
 	for (x = 0; x < all.right; x++)
@@ -250,6 +265,17 @@ void AiHelper::CheckBlocks()
 			{
 				Hint(HINT_FLOAT, "%s (%d, %d) needs a ceiling above", GetName(FALSE, icon).c_str(), x, y);
 				TellCell(TX_CHECKCEILING, x, y);
+			}
+			hold = GetHold(icon);
+			if (hold.x != 0 && !IsSolid(x + hold.x, y))
+			{
+				Hint(HINT_FLOAT, "%s (%d, %d) needs a wall at its %s", GetName(FALSE, icon).c_str(), x, y, (hold.x < 0) ? "left" : "right");
+				TellCell(TX_CHECKWALL, x, y);
+			}
+			if (hold.y != 0 && y + hold.y >= 0 && !IsGround(x, y + hold.y))
+			{
+				Hint(HINT_FLOAT, (hold.y < 0) ? "%s (%d, %d) needs a ceiling above" : "%s (%d, %d) needs ground below", GetName(FALSE, icon).c_str(), x, y);
+				TellCell((hold.y < 0) ? TX_CHECKCEILING : TX_CHECKGROUND, x, y);
 			}
 			if (icon >= 401 && icon <= 403 && !IsSolid(x - 1, y) && !IsSolid(x + 1, y) && !IsSolid(x, y - 1)) { Hint(HINT_FLOAT, "spider_web (%d, %d) needs a corner", x, y); TellCell(TX_CHECKCORNER, x, y); }
 			if (!ISIN(icon, pole) || ISIN(GetIcon(x, y - 1), pole)) continue;
@@ -277,7 +303,7 @@ void AiHelper::CheckIslands()
 		for (y = 0; y < all.bottom; y++)
 		{
 			icon = m_pDecor->m_decor[x][y].icon;
-			if (seen[y * all.right + x] || icon == -1 || WaterIs(icon) || (icon >= 110 && icon <= 125) || icon == 305) continue;
+			if (seen[y * all.right + x] || icon == -1 || WaterIs(icon) || (icon >= 110 && icon <= 125) || LightningIs(icon)) continue;
 			list.assign(1, POINT(x, y));
 			seen[y * all.right + x] = TRUE;
 			SetRect(&box, x, y, x, y);
@@ -298,7 +324,7 @@ void AiHelper::CheckIslands()
 					next = cel + table_next[j];
 					if (!PtInRect(&all, next) || seen[next.y * all.right + next.x]) continue;
 					icon = m_pDecor->m_decor[next.x][next.y].icon;
-					if (icon == -1 || WaterIs(icon) || (icon >= 110 && icon <= 125) || icon == 305) continue;
+					if (icon == -1 || WaterIs(icon) || (icon >= 110 && icon <= 125) || LightningIs(icon)) continue;
 					seen[next.y * all.right + next.x] = TRUE;
 					list.push_back(next);
 				}
@@ -360,7 +386,7 @@ void AiHelper::CheckObjects()
 	RECT	all = m_pDecor->BuildGetAll(), start;
 	int		key[6] = { 0 }, door[6] = { 0 }, plate[4] = { 0 }, gate[4] = { 0 };
 	int		firstKey[6];						// the first one of each color
-	POINT	firstDoor[6], firstPlate[4], firstGate[4], mostDoor;
+	POINT	firstDoor[6], firstPlate[4], firstGate[4], mostDoor, front;
 	int		i, j, x, y, nb, icon, nbChest = 0, most = 0, rank;
 	std::vector<POINT>	field;
 	std::vector<BYTE>	seen(g_celX * g_celY, FALSE);
@@ -490,7 +516,11 @@ void AiHelper::CheckObjects()
 				for (bSwitch = FALSE, i = 0; i < (int)field.size() && !bSwitch; i++) bSwitch = HasSwitch(field[i].x, field[i].y);
 				if (!bSwitch) { Hint(HINT_KEY, "no switch in a row of the electric field (%d, %d): it is always on, like lava", x, y); TellCell(TX_CHECKSWITCH, x, y); }
 			}
-			if (icon == ICON_GRAVITY && IsSolid(x, y - 1) && GetIcon(x, y - 1) != ICON_GRAVITY) { Hint(HINT_KEY, "a block is directly above the gravity_machine (%d, %d): it has no field", x, y); TellCell(TX_CHECKGRAVITY, x, y); }
+			if (GravityIsMachine(icon))
+			{
+				front = POINT(x, y) + table_pull[GravityGetMachine(icon)];
+				if (IsSolid(front.x, front.y) && GetIcon(front.x, front.y) != icon) { Hint(HINT_KEY, "a block is directly in front of the gravity_machine (%d, %d): it has no field", x, y); TellCell(TX_CHECKGRAVITY, x, y); }
+			}
 			if (icon != 378 && icon != 379) continue;
 			if (!HasSwitch(x, y)) { Hint(HINT_KEY, "no switch in the row of the saw (%d, %d): Blupi must be able to jump over it", x, y); if (icon == 379) TellCell(TX_CHECKSWITCH, x, y); }
 		}
@@ -560,6 +590,7 @@ struct WayData
 	int		dx, dy;
 	std::vector<BYTE>	cell;
 	std::vector<BYTE>	air;	// what happens if he falls from here is known
+	std::vector<BYTE>	field;	// of a gravity machine: he gets everywhere in it
 	std::vector<int>	node;	// all where he can stop
 	std::vector<std::pair<int, int>>	edge;	// from where to where: cells where he stands, or AIR(cell)
 	std::vector<LiftWay>	lift;
@@ -580,6 +611,9 @@ struct JumpFar
 	int		high;
 	int		side[8];			// cells to the side, if he gets so much higher
 };
+
+#define THROWNX		6				// so far does a spring at a wall throw him, and so high if he jumps
+#define THROWNY		3
 
 #define MAXJUMPX	10				// more is never possible, also with a skateboard
 #define MAXJUMPY	9
@@ -622,7 +656,8 @@ BOOL AiHelper::IsStop(int x, int y)
 void AiHelper::Fall(int from, int x, int y)
 {
 	static std::vector<int>	todo;
-	int		cell, i, icon;
+	int		cell, i, j, icon, way;
+	BOOL	bField;
 
 	if (!IsFree(x, y)) return;
 	cell = CEL(x, y);
@@ -640,16 +675,28 @@ void AiHelper::Fall(int from, int x, int y)
 		if (g_way.cell[cell] & CELL_DEAD) continue;
 		icon = GetIcon(x, y);
 		if (IsStop(x, y)) AddNode(AIR(cell), cell);
+		bField = g_way.field[cell];
+		way = (GetIcon(x - 1, y) == ICON_SPRINGSIDE) - (GetIcon(x + 1, y) == ICON_SPRINGSIDE + 1);
+		for (i = 0; way != 0 && i <= THROWNY && IsFree(x, y - i); i++)
+		{
+			for (j = (i == 0); j <= THROWNX && IsFree(x + way * j, y - i); j++)
+			{
+				g_way.edge.push_back(std::make_pair(AIR(cell), AIR(CEL(x + way * j, y - i))));
+				if (g_way.air[CEL(x + way * j, y - i)]) continue;
+				g_way.air[CEL(x + way * j, y - i)] = TRUE;
+				todo.push_back(CEL(x + way * j, y - i));
+			}
+		}
 		for (i = 0; i < 4; i++)
 		{
 			int		cx = x + (i == 0) - (i == 1), cy = y + (i == 2) - (i == 3);
 
 			if (!IsFree(cx, cy)) continue;
 			if (i < 2 && IsStop(cx, cy) && !(g_way.cell[CEL(cx, cy)] & CELL_DEAD)) AddNode(AIR(cell), CEL(cx, cy));
-			if (i == 0 && !(icon >= 114 && icon <= 121)) continue;		// to the right
-			if (i == 1 && !(icon >= 110 && icon <= 113) && !(icon >= 118 && icon <= 121)) continue;
-			if (i == 2 && IsStop(x, y)) continue;
-			if (i == 3 && !(icon >= 118 && icon <= 121)) continue;
+			if (i == 0 && !(icon >= 114 && icon <= 121) && !bField) continue;		// to the right
+			if (i == 1 && !(icon >= 110 && icon <= 113) && !(icon >= 118 && icon <= 121) && !bField) continue;
+			if (i == 2 && IsStop(x, y) && !bField) continue;
+			if (i == 3 && !(icon >= 118 && icon <= 121) && !bField) continue;
 			g_way.edge.push_back(std::make_pair(AIR(cell), AIR(CEL(cx, cy))));
 			if (g_way.air[CEL(cx, cy)]) continue;
 			g_way.air[CEL(cx, cy)] = TRUE;
@@ -826,6 +873,7 @@ void AiHelper::PrepareWay()
 	POINT	cel, end, at;
 	TelePlace*	pList;
 	int		x, y, i, j, k, icon, flags, nb;
+	BOOL	bWall;
 
 	g_way = WayData();
 	g_way.dx = all.right;
@@ -833,6 +881,7 @@ void AiHelper::PrepareWay()
 	nb = g_way.dx * g_way.dy;
 	g_way.cell.assign(nb, 0);
 	g_way.air.assign(nb, FALSE);
+	g_way.field.assign(nb, FALSE);
 	g_way.flown[0].assign(nb, -1);
 	g_way.flown[1].assign(nb, -1);
 	g_way.liftOf.assign(nb, -1);
@@ -854,6 +903,14 @@ void AiHelper::PrepareWay()
 				if (icon == 138 || icon == 202) flags |= CELL_BAR;
 			}
 			g_way.cell[CEL(x, y)] = (BYTE)flags;
+			if (!GravityIsMachine(icon) || (CellGetPaint(&m_pDecor->m_decor[x][y]) & PAINT_GHOST) || GravityGetMachine(icon) == GRAVITY_DOWN) continue;
+			nb  = (m_pDecor->GravityGetEnd(POINT(x, y), GravityGetMachine(icon), &bWall) + DIMOBJX - 1) / DIMOBJX;
+			at  = POINT(x, y);
+			for (i = 0; i < nb; i++)
+			{
+				at = at + table_pull[GravityGetMachine(icon)];
+				if (PtInRect(&all, at)) g_way.field[CEL(at.x, at.y)] = TRUE;
+			}
 		}
 	}
 	nb = TeleCollect(m_pDecor->m_decor.cell, m_pDecor->m_decor.GetNb(), &pList);

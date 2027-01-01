@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "buildbox.h"
+#include "cannon.h"
 #include "colors.h"
 #include "electric.h"
 #include "custom.h"
@@ -192,6 +193,7 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		if ( pCell->icon == -1 )  continue;
 		before = (i == 0) ? old : oldBig;
 		bItem = BuildFindBlock(i == 1, pCell->icon, &item) && item.menu == menu && item.index == index;
+		if ( i == 0 && menu == MENUCUSTOM && KindGet(index) != NULL && KindGetLook(KindGet(index), pCell->icon) != -1 )  bItem = TRUE;
 		if ( !bItem )		// it was there before, maybe it only has another look now. Or it is an edge
 		{
 			if ( pCell->icon == before || (i == 0 && GetEdge(pCell->icon) != EDGE_NONE) )  continue;
@@ -199,8 +201,8 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		}
 		CellSetPaint(pCell, PaintHasBlock(i == 1, pCell->icon) ? paint : 0);
 		if ( i == 0 && bItem )  EdgeSet(cel, paint);
-		if ( i == 0 && bItem && pCell->icon == ICON_LIGHTNINGMAKER && BodyCan() )  LightningSetLength(cel, (g_buildLightning == 0) ? LIGHTNINGUSUAL : g_buildLightning);
-		if ( i == 0 && bItem && pCell->icon == ICON_GRAVITY )  GravitySetLength(cel, (g_buildGravity == 0) ? GRAVITYMOST : g_buildGravity);
+		if ( i == 0 && bItem && LightningIsMaker(pCell->icon) && BodyCan() )  LightningSetLength(cel, (g_buildLightning == 0) ? LIGHTNINGUSUAL : g_buildLightning);
+		if ( i == 0 && bItem && GravityIsMachine(pCell->icon) )  GravitySetLength(cel, (g_buildGravity == 0) ? GRAVITYMOST : g_buildGravity);
 	}
 	for ( i=0 ; i<g_nbPlace ; i++ )
 	{
@@ -211,6 +213,7 @@ void CDecor::PaintPlaced(POINT cel, int menu, int index, int old, int oldBig)
 		{
 			ObjectSetPaint(pObject, BodyCan() ? paint : 0);
 			SlimeSet(pObject, NextGetPaint(menu, index+NEXTSLIME));
+			if ( FireHas(pObject->type) && TurnedCan() )  FireSet(pObject, g_buildFire);
 		}
 		else if ( SlimeHas(pObject->type) )  SlimeSet(pObject, paint);
 		else if ( ObjectGetKind(pObject) == 0 )  ObjectSetPaint(pObject, PaintHasObject(pObject) ? paint : 0);
@@ -531,7 +534,7 @@ DWORD CDecor::BoxGetUsual(const BoxItem* pItem)
 		if ( door.channel == CHBLUPI || (door.channel >= CHBLUPI1 && door.channel <= CHBLUPI3) )  return FromRef(GetBlupiColor((door.channel == CHBLUPI) ? 0 : door.channel-CHBLUPI1+1));
 		return m_pPixmap->PaintGetUsual(door.channel, door.icon);
 	}
-	if ( BodyHas(pItem->type) )  return FromRef(GetBlupiColor(m_moveObject[rank].channel-CHBLUPI1+1));
+	if ( BodyHas(pItem->type) && pItem->type != TYPE_CANNON )  return FromRef(GetBlupiColor(m_moveObject[rank].channel-CHBLUPI1+1));
 	return m_pPixmap->PaintGetUsual(m_moveObject[rank].channel, ObjectGetIcon(&m_moveObject[rank]));
 }
 

@@ -285,7 +285,7 @@ void CDecor::FlyEnd()
 
 int CDecor::FallSpeed(int speed)
 {
-	if (!CheatIsOn(CHEAT_MOONJUMP)) return (speed < 20) ? speed + 2 : speed; // original: always
+	if (!CheatIsOn(CHEAT_MOONJUMP)) return (speed < 20) ? speed + (GravityIsHeavy() ? 4 : 2) : speed; // original: always 2
 	return (speed < MOONFALL) ? speed + 1 : max(speed - 2, MOONFALL);
 }
 
@@ -441,11 +441,12 @@ int CDecor::SizeTop(int player, int channel, int icon)
 void CDecor::SizeBegin(int player, POINT pos, int channel, int icon)
 {
 	double	zoom = GetZoom(player);
+	int		turn = GravityIsTurned(player);
 
-	if (GravityIsTurned(player))
+	if (turn != GRAVITY_NONE)
 	{
-		if (zoom != 1) m_pPixmap->SetZoom(zoom, POINT(pos.x + DIMBLUPIX / 2, pos.y + UPPICTURE - FOOTY));
-		m_pPixmap->SetFlip(TRUE, 2 * pos.y + UPPICTURE);
+		if (zoom != 1) m_pPixmap->SetZoom(zoom, GravityGetFeet(turn, pos));
+		GravityFlip(m_pPixmap, turn, pos);
 		return;
 	}
 	if (zoom != 1) m_pPixmap->SetZoom(zoom, POINT(pos.x + DIMBLUPIX / 2, pos.y + (IsHanging(channel, icon) ? HANDY : FOOTY)));
@@ -453,7 +454,7 @@ void CDecor::SizeBegin(int player, POINT pos, int channel, int icon)
 
 void CDecor::SizeEnd()
 {
-	m_pPixmap->SetFlip(FALSE);
+	m_pPixmap->SetFlip(FLIP_NONE);
 	m_pPixmap->SetZoom(1, POINT(0, 0));
 }
 
@@ -490,7 +491,7 @@ BOOL CDecor::HeadGet(int player, POINT* pPos)
 
 BOOL CDecor::HeadIsFree()
 {
-	return CoopIsTogether() && CheatIsOn(CHEAT_HEADS) && !IsDeadAction(m_blupiAction) && !IsBlupiVehicle() && !m_blupiBalloon && !m_blupiEcrase && !m_blupiNage && !m_blupiSurf && !m_blupiSuspend;
+	return CoopIsTogether() && CheatIsOn(CHEAT_HEADS) && GravityGetWay() == GRAVITY_NONE && !IsDeadAction(m_blupiAction) && !IsBlupiVehicle() && !m_blupiBalloon && !m_blupiEcrase && !m_blupiNage && !m_blupiSurf && !m_blupiSuspend;
 }
 
 // Does this player stand on this one, or on somebody who does? What both see is a bit late, so it could happen. Then the one

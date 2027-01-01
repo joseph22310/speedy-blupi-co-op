@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "cannon.h"
 #include "chestdoor.h"
 #include "joint.h"
 #include "paint.h"
@@ -67,19 +68,31 @@ BOOL CustomIsObject(const MoveObject* pObject)
 
 BOOL CustomIsNewestBlock(int icon)
 {
-	return FieldIs(icon) || ChestDoorIs(icon) || icon == ICON_GRAVITY;
+	return FieldIs(icon) || ChestDoorIs(icon) || CustomIsLatestBlock(icon);
 }
 
 // Only the versions after 1.72 know these.
 
 BOOL CustomIsLatestBlock(int icon)
 {
-	return icon == ICON_GRAVITY;
+	return icon >= ICON_GRAVITY && icon < ICON_BLOCKEND;
+}
+
+// Only the versions after 1.73 know these: what was there before, but in other directions.
+
+BOOL CustomIsTurnedBlock(int icon)
+{
+	return icon >= ICON_GRAVITYMORE && icon < ICON_BLOCKEND;
+}
+
+BOOL CustomIsTurnedObject(const MoveObject* pObject)
+{
+	return pObject->type == TYPE_CANNON || FireGet(pObject) != 0;
 }
 
 BOOL CustomIsNewestObject(const MoveObject* pObject)
 {
-	return pObject->type == TYPE_NPC || pObject->type == TYPE_HUBDOOR || ChestGetGroup(pObject) != 0 || ObjectGetKind(pObject) != 0 || BodyGet(pObject) != 0;
+	return pObject->type == TYPE_NPC || pObject->type == TYPE_HUBDOOR || ChestGetGroup(pObject) != 0 || ObjectGetKind(pObject) != 0 || BodyGet(pObject) != 0 || CustomIsTurnedObject(pObject);
 }
 
 // The versions up to 1.4 know none of them. Version 1.5 only doesn't know these, and what paint.h is about.
@@ -181,9 +194,45 @@ BOOL CustomIsLatestFile(const void* pLevel, int size)
 	}
 	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
 	{
-		if (LevelGetObject((void*)pLevel, i)->type == TYPE_HUBDOOR) return TRUE;
+		if (LevelGetObject((void*)pLevel, i)->type == TYPE_HUBDOOR || CustomIsTurnedObject(LevelGetObject((void*)pLevel, i))) return TRUE;
 	}
 	return FALSE;
+}
+
+BOOL CustomIsTurnedFile(const void* pLevel, int size)
+{
+	const FileCell*	pCell = (const FileCell*)((const BYTE*)pLevel + sizeof(DescFile));
+	int				i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsTurnedBlock(pCell[i].icon)) return TRUE;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
+	{
+		if (CustomIsTurnedObject(LevelGetObject((void*)pLevel, i))) return TRUE;
+	}
+	return FALSE;
+}
+
+static void RemoveTurned(MoveObject* pObject)
+{
+	if (pObject->type == TYPE_CANNON) pObject->type = 0;
+	FireSet(pObject, 0);
+}
+
+// The same for version 1.73.
+
+void CustomRemoveTurned(void* pLevel, int size)
+{
+	FileCell*	pCell = (FileCell*)((BYTE*)pLevel + sizeof(DescFile));
+	int			i;
+
+	for (i = 0; i < NBFILECELL; i++)
+	{
+		if (CustomIsTurnedBlock(pCell[i].icon)) pCell[i].icon = -1;
+	}
+	for (i = 0; i < LevelGetNbObject(pLevel, size); i++) RemoveTurned(LevelGetObject(pLevel, i));
 }
 
 void CustomRemoveLatest(void* pLevel, int size)
@@ -198,6 +247,7 @@ void CustomRemoveLatest(void* pLevel, int size)
 	for (i = 0; i < LevelGetNbObject(pLevel, size); i++)
 	{
 		if (LevelGetObject(pLevel, i)->type == TYPE_HUBDOOR) RemoveObject(LevelGetObject(pLevel, i));
+		RemoveTurned(LevelGetObject(pLevel, i));
 	}
 }
 
@@ -212,6 +262,7 @@ static void RemoveObject(MoveObject* pObject)
 {
 	ObjectSetRaw(pObject, 0);
 	ObjectSetDepth(pObject, 0);
+	RemoveTurned(pObject);
 	if (!CustomIsObject(pObject)) return;
 	if (SlimeGet(pObject) != 0) SlimeSet(pObject, 0);
 	else if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
@@ -234,6 +285,7 @@ void CustomRemove(void* pLevel)
 static void MakeUsual(MoveObject* pObject)
 {
 	if (pObject->type == TYPE_NPC || pObject->type == TYPE_HUBDOOR) pObject->type = 0;
+	RemoveTurned(pObject);
 	if (pObject->type == 0) return;
 	if (ChestGetGroup(pObject) != 0) ChestSetGroup(pObject, 0);
 	if (ObjectGetKind(pObject) != 0) ObjectSetRaw(pObject, 0);
@@ -288,7 +340,19 @@ void CDecor::CustomRemoveLatest()
 	for (i = 0; i < g_nbPlace; i++)
 	{
 		if (m_moveObject[i].type == TYPE_HUBDOOR) RemoveObject(&m_moveObject[i]);
+		RemoveTurned(&m_moveObject[i]);
 	}
+}
+
+void CDecor::CustomRemoveTurned()
+{
+	int		i;
+
+	for (i = 0; i < m_decor.GetNb(); i++)
+	{
+		if (CustomIsTurnedBlock(m_decor.cell[i].icon)) CellClear(&m_decor.cell[i], 1);
+	}
+	for (i = 0; i < g_nbPlace; i++) RemoveTurned(&m_moveObject[i]);
 }
 
 void CDecor::CustomRemoveAll(BOOL bNew)
@@ -340,6 +404,8 @@ void CDecor::CustomPrepare()
 		if (pObject->type == TYPE_BOMBELEFT || pObject->type == TYPE_BOMBERIGHT) pObject->phase = Chance() % 23;
 		if (pObject->type == TYPE_SAWMOVE) pObject->icon = ICON_SAWMOVE;
 		if (pObject->type == TYPE_TIMED) pObject->icon = ICON_TIMED;
+		if (pObject->type == TYPE_CANNON) CannonCheck(pObject);
+		if (pObject->type == TYPE_CANNON || FireGet(pObject) != 0) pObject->phase = 0; // the steps to the next shot
 	}
 }
 
@@ -370,6 +436,8 @@ void CustomCheck(MoveObject* pObject)
 		return;
 	}
 	SlimeSet(pObject, SlimeGet(pObject));
+	FireSet(pObject, FireGet(pObject));
+	if (pObject->type == TYPE_CANNON) CannonCheck(pObject);
 	if (pObject->type == TYPE_TIMED || NestIs(pObject->type)) pObject->timeStopEnd = min(max(pObject->timeStopEnd, 1), TIMEDMAX);
 	if (pObject->type == TYPE_OISEAU || pObject->type == TYPE_GUEPE) pObject->timeStopStart = min(pObject->timeStopStart, SWARMMARK - 1); // see NestIsBird and SwarmIs
 }
@@ -378,7 +446,7 @@ void CustomCheck(MoveObject* pObject)
 
 BOOL CustomIsBehind(int type)
 {
-	return (type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND) || type == TYPE_NPC || type == TYPE_HUBDOOR;
+	return (type >= TYPE_SAWMOVE && type <= TYPE_SIGNEND) || type == TYPE_NPC || type == TYPE_HUBDOOR || type == TYPE_CANNON;
 }
 
 // The keys that this level can have, for the cheat with all keys. The usual ones are always among them.
@@ -527,7 +595,7 @@ static BOOL IsGun(int type)
 
 BOOL BodyHas(int type)
 {
-	return type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK;
+	return type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK || type == TYPE_CANNON;
 }
 
 BOOL SlimeHas(int type)
@@ -1414,7 +1482,7 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 	}
 	if (BodyHas(pObject->type) || pObject->type == TYPE_HELICO || pObject->type == TYPE_TANK) // they are not made of slime
 	{
-		m_pPixmap->PaintIcon(BodyHas(pObject->type) ? ObjectGetChannel(pObject) : channel, pObject->icon, pos, BodyGet(pObject));
+		m_pPixmap->PaintIcon(BodyHas(pObject->type) ? ObjectGetChannel(pObject) : channel, ObjectGetIcon(pObject), pos, BodyGet(pObject));
 		if (m_phase == WM_PHASE_BUILD && SlimeGet(pObject) != 0) m_pPixmap->SlimeIcon(CHELEMENT, 176, POINT(pos.x, pos.y - 22), SlimeGet(pObject));
 		return;
 	}
@@ -1426,7 +1494,7 @@ void CDecor::CustomDraw(int i, int channel, POINT pos)
 
 BOOL CustomIsBack(int type)
 {
-	return type == TYPE_TIMED || type == TYPE_SIGN || type == TYPE_NPC || type == TYPE_HUBDOOR || NestIs(type);
+	return type == TYPE_TIMED || type == TYPE_SIGN || type == TYPE_NPC || type == TYPE_HUBDOOR || type == TYPE_CANNON || NestIs(type);
 }
 
 void CDecor::CustomDrawBack(POINT posDecor)

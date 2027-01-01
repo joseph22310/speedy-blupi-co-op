@@ -87,6 +87,8 @@ MsgHello;
 #define HELLO_SWARM		128			// what comes out of a nest that is destroyed
 #define HELLO_LATEST	512			// what is newer than version 1.72, see CustomIsLatestFile. It is told together with the color:
 #define HELLOCOLOR_LATEST	8		// the older versions ignore this bit (MAXCOLOR)
+#define HELLO_TURNED	1024		// what is newer than version 1.73, see CustomIsTurnedFile. The host tells it in the same way
+#define HELLOCOLOR_TURNED	16
 #define HELLO_TOLD		256			// only for the host, not in the message: it has been told that he can't watch, see Enter
 
 typedef struct
@@ -511,6 +513,7 @@ static BOOL			g_bAllSwarm = FALSE;	// see LOBBY_SWARM
 static BOOL			g_bHostPaint = FALSE;	// see LOBBY_PAINT
 static BOOL			g_bHostNewest = FALSE;	// see LOBBY_NEWEST
 static BOOL			g_bHostLatest = FALSE;	// see LOBBY_LATEST
+static BOOL			g_bHostTurned = FALSE;	// see HELLOCOLOR_TURNED
 
 static void CheckGame()
 {
@@ -554,6 +557,7 @@ static void FillLobby(MsgLobby* pMsg)
 		if ( i == 0 )             pMsg->player[i].bPresent |= LOBBY_LARGE|LOBBY_PAINT|LOBBY_NEWEST|LOBBY_LATEST;
 		if ( i == 0 && CoopKnowsSwarm() )  pMsg->player[i].bPresent |= LOBBY_SWARM;
 		pMsg->player[i].color      = g_player[i].color;
+		if ( i == 0 )             pMsg->player[i].color |= HELLOCOLOR_TURNED;
 		pMsg->player[i].bFirstGame = g_player[i].bFirstGame != FALSE;
 		pMsg->player[i].team       = g_player[i].team;
 		pMsg->player[i].bTick      = g_player[i].bTick != FALSE;
@@ -737,7 +741,7 @@ BOOL CoopJoin(CLink* pLink, const char* pName, int color, BOOL bFirstGame, BOOL 
 
 	ZeroMemory(&msg, sizeof(msg));
 	msg.type       = COOPMSG_HELLO;
-	msg.color      = (color % MAXCOLOR) | HELLOCOLOR_LATEST;
+	msg.color      = (color % MAXCOLOR) | HELLOCOLOR_LATEST|HELLOCOLOR_TURNED;
 	msg.bFirstGame = bFirstGame != FALSE;
 	CopyText(msg.name, pName, COOP_NAME);
 	msg.name[COOP_NAME] = HELLO_TEAMS|HELLO_STARTS|HELLO_MODE|HELLO_JOINT|HELLO_LARGE|HELLO_SWARM|HELLO_PAINT|HELLO_NEWEST;
@@ -1292,6 +1296,23 @@ BOOL CoopKnowsLatest(int player)
 {
 	if ( player == g_self )  return TRUE;
 	return g_bHost ? (g_player[player].know & HELLO_LATEST) != 0 : (player == 0 && g_bHostLatest);
+}
+
+int CoopFindOldTurned()
+{
+	int		i;
+
+	for ( i=1 ; i<MAXCOOP ; i++ )
+	{
+		if ( IsAsked(i) && !(g_player[i].know & HELLO_TURNED) )  return i;
+	}
+	return -1;
+}
+
+BOOL CoopKnowsTurned(int player)
+{
+	if ( player == g_self )  return TRUE;
+	return g_bHost ? (g_player[player].know & HELLO_TURNED) != 0 : (player == 0 && g_bHostTurned);
 }
 
 // If somebody has an older version, nothing comes out of a nest that is destroyed, for nobody: he wouldn't see it.
@@ -2773,7 +2794,8 @@ static void Enter(int player)
 		 ((LevelIsBig(g_pLevelData) || LevelIsLarge(g_pLevelData, g_levelSize) || CustomIsFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+OLDCUSTOM) && !(g_player[player].know & HELLO_LARGE)) ||
 		 (CustomIsNewFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_PAINT)) ||
 		 ((CustomIsNewestFile(g_pLevelData, g_levelSize) || g_mission > COOP_CUSTOM+NEWCUSTOM) && !(g_player[player].know & HELLO_NEWEST)) ||
-		 ((CustomIsLatestFile(g_pLevelData, g_levelSize) || CoopIsOwnHub()) && !(g_player[player].know & HELLO_LATEST)) )
+		 ((CustomIsLatestFile(g_pLevelData, g_levelSize) || CoopIsOwnHub()) && !(g_player[player].know & HELLO_LATEST)) ||
+		 (CustomIsTurnedFile(g_pLevelData, g_levelSize) && !(g_player[player].know & HELLO_TURNED)) )
 	{
 		// His version would have other bombs in it, and lose the connection.
 		if ( !(g_player[player].know & HELLO_TOLD) )  PushEvent(COOPEVENT_OLD, player);
@@ -2940,14 +2962,14 @@ void CoopEntered()
 /////////////////////////////////////////////////////////////////////////////
 // The level that is chosen in the lobby
 
-enum { OLDER_NOT, OLDER_LATEST, OLDER_NEWEST };		// he knows everything, he doesn't know HELLO_LATEST, and not HELLO_NEWEST either
+enum { OLDER_NOT, OLDER_TURNED, OLDER_LATEST, OLDER_NEWEST };		// he knows everything, he doesn't know HELLO_TURNED, not HELLO_LATEST, and not HELLO_NEWEST either
 
 // To this one, or to all (-1), but only to those whose version is as old as that.
 
 static BOOL IsPreviewFor(int i, int player, int older)
 {
 	if ( !g_player[i].bPresent || (player != -1 && player != i) || GetMissionFor(i) != g_mission )  return FALSE;
-	return older == ((g_player[i].know & HELLO_LATEST) ? OLDER_NOT : (g_player[i].know & HELLO_NEWEST) ? OLDER_LATEST : OLDER_NEWEST);
+	return older == ((g_player[i].know & HELLO_TURNED) ? OLDER_NOT : (g_player[i].know & HELLO_LATEST) ? OLDER_TURNED : (g_player[i].know & HELLO_NEWEST) ? OLDER_LATEST : OLDER_NEWEST);
 }
 
 static void SendPreviewTo(int player, const void* pLevel, int sizeLevel, const BYTE* pPacked, int packed, int older)
@@ -3004,16 +3026,17 @@ static void SendPreviewOlder(int player, int older)
 	if ( i == MAXCOOP )  return;
 	tune = (older == OLDER_NEWEST) ? LevelGetTail(g_pPreview, g_previewSize) : 0;
 	size = g_previewSize-tune;
-	if ( (older == OLDER_NEWEST) ? !CustomIsNewestFile(g_pPreview, g_previewSize) : !CustomIsLatestFile(g_pPreview, g_previewSize) )
+	if ( (older == OLDER_NEWEST) ? !CustomIsNewestFile(g_pPreview, g_previewSize) : (older == OLDER_LATEST) ? !CustomIsLatestFile(g_pPreview, g_previewSize) : !CustomIsTurnedFile(g_pPreview, g_previewSize) )
 	{
 		SendPreviewTo(player, g_pPreview, size, g_pPreviewPacked, g_previewPacked-tune, older);
 		return;
 	}
-	pLevel = (BYTE*)malloc(size);		// version 1.64 gets it with usual bombs and chests, version 1.72 without the gravity machines and the doors to other levels
+	pLevel = (BYTE*)malloc(size);		// version 1.64 gets it with usual bombs and chests, version 1.72 without the gravity machines and the doors to other levels, version 1.73 without those in other directions and the cannons
 	if ( pLevel == NULL )  return;
 	memcpy(pLevel, g_pPreview, size);
-	if ( older == OLDER_NEWEST )  CustomRemoveNewest(pLevel, size);
-	else                          CustomRemoveLatest(pLevel, size);
+	if ( older == OLDER_NEWEST )       CustomRemoveNewest(pLevel, size);
+	else if ( older == OLDER_LATEST )  CustomRemoveLatest(pLevel, size);
+	else                               CustomRemoveTurned(pLevel, size);
 	pPacked = LevelPack(pLevel, size, &packed);
 	if ( pPacked != NULL )  SendPreviewTo(player, pLevel, size, pPacked, packed, older);
 	free(pPacked);
@@ -3024,6 +3047,7 @@ static void SendPreview(int player)
 {
 	if ( g_pPreview == NULL )  return;
 	SendPreviewTo(player, g_pPreview, g_previewSize, g_pPreviewPacked, g_previewPacked, OLDER_NOT);
+	SendPreviewOlder(player, OLDER_TURNED);
 	SendPreviewOlder(player, OLDER_LATEST);
 	SendPreviewOlder(player, OLDER_NEWEST);
 }
@@ -3245,6 +3269,7 @@ static void ReceiveLobby(const BYTE* pData, int size)
 	g_bHostPaint = (msg.player[0].bPresent & LOBBY_PAINT) != 0;
 	g_bHostNewest = (msg.player[0].bPresent & LOBBY_NEWEST) != 0;
 	g_bHostLatest = (msg.player[0].bPresent & LOBBY_LATEST) != 0;
+	g_bHostTurned = (msg.player[0].color & HELLOCOLOR_TURNED) != 0;
 	if ( !CoopIsRunning() )  g_lives = min(msg.lives, COOP_MAXLIVES);
 	if ( g_state == COOP_LOBBY )
 	{
@@ -3304,6 +3329,7 @@ static void ReceiveHost(int peer, const BYTE* pData, int size)
 		memcpy(&hello, pData, sizeof(hello));
 		know = (BYTE)hello.name[COOP_NAME];
 		if ( hello.color & HELLOCOLOR_LATEST )  know |= HELLO_LATEST;
+		if ( hello.color & HELLOCOLOR_TURNED )  know |= HELLO_TURNED;
 		hello.name[COOP_NAME] = 0;
 		if ( g_bHelloBattle[peer] != g_bBattle )	// the host has switched since then
 		{

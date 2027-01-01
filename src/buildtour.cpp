@@ -331,7 +331,13 @@ static const TourOp	do_field[] =
 };
 static const TourOp	do_gravity[] =
 {
-	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_GRAVITY), WAIT(500), CLICK, GO(1.5, 3.5), CLICK, GO(2.5, 3.5), CLICK, WAIT(1200), GO(4.5, 3.5), CLICK, WAIT(700), { OP_TYPE, 0, 0, 0, "2" }, WAIT(1500), { OP_END }
+	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_GRAVITY), WAIT(500), CLICK, GO(1.5, 3.5), CLICK, GO(2.5, 3.5), CLICK, WAIT(1200), GO(4.5, 3.5), CLICK, WAIT(700), { OP_TYPE, 0, 0, 0, "2" }, WAIT(900),
+	SPOT(SPOT_SWATCH, 3), WAIT(300), CLICK, WAIT(1500), { OP_END }
+};
+static const TourOp	do_cannon[] =
+{
+	BUTTON(WM_DECOR12), CLICK, WAIT(300), TILE(CUSTOM_CANNON), WAIT(500), CLICK, GO(1.5, 3.5), CLICK, WAIT(900), SPOT(SPOT_MINUS, 0), WAIT(200), CLICK, CLICK, CLICK, WAIT(600), SPOT(SPOT_PLUS, 1), WAIT(300), CLICK, WAIT(1000),
+	BUTTON(WM_DECOR7), CLICK, WAIT(300), TILE(12), WAIT(300), CLICK, GO(3.5, 3.5), CLICK, GO(5.5, 3.5), CLICK, GO(3.5, 3.5), WAIT(900), SPOT(SPOT_MINUS, 4), SPOT(SPOT_PLUS, 4), WAIT(300), CLICK, WAIT(300), SPOT(SPOT_MINUS, 4), CLICK, CLICK, WAIT(900), { OP_END }
 };
 static const TourOp	do_light[] =
 {
@@ -417,6 +423,7 @@ static const TourPart	table_part[] =
 	{ scene_field,		do_field,	TX_TOURFIELD1,	TECH },
 	{ scene_gravity,	do_gravity,	TX_TOURGRAVITY1,	TECH },
 	{ scene_light,		do_light,	TX_TOURLIGHT1,	LIGHTNING },
+	{ scene_none,		do_cannon,	TX_TOURCANNON1,	TECH },
 	{ scene_none,		do_chest,	TX_TOURCHEST1,	TECH },
 	{ scene_none,		do_tele,	TX_TOURTELE1,	TELEPORTER },
 	{ scene_ghost,		do_ghost,	TX_TOUR39,	TECH },

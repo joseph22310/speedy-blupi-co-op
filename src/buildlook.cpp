@@ -17,6 +17,7 @@
 #include "pixmap.h"
 #include "resource.h"
 #include "text.h"
+#include "cannon.h"
 #include "view.h"
 
 // Not in the original: a menu with all looks of an item. In the original, the player only gets from one look to the next: with
@@ -81,6 +82,7 @@ int CDecor::BuildGetLooks(int menu, int index, BuildLook* pLook)
 	static const int	key[NBKEYUSUAL] = { 209, 220, 229 };
 	const BlockKind*	pKind = (menu == MENUCUSTOM && index >= CUSTOM_WATER+NBWATER) ? KindGet(index) : NULL;
 	BuildItem	item, now;
+	MoveObject	object;
 	int*		pTable;
 	int			i, lift, slot, nb = 0, count;
 
@@ -143,7 +145,22 @@ int CDecor::BuildGetLooks(int menu, int index, BuildLook* pLook)
 		for ( i=0 ; i<pKind->nb ; i++ )
 		{
 			item.color = i;
-			AddLook(pLook, &nb, &item, CHOBJECT, pKind->first+i, i == now.color && item.paint == now.paint);
+			AddLook(pLook, &nb, &item, CHOBJECT, KindGetIcon(pKind, i), i == now.color && item.paint == now.paint);
+		}
+	}
+	else if ( menu == MENUCUSTOM && index == CUSTOM_CANNON )		// the directions that one gets with a click, and one that aims
+	{
+		for ( i=0 ; i<2*NBCANNON/CANNONCLICK ; i++ )
+		{
+			if ( i > NBCANNON/CANNONCLICK )  break;
+			ZeroMemory(&object, sizeof(object));
+			object.icon = ICON_CANNON;
+			CannonSetKey(&object, now.npc);
+			CannonSet(&object, CANNON_AIM, i == NBCANNON/CANNONCLICK);
+			item.npc   = CannonGetKey(&object);
+			item.color = (i*CANNONCLICK)%NBCANNON;
+			if ( i == NBCANNON/CANNONCLICK )  item.color = now.color;
+			AddLook(pLook, &nb, &item, CHOBJECT, CannonGetIcon(item.color, item.npc), item.color == now.color && item.npc == now.npc, 0, (i == NBCANNON/CANNONCLICK) ? TX_LOOKAIM : 0);
 		}
 	}
 	else if ( menu == MENUCUSTOM && index == CUSTOM_KEY )

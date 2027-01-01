@@ -13,6 +13,7 @@
 #include "paint.h"
 #include "def.h"
 #include "build.h"
+#include "cannon.h"
 #include "buildbox.h"
 #include "buildview.h"
 #include "chest.h"
@@ -176,7 +177,9 @@ static const ItemFamily table_family[] =
 	{ ICON_ONEWAY, ICON_ONEWAY+NBONEWAY-1,		MENUCUSTOM, CUSTOM_ONEWAY, -1, 0 },
 	{ ICON_KEYDOOR, ICON_KEYDOOR+NBKEYMORE-1,	MENUCUSTOM, CUSTOM_KEYDOOR, -1, 0 },
 	{ ICON_FIELD, ICON_FIELDOFF,				MENUCUSTOM, CUSTOM_FIELD, -1, 0 },
-	{ ICON_GRAVITY, ICON_GRAVITY,				MENUCUSTOM, CUSTOM_GRAVITY, -1, 0 },
+	{ ICON_GRAVITY, ICON_GRAVITYMORE+NBGRAVITYMORE-1,	MENUCUSTOM, CUSTOM_GRAVITY, -1, 0 },
+	{ ICON_SPRINGDOWN, ICON_SPRINGSIDE+1,		MENUCUSTOM, CUSTOM_SPRING, -1, 0 },
+	{ ICON_LIGHTNINGMORE, ICON_BLOCKEND-1,		MENUCUSTOM, CUSTOM_LIGHTNING, -1, 0 },
 	{ ICON_HUBGATE, ICON_HUBGATE+1,				MENUCUSTOM, CUSTOM_HUBGATE, -1, 0 },
 };
 
@@ -193,6 +196,7 @@ static const int table_objectitem[][3] =	// type, menu, index
 	{ TYPE_BOMBELEFT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_BOMBERIGHT, MENUCUSTOM, CUSTOM_WALLBOMB }, { TYPE_SAWMOVE, MENUCUSTOM, CUSTOM_SAW },
 	{ TYPE_TIMED, MENUCUSTOM, CUSTOM_TIMED }, { TYPE_AIR, MENUCUSTOM, CUSTOM_AIR }, { TYPE_NESTBIRD, MENUCUSTOM, CUSTOM_NESTBIRD },
 	{ TYPE_NESTWASP, MENUCUSTOM, CUSTOM_NESTWASP }, { TYPE_SIGN, MENUCUSTOM, CUSTOM_SIGN }, { TYPE_NPC, MENUCUSTOM, CUSTOM_NPC },
+	{ TYPE_CANNON, MENUCUSTOM, CUSTOM_CANNON },
 	{ TYPE_CLE4, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE5, MENUCUSTOM, CUSTOM_KEY }, { TYPE_CLE6, MENUCUSTOM, CUSTOM_KEY },
 };
 
@@ -263,7 +267,7 @@ BOOL BuildFindBlock(BOOL bBig, int icon, BuildItem* pItem)
 	{
 		if ( icon < table_family[i].from || icon > table_family[i].to )  continue;
 		SetItem(pItem, table_family[i].menu, table_family[i].index, table_family[i].slot, table_family[i].variant);
-		if ( KindFind(icon) != NULL )  pItem->color = icon-KindFind(icon)->first;
+		if ( KindFind(icon) != NULL )  pItem->color = KindGetLook(KindFind(icon), icon);
 		return TRUE;
 	}
 	if ( ChestDoorGet(icon) != 0 && !bBig )
@@ -373,6 +377,12 @@ BOOL BuildFindObject(const MoveObject* pObject, BuildItem* pItem)
 		if ( type == TYPE_NPC )  pItem->npc = NpcGetKey(pObject);
 		if ( type == TYPE_TIMED || NestIs(type) )  pItem->time = pObject->timeStopEnd;
 		if ( (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK) && pObject->channel >= CHBLUPI1 && pObject->channel <= CHBLUPI3 )  pItem->channel = pObject->channel;
+		pItem->fire = FireGet(pObject);
+		if ( type == TYPE_CANNON )
+		{
+			pItem->color = CannonGet(pObject, CANNON_WAY);
+			pItem->npc   = CannonGetKey(pObject);
+		}
 		return TRUE;
 	}
 	return FALSE;
@@ -439,8 +449,8 @@ BOOL CDecor::BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem)
 	pItem->paint = CellGetPaint(pCell);
 	if ( bBig )  return TRUE;
 	pItem->paint &= ~PAINT_KEEP;
-	if ( pCell->icon == ICON_LIGHTNINGMAKER )  pItem->length = LightningGetLength(cel);
-	if ( pCell->icon == ICON_GRAVITY )  pItem->length = GravityGetLength(cel);
+	if ( LightningIsMaker(pCell->icon) )  pItem->length = LightningGetLength(cel);
+	if ( GravityIsMachine(pCell->icon) )  pItem->length = GravityGetLength(cel);
 	return TRUE;
 }
 
@@ -449,7 +459,8 @@ BOOL CDecor::BuildTakeBlock(BOOL bBig, POINT cel, BuildItem* pItem)
 static BOOL IsSameItem(const BuildItem* pA, const BuildItem* pB)
 {
 	return pA->menu == pB->menu && pA->index == pB->index && pA->variant == pB->variant && pA->lift == pB->lift && pA->key == pB->key && pA->channel == pB->channel &&
-		   pA->color == pB->color && pA->paint == pB->paint && pA->slime == pB->slime;
+		   pA->color == pB->color && pA->paint == pB->paint && pA->slime == pB->slime && pA->fire == pB->fire &&
+		   (pA->menu != MENUCUSTOM || pA->index != CUSTOM_CANNON || pA->npc == pB->npc);
 }
 
 int CDecor::BuildPickAll(POINT pos, PileItem* pItem, int max)
@@ -501,6 +512,13 @@ int CDecor::BuildPickAll(POINT pos, PileItem* pItem, int max)
 	return nb;
 }
 
+// Besides its slime, it has a color of its own.
+
+static BOOL HasSlimeToo(int menu, int index)
+{
+	return (menu == 6 && (index == 11 || index == 12)) || (menu == MENUCUSTOM && index == CUSTOM_CANNON);
+}
+
 // How the next one of this item will look.
 
 void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
@@ -523,11 +541,17 @@ void CDecor::BuildGetNext(int menu, int index, BuildItem* pItem)
 	pItem->bBelt   = g_buildBelt;
 	pItem->time    = g_buildTime;
 	pItem->paint   = NextGetPaint(menu, index);
-	if ( menu == 6 && (index == 11 || index == 12) )  pItem->slime = NextGetPaint(menu, index+NEXTSLIME);
+	if ( HasSlimeToo(menu, index) )  pItem->slime = NextGetPaint(menu, index+NEXTSLIME);
+	if ( menu == 6 && (index == 11 || index == 12) )  pItem->fire = g_buildFire;
 	if ( menu != MENUCUSTOM )  return;
 	if ( index == CUSTOM_KEY )              pItem->color = g_buildKeyMore;
 	else if ( index == CUSTOM_CHEST )       pItem->color = g_buildChest;
 	else if ( index == CUSTOM_NPC )         pItem->npc = g_buildNpc;
+	else if ( index == CUSTOM_CANNON )
+	{
+		pItem->color = g_buildCannonWay;
+		pItem->npc   = CannonGetNext();
+	}
 	else if ( index >= CUSTOM_HUBLEVEL && index <= CUSTOM_HUBBACK )  pItem->npc = HubGetNext(index);
 	else if ( KindGet(index) != NULL )      pItem->color = *KindGet(index)->pLast;
 }
@@ -541,17 +565,22 @@ void CDecor::BuildUse(const BuildItem* pItem)
 	g_buildTime = pItem->time;
 	if ( pItem->menu == 8 && pItem->index == 0 )  g_buildKey = pItem->key;		// the other ones stay locked
 	if ( pItem->menu == 6 && pItem->index == 4 )  g_buildBelt = pItem->bBelt;
-	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  g_buildChannel = pItem->channel;
+	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  g_buildChannel = pItem->channel, g_buildFire = pItem->fire;
 	BuildSetLast();
 	NextSetPaint(pItem->menu, pItem->index, pItem->paint);
-	if ( pItem->menu == 6 && (pItem->index == 11 || pItem->index == 12) )  NextSetPaint(pItem->menu, pItem->index+NEXTSLIME, pItem->slime);
-	if ( pItem->length != 0 && pItem->menu == MENUCUSTOM )  g_buildGravity = pItem->length;
+	if ( HasSlimeToo(pItem->menu, pItem->index) )  NextSetPaint(pItem->menu, pItem->index+NEXTSLIME, pItem->slime);
+	if ( pItem->length != 0 && pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_GRAVITY )  g_buildGravity = pItem->length;
 	else if ( pItem->length != 0 )  g_buildLightning = pItem->length;
 	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_NPC )  g_buildNpc = pItem->npc;
 	if ( pItem->menu == MENUCUSTOM && pItem->index == CUSTOM_HUBWORLD )  HubTakeNext(pItem->npc);
 	if ( pItem->color == -1 || pItem->menu != MENUCUSTOM )  return;
 	if ( pItem->index == CUSTOM_KEY )             g_buildKeyMore = pItem->color;
 	else if ( pItem->index == CUSTOM_CHEST )      g_buildChest = pItem->color;
+	else if ( pItem->index == CUSTOM_CANNON )
+	{
+		g_buildCannonWay = pItem->color;
+		g_buildCannon    = pItem->npc;
+	}
 	else if ( KindGet(pItem->index) != NULL )     *KindGet(pItem->index)->pLast = pItem->color;
 }
 
@@ -811,7 +840,8 @@ static const short table_swap[][2] =
 	{ 15, 17 }, { 16, 18 }, { 74, 75 }, { 154, 155 }, { 87, 89 }, { 88, 90 }, { 108, 109 },
 	{ 110, 114 }, { 111, 115 }, { 112, 116 }, { 113, 117 }, { 126, 129 }, { 127, 130 }, { 128, 131 },
 	{ 196, 197 }, { 266, 267 }, { 287, 288 }, { 291, 292 }, { 293, 294 }, { 295, 296 }, { 306, 308 },
-	{ ICON_ONEWAY+ONEWAY_RIGHT, ICON_ONEWAY+ONEWAY_LEFT },
+	{ ICON_ONEWAY+ONEWAY_RIGHT, ICON_ONEWAY+ONEWAY_LEFT }, { ICON_GRAVITYMORE, ICON_GRAVITYMORE+1 }, { ICON_SPRINGSIDE, ICON_SPRINGSIDE+1 },
+	{ ICON_LIGHTNINGMORE, ICON_LIGHTNINGMORE+2 }, { ICON_LIGHTNINGMORE+1, ICON_LIGHTNINGMORE+3 },
 };
 
 #define ADAPTROWS		9		// of table_adapt_decor. In each one, the bit 4 of the place is for a neighbor at the right, 8 at the left
@@ -891,6 +921,7 @@ void PieceMirror(BuildPiece* pPiece)
 		else if ( pObject->type == TYPE_ASCENSEURsi )  pObject->type = TYPE_ASCENSEURs;
 		if ( pObject->type == TYPE_BOMBELEFT )         pObject->type = TYPE_BOMBERIGHT;
 		else if ( pObject->type == TYPE_BOMBERIGHT )   pObject->type = TYPE_BOMBELEFT;
+		if ( pObject->type == TYPE_CANNON )            CannonMirror(pObject);
 	}
 	for ( i=0 ; i<NBTEAM ; i++ )
 	{

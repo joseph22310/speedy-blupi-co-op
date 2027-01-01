@@ -41,6 +41,10 @@ extern BOOL		ShieldIsFirst(const MoveObject* pObject);	// see ICON_SHIELDFIRST
 extern BOOL		CustomIsNewObject(const MoveObject* pObject);
 extern BOOL		CustomIsNewestBlock(int icon);
 extern BOOL		CustomIsLatestBlock(int icon);
+extern BOOL		CustomIsTurnedBlock(int icon);
+extern BOOL		CustomIsTurnedObject(const MoveObject* pObject);
+extern BOOL		CustomIsTurnedFile(const void* pLevel, int size);	// is there something that is newer than version 1.73?
+extern void		CustomRemoveTurned(void* pLevel, int size);
 extern BOOL		CustomIsLatestFile(const void* pLevel, int size);	// is there something that is newer than version 1.72?
 extern void		CustomRemoveLatest(void* pLevel, int size);
 extern BOOL		CustomIsNewestObject(const MoveObject* pObject);		// version 1.64 doesn't know it yet

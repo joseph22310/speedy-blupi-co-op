@@ -10,6 +10,7 @@
 #include "json.h"
 #include "build.h"
 #include "buildbox.h"
+#include "cannon.h"
 #include "custom.h"
 
 // Not in the original: what the AI helper (aihelp.h) can do with the level in the editor.
@@ -77,7 +78,11 @@ struct AiPut
 	int			level;
 	int			free;
 	int			channel, icon;	// its picture
+	BOOL		bCannon;		// there is something in the next one
+	int			cannon[NBCANNONVALUE];	// see cannon.h. NOTGIVEN: as it is
+	int			fire;			// steps from one shot to the next, also for enemies. 0: as usual
 };
+#define NOTGIVEN	(-10000)
 
 // What the player has chosen in the menus of the editor
 
@@ -85,7 +90,8 @@ struct Chosen
 {
 	int			look[200];
 	int			lift;
-	int			key, channel, slime, keyMore, chest, time, lightning, gravity;
+	int			key, channel, slime, keyMore, chest, time, lightning, gravity, fire, cannonWay;
+	DWORD64		cannon;
 	BOOL		bBelt;
 	int			kind[NBCUSTOMITEM];
 	DWORD		paint[MENUCUSTOM + 1][MAXNEXT];
@@ -130,6 +136,8 @@ protected:
 	static int		TakeNext(const Json& json, int usual, int nb);
 	static DWORD64	ReadTalk(const Json& json);
 	static void		ReadDoor(const Json& json, AiPut* pPut);
+	static void		ReadCannon(const Json& json, AiPut* pPut);
+	static void		ChangeCannon(MoveObject* pObject, const AiPut* pPut);
 	static void		ChangeDoor(MoveObject* pObject, const AiPut* pPut);
 	static void		ChangeObject(int rank, const AiPut* pPut, POINT cel);
 	static void		Place(int menu, int index, POINT cel);

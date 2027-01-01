@@ -115,8 +115,9 @@ static const AiItem	table_item[] =
 	{ "bird",				6, 7,	M, "flies. Deadly", NULL },
 	{ "wasp",				6, 8,	M, "flies fast. Its sting blows Blupi up like a balloon: he floats up for some seconds", NULL },
 	{ "slime_creature",		6, 9,	M, "crawls on the ground. It catches and kills Blupi while it rests at the ends of its way", NULL },
-	{ "enemy_helicopter",	6, 11,	M, "flies and shoots slime. Only if it waits long enough at its ends. \"color\" is its own one, \"slime_color\" that of its slime", "1-3 another color" },
-	{ "enemy_tank",			6, 12,	M, "drives on the ground and shoots slime. \"color\" is its own one, \"slime_color\" that of its slime", "1-3 another color" },
+	{ "enemy_helicopter",	6, 11,	M, "flies and shoots slime. Only if it waits long enough at its ends, or if \"shoot_every\" says how many seconds are between two shots. \"color\" is its own one, \"slime_color\" that of its slime", "1-3 another color" },
+	{ "enemy_tank",			6, 12,	M, "drives on the ground and shoots slime. \"shoot_every\": seconds between two shots. \"color\" is its own one, \"slime_color\" that of its slime", "1-3 another color" },
+	{ "glue_cannon",		11, CUSTOM_CANNON,	O, "stays at its place, in the air or on a block, and shoots slime like the tanks. \"angle\": where to, in degrees (0 up, 90 right, 180 down, 270 left), in steps of 15. It shoots every \"shoot_every\" seconds (usually 2), for the first time after \"first_shot\" seconds. \"turn\": it turns by so many degrees (-165 to 180, negative: to the left) every \"turn_every\" seconds. \"aim\": true instead: it always aims at the closest Blupi, who must be near enough. Its shots end at blocks: so leave places where he is safe from it", NULL },
 	{ "bird_nest",			11, CUSTOM_NESTBIRD,	M, "sends out a bird every \"seconds\". x, y to end_x, end_y is the way of the birds", NULL },
 	{ "wasp_nest",			11, CUSTOM_NESTWASP,	M, "the same with wasps. It hangs below a ceiling", NULL },
 
@@ -154,7 +155,9 @@ static const AiItem	table_item[] =
 	{ "spring",				8, 5,	B, "throws him up to about 5 cells high. On solid ground", NULL },
 	{ "vanishing_block",	8, 6,	B, "a thin platform that is gone for a moment now and then", NULL },
 	{ "fragile_bridge",		8, 7,	B, "breaks some moments after he has stepped on it", NULL },
-	{ "gravity_machine",	11, CUSTOM_GRAVITY,	B, "a solid block for the ground. In the field above it, Blupi falls UP and walks on the ceiling with his head down: he jumps down from there and falls up again. The field ends at the next block, at water or lava, or after \"length\" cells (60: no limit). It has no width of its own: put several side by side. Leave 2 cells or more between it and the ceiling. Without a ceiling, he is thrown out at the top and falls back. Dangers hurt him there too. Only Blupi feels it, and not in a vehicle", NULL },
+	{ "gravity_machine",	11, CUSTOM_GRAVITY,	B, "a solid block. In the field in front of it, Blupi falls to where it points: look 1 is for the ground, and there he falls UP and walks on the ceiling with his head down. He jumps down from there and falls up again. With look 2 or 4, he walks on a wall, and look 3 makes him heavier. The field ends at the next block, at lava, or after \"length\" cells (60: no limit). It has no width of its own: put several side by side. Leave 2 cells or more between it and what he walks on. Without a ceiling, he is thrown out at the end and falls back. Dangers hurt him there too. It also pulls him in every vehicle and under water. Crates and enemies don't feel it", "1 up, 2 right, 3 down, 4 left" },
+	{ "spring_turned",		11, CUSTOM_SPRING,	B, "a spring for a wall or a ceiling. At a wall, it throws Blupi 3 to 5 cells away when he runs or jumps against it; below a ceiling, it throws him down. In the field of a gravity_machine, this works in the same way. The usual \"spring\" also throws him down if he jumps against it from below", "1 like spring, 2 to the right: with a wall at its left, 3 down: below a ceiling, 4 to the left: with a wall at its right" },
+	{ "lightning_turned",	11, CUSTOM_LIGHTNING,	B, "like lightning, but in any direction. Something solid must be behind it. That to the left or right only comes when Blupi is near its row", "1 down, 2 to the left, 3 up, 4 to the right" },
 	{ "crate",				8, 8,	O, "a box of one cell that one can push and pull, and climb on. It must stand on something", "1-2 light wood, 3 dark wood" },
 	{ "secret_crate",		8, 9,	O, "can be pushed, but it looks like a block", "1-2 tech_block, 3-4 steel, 5 cupboard, 6-7 toys, 8 cheese, 9 slime, 10 palace" },
 

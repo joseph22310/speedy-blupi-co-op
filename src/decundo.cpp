@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "build.h"
+#include "cannon.h"
 #include "buildview.h"
 #include "resource.h"
 #include "chest.h"
@@ -209,12 +210,12 @@ BOOL BuildIsSameCell(const Cellule* pA, const Cellule* pB)
 }
 
 // Is it the same object in the level? Its picture and the place where it is at the moment don't matter: they also move in
-// the editor. Only usual lifts and crates can have several pictures, which the player chooses, and only two enemies several
-// colors.
+// the editor. Only usual lifts, crates and cannons can have several pictures, which the player chooses, and only two enemies several
+// colors. These can also have another number there (FireGet).
 
 BOOL BuildHasIcon(int type)
 {
-	return type == TYPE_ASCENSEUR || type == TYPE_CAISSE;
+	return type == TYPE_ASCENSEUR || type == TYPE_CAISSE || type == TYPE_CANNON;
 }
 
 BOOL BuildHasColor(int type)
@@ -227,7 +228,7 @@ BOOL BuildIsSameObject(const MoveObject* pA, const MoveObject* pB)
 	if ( pA->type != pB->type )  return FALSE;
 	if ( pA->type == 0 )  return TRUE;
 	if ( BuildHasIcon(pA->type) && pA->icon != pB->icon )  return FALSE;
-	if ( BuildHasColor(pA->type) && pA->channel != pB->channel )  return FALSE;
+	if ( BuildHasColor(pA->type) && (pA->channel != pB->channel || FireGet(pA) != FireGet(pB)) )  return FALSE;
 	if ( ChestGetGroup(pA) != ChestGetGroup(pB) )  return FALSE;
 	if ( ObjectGetDepth(pA) != ObjectGetDepth(pB) || ObjectGetRaw(pA) != ObjectGetRaw(pB) )  return FALSE;
 	return pA->stepAdvance == pB->stepAdvance && pA->stepRecede == pB->stepRecede &&
@@ -402,6 +403,7 @@ void CDecor::UndoAfter(BOOL bDelete, BOOL bEdges)
 	if ( JointIsHere() && !JointIsNew() )          CustomRemoveAll(JointIsLarge());
 	else if ( JointIsHere() && !JointIsNewest() )  CustomRemoveNewest();
 	else if ( JointIsHere() && !JointIsLatest() )  CustomRemoveLatest();
+	else if ( JointIsHere() && !JointIsTurned() )  CustomRemoveTurned();
 	PaintClean();
 	TeleAdapt();
 	if ( bEdges )  EdgeFollow(&g_before);

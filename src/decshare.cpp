@@ -306,6 +306,7 @@ static BOOL IsShared(int id, int type)
 	case TYPE_SAWMOVE:
 	case TYPE_NESTBIRD:
 	case TYPE_NESTWASP:
+	case TYPE_CANNON:
 		return TRUE;
 	}
 	return FALSE;

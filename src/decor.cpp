@@ -19,6 +19,7 @@
 #include "hubgame.h"
 #include "coop.h"
 #include "deccustom.h"
+#include "lightning.h"
 #include "joint.h"
 #include "build.h"
 #include "buildview.h"
@@ -948,7 +949,7 @@ void CDecor::Build(RECT rect)
 			if (pNet->icon != -1 && (pNet->icon < 276 || pNet->icon > 284) && pNet->sec != SEC_HIDE)
 			{
 				POINT blupiIconPos = EmotePos(i, pNet->pos - posDecor); // original: 0x404448, without EmotePos
-				if (pNet->bUp) m_pPixmap->SetFlip(TRUE, 2 * blupiIconPos.y + UPPICTURE); // not in the original
+				GravityFlip(m_pPixmap, pNet->turn, blupiIconPos); // not in the original
 				if (pNet->sec == SEC_SHIELDFIRST || (pNet->sec == SEC_SHIELD && HasFirstLook()))
 				{
 					m_pPixmap->QuickIcon(CHELEMENT, ICON_SHIELDFIRST - 144 + table_first_shield_blupi[m_time / 2 % 4], blupiIconPos + POINT(0, 2));
@@ -975,7 +976,7 @@ void CDecor::Build(RECT rect)
 				if (blupiChannel == CHBLUPI) blupiChannel = GetBlupiChannel(team);
 				if (pNet->bSub) SubDraw(m_pPixmap, -1, blupiChannel, pNet->icon, blupiIconPos); // not in the original
 				else m_pPixmap->SlimeIcon(blupiChannel, pNet->icon, blupiIconPos, SlimeGetOn(i, blupiChannel, pNet->icon)); // original: QuickIcon
-				m_pPixmap->SetFlip(FALSE); // not in the original, like the next one
+				m_pPixmap->SetFlip(FLIP_NONE); // not in the original, like the next one
 				EmoteEffect(i, blupiIconPos);
 				if (team < MAXTEAM) m_pPixmap->QuickIcon(CHBUTTON, team + 120, blupiIconPos + POINT(10, -20));
 				else m_pPixmap->QuickIcon(CHCOLOR, ICON_COLORMARK + team, blupiIconPos + POINT(10, -20));
@@ -1057,7 +1058,7 @@ void CDecor::Build(RECT rect)
 		}
 		if (bDrawBlupi && m_blupiHelico == VEHICLE_SUB && SubIsIcon(m_blupiIcon)) SubDraw(m_pPixmap, -1, GetBlupiChannelActual(), m_blupiIcon, tinyPoint); // not in the original
 		else if (bDrawBlupi) m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon)); // original: 0x404771, QuickIcon
-		m_pPixmap->SetFlip(FALSE); // not in the original, like the next one
+		m_pPixmap->SetFlip(FLIP_NONE); // not in the original, like the next one
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
@@ -1126,7 +1127,8 @@ void CDecor::Build(RECT rect)
 				}
 				if (WaterGetColor(num2) != -1) num2 = 91; // not in the original, like the next one: this water comes later too
 				if (num2 >= ICON_TEAMSWITCH && num2 < ICON_TEAMSWITCH + NBCUSTOMCOLOR) num2 = 384;	// and these are already there
-				if (num2 == ICON_GRAVITY && num2 == m_decor[i][j].icon && !(CellGetPaint(&m_decor[i][j]) & PAINT_GHOST) && !g_bMap) num2 = GravityGetPicture(m_time); // not in the original
+				if (GravityIsMachine(num2) && num2 == m_decor[i][j].icon && !(CellGetPaint(&m_decor[i][j]) & PAINT_GHOST) && !g_bMap) num2 = GravityGetPicture(num2, m_time); // not in the original, like the next one
+				if (num2 >= ICON_SPRINGDOWN && num2 <= ICON_SPRINGSIDE + 1 && (m_time / 2 + i * 7) % 4 != 2) num2 = ICON_SPRINGMOVE + (num2 - ICON_SPRINGDOWN) * 2 + ((m_time / 2 + i * 7) % 4 == 0);
 				if (num2 >= ICON_ONEWAY && num2 < ICON_ONEWAY + NBONEWAY && num2 == m_decor[i][j].icon) num2 = OneWayGetPicture(num2, i, j);
 				switch (num2)
 				{
@@ -1166,6 +1168,9 @@ void CDecor::Build(RECT rect)
 				case 136:
 				case 137:
 				case 305:
+				case ICON_LIGHTNINGMORE + 1: // not in the original, like the next two
+				case ICON_LIGHTNINGMORE + 3:
+				case ICON_LIGHTNINGMORE + 5:
 				case 317:
 				case 324:
 				case ICON_FIELD: // not in the original, like the next one
@@ -1291,9 +1296,9 @@ void CDecor::Build(RECT rect)
 					num2 = table_decor_eau2[(i * 13 + j * 7 + m_time / 3) % 4]; // original: 0x404ef6
 					DrawBlock(i, j, num2, pos);
 				}
-				if (num2 == 305 && (g_bMap || BlitzActif(POINT( i, j )))) // original: without g_bMap
+				if (LightningIs(num2) && (g_bMap || BlitzActif(POINT( i, j )))) // original: 305, without g_bMap
 				{
-					num2 = table_decor_blitz[(m_time + i * 13 + j * 7) % 50]; // original: 0x404f55
+					num2 = LightningGetPicture(num2, (m_time + i * 13 + j * 7) % 50); // original: 0x404f55
 					DrawBlock(i, j, num2, pos);
 				}
 				if (num2 == 110)
@@ -1376,7 +1381,7 @@ void CDecor::Build(RECT rect)
 		tinyPoint = EmotePos(-1, m_blupiPos - posDecor);
 		SizeBegin(-1, tinyPoint, m_blupiChannel, m_blupiIcon);
 		m_pPixmap->SlimeIcon(GetBlupiChannelActual(), m_blupiIcon, tinyPoint, SlimeGetOn(-1, GetBlupiChannelActual(), m_blupiIcon));
-		m_pPixmap->SetFlip(FALSE);
+		m_pPixmap->SetFlip(FLIP_NONE);
 		EmoteEffect(-1, tinyPoint);
 		SizeEnd();
 	}
@@ -1714,7 +1719,8 @@ void CDecor::SetDemoPlay(BOOL param)
 
 void CDecor::PlaySound(int sound, POINT pos, BOOL bLocal)
 {
-	if (EmoteHush(sound)) return; // not in the original
+	if (EmoteHush(sound)) return; // not in the original, like the next one
+	pos = GravityPlace(pos);
 	if (!bLocal) ShareSound(sound, pos); // original: NetPlaySound
 
 	if (!g_bQuiet) m_pSound->PlayImage(sound, GetPosSound(pos), -1, bLocal); // original: 0x405b64, a local sound is played in a loop
@@ -1932,6 +1938,7 @@ void CDecor::CheatAction(int cheat)
 			case TYPE_SAWMOVE:
 			case TYPE_NESTBIRD:
 			case TYPE_NESTWASP:
+			case TYPE_CANNON:
 				sound = BombGetSound(BombGetKind(mob), FALSE); // not in the original
 				m_decorAction = 1;
 				m_decorPhase = 0;
@@ -2210,6 +2217,7 @@ int CDecor::GetCheatState(int cheat)
 			case TYPE_SAWMOVE:
 			case TYPE_NESTBIRD:
 			case TYPE_NESTWASP:
+			case TYPE_CANNON:
 				if (cheat == 2) return 0;
 				break;
 			case TYPE_TRESOR:

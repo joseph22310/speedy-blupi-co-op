@@ -9,6 +9,7 @@
 #include <string.h>
 #include <vector>
 #include "coop.h"
+#include "deccustom.h"
 #include "decor.h"
 #include "def.h"
 #include "folders.h"
@@ -167,6 +168,7 @@ struct HubSend
 	DWORD	serial;
 	int		nbReady;			// so many have their mark
 	std::vector<HubCopyEntry>	entry;
+	std::vector<BYTE>	turned;	// which ones have something that is newer than version 1.73?
 	std::vector<int>	place;	// from the number of a level to its place in the list, or -1
 	std::vector<BYTE>	done;	// what they know
 	DWORD	timeDone;
@@ -217,6 +219,7 @@ static void SendBegin()
 		g_send.entry.push_back(entry);
 	}
 	g_send.done.assign((g_send.entry.size()+7)/8, 0);
+	g_send.turned.assign(g_send.entry.size(), FALSE);
 	g_send.timeRoom = GetTickCount();
 	g_send.bOn = TRUE;
 }
@@ -243,6 +246,7 @@ static void SendMark(HubCopyEntry* pEntry)
 	{
 		pEntry->mark = MakeMark(pLevel, size, &g_send.place[0]);
 		if ( ((DescFile*)pLevel)->LEVELHUB != 0 )  pEntry->flags |= ENTRY_HUB;
+		g_send.turned[pEntry-&g_send.entry[0]] = CustomIsTurnedFile(pLevel, size);
 	}
 	free(pLevel);
 }
@@ -303,7 +307,7 @@ static BOOL SendPart(int player)
 	part.index  = (WORD)pTo->index;
 	part.offset = pTo->offset;
 	LevelGetPath(g_send.owner, g_send.entry[pTo->index].number, path);
-	file = fopen(path, "rb");
+	file = (g_send.turned[pTo->index] && !CoopKnowsTurned(player)) ? NULL : fopen(path, "rb");		// his version can't have it: he goes on without it
 	if ( file != NULL )
 	{
 		fseek(file, 0, SEEK_END);

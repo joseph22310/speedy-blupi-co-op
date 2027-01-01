@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include "build.h"
+#include "cannon.h"
 #include "custom.h"
 #include "deccustom.h"
 #include "dectables.h"
@@ -30,6 +31,16 @@ static const short table_turn[][4] =
 	{ 114, 122, 110, 118 }, { 115, 123, 111, 119 }, { 116, 124, 112, 120 }, { 117, 125, 113, 121 },	// wind
 	{ ICON_ONEWAY+ONEWAY_RIGHT, ICON_ONEWAY+ONEWAY_DOWN, ICON_ONEWAY+ONEWAY_LEFT, ICON_ONEWAY+ONEWAY_UP },
 	{ 251, 254, 251, 254 }, { 252, 255, 252, 255 }, { 253, 254, 253, 254 },							// pipes
+};
+
+// The same for what version 1.73 doesn't know. In a level that can't have them, they stay as they are.
+
+static const short table_turned[][4] =
+{
+	{ ICON_GRAVITYMORE, ICON_GRAVITYMORE+2, ICON_GRAVITYMORE+1, ICON_GRAVITY },
+	{ ICON_SPRINGSIDE, ICON_SPRINGDOWN, ICON_SPRINGSIDE+1, 211 },
+	{ ICON_LIGHTNINGMORE, 304, ICON_LIGHTNINGMORE+2, ICON_LIGHTNINGMORE+4 },
+	{ ICON_LIGHTNINGMORE+1, 305, ICON_LIGHTNINGMORE+3, ICON_LIGHTNINGMORE+5 },
 };
 
 static const short table_bomb[4] = { TYPE_BOMBEDOWN, TYPE_BOMBELEFT, TYPE_BOMBEUP, TYPE_BOMBERIGHT };
@@ -70,6 +81,13 @@ static int TurnIcon(int icon)
 		for ( j=0 ; j<4 ; j++ )
 		{
 			if ( table_turn[i][j] == icon )  return table_turn[i][(j+1)%4];
+		}
+	}
+	for ( i=0 ; i<sizeof(table_turned)/sizeof(table_turned[0]) && TurnedCan() ; i++ )
+	{
+		for ( j=0 ; j<4 ; j++ )
+		{
+			if ( table_turned[i][j] == icon )  return table_turned[i][(j+1)%4];
 		}
 	}
 	for ( i=0 ; i<sizeof(table_same)/sizeof(table_same[0]) ; i++ )
@@ -166,6 +184,7 @@ BOOL PieceTurn(BuildPiece* pPiece, BOOL bCustom)
 		pObject->posEnd     = TurnPos(pObject->posEnd, rest, newRest, dim);
 		pObject->posCurrent = pObject->posStart;
 		if ( pObject->type == TYPE_ASCENSEUR )  pObject->icon = TurnIcon(pObject->icon);
+		if ( pObject->type == TYPE_CANNON )     CannonSet(pObject, CANNON_WAY, (CannonGet(pObject, CANNON_WAY)+NBCANNON/4)%NBCANNON);
 	}
 	rest = POINT(2, (BLUPIOFFY));		// see CDecor::PlaceDecor10
 	for ( i=0 ; i<NBTEAM ; i++ )

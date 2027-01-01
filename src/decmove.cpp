@@ -9,6 +9,7 @@
 #include "chest.h"
 #include "deccustom.h"
 #include "build.h"
+#include "cannon.h"
 #include "misc.h"
 #include "record.h"
 #include "dectables.h"
@@ -24,6 +25,8 @@ void CDecor::MoveObjectPollution()
 	POINT offset = { 0, 0 };
 	BOOL bPollution = FALSE;
 	int speed = 20;
+
+	if (GravityLocal() != GRAVITY_NONE) return; // not in the original: he drives at a wall or at a ceiling
 
 	// Once per step, at its beginning. An action can also begin later in a step, so its phase 0 is for the end.
 	if ((m_blupiJeep || m_blupiTank) && m_blupiPhase == 0)
@@ -490,6 +493,26 @@ BOOL CDecor::ObjectStart(POINT pos, int type, int speed, BOOL bMulti)
 	return TRUE;
 }
 
+// Not in the original: a shot to any side, see CDecor::CannonShoot. The player who looks at it knows what is in its way.
+
+BOOL CDecor::ShotStart(POINT pos, POINT end, int dist)
+{
+	int index = MoveObjectFree();
+	if (index == -1) return FALSE;
+	MoveObject* pObject = &m_moveObject[index];
+	pObject->type = TYPE_BALLE;
+	pObject->posCurrent = pos;
+	pObject->posStart = pos;
+	pObject->posEnd = end;
+	pObject->stepAdvance = max(dist * 5 / DIMOBJX, 1); // as fast as those of a tank
+	pObject->step = g_bStepEnd ? STEP_ADVANCE : STEP_STOPSTART;
+	if (g_bTarget) TargetSet(index, pObject);
+	SlimeStart(pObject);
+	MoveObjectStepIcon(index);
+	MoveObjectPriority(index);
+	return TRUE;
+}
+
 static BOOL g_bLoop = FALSE;		// not in the original: the objects are just being moved
 static BOOL g_bLoopMine = TRUE;		// what this one destroys is up to this computer, see ShareIsMine
 
@@ -599,7 +622,7 @@ void CDecor::MoveObjectStep()
 					ObjectDelete(m_moveObject[i].posCurrent, m_moveObject[i].type);
 					int type = m_moveObject[num].type;
 					POINT pos = m_moveObject[num].posCurrent;
-					ObjectDelete(pos, type);
+					if (g_bLoopMine || !NestIs(type)) ObjectDelete(pos, type); // not in the original: the host tells what comes out of a nest
 					if (type == TYPE_BLUPIHELICO || type == TYPE_BLUPITANK)
 					{
 						pos.x += 2;
@@ -850,7 +873,10 @@ static int TurnIcon(const int* pTurn, int nb, const int* pWay, int nbWay, int ti
 void CDecor::MoveObjectStepIcon(int i)
 {
 	POINT pos;
-	if (m_moveObject[i].type >= TYPE_CUSTOM && m_moveObject[i].type <= TYPE_SIGNEND) CustomStepIcon(i); // not in the original
+	if (m_moveObject[i].type >= TYPE_CUSTOM && m_moveObject[i].type <= TYPE_SIGNEND) CustomStepIcon(i); // not in the original, like the next ones
+	int fire = FireGet(&m_moveObject[i]);
+	if (fire != 0) FireStep(i);
+	else if (m_moveObject[i].type == TYPE_CANNON) CannonStep(i);
 	if (m_moveObject[i].type == TYPE_ASCENSEURs)
 	{
 		m_moveObject[i].icon = table_chenille[m_moveObject[i].phase / 1 % 6];
@@ -1506,7 +1532,7 @@ void CDecor::MoveObjectStepIcon(int i)
 		}
 		m_moveObject[i].channel = CHELEMENT;
 	}
-	if (m_moveObject[i].type == TYPE_BLUPIHELICO)
+	if (m_moveObject[i].type == TYPE_BLUPIHELICO && fire == 0) // original: without fire, like in the next one
 	{
 		if (m_moveObject[i].posStart.x > m_moveObject[i].posEnd.x)
 		{
@@ -1558,7 +1584,7 @@ void CDecor::MoveObjectStepIcon(int i)
 			}
 		}
 	}
-	if (m_moveObject[i].type == TYPE_BLUPITANK)
+	if (m_moveObject[i].type == TYPE_BLUPITANK && fire == 0)
 	{
 		if (m_moveObject[i].posStart.x > m_moveObject[i].posEnd.x)
 		{
@@ -1798,6 +1824,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 			m_moveObject[i].type == TYPE_BOMBERIGHT ||
 			m_moveObject[i].type == TYPE_SAWMOVE ||
 			NestIs(m_moveObject[i].type) ||
+			m_moveObject[i].type == TYPE_CANNON ||
 			IsBombePerso(m_moveObject[i].type))
 		{
 			RECT src2;
@@ -1841,7 +1868,7 @@ void CDecor::DynamiteStart(int i, int dx, int dy)
 
 int CDecor::AscenseurDetect(RECT rect, POINT oldpos, POINT newpos)
 {
-	if (m_blupiTimeNoAsc != 0)
+	if (m_blupiTimeNoAsc != 0 || GravityLocal() != GRAVITY_NONE) // original: without GravityLocal
 	{
 		return -1;
 	}
@@ -2077,6 +2104,7 @@ BOOL CDecor::AddLinkCaisse(int rank)
 int CDecor::CaisseInFront()
 {
 	POINT tinyPoint;
+	if (GravityIsWall()) return -1; // not in the original
 	if (m_blupiDir == DIR_LEFT)
 	{
 		tinyPoint.x = m_blupiPos.x + 16 - DIMOBJX / 2;
@@ -2132,7 +2160,7 @@ int CDecor::MockeryDetect(POINT pos)
 	{
 		return 0;
 	}
-	if (m_blupiAir && GravityIsUp()) return 0; // not in the original: nothing below him is a danger
+	if (m_blupiAir && GravityIsHigh()) return 0; // not in the original: nothing below him is a danger
 	if (m_blupiAir)
 	{
 		POINT tinyPoint;
@@ -2267,6 +2295,8 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 	RECT src = BlupiRect(pos);
 	src.left = pos.x + 16;
 	src.right = pos.x + DIMBLUPIX - 16;
+	if (GravityLocal() != GRAVITY_NONE) return *pbNear = FALSE, -1; // not in the original, like the next one. It is asked later
+	if (GravityIsWall()) GravityBody(&src, pos);
 	RECT src2;
 	src2.left = src.left - 20;
 	src2.right = src.right + 20;
@@ -2289,7 +2319,8 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 		{
 			if (ShareIsGhost(i) || (m_moveObject[i].type == TYPE_BALLE && ShareIsForeign(i) && !m_bMulti)) continue; // not in the original
 			if (ShareIsEndless(i) && (IsBlupiVehicle() || ShareIsJustOut(i))) continue; // it is still there after he has taken it
-			if (GravityIsUp() && (GravityIsVehicle(m_moveObject[i].type) || (m_moveObject[i].type == TYPE_BOMBEDOWN && m_blupiAction == ACTION_DOWN))) continue; // it is on the ground, and he is above it
+			if (GravityIsHigh() && !GravityIsUp() && m_moveObject[i].type == TYPE_CAISSE) continue;
+			if (GravityIsHigh() && (GravityIsVehicle(m_moveObject[i].type) || (m_moveObject[i].type == TYPE_BOMBEDOWN && m_blupiAction == ACTION_DOWN))) continue; // it is on the ground, and he is above it
 			// original: 0x419366..0x4193bb, skip these types while they sit at m_blupiPosHelico
 			if ((m_moveObject[i].type == TYPE_HELICO ||
 				m_moveObject[i].type == TYPE_OVER ||
@@ -2313,7 +2344,7 @@ int CDecor::MoveObjectDetect(POINT pos, BOOL* pbNear)
 			src3.bottom = m_moveObject[i].posCurrent.y + DIMBLUPIY;
 			if (m_moveObject[i].type == TYPE_BOMBEUP)
 			{
-				if (m_blupiAction == ACTION_DOWN && !GravityIsUp()) // not in the original: GravityIsUp. See below
+				if (m_blupiAction == ACTION_DOWN && !GravityIsHigh()) // not in the original: GravityIsHigh. See below
 				{
 					continue;
 				}
@@ -2401,6 +2432,7 @@ int CDecor::MoveAscenseurDetect(POINT pos, int height)
 
 int CDecor::MoveChargeDetect(POINT pos)
 {
+	if (GravityLocal() != GRAVITY_NONE) return -1; // not in the original
 	RECT src;
 	src.left = pos.x + 16;
 	src.right = pos.x + DIMBLUPIX - 16;

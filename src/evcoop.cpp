@@ -3207,6 +3207,13 @@ static BOOL ChooseLarge(int mission, const BYTE* pLevel, int* pSize, char* pText
 		sprintf(pText, res, CoopGetName(player));
 		return FALSE;
 	}
+	player = CoopFindOldTurned();
+	if (player != -1 && CustomIsTurnedFile(pLevel, *pSize))
+	{
+		LoadString(TX_COOPOLDCUSTOM, res, sizeof(res));
+		sprintf(pText, res, CoopGetName(player));
+		return FALSE;
+	}
 	player = CoopFindOldNewest();
 	if (player != -1 && CoopFindOldLarge() == -1 && mission > COOP_CUSTOM + NEWCUSTOM)
 	{

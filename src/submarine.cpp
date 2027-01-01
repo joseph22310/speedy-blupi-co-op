@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "custom.h"
 #include "deccustom.h"
+#include "lightning.h"
 #include "def.h"
 #include "electric.h"
 #include "game.h"
@@ -208,7 +209,7 @@ void CDecor::SubTouch()
 					ElectricDie(FALSE);
 					return;
 
-				case 305:
+				case 305: case ICON_LIGHTNINGMORE+1: case ICON_LIGHTNINGMORE+3: case ICON_LIGHTNINGMORE+5:
 					if ( !BlitzActif(POINT(x, y)) )  break;
 					ElectricDie(FALSE);
 					return;

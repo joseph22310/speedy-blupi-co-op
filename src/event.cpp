@@ -4440,6 +4440,7 @@ int CEvent::BuildFindMenu(int menu, int index)
 	if (menu == MENUCUSTOM && index >= CUSTOM_ICE && !BuildHasPaint()) return -1;
 	if (menu == MENUCUSTOM && index >= CUSTOM_CHEST && !BuildHasNewest()) return -1;
 	if (menu == MENUCUSTOM && index >= CUSTOM_GRAVITY && !BuildHasLatest()) return -1;
+	if (menu == MENUCUSTOM && index >= CUSTOM_SPRING && !BuildHasTurned()) return -1;
 	if (menu == MENUCUSTOM && index == CUSTOM_SLIME && BuildHasPaint()) return -1; // the box for the colors does it, see buildpaint.cpp
 	if (menu == 7 && index == ITEM_SHIELDFIRST) place = HasFirstShield() ? PLACESHIELD : -1;
 	else if (menu == 7 && HasFirstShield() && index >= PLACESHIELD) place = index + 1;

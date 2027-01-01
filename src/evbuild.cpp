@@ -300,6 +300,18 @@ BOOL CEvent::BuildHasLatest()
 	return BuildHasNewest() && (!JointIsHere() || JointIsLatest());
 }
 
+// ...and than version 1.73: these machines, springs and lightning in all directions, and cannons.
+
+BOOL CEvent::BuildHasTurned()
+{
+	return BuildHasLatest() && (!JointIsHere() || JointIsTurned());
+}
+
+BOOL TurnedCan()
+{
+	return g_pEvent->BuildHasTurned();
+}
+
 BOOL BuildIsMenu()
 {
 	return g_build.panel == PANEL_ITEMS || g_build.panel == PANEL_LOOKS || g_build.panel == PANEL_TOOLS || g_build.panel == PANEL_OPTIONS ||

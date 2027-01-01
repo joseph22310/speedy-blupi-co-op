@@ -1129,7 +1129,8 @@ static void MakeGravity(CSurface* pDst)
 {
 	static const int	lit[4] = { 7, 1, 3, 6 };		// which arrows, 1 is the lowest one
 	DWORD	metal = 0x7C8088, dark = 0x201828;
-	Cell	cell;
+	static const int	turn[NBGRAVITYMORE] = { 3, 2, 1 };	// to the right, to the left, down
+	Cell	cell, turned;
 	int		i, k, x, y, side;
 	double	light;
 
@@ -1176,11 +1177,171 @@ static void MakeGravity(CSurface* pDst)
 		}
 		for ( k=0 ; k<4 ; k++ )  Put(cell, (k%2) ? CELL-3 : 2, (k/2) ? CELL-3 : 11, Shade(metal, 1.8));
 		Keep(pDst, (i == 0) ? ICON_GRAVITY : ICON_GRAVITYMOVE+i-1, cell);
+		for ( k=0 ; k<NBGRAVITYMORE ; k++ )
+		{
+			Turn(turned, cell, turn[k]);
+			for ( x=1 ; x<CELL-1 ; x++ )				// but the light still comes from above and from the left
+			{
+				for ( side=0 ; side<4 ; side++ )
+				{
+					DWORD*	p = (side == 0) ? &turned[1][x] : (side == 1) ? &turned[CELL-2][x] : (side == 2) ? &turned[x][1] : &turned[x][CELL-2];
+					if ( *p == Shade(metal, 1.5) || *p == Shade(metal, 0.6) )  *p = Shade(metal, (side%2) ? 0.6 : 1.5);
+				}
+			}
+			Keep(pDst, (i == 0) ? ICON_GRAVITYMORE+k : ICON_GRAVITYTURN+k*3+i-1, turned);
+		}
 	}
 
 	Empty(cell);										// the arrow of the field
 	Chevron(cell, 31, 4, 15, 7, 0xC490FF, TRANSPARENT_PIXEL);
 	Keep(pDst, ICON_GRAVITYARROW, cell);
+	for ( k=0 ; k<NBGRAVITYMORE ; k++ )
+	{
+		Turn(turned, cell, turn[k]);
+		Keep(pDst, ICON_GRAVITYPOINT+k, turned);
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////
+
+// The spring of the game, at a ceiling and at a wall.
+
+static void MakeSprings(CSurface* pDst, CSurface* pObject)
+{
+	static const int	turn[3] = { 1, 3, 2 };		// it throws down, to the right, to the left
+	Cell	cell, turned;
+	int		i, k;
+
+	for ( k=0 ; k<3 ; k++ )
+	{
+		for ( i=0 ; i<3 ; i++ )
+		{
+			Take(cell, pObject, table_icon_object, 211-i);
+			Turn(turned, cell, turn[k]);
+			Keep(pDst, (i == 0) ? ICON_SPRINGDOWN+k : ICON_SPRINGMOVE+k*2+i-1, turned);
+		}
+	}
+}
+
+// The machine with the lightning, for the other directions. Its ball isn't turned, because of its light.
+
+#define BALLX		31
+#define BALLY		47
+#define BALLRADIUS	17.5
+
+static void MakeLightning(CSurface* pDst, CSurface* pObject)
+{
+	static const int	turn[3] = { 2, 3, 1 };		// it goes to the right, to the left, up
+	static const POINT	ball[3] = { { 47, 31 }, { 16, 31 }, { 31, 16 } };
+	Cell	cell, turned;
+	int		k, x, y;
+
+	Take(cell, pObject, table_icon_object, 304);
+	for ( k=0 ; k<3 ; k++ )
+	{
+		Turn(turned, cell, turn[k]);
+		for ( y=-18 ; y<=18 ; y++ )
+		{
+			for ( x=-18 ; x<=18 ; x++ )
+			{
+				if ( x*x+y*y <= BALLRADIUS*BALLRADIUS && BALLY+y < CELL && cell[BALLY+y][BALLX+x] != TRANSPARENT_PIXEL )  Put(turned, ball[k].x+x, ball[k].y+y, cell[BALLY+y][BALLX+x]);
+			}
+		}
+		Keep(pDst, ICON_LIGHTNINGMORE+k*2, turned);
+	}
+	for ( k=0 ; k<4 ; k++ )
+	{
+		Take(cell, pObject, table_icon_object, 305+k);
+		if ( k == 0 )  Keep(pDst, ICON_LIGHTNINGMORE+2*2+1, cell);
+		Turn(turned, cell, 2);
+		if ( k == 0 )
+		{
+			Keep(pDst, ICON_LIGHTNINGMORE+1, turned);
+			Keep(pDst, ICON_LIGHTNINGMORE+3, turned);
+		}
+		Keep(pDst, ICON_LIGHTNINGSIDE+k, turned);
+	}
+}
+
+// The cannon: a plate at the wall behind it, something round, and a barrel for each direction. Everything is drawn with 4 times 4
+// points for each pixel.
+
+static DWORD CannonGet(double x, double y, double dx, double dy, BOOL bAim)	// from its middle. (dx, dy): where it shoots to
+{
+	DWORD	metal = 0x8C9298;
+	double	along = x*dx+y*dy, across = y*dx-x*dy, half, s, nx, ny, nz, light, far_ = sqrt(x*x+y*y);
+	int		k;
+
+	if ( bAim && far_ < 7 )		// a lamp: this one looks for Blupi
+	{
+		if ( far_ > 6 )  return 0x141418;
+		return (x+2)*(x+2)+(y+2)*(y+2) < 2.5 ? 0xFFD8C8 : Shade(0xE82020, 1.15-far_*0.09);
+	}
+	half = (along > 23 && along < 30) ? 9 : (along >= 0 && along <= 23) ? 7 : 0;
+	if ( half > 0 && abs(across) < half )
+	{
+		s     = across/half;
+		nz    = sqrt(1-s*s);
+		nx    = -dy*s;
+		ny    = dx*s;
+		light = max(0.0, -0.45*nx-0.55*ny+0.70*nz);
+		if ( abs(across) > half-1 || along > 29 || (along > 23 && along < 24) )  return 0x141418;
+		return Shade(metal, (light > 0.95) ? 1.5 : 0.25+0.95*light);
+	}
+	if ( far_ < 16 )
+	{
+		if ( far_ > 15 )  return 0x141418;
+		nx    = x/16;
+		ny    = y/16;
+		nz    = sqrt(1-nx*nx-ny*ny);
+		light = max(0.0, -0.45*nx-0.55*ny+0.70*nz);
+		if ( far_ > 10 && far_ < 11 )  return Shade(metal, 0.35);
+		return Shade(metal, (light > 0.97) ? 1.4 : 0.28+0.80*light);
+	}
+	if ( abs(x) < 20 && abs(y) < 20 )
+	{
+		if ( abs(x) > 19 || abs(y) > 19 )  return 0x141418;
+		for ( k=0 ; k<4 ; k++ )
+		{
+			nx = x-((k%2) ? 15 : -15);
+			ny = y-((k/2) ? 15 : -15);
+			if ( nx*nx+ny*ny < 2.5*2.5 )  return Shade(metal, (nx+ny < 0) ? 1.1 : 0.3);
+		}
+		return Shade(metal, (x < -18 || y < -18) ? 0.95 : (x > 18 || y > 18) ? 0.38 : 0.62);
+	}
+	return TRANSPARENT_PIXEL;
+}
+
+static void MakeCannon(CSurface* pDst)
+{
+	Cell	cell;
+	int		i, k, x, y, nb, sum[3];
+	double	angle;
+	DWORD	color;
+
+	for ( i=0 ; i<2*NBCANNON ; i++ )		// ICON_CANNON, and then ICON_CANNONAIM
+	{
+		Empty(cell);
+		angle = i*2*3.14159265/NBCANNON;
+		for ( y=0 ; y<CELL ; y++ )
+		{
+			for ( x=0 ; x<CELL ; x++ )
+			{
+				nb = sum[0] = sum[1] = sum[2] = 0;
+				for ( k=0 ; k<16 ; k++ )
+				{
+					color = CannonGet(x+(k%4+0.5)/4-CELL/2, y+(k/4+0.5)/4-CELL/2, cos(angle), sin(angle), i >= NBCANNON);
+					if ( color == TRANSPARENT_PIXEL )  continue;
+					nb ++;
+					sum[0] += RED(color);
+					sum[1] += GREEN(color);
+					sum[2] += BLUE(color);
+				}
+				if ( nb >= 8 )  cell[y][x] = PIXEL(sum[0]/nb, sum[1]/nb, sum[2]/nb);
+			}
+		}
+		Keep(pDst, ICON_CANNON+i, cell);
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -1217,6 +1378,9 @@ CSurface* MakeCustomIcons(CSurface* pObject, CSurface* pElement)
 	MakeFish(pDst, pElement);
 	MakeSubmarine(pDst);
 	MakeGravity(pDst);
+	MakeSprings(pDst, pObject);
+	MakeLightning(pDst, pObject);
+	MakeCannon(pDst);
 	return pDst;
 }
 
@@ -1236,6 +1400,7 @@ static const int table_menu[NBCUSTOMITEM] =
 	ICON_FIELD, ICON_BOMBMORE+2, ICON_BOMBMORE+2*9+2, ICON_BOMBMORE+NBBOMBPLACE*9+2, ICON_BOMBMORE+(NBBOMBPLACE+2)*9+2, -4,
 	ICON_FISHBITE+4, ICON_SUBMARINE+NBSUBPICTURE-1, ICON_GRAVITY,
 	MENUOBJECT(174), MENUOBJECT(158), MENUOBJECT(184), MENUOBJECT(182),
+	ICON_SPRINGSIDE, ICON_LIGHTNINGMORE, ICON_CANNON+NBCANNON-3,
 };
 
 // How long the air lasts in the water.

@@ -206,11 +206,7 @@ void CDecor::CoopStep()
 	}
 	if (BlupiIsFront()) sample.flags |= COOPFLAG_FRONT;
 	sample.flags |= COOPFLAG_SAFE;
-	if (m_bHelicoMarch) sample.flags |= COOPFLAG_ENGINE;
-	if (m_bHelicoStop) sample.flags |= COOPFLAG_ENGINE << 1;
-	if (m_bJeepMarch) sample.flags |= COOPFLAG_ENGINE << 2;
-	if (m_bJeepStop) sample.flags |= COOPFLAG_ENGINE << 3;
-	if (GravityIsTurned(-1)) sample.flags |= COOPFLAG_UP;
+	sample.flags |= GravityGetEngines(GravityGetWay(), (m_bHelicoMarch ? 1 : 0) | (m_bHelicoStop ? 2 : 0) | (m_bJeepMarch ? 4 : 0) | (m_bJeepStop ? 8 : 0)) * COOPFLAG_ENGINE;
 
 	sample.crate = ShareGetCrate(&sample.crateX);
 	ShareGetBody(&sample);
@@ -239,14 +235,15 @@ void CDecor::CoopSounds()
 {
 	CoopSample	sample;
 	POINT		pos;
-	int			i, j, flags;
+	int			i, j, engines;
 
 	for (i = 0; i < MAXCOOP; i++)
 	{
 		if (i == CoopGetSelf()) continue;
 		pos = POINT(0, 0);
-		flags = CoopGetBlupi(i, &pos, &sample) && !GravityIsSample(&sample) ? sample.flags : 0;
-		for (j = 0; j < 4; j++) m_pSound->LoopOther(i, engine[j], (flags & (COOPFLAG_ENGINE << j)) != 0, GetPosSound(pos));
+		if (CoopGetBlupi(i, &pos, &sample)) GravityGetSample(&sample, &engines);
+		else engines = 0;
+		for (j = 0; j < 4; j++) m_pSound->LoopOther(i, engine[j], (engines & (1 << j)) != 0, GetPosSound(pos));
 	}
 }
 
@@ -409,7 +406,7 @@ void CDecor::CoopFillNet()
 		g_netBlupi[i].pos = pos;
 		g_netBlupi[i].icon = sample.icon;
 		g_netBlupi[i].bSub = SubIsIcon(sample.icon) && SubIsWater(CoopGetPos(&sample));
-		g_netBlupi[i].bUp = GravityIsSample(&sample);
+		g_netBlupi[i].turn = GravityGetSample(&sample);
 		g_netBlupi[i].sec = sample.sec;
 		g_netBlupi[i].channel = sample.channel;
 	}
@@ -475,7 +472,7 @@ void CDecor::CoopDraw(POINT posDecor, BOOL bFront)
 		{
 			m_pPixmap->SlimeIcon(channel, sample.icon, pos, SlimeGetOn(i, channel, sample.icon));
 		}
-		m_pPixmap->SetFlip(FALSE);
+		m_pPixmap->SetFlip(FLIP_NONE);
 		EmoteEffect(i, pos);
 		SizeEnd();
 	}

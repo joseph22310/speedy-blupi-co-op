@@ -341,6 +341,7 @@ enum {
 #define TYPE_CLE6 81
 #define TYPE_NPC 82 // a Blupi who talks, see npc.h
 #define TYPE_HUBDOOR 83 // a door to another own level, see hub.h
+#define TYPE_CANNON 84 // it shoots to any side, see cannon.h
 #define TYPE_EXPLO5 90
 #define TYPE_EXPLO6 91
 #define TYPE_EXPLO7 92

@@ -638,15 +638,22 @@ void CSurface::DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, in
 }
 
 // The same as BltPart with another size, but only inside of clip. If it gets smaller, each pixel is the mean of all those that
-// it covers, or the nearest one of them with bSharp. If it gets bigger, the pixels stay sharp. bFlip: upside down.
+// it covers, or the nearest one of them with bSharp. If it gets bigger, the pixels stay sharp. flip: see surface.h.
 
-void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp, BOOL bFlip)
+void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp, int flip)
 {
 	int		i, j, c, sx, sy, left, top, right, bottom, nb, clear, sum[3], dx = rect.right - rect.left, dy = rect.bottom - rect.top;
 	const DWORD*	s;
-	DWORD	color;
+	DWORD	color, pixel;
+	BOOL	bTurn = (flip == FLIP_RIGHT || flip == FLIP_LEFT);
 
 	if ( pSrc == NULL || !pSrc->IsInside(rect) || zoom <= 0 )  return;
+	if ( bTurn )
+	{
+		i  = dx;
+		dx = dy;
+		dy = i;
+	}
 	for ( j=max(y, max(clip.top, 0)) ; j<min(clip.bottom, m_dy) ; j++ )
 	{
 		top = (int)((j - y + (bSharp ? 0.5 : 0)) / zoom);
@@ -661,12 +668,13 @@ void CSurface::BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zo
 			nb = clear = sum[0] = sum[1] = sum[2] = 0;
 			for ( sy=top ; sy<bottom ; sy++ )
 			{
-				s = pSrc->ReadRow(bFlip ? rect.bottom - 1 - sy : rect.top + sy) + rect.left;
+				s = bTurn ? NULL : pSrc->ReadRow((flip == FLIP_UP) ? rect.bottom - 1 - sy : rect.top + sy) + rect.left;
 				for ( sx=left ; sx<right ; sx++ )
 				{
-					if ( s[sx] == pSrc->m_colorKey )  continue;
-					for ( c=0 ; c<3 ; c++ )  sum[c] += (s[sx] >> (c * 8)) & 0xFF;
-					if ( pSrc->m_bClear )  clear += s[sx] >> 24;
+					pixel = bTurn ? pSrc->ReadRow((flip == FLIP_LEFT) ? rect.bottom - 1 - sx : rect.top + sx)[rect.left + sy] : s[sx];
+					if ( pixel == pSrc->m_colorKey )  continue;
+					for ( c=0 ; c<3 ; c++ )  sum[c] += (pixel >> (c * 8)) & 0xFF;
+					if ( pSrc->m_bClear )  clear += pixel >> 24;
 					nb ++;
 				}
 			}

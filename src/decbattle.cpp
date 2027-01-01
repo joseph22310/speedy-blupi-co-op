@@ -608,7 +608,7 @@ int CDecor::BattleGetRisk(POINT pos, int bomb)
 		edge  = 20;
 		value = RISK_PASS;
 		if ( IsBombePerso(type) )  value = (type == bomb) ? RISK_BOMB : RISK_NEVER;
-		if ( type == TYPE_AIR || type == TYPE_NPC || type == TYPE_HUBDOOR || (type >= TYPE_SIGN && type <= TYPE_SIGNEND) )  continue;
+		if ( type == TYPE_AIR || type == TYPE_NPC || type == TYPE_HUBDOOR || type == TYPE_CANNON || (type >= TYPE_SIGN && type <= TYPE_SIGNEND) )  continue;
 		switch ( type )
 		{
 			case 0:					// in a battle, PlayPrepare takes the others away

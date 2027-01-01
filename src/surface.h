@@ -5,6 +5,7 @@
 
 #include <windows.h>
 #include "drawjob.h"
+#include "flip.h"
 
 // A pixel where nothing is drawn, in a picture that is shown above another one.
 #define NOPIXEL		0xFF000000
@@ -45,7 +46,7 @@ public:
 	void	Clear();
 	void	Fill(DWORD color);
 	void	DrawZoom(int x, int y, CSurface* pSrc, double zoom);
-	void	BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp = FALSE, BOOL bFlip = FALSE);
+	void	BltZoom(int x, int y, CSurface* pSrc, const RECT& rect, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bSharp = FALSE, int flip = FLIP_NONE);
 	void	DrawSoft(int x, int y, CSurface* pSrc, POINT dim, double zoom, int part);
 	void	BltPart(int x, int y, CSurface* pSrc, const RECT& rect, int part, DWORD ink, BOOL bTint = FALSE);
 	void	GetSmall(DWORD* pPixel, int dim, const RECT& rect, POINT offset, double zoom);

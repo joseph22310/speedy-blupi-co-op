@@ -66,8 +66,9 @@ https://github.com/user-attachments/assets/dfc3cd0d-f9e6-451a-a1a0-642f7b95dc0a
   you.
 - **[Any color](#colors):** give blocks, lava, enemies and other things the color that you want, one by one or with a
   pencil. Teleporters with the same color belong together, so a level can have as many as you like.
-- **[New items for your own levels](#new-items):** gravity machines that let you walk on the ceiling, a submarine, fish that
-  bite, slippery ice, blocks that you can walk through, one-way doors, three more keys with their doors, colored water,
+- **[New items for your own levels](#new-items):** gravity machines that let you walk on ceilings and walls, springs for
+  walls and ceilings, a cannon that shoots glue and can aim at you, lightning to all sides, a submarine, fish that bite,
+  slippery ice, blocks that you can walk through, one-way doors, three more keys with their doors, colored water,
   connected chests, electric fields, bombs with slime or electricity, bombs on walls, signs, moving saws, timed switches,
   team doors, heavy crates, nests, one-way teleporters, teleporters that need chests, air bubbles, and Blupis who talk to
   you and wait for your answer.
@@ -680,7 +681,7 @@ F1 or the button with the question mark shows all keys.
   instruments, also if you put them in the place of the game's own ones in the folder `sound`.
 - **Size:** the page with the backgrounds also has the width and the height of the level, from 100x100 to 1000x1000
   cells.
-- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 44
+- **Tutorial:** when you open a level in the editor for the first time, a yellow pointer shows how everything works, in 45
   short steps and on a level of its own. Yours stays as it is. The arrow keys go back and on, Space is for a pause, a
   click on the bar goes to any step, and Esc ends it. "Tutorial" in the tools plays it again.
 
@@ -744,7 +745,9 @@ F1 or the button with the question mark shows all keys.
   moves back and forth like a lift. This doesn't work with crates, signs, timed switches and air bubbles.
 - **Times:** point at something that moves, and a small box shows how long it waits at both ends and how long it takes to
   go there and back. Type other numbers to change them. Below them is the whole cycle: how long it takes until everything
-  begins again. An enemy that shoots only does so if it waits 1.05 seconds or more.
+  begins again.
+- **What shoots:** the box of a tank or a helicopter also has how often it shoots, also on its way. With "as usual", it
+  shoots once at each end like in the original, if it waits there for 1.05 seconds or more.
 - **Eight colors of personal bombs** in every level. In a battle, each one belongs to a team. Elsewhere, the yellow one is
   everybody's own, and the other seven explode.
 - **Objects:** a level can have about 20,000 moving things, chests, bombs and so on (the original: 200). The number at the
@@ -753,9 +756,9 @@ F1 or the button with the question mark shows all keys.
 - **Doors for chests:** point at a door that needs chests, and type how many: any number up to 20,000. The original has
   doors for 1 to 20 chests.
 - **Lightning:** point at the machine that makes it, and choose how long it is, from 1 to 60 cells. The usual length is 4.
-  A block in its way still stops it.
-- **Gravity machines:** point at one, and type how high its field is, from 1 to 60 cells. With 60, it always goes up to the
-  next block.
+  A block in its way still stops it. Lightning machines to the other sides are in the last button.
+- **Gravity machines:** point at one, choose to which side it works, and type how long its field is, from 1 to 60 cells. With
+  60, it always goes up to the next block.
 - **Teleporters:** give two of them the same [color](#colors), and they belong together, no matter of which kind they are.
   So there can be as many pairs as you like. Without a color, or if no other one has it, everything is as in the original:
   they lead to the next one of the same kind. Point at a teleporter, and a small button next to it shows you the other one.
@@ -862,7 +865,7 @@ kind that touch each other, up to as many cells away as you type. All blocks of 
 whatever their shape. The right mouse button brings the original color back.
 
 The slime creature can have any color, and its slime has the same one. Enemies in a tank or a helicopter have two colors: their own one, and that of their slime, which is below the times in the
-box. The last square there is for any color. A tank and a helicopter for Blupi and a glue supply keep their look, but the
+box. The last square there is for any color. A glue cannon has these two colors as well. A tank and a helicopter for Blupi and a glue supply keep their look, but the
 slime that comes out of them gets the color.
 
 Things that already have several colors, such as the Dream blocks, the balls and the houses, stay as they are. So do the
@@ -880,7 +883,8 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Level door, world door | They lead to another level of yours: see [level hubs](#level-hubs). A world door has the picture of an item. |
 | Way back | It leads out of a hub, to the one before. |
 | Gate to next level | A column next to a door of a hub. It slides up when this door opens. There is a blue and a golden one. |
-| Gravity machine | Blupi falls upwards in the glowing field above it, and walks on the ceiling. A jump takes him down from there for a moment. The field ends at the next block, at water or lava, or after as many cells as you type. Put several side by side for a wide one. If there is no ceiling, it throws him out at the top. Crates, enemies and vehicles stay on the ground. |
+| Gravity machine | In the glowing field in front of it, Blupi falls to where it points, and walks on the ceiling or on a wall. A jump takes him away from there for a moment. It points up, down, to the left or to the right: each click turns it. The field ends at the next block, at lava, or after as many cells as you type. Put several side by side for a wide one. If there is nothing at its end, it throws him out there. It also works in vehicles and under water. Crates and enemies don't feel it. |
+| Springs | For walls and ceilings too: they throw Blupi up, down, to the left or to the right, also where a gravity machine has turned him. In your own levels, the usual spring also throws him down when he jumps against it from below. |
 | Walk-through blocks | Click on any block, and everybody can walk and fall through it. It looks like before in the game, so it is good for secrets, also with a chest or something else in it. Click again to make it solid. |
 | One-way door | It only opens from one side: to the right, to the left, up or down. |
 | New keys, doors for them | Purple, pink and white, in addition to the three keys of the game. A key opens one door. |
@@ -889,6 +893,8 @@ the item lets you type a time or a text, or choose a color or a direction.
 | Submarine | Blupi drives through the water with it, and his air doesn't run out. With the action key it shoots slime, if he has a glue supply. Walls don't harm it, but enemies, bombs and other dangers blow it up. He gets out when you press Down on the ground, or with a jump at the surface. It only works in water. |
 | Connected chests | All chests with the same number count as one: who takes one of them has them all. So a level can have several ways with a chest in each, and one way is enough. |
 | Electric field | It is deadly like lava. A switch in its row turns it off and on again, and you choose how it is at first. |
+| Lightning machine | Like the lightning of the game, but to any of the four sides. Lightning to the left or right comes when Blupi is near its row. You choose how long it is. |
+| Glue cannon | It shoots glue in any direction. In its box, you choose the direction, how often it shoots, and when it begins. It can turn by itself, by as many degrees and as often as you like, or aim at the closest Blupi: then it has a red lamp. It has a color, and so has its glue. |
 | Slime bomb | It covers Blupi with slime, also in a vehicle, and is gone without an explosion. It can be on the ground, at a wall or below a ceiling, or move. |
 | Electric bomb | It kills Blupi with an electric shock and is gone. It only explodes if he is in a vehicle. It has the same places as the slime bomb. |
 | Biting fish | It looks like the fish of the game, but with red eyes. It bites Blupi in half like a saw, and it is still there afterwards. |
@@ -908,6 +914,11 @@ box that comes next. With each text, and when somebody comes or goes away, he ca
 laugh, with its sound. In co-op, everybody talks to him on their own.
 
 #### Older versions
+
+Version 1.73 and older don't know glue cannons, tanks and helicopters for which you have chosen how often they shoot, springs for
+walls and ceilings, and gravity machines and lightning in other directions than those before. In co-op, a level with one of
+these only begins if everybody has a newer version, and a player with an older one goes back to the lobby when somebody uses
+one while you [build together](#building-together).
 
 Version 1.72 and older don't know gravity machines and the doors of [level hubs](#level-hubs): nothing is at their place. In
 co-op, a level with one of them and a hub only begin if everybody has a newer version, and a player with an older one goes

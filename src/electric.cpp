@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <stdlib.h>
 #include <vector>
+#include "cannon.h"
 #include "chest.h"
 #include "custom.h"
 #include "deccustom.h"
@@ -69,7 +70,7 @@ int BombGetSound(int kind, BOOL bVehicle)
 
 int ObjectGetChannel(const MoveObject* pObject)
 {
-	if ( BodyGet(pObject) != 0 )  return CHBLUPI;		// this color is made from the yellow pictures, see BodyMakeShades
+	if ( BodyGet(pObject) != 0 && pObject->type != TYPE_CANNON )  return CHBLUPI;		// this color is made from the yellow pictures, see BodyMakeShades
 	return (ObjectGetKind(pObject) != 0) ? CHOBJECT : pObject->channel;
 }
 
@@ -81,6 +82,8 @@ int ObjectGetIcon(const MoveObject* pObject)
 
 	if ( pObject->type == TYPE_TRESOR && pObject->icon > 0 )  return pObject->icon & ((1<<CHESTBITS)-1);
 	if ( pObject->type == TYPE_HUBDOOR )  return HubGetIcon(pObject);
+	if ( FireGet(pObject) != 0 )  return FireGetIcon(pObject);
+	if ( pObject->type == TYPE_CANNON && CannonGet(pObject, CANNON_AIM) )  return pObject->icon-ICON_CANNON+ICON_CANNONAIM;
 	kind = ObjectGetKind(pObject);
 	if ( kind == 0 )  return pObject->icon;
 	place = GetPlace(pObject->type);

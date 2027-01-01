@@ -139,20 +139,27 @@ static BOOL Extend(Fine* p, RECT rect)
 
 // The same as CSurface::BltZoom, which comes after it. x and y don't have to be whole numbers here.
 
-void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, BOOL bFlip)
+void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, RECT clip, int part, DWORD ink, BOOL bTint, int flip)
 {
 	Fine*			p = &g_fine[g_nbFine];
 	FineIcon*		pIcon;
 	RECT			place, all;
 	const DWORD*	s;
-	DWORD			*d, color;
-	int				i, j, c, clear;
+	DWORD			*d, color, pixel;
+	int				i, j, c, clear, dx = rect.right-rect.left, dy = rect.bottom-rect.top;
+	BOOL			bTurn = (flip == FLIP_RIGHT || flip == FLIP_LEFT);
 
+	if ( bTurn )
+	{
+		i  = dx;
+		dx = dy;
+		dy = i;
+	}
 	if ( !g_bFine || p->bBad || pSrc == NULL )  return;
 	if ( rect.left < 0 || rect.top < 0 || rect.right > pSrc->GetDx() || rect.bottom > pSrc->GetDy() || rect.left >= rect.right || rect.top >= rect.bottom )  return;
 
 	// One more around it, because the pixels of the level are larger.
-	SetRect(&place, (int)floor(x)-1, (int)floor(y)-1, (int)ceil(x+(rect.right-rect.left)*zoom)+1, (int)ceil(y+(rect.bottom-rect.top)*zoom)+1);
+	SetRect(&place, (int)floor(x)-1, (int)floor(y)-1, (int)ceil(x+dx*zoom)+1, (int)ceil(y+dy*zoom)+1);
 	SetRect(&all, 0, 0, p->pPicture->GetDx(), p->pPicture->GetDy());
 	if ( !IntersectRect(&place, &place, &all) || !IntersectRect(&place, &place, &clip) )  return;
 
@@ -162,25 +169,26 @@ void FineAdd(CSurface* pSrc, const RECT& rect, double x, double y, double zoom, 
 		p->bBad = TRUE;
 		return;
 	}
-	pIcon->dx   = rect.right-rect.left;
-	pIcon->dy   = rect.bottom-rect.top;
+	pIcon->dx   = dx;
+	pIcon->dy   = dy;
 	pIcon->x    = x;
 	pIcon->y    = y;
 	pIcon->zoom = zoom;
 	pIcon->part = part;
 	for ( j=0 ; j<pIcon->dy ; j++ )
 	{
-		s = pSrc->ReadRow(bFlip ? rect.bottom-1-j : rect.top+j)+rect.left;
+		s = bTurn ? NULL : pSrc->ReadRow((flip == FLIP_UP) ? rect.bottom-1-j : rect.top+j)+rect.left;
 		d = pIcon->pPixel+j*pIcon->dx;
 		for ( i=0 ; i<pIcon->dx ; i++ )
 		{
-			clear = pSrc->IsClear() ? s[i] >> 24 : 0;
-			if ( s[i] == pSrc->GetKey() || clear == 255 )
+			pixel = bTurn ? pSrc->ReadRow((flip == FLIP_LEFT) ? rect.bottom-1-i : rect.top+i)[rect.left+j] : s[i];
+			clear = pSrc->IsClear() ? pixel >> 24 : 0;
+			if ( pixel == pSrc->GetKey() || clear == 255 )
 			{
 				d[i] = 0;
 				continue;
 			}
-			color = s[i] & 0xFFFFFF;
+			color = pixel & 0xFFFFFF;
 			if ( ink != NOPIXEL )  color = bTint ? TintPixel(color, ink) : (ink & 0xFFFFFF);
 			d[i] = (DWORD)(255-clear) << 24;
 			for ( c=0 ; c<24 ; c+=8 )  d[i] |= (((color >> c) & 0xFF)*(255-clear)/255) << c;

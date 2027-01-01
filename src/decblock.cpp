@@ -26,9 +26,19 @@ BOOL CDecor::BlitzActif(POINT cel)
 
 	// not in the original: who has no life left sees it like the one that he looks at
 	POINT blupi = CoopIsWatching() ? WatchGetPlace() : m_blupiPos;
-	BOOL bSound = (cel.y > 0 && m_decor[cel.x][cel.y - 1].icon == 0x130);
+	POINT way = LightningGetWay(m_decor[cel.x][cel.y].icon); // down, except in own levels
+	BOOL bSound = (GetCellIcon(cel.x - way.x, cel.y - way.y) == m_decor[cel.x][cel.y].icon - 1); // original: 0x130 above it
 
-	if (blupi.x >= pos.x - 80 && blupi.x <= pos.x + 80 &&
+	if (way.x != 0 && blupi.y >= pos.y - 80 && blupi.y <= pos.y + 80 &&
+		(LightningIsNear(cel, blupi, &bSound) || (blupi.x >= pos.x - 500 && blupi.x <= pos.x + 500)))
+	{
+		if (m_time % 100 < 70 && bSound && StepSound()) PlaySound(SOUND_BLITZ, pos, 0);
+		for (int i = 0; table_blitz[i] != -1; i++)
+		{
+			if (num == table_blitz[i]) return TRUE;
+		}
+	}
+	if (way.x == 0 && blupi.x >= pos.x - 80 && blupi.x <= pos.x + 80 &&
 		(LightningIsNear(cel, blupi, &bSound) || // not in the original
 		(blupi.y >= pos.y - 500 && blupi.y <= pos.y + 500)))
 	{
@@ -247,7 +257,7 @@ BOOL CDecor::IsLave(POINT pos)
 
 BOOL CDecor::IsPiege(POINT pos)
 {
-	if (GravityIsUp()) return FALSE; // not in the original: he is above it
+	if (GravityIsHigh()) return FALSE; // not in the original: he is above it
 	pos.x += DIMBLUPIX / 2;
 	pos.y += DIMBLUPIY;
 	return pos.x % 64 >= 15 && pos.x % 64 <= 49 && pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 373;
@@ -321,35 +331,33 @@ BOOL CDecor::IsBlitz(POINT pos, BOOL bAlways)
 	POINT tinyPoint;
 	tinyPoint.x = pos.x / DIMOBJX;
 	tinyPoint.y = pos.y / DIMOBJY;
-	return m_decor[tinyPoint.x][tinyPoint.y].icon == 305 && (bAlways || BlitzActif(tinyPoint));
+	int icon = m_decor[tinyPoint.x][tinyPoint.y].icon;
+	return LightningIs(icon) && LightningGetWay(icon).x == 0 && (bAlways || BlitzActif(tinyPoint)); // original: 305
 }
 
 BOOL CDecor::IsRessort(POINT pos)
 {
-	if (GravityIsUp()) return FALSE; // not in the original, like all the others of gravity.h
-	pos.x += 30;
-	pos.y += 60;
-	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 211;
+	return SpringIsAt(pos, SPRING_UNDER); // original: only the cell below the middle of his feet
 }
 
 BOOL CDecor::IsTemp(POINT pos)
 {
-	pos.x += 30;
-	pos.y += GravityFoot(); // original: 60
+	pos = GravityFloor(pos); // original: x + 30, y + 60
 	return pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 324;
 }
 
 BOOL CDecor::IsBridge(POINT pos, POINT *outCelBridge)
 {
-	pos.x += 30;
-	pos.y += GravityFoot(); // original: 60, like below
+	POINT cell = GravityCell(pos);
+	pos = GravityFloor(pos); // original: x + 30, y + 60
 	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
 		outCelBridge->y = pos.y / DIMOBJY;
 		return TRUE;
 	}
-	pos.y -= GravityFoot();
+	pos.x = cell.x + 30;
+	pos.y = cell.y;
 	if (pos.x >= 0 && pos.x < g_celX * DIMOBJX && pos.y >= 0 && pos.y < g_celY * DIMOBJY && m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon == 364)
 	{
 		outCelBridge->x = pos.x / DIMOBJX;
@@ -372,6 +380,8 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 		num = 60;
 	}
 	pos.x += 30;
+	POINT step = { num, 0 }; // not in the original, like the next one
+	GravityFront(&pos, &step);
 	for (int i = 0; i < 2; i++)
 	{
 		if (pos.x >= 0 && pos.x < DIMOBJX * g_celX && pos.y >= 0 && pos.y < DIMOBJY * g_celY && DoorGetKey(m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon) != -1) // original: 334 to 336
@@ -380,7 +390,7 @@ int CDecor::IsDoor(POINT pos, POINT *outCelPorte)
 			outCelPorte->y = pos.y / DIMOBJY;
 			return m_decor[pos.x / DIMOBJX][pos.y / DIMOBJY].icon;
 		}
-		pos.x += num;
+		pos = pos + step; // original: pos.x += num
 	}
 	return -1;
 }
@@ -400,7 +410,7 @@ BOOL CDecor::EnterHasExit(POINT cel)
 
 int CDecor::IsTeleporte(POINT pos, BOOL bAlways)
 {
-	if (GravityIsUp() || pos.x % DIMOBJX > 6) // not in the original: GravityIsUp
+	if (GravityIsHigh() || pos.x % DIMOBJX > 6) // not in the original: GravityIsHigh
 	{
 		return -1;
 	}

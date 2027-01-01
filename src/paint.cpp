@@ -13,6 +13,7 @@
 #include "misc.h"
 #include "paint.h"
 #include "electric.h"
+#include "gravity.h"
 #include "lightning.h"
 #include "pixmap.h"
 #include "recolor.h"
@@ -249,7 +250,7 @@ void PaintRead(const void* pPart, int size, Cellule* pDecor, Cellule* pBigDecor,
 		{
 			if ( pRun->paint == 0 )  continue;
 			if ( i >= nb )                                                     CellSetPaint(&pBigDecor[i-nb], pRun->paint & ~PAINT_KEEP);
-			else if ( pDecor[i].icon == ICON_LIGHTNINGMAKER || pDecor[i].icon == ICON_GRAVITY || TeleHasNeed(pDecor[i].icon) || bPlay )  CellSetPaint(&pDecor[i], pRun->paint);
+			else if ( LightningIsMaker(pDecor[i].icon) || GravityIsMachine(pDecor[i].icon) || TeleHasNeed(pDecor[i].icon) || bPlay )  CellSetPaint(&pDecor[i], pRun->paint);
 			else                                                               CellSetPaint(&pDecor[i], pRun->paint & ~PAINT_LENGTH);
 		}
 	}

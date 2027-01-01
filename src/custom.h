@@ -38,8 +38,13 @@ class CSurface;
 #define ICON_KEYDOOR	552		// the doors for the keys TYPE_CLE4...
 #define ICON_FIELD		580		// an electric field, see electric.h
 #define ICON_FIELDOFF	581
-#define ICON_GRAVITY	582		// see gravity.h
-#define ICON_BLOCKEND	583		// after the last block, like MAXQUART. Those from 555 to 579 are only pictures
+#define ICON_GRAVITY	582		// see gravity.h: its field goes up
+#define ICON_GRAVITYMORE	583	// those to the right, to the left, down
+#define NBGRAVITYMORE	3
+#define ICON_SPRINGDOWN	586		// a spring below a ceiling, see CDecor::SpringThrows
+#define ICON_SPRINGSIDE	587		// at a wall: it throws to the right, to the left
+#define ICON_LIGHTNINGMORE	589	// to the right, to the left, up: for each one the machine and its lightning, see lightning.h
+#define ICON_BLOCKEND	595		// after the last block, like MAXQUART. Those from 555 to 579 are only pictures
 
 // These are only pictures.
 
@@ -56,8 +61,6 @@ class CSurface;
 #define ICON_SAWSTILL	531		// no picture: a moving saw that a switch has stopped
 #define ICON_ONEWAYOPEN	555		// somebody is in it
 #define ICON_KEYMORE	559		// the keys TYPE_CLE4...: 7 pictures for each one
-#define ICON_FIELDFLASH	583		// for each half of a cell (up, down, left, right) 8 pictures: 4 go on, 4 end there
-#define ICON_FIELDRAIL	615		// at each side: off and on
 #define ICON_BOMBMORE	623		// slime bombs and electric bombs: for each place 9 pictures, like the usual ones
 #define NBBOMBPLACE		5			// on the ground, below a ceiling, on a way, at a wall on the left, on the right
 #define ICON_FISHBITE	713		// the fish with the red eyes: like the usual ones from FISHFIRST on
@@ -67,7 +70,28 @@ class CSurface;
 #define ICON_FISHEYE	746		// only the eyes of the fish: see CDecor::FishDrawEyes
 #define ICON_GRAVITYMOVE	757	// 3 more pictures of the machine
 #define ICON_GRAVITYARROW	760	// what goes up in its field
-#define ICON_CUSTOMEND	761
+#define ICON_FIELDFLASH	761		// for each half of a cell (up, down, left, right) 8 pictures: 4 go on, 4 end there
+#define ICON_FIELDRAIL	793		// at each side: off and on
+#define ICON_GRAVITYTURN	801	// 3 more pictures for each one of ICON_GRAVITYMORE
+#define ICON_GRAVITYPOINT	810	// and its arrow
+#define ICON_SPRINGMOVE	813		// for each of the three springs 2 more: it is a bit shorter
+#define ICON_LIGHTNINGSIDE	819	// 4 pictures, like those from 305 on
+#define ICON_CANNON		823		// see cannon.h
+#define NBCANNON		24			// directions
+#define ICON_CANNONAIM	847		// the same, for one that aims at Blupi
+#define ICON_CUSTOMEND	871
+
+// How Blupi slides on ice, or after a spring at a wall has thrown him: see CDecor::IceGetWay.
+
+#define ICEONE			16		// CDecor::m_iceSpeed counts in these parts of a pixel, for a step
+#define ICETHROWN		2		// CDecor::m_iceAir: by a spring. TRUE: he takes the speed of the ice with him
+
+// Where he touches a spring, see CDecor::SpringIsAt.
+
+#define SPRING_UNDER	0
+#define SPRING_ABOVE	1
+#define SPRING_LEFT		2
+#define SPRING_RIGHT	3
 
 enum // the kinds of water: how long the air of Blupi lasts in it
 {
@@ -132,6 +156,9 @@ typedef enum
 	CUSTOM_HUBWORLD,
 	CUSTOM_HUBBACK,
 	CUSTOM_HUBGATE,						// blocks of the original
+	CUSTOM_SPRING,						// in all directions. The one that throws up is that of the original, like the lightning that goes down
+	CUSTOM_LIGHTNING,					// see lightning.h
+	CUSTOM_CANNON,						// see cannon.h
 	NBCUSTOMITEM
 }
 CustomItem;

@@ -15,7 +15,7 @@
 
 /////////////////////////////////////////////////////////////////////////////
 
-#define MAXQUART		583 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
+#define MAXQUART		595 // original: 441. The last ones are only in own levels, see custom.h (ICON_BLOCKEND)
 #define MAXLIVES		10
 #define SCROLL_SPEED	8
 #define SCROLL_MARGX	80
@@ -457,9 +457,11 @@ public:
 	int		LightningGetLength(POINT cel);
 	void	LightningSetLength(POINT cel, int length);
 	void	LightningPlace(POINT cel, int length);
-	void	LightningRemove(POINT cel);
+	void	LightningRemove(POINT cel, int icon);
+	void	LightningFill(POINT cel);
 	void	LightningAdapt(POINT cel);
 	BOOL	LightningIsNear(POINT cel, POINT blupi, BOOL* pbSound);
+	BOOL	LightningIsAcross(POINT pos, BOOL bAlways);
 	void	BuildEdges(RECT area);
 	void	BuildErase(RECT area, BOOL bEnds);
 	void	BuildClear(RECT area);
@@ -788,6 +790,12 @@ public:
 	void	CustomPrepare();
 	void	CustomStep();
 	void	CustomStepIcon(int i);
+	void	FireStep(int i);				// cannon.cpp, like the next two
+	void	CannonStep(int i);
+	BOOL	CannonFind(POINT middle, POINT* pTo);
+	void	CannonAim(int i);
+	void	CannonShoot(int i, POINT to);
+	BOOL	ShotStart(POINT pos, POINT end, int dist);
 	void	CustomDraw(int i, int channel, POINT pos);
 	void	CustomDrawBack(POINT posDecor);
 	void	CustomDrawInfo();
@@ -823,6 +831,7 @@ public:
 	BOOL	SignSetText(POINT place, const char* pText);
 	void	CustomRemoveNewest();
 	void	CustomRemoveLatest();
+	void	CustomRemoveTurned();
 	void	CustomRemoveAll(BOOL bNew);
 	void	GhostHide();
 	void	GhostShow();
@@ -994,17 +1003,33 @@ public:
 	// gravity.cpp (not in the original)
 	int		GravityGetLength(POINT cel);
 	void	GravitySetLength(POINT cel, int length);
-	BOOL	GravityIsAt(POINT pos);
-	int		GravityGetTop(POINT cel, BOOL* pbWall);
+	BOOL	GravityIsAt(POINT pos, int way, POINT* pMachine = NULL);
+	int		GravityFindWay(POINT pos, int before);
+	int		GravityGetEnd(POINT cel, int way, BOOL* pbWall);
 	BOOL	GravityIsPlace(POINT pos);
-	BOOL	GravityIsTurned(int player);
+	POINT	GravityCellThen(POINT pos);
+	int		GravityIsTurned(int player);
+	BOOL	GravityIsBusy();
 	BOOL	GravityCan();
+	void	GravityEnter(int way);
+	void	GravityExit();
+	BOOL	GravityFit(int way);
+	void	GravityKeepSpeed(int from, int to);
+	void	GravitySound(BOOL bStart);
 	void	GravityBegin();
+	void	GravityLeave(POINT* pEnd, POINT* pBefore);
 	void	GravityEnd();
 	void	GravityLand(POINT* pEnd);
 	BOOL	GravityIsRoom();
-	void	GravityFind(int x, int top, int bottom, void* pList);
+	POINT	GravityGetLook();
+	int		GravityGetFan(POINT pos);
+	POINT	GravityPull(POINT pos, POINT* pSpeed);
+	BOOL	GravityLifts();
+	void	GravityFind(const RECT& part, int way, void* pList);
 	void	GravityDraw(POINT posDecor);
+	BOOL	SpringThrows(int icon, POINT way);	// decterrain.cpp, like the next ones
+	BOOL	SpringIsAt(POINT pos, int side);
+	BOOL	SpringThrow(POINT pos, BOOL bHead);
 	void	FishDrawEyes(POINT posDecor);
 	BOOL	BackIsPlace(POINT pos, BOOL bSafe, BOOL bWater);
 	BOOL	BackFind(POINT from, BOOL bSafe, POINT* pPos);
@@ -1369,7 +1394,7 @@ typedef struct
 	POINT	pos;
 	int		icon, sec, channel;
 	BOOL	bSub;			// he is in a submarine
-	BOOL	bUp;			// he is upside down, see gravity.h
+	int		turn;			// how he is turned, see gravity.h
 }
 NetBlupi;
 
